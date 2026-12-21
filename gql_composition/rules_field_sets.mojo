@@ -546,9 +546,9 @@ def enter_provides(mut context: SubgraphContext, node: Int) raises:
     )
     var target = context.merged_type(output)
     if target == -1:
-        var union = context.union_type(output)
-        if union != -1:
-            var members = context.union_members[union].items.copy()
+        var union_type = context.union_type(output)
+        if union_type != -1:
+            var members = context.union_members[union_type].items.copy()
             # A union has at least one member.
             var position = 0
             while position < len(members):

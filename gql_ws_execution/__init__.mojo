@@ -3,4 +3,4 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""gql_ws_execution: graphql-transport-ws on gql_execution."""
+"""Graphql-transport-ws on gql_execution."""

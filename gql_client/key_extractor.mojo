@@ -48,7 +48,7 @@ struct KeySpecifier(Copyable, Movable):
         self.text = "[]"
 
     @staticmethod
-    def parse(text: StringSlice) raises -> KeySpecifier:
+    def parse(text: StringSpan) raises -> KeySpecifier:
         """Read a specifier from its JSON text.
 
         Args:

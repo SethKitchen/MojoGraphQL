@@ -74,7 +74,7 @@ struct LinkInfo(Movable):
         self.errors = List[String]()
 
 
-def argument_value(doc: Document, directive: Int, name: StringSlice) -> Int:
+def argument_value(doc: Document, directive: Int, name: StringSpan) -> Int:
     """Return the value of an argument of a directive application.
 
     Args:
@@ -93,7 +93,7 @@ def argument_value(doc: Document, directive: Int, name: StringSlice) -> Int:
     return NO_NODE
 
 
-def string_argument(doc: Document, directive: Int, name: StringSlice) -> String:
+def string_argument(doc: Document, directive: Int, name: StringSpan) -> String:
     """Return the string value of an argument of a directive application.
 
     Args:

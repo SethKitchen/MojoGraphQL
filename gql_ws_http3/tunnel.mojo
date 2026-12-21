@@ -121,9 +121,9 @@ struct H3Tunnel(Movable):
     def request(
         mut self,
         mut encoder: QpackEncoder,
-        scheme: StringSlice,
-        authority: StringSlice,
-        path: StringSlice,
+        scheme: StringSpan,
+        authority: StringSpan,
+        path: StringSpan,
         protocols: List[String] = [],
     ):
         """Write the HEADERS of the extended `CONNECT`, on a client.
@@ -191,7 +191,7 @@ struct H3Tunnel(Movable):
         mut self,
         mut encoder: QpackEncoder,
         protocols: List[String],
-        path: StringSlice = "",
+        path: StringSpan = "",
         enabled: Bool = True,
     ) raises H3Error -> Bool:
         """Answer the extended `CONNECT`, on a server, and open the

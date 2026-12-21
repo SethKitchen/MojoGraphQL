@@ -30,7 +30,7 @@ struct Suggester(Movable):
     var _found: List[String]
     var _distances: List[Int]
 
-    def __init__(out self, input: StringSlice):
+    def __init__(out self, input: StringSpan):
         """Start a list of suggestions for a text.
 
         Args:
@@ -50,7 +50,7 @@ struct Suggester(Movable):
         self._found = List[String]()
         self._distances = List[Int]()
 
-    def consider(mut self, option: StringSlice):
+    def consider(mut self, option: StringSpan):
         """Offer one option.
 
         Args:
@@ -84,7 +84,7 @@ struct Suggester(Movable):
         """
         return self._found^
 
-    def _measure(mut self, option: StringSlice) -> Int:
+    def _measure(mut self, option: StringSpan) -> Int:
         """graphql-js `LexicalDistance.measure`: the edit distance, or -1
         when it is above the threshold."""
         var bytes = option.as_bytes()

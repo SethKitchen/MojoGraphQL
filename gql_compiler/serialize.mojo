@@ -129,7 +129,7 @@ struct State(Movable):
         return string_from_utf8(Span(self.output))
 
     @always_inline
-    def write(mut self, text: StringSlice):
+    def write(mut self, text: StringSpan):
         """Append text.
 
         Args:
@@ -222,7 +222,7 @@ def _can_be_block(bytes: Span[UInt8, _]) -> Bool:
     return not blank and zero_indent
 
 
-def can_be_block_string(value: StringSlice) -> Bool:
+def can_be_block_string(value: StringSpan) -> Bool:
     """Return True if a block string prints a value as it is.
 
     A value with a carriage return, a blank first or last line, or an
@@ -338,7 +338,7 @@ def _write_string_bytes(
 
 
 def serialize_string_value(
-    mut state: State, is_description: Bool, value: StringSlice
+    mut state: State, is_description: Bool, value: StringSpan
 ):
     """Write a string as a block string or a quoted string.
 
@@ -378,7 +378,7 @@ def _block_from_source(
     """
     var bytes = data.unsafe_ptr()
     var stop = end - 3
-    var common_indent = Int.MAX
+    var common_indent = Int.max
     var first_line = -1
     var last_line = -1
     var first_start = 0
@@ -414,7 +414,7 @@ def _block_from_source(
     var single = first_line == last_line
     if single and first_line == 0 and first_indent > 0:
         return False
-    if common_indent == Int.MAX:
+    if common_indent == Int.max:
         common_indent = 0
     var first_begin = first_start
     if first_line != 0:
@@ -805,7 +805,7 @@ def _write_type_like(
     components: List[Component],
     kind: TypeKind,
     definition: Optional[Component],
-    name: StringSlice,
+    name: StringSpan,
     parts: _Parts,
 ):
     """Write a type definition, or an extension when `definition` is

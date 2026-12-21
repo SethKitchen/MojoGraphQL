@@ -57,7 +57,7 @@ struct Source(Copyable, Movable):
     var location_offset: SourceLocation
     """The line and column of the first character."""
 
-    def __init__(out self, body: StringSlice, name: String = "GraphQL request"):
+    def __init__(out self, body: StringSpan, name: String = "GraphQL request"):
         """Copy a body into a new source that starts at line 1, column 1.
 
         Args:
@@ -74,7 +74,7 @@ struct Source(Copyable, Movable):
 
     def __init__(
         out self,
-        body: StringSlice,
+        body: StringSpan,
         name: String,
         location_offset: SourceLocation,
     ) raises:
@@ -99,15 +99,17 @@ struct Source(Copyable, Movable):
         self = Source(body, name)
         self.location_offset = location_offset
 
-    def body(self) -> StringSlice[origin_of(self.bytes)]:
+    def body(self) -> StringSpan[origin_of(self.bytes[0])]:
         """Return the body text.
 
         Returns:
             A view of the body, without the padding.
         """
-        return StringSlice(unsafe_from_utf8=Span(self.bytes)[: self.length])
+        return StringSpan(unsafe_from_utf8=Span(self.bytes)[: self.length])
 
-    def slice(self, start: Int, end: Int) -> StringSlice[origin_of(self.bytes)]:
+    def slice(
+        self, start: Int, end: Int
+    ) -> StringSpan[origin_of(self.bytes[0])]:
         """Return the body text between two byte offsets.
 
         Args:
@@ -117,7 +119,7 @@ struct Source(Copyable, Movable):
         Returns:
             A view of those bytes.
         """
-        return StringSlice(unsafe_from_utf8=Span(self.bytes)[start:end])
+        return StringSpan(unsafe_from_utf8=Span(self.bytes)[start:end])
 
     def get_location(self, position: Int) -> SourceLocation:
         """Return the line and column of a byte offset.

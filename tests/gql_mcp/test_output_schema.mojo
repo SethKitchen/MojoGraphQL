@@ -26,7 +26,7 @@ from _output_fixture import OUTPUT_CASES, OUTPUT_EXPECTED
 from std.testing import TestSuite, assert_equal
 
 
-def output_of(sdl: StringSlice, query: StringSlice) raises -> String:
+def output_of(sdl: StringSpan, query: StringSpan) raises -> String:
     var options = BuildOptions()
     options.assume_valid_sdl = True
     var schema = build_schema(sdl, options)

@@ -118,7 +118,7 @@ comptime REVIEWS_SDL = (
 """The SDL of the `reviews` subgraph."""
 
 
-def _service(sdl: StringSlice) -> String:
+def _service(sdl: StringSpan) -> String:
     """Return the response of `_service { sdl }`."""
     var writer = JsonWriter()
     writer.begin_object()
@@ -148,7 +148,7 @@ struct Endpoint(Handler):
     def handle(mut self, request: Request, mut response: ResponseWriter) raises:
         """Answer one request."""
         var path = String(request.path())
-        var body = String(StringSlice(unsafe_from_utf8=request.body()))
+        var body = String(StringSpan(unsafe_from_utf8=request.body()))
         var text: String
         if path == "/graph":
             text = self.graph.copy()
@@ -172,7 +172,7 @@ struct Endpoint(Handler):
                 + '"""\ntype Query {\n  a: Int\n}\n'
             )
         elif path == "/legacy":
-            if body.find("args(includeDeprecated") >= 0:
+            if "args(includeDeprecated" in body:
                 text = (
                     '{"errors":[{"message":"Unknown argument'
                     ' \\"includeDeprecated\\" on field \\"__Field.args\\"."}]}'
@@ -249,7 +249,7 @@ struct Endpoint(Handler):
                 "Unauthorized: Invalid credentials provided",
                 "UNAUTHORIZED: INVALID CREDENTIALS PROVIDED",
             ]
-            var number = Int(path[byte = path.rfind("/") + 1 :])
+            var number = Int(path[byte = path.rfind("/").or_else(-1) + 1 :])
             var data = "null" if path.startswith("/creds/") else '{"inner":0}'
             text = (
                 '{"data":'

@@ -112,8 +112,8 @@ def test_get_and_keep_alive() raises:
         ),
     )
     text = receive(server, sys, fd)
-    assert_true(text.find("POST /p hi") > 0, text)
-    assert_true(text.find("GET /s ") > 0, text)
+    assert_true(text.find("POST /p hi").or_else(-1) > 0, text)
+    assert_true(text.find("GET /s ").or_else(-1) > 0, text)
     assert_equal(server.open_connections, 1)
     sys.close(fd)
     assert_true(_closed(server, sys, fd, 20) or server.open_connections == 0)
@@ -134,7 +134,9 @@ def test_routes() raises:
     assert_true(text.endswith("Content-Length: 0\r\n\r\n"), text)
     send_text(sys, fd, "GET /stream HTTP/1.1\r\nHost: x\r\n\r\n")
     text = receive(server, sys, fd)
-    assert_true(text.find("Transfer-Encoding: chunked\r\n") > 0, text)
+    assert_true(
+        text.find("Transfer-Encoding: chunked\r\n").or_else(-1) > 0, text
+    )
     assert_true(
         text.endswith("\r\n\r\n1\r\na\r\n2\r\nbc\r\n3\r\ndef\r\n0\r\n\r\n"),
         text,
@@ -144,7 +146,7 @@ def test_routes() raises:
     assert_true(text.startswith("HTTP/1.1 204 No Content\r\n"), text)
     send_text(sys, fd, "GET /close HTTP/1.1\r\nHost: x\r\n\r\n")
     text = receive(server, sys, fd)
-    assert_true(text.find("Connection: close\r\n") > 0, text)
+    assert_true(text.find("Connection: close\r\n").or_else(-1) > 0, text)
     assert_true(_closed(server, sys, fd))
     assert_equal(server.open_connections, 0)
     sys.close(fd)
@@ -157,7 +159,7 @@ def test_bad_request_lingers() raises:
     send_text(sys, fd, REQUEST + "GET /a\x01 HTTP/1.1\r\n\r\n")
     var text = receive(server, sys, fd)
     assert_true(text.startswith("HTTP/1.1 200 OK\r\n"), text)
-    assert_true(text.find("HTTP/1.1 400 Bad Request\r\n") > 0, text)
+    assert_true(text.find("HTTP/1.1 400 Bad Request\r\n").or_else(-1) > 0, text)
     assert_true(text.endswith("Connection: close\r\n\r\n"), text)
     assert_equal(server.open_connections, 1)
     send_text(sys, fd, "more bytes that the server drops")
@@ -200,7 +202,7 @@ def test_close_with_pipelined() raises:
     send_text(sys, fd, "GET /close HTTP/1.1\r\nHost: x\r\n\r\n" + REQUEST)
     var text = receive(server, sys, fd)
     assert_true(text.endswith("GET /close "), text)
-    assert_equal(text.find("GET / "), -1)
+    assert_equal(text.find("GET / ").or_else(-1), -1)
     assert_equal(server.open_connections, 1)
     sys.close(fd)
     var turn = 0
@@ -218,7 +220,9 @@ def test_big_responses() raises:
     for _ in range(10):
         _ = server.poll(2)
     var text = _read_until(server, sys, fd, BIG, "GET / ")
-    assert_true(text.find("Content-Length: " + String(BIG) + "\r\n") > 0)
+    assert_true(
+        text.find("Content-Length: " + String(BIG) + "\r\n").or_else(-1) > 0
+    )
     assert_true(text.endswith("\r\n\r\nGET / "), String(text.byte_length()))
     send_text(
         sys, fd, "GET /big HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"
@@ -380,7 +384,7 @@ def test_shutdown() raises:
     assert_true(_closed(server, sys, idle, 5))
     send_text(sys, busy, "st: x\r\n\r\n")
     var text = receive(server, sys, busy)
-    assert_true(text.find("Connection: close\r\n") > 0, text)
+    assert_true(text.find("Connection: close\r\n").or_else(-1) > 0, text)
     assert_true(server.stopped())
     server.run()
     sys.close(idle)

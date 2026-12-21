@@ -58,7 +58,7 @@ def _title(document: Document, directive: Int) -> StaticString:
 
 
 def _argument_value(
-    document: Document, directive: Int, name: StringSlice
+    document: Document, directive: Int, name: StringSpan
 ) -> Int:
     """Return the value of the first argument with a name, or `NO_NODE`, as
     graphql-js `node.arguments?.find(...)?.value`."""
@@ -70,7 +70,7 @@ def _argument_value(
     return NO_NODE
 
 
-def _find_directive(document: Document, node: Int, name: StringSlice) -> Int:
+def _find_directive(document: Document, node: Int, name: StringSpan) -> Int:
     """Return the first directive of a node with a name, or `NO_NODE`, as
     graphql-js `node.directives?.find(...)`."""
     var directive = document.child(node, Role.DIRECTIVE)

@@ -12,7 +12,7 @@ from gql_http.socket import EAGAIN, IPv4Address, Sys
 
 def exchange[
     H: Handler
-](mut server: Server[H], request: StringSlice) raises -> String:
+](mut server: Server[H], request: StringSpan) raises -> String:
     """Send one request on a new connection and return the response text.
 
     The request must ask the server to close the connection, so that the
@@ -52,11 +52,11 @@ def exchange[
 
 
 def post(
-    body: StringSlice,
-    session: StringSlice = "",
-    accept: StringSlice = "application/json, text/event-stream",
-    content_type: StringSlice = "application/json",
-    extra: StringSlice = "",
+    body: StringSpan,
+    session: StringSpan = "",
+    accept: StringSpan = "application/json, text/event-stream",
+    content_type: StringSpan = "application/json",
+    extra: StringSpan = "",
 ) -> String:
     """Return the text of a `POST /mcp` request that closes its
     connection."""
@@ -74,7 +74,7 @@ def post(
 
 
 def other(
-    method: StringSlice, path: StringSlice = "/mcp", headers: StringSlice = ""
+    method: StringSpan, path: StringSpan = "/mcp", headers: StringSpan = ""
 ) -> String:
     """Return the text of a request without content that closes its
     connection."""
@@ -91,16 +91,16 @@ def other(
 
 def body_of(response: String) -> String:
     """Return the content of a response."""
-    var at = response.find("\r\n\r\n")
+    var at = response.find("\r\n\r\n").or_else(-1)
     return String(response[byte = at + 4 :])
 
 
-def header_of(response: String, name: StringSlice) -> String:
+def header_of(response: String, name: StringSpan) -> String:
     """Return the value of a response field, or empty."""
     var key = "\r\n" + String(name) + ": "
-    var at = response.find(key)
+    var at = response.find(key).or_else(-1)
     if at < 0:
         return String()
     var start = at + key.byte_length()
-    var end = response.find("\r\n", start)
+    var end = response.find("\r\n", start).or_else(-1)
     return String(response[byte=start:end])

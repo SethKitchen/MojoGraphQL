@@ -40,7 +40,7 @@ def _is_interface(kind: Kind) -> Bool:
     )
 
 
-def parse_int(text: StringSlice) -> Int:
+def parse_int(text: StringSpan) -> Int:
     """Return the value of an `IntValue`, clamped to the range of `Int`.
 
     Args:
@@ -55,8 +55,8 @@ def parse_int(text: StringSlice) -> Int:
     var index = 1 if negative else 0
     while index < len(bytes):
         var digit = Int(bytes[index]) - 48
-        if value > (Int.MAX - digit) // 10:
-            return Int.MIN if negative else Int.MAX
+        if value > (Int.max - digit) // 10:
+            return Int.min if negative else Int.max
         value = value * 10 + digit
         index += 1
     return -value if negative else value
@@ -166,7 +166,7 @@ def _fields_of(document: Document, node: Int) -> List[Int]:
 
 
 def _has_directive_named(
-    document: Document, node: Int, name: StringSlice
+    document: Document, node: Int, name: StringSpan
 ) -> Bool:
     """Return True if a node has a directive with a name."""
     var child = document.first_child(node)

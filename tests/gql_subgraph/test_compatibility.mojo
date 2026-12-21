@@ -61,7 +61,7 @@ def _normalized_sdl() raises -> String:
     var subgraph = build_products()
     assert_service_sdl(subgraph, subgraph.sdl)
     var normalized = strip_ignored_characters(subgraph.sdl)
-    assert_equal(normalized.find("\n"), -1)
+    assert_equal(normalized.find("\n").or_else(-1), -1)
     return normalized^
 
 

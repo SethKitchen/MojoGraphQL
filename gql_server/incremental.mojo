@@ -211,7 +211,7 @@ def write_entry(
     out += "}"
 
 
-def first_part(initial_json: StringSlice, has_next: Bool) -> String:
+def first_part(initial_json: StringSpan, has_next: Bool) -> String:
     """Write the first part of the body: upstream `writeMultipartBody`.
 
     Args:

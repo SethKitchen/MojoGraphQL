@@ -256,7 +256,9 @@ def test_has_next_comes_from_the_result() raises:
     )
     var body = body_of(server, response)
     assert_true('{"data":{"hasNext":false}' in body, body)
-    assert_true(body.find("\r\n-----\r\n") == body.byte_length() - 9, body)
+    assert_true(
+        body.find("\r\n-----\r\n").or_else(-1) == body.byte_length() - 9, body
+    )
     assert_true("it works" in body, body)
 
 

@@ -73,7 +73,7 @@ struct PublishResult(Copyable, Movable):
     """Why the call was refused; empty when it was accepted."""
 
 
-def is_valid_subgraph_name(name: StringSlice) -> Bool:
+def is_valid_subgraph_name(name: StringSpan) -> Bool:
     """Return True for a subgraph name that the registry accepts.
 
     A name starts with an ASCII letter, and has only ASCII letters, digits,
@@ -99,7 +99,7 @@ def is_valid_subgraph_name(name: StringSlice) -> Bool:
     return True
 
 
-def is_valid_routing_url(url: StringSlice) -> Bool:
+def is_valid_routing_url(url: StringSpan) -> Bool:
     """Return True for a routing URL that the gateway can call.
 
     Args:
@@ -111,7 +111,7 @@ def is_valid_routing_url(url: StringSlice) -> Bool:
     return url.startswith("http://") and url.byte_length() > 7
 
 
-def publish_errors(name: StringSlice, url: StringSlice) -> List[String]:
+def publish_errors(name: StringSpan, url: StringSpan) -> List[String]:
     """Check the name and the routing URL of a publish.
 
     Args:
@@ -147,7 +147,7 @@ def unix_time() -> Int:
     return Int(external_call["time", Int64](Int64(0)))
 
 
-def write_file_atomic(path: String, text: StringSlice) raises:
+def write_file_atomic(path: String, text: StringSpan) raises:
     """Write a file through a temporary file and a rename.
 
     Args:
@@ -317,7 +317,7 @@ struct RegistryLock(Movable):
             Error: When the directory cannot be opened.
         """
         var file = open(self.directory, "r")
-        _ = external_call["flock", Int32](Int32(file.handle), _LOCK_EX)
+        _ = external_call["flock", Int32](file._get_raw_fd()._raw(), _LOCK_EX)
         self.file = file^
 
     def __exit__(mut self):
@@ -347,7 +347,7 @@ struct Registry(Copyable, Movable):
         """
         makedirs(self.directory + "/subgraphs", exist_ok=True)
 
-    def subgraph_path(self, name: StringSlice) -> String:
+    def subgraph_path(self, name: StringSpan) -> String:
         """Return the file of a subgraph.
 
         Args:

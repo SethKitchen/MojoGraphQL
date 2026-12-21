@@ -253,7 +253,7 @@ struct StringSet(Copyable, Sized):
         """Start an empty set."""
         self.items = List[String]()
 
-    def contains(self, item: StringSlice) -> Bool:
+    def contains(self, item: StringSpan) -> Bool:
         """Return True if the set holds a string.
 
         Args:
@@ -447,7 +447,7 @@ struct FieldState(Copyable):
         self.deprecated = None
         self.directives = List[Int]()
 
-    def find_arg(self, name: StringSlice) -> Int:
+    def find_arg(self, name: StringSpan) -> Int:
         """Return the index of the argument with a name.
 
         Args:
@@ -633,7 +633,7 @@ struct TypeState(Copyable):
         self.fields.append(FieldState(name))
         return len(self.fields) - 1
 
-    def find_input_field(self, name: StringSlice) -> Int:
+    def find_input_field(self, name: StringSpan) -> Int:
         """Return the index of the input field or directive argument with a
         name.
 
@@ -664,7 +664,7 @@ struct TypeState(Copyable):
         self.input_fields.append(InputValueState(name))
         return len(self.input_fields) - 1
 
-    def find_value(self, name: StringSlice) -> Int:
+    def find_value(self, name: StringSpan) -> Int:
         """Return the index of the enum value with a name.
 
         Args:
@@ -799,15 +799,15 @@ def _is_subset(subset: List[String], superset: List[String]) -> Bool:
     return True
 
 
-def _add_unique(mut union: List[String], group: List[String]):
+def _add_unique(mut combined: List[String], group: List[String]):
     """Append the strings of a group that a list does not hold yet."""
     for ref item in group:
         var seen = False
-        for ref existing in union:
+        for ref existing in combined:
             if existing == item:
                 seen = True
         if not seen:
-            union.append(item)
+            combined.append(item)
 
 
 def _joined(group: List[String]) -> String:
@@ -873,15 +873,15 @@ def merge_scope_policies(
     while index_a < len(left):
         var index_b = 0
         while index_b < len(right):
-            var union = List[String]()
-            _add_unique(union, left[index_a])
-            _add_unique(union, right[index_b])
+            var combined = List[String]()
+            _add_unique(combined, left[index_a])
+            _add_unique(combined, right[index_b])
             index_b += 1
-            _sort_strings(union)
-            var key = _joined(union)
+            _sort_strings(combined)
+            var key = _joined(combined)
             if key not in keys:
                 keys.append(key)
-                merged.append(union^)
+                merged.append(combined^)
         index_a += 1
     _sort_groups(merged, False)
     var final_groups = List[List[String]]()

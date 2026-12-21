@@ -315,7 +315,7 @@ def _publish_answer(result: PublishResult) -> HttpAnswer:
 
 
 def wants_explorer(
-    method: Method, query_string: StringSlice, accept: Optional[String]
+    method: Method, query_string: StringSpan, accept: Optional[String]
 ) -> Bool:
     """Return True for a browser that opens the GraphQL path.
 
@@ -357,7 +357,7 @@ struct _Body(Movable):
         if self.document.kind(self.document.root) != JsonKind.OBJECT:
             raise Error("The request body must be a JSON object.")
 
-    def string(self, key: StringSlice) raises -> Optional[String]:
+    def string(self, key: StringSpan) raises -> Optional[String]:
         """Return a member that is a string, or None for a missing or
         `null` member.
 
@@ -728,8 +728,8 @@ struct Gateway(Handler):
     def answer_stream(
         mut self,
         method: Method,
-        path: StringSlice,
-        query_string: StringSlice,
+        path: StringSpan,
+        query_string: StringSpan,
         content_type: Optional[String],
         accept: Optional[String],
         authorization: Optional[String],
@@ -772,7 +772,7 @@ struct Gateway(Handler):
     def _answer_other(
         mut self,
         method: Method,
-        path: StringSlice,
+        path: StringSpan,
         authorization: Optional[String],
         var body: List[UInt8],
     ) raises -> HttpAnswer:
@@ -821,8 +821,8 @@ struct Gateway(Handler):
     def answer(
         mut self,
         method: Method,
-        path: StringSlice,
-        query_string: StringSlice,
+        path: StringSpan,
+        query_string: StringSpan,
         content_type: Optional[String],
         accept: Optional[String],
         authorization: Optional[String],
@@ -1182,7 +1182,7 @@ def serve_gateway(
     return listen(GatewayWsHandler(shared), SharedGateway(shared), config)
 
 
-def _header(request: Request, name: StringSlice) -> Optional[String]:
+def _header(request: Request, name: StringSpan) -> Optional[String]:
     """Return a copy of the first value of a header field, or None."""
     var found = request.header(name)
     if not found:

@@ -30,7 +30,7 @@ comptime APOLLO = (
 """Two parts as Apollo Server 4 writes them."""
 
 
-def _boundary(content_type: StringSlice) -> String:
+def _boundary(content_type: StringSpan) -> String:
     try:
         return boundary_of(content_type)
     except e:
@@ -96,7 +96,7 @@ def test_encoder() raises:
 
 
 def _decode(
-    text: StringSlice, step: Int, boundary: StringSlice = "-"
+    text: StringSpan, step: Int, boundary: StringSpan = "-"
 ) raises -> String:
     """Feed a content `step` bytes at a time; describe the parts."""
     var decoder = MultipartDecoder(boundary)

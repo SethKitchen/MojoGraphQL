@@ -329,7 +329,7 @@ def static_value(index: Int) -> StaticString:
 @always_inline
 def _same(a: Span[UInt8, _], b: StaticString) -> Bool:
     """Compare bytes to a static string."""
-    return StringSlice(unsafe_from_utf8=a) == b
+    return StringSpan(unsafe_from_utf8=a) == b
 
 
 @always_inline

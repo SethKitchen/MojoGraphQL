@@ -41,7 +41,7 @@ struct CustomScalarMap(Copyable, Movable):
         self.tree.root = self.tree.add_object()
 
     @staticmethod
-    def parse(text: StringSlice) raises -> CustomScalarMap:
+    def parse(text: StringSpan) raises -> CustomScalarMap:
         """Read a map from JSON text, as upstream `FromStr`.
 
         Args:
@@ -86,7 +86,7 @@ struct CustomScalarMap(Copyable, Movable):
         """
         return CustomScalarMap.parse(Path(path).read_text())
 
-    def get(self, name: StringSlice) -> Int:
+    def get(self, name: StringSpan) -> Int:
         """Return the schema of a custom scalar.
 
         Args:

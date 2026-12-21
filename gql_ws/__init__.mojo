@@ -3,4 +3,4 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""gql_ws: WebSocket (RFC 6455) and the graphql-transport-ws protocol."""
+"""WebSocket (RFC 6455) and the graphql-transport-ws protocol."""

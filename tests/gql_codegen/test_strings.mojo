@@ -175,6 +175,8 @@ def test_escape_mojo_keyword() raises:
     assert_equal(escape_mojo_keyword("yield"), "yield_")
     assert_equal(escape_mojo_keyword("False"), "False_")
     assert_equal(escape_mojo_keyword("name"), "name")
+    for word in ["case", "enum", "guard", "imm", "match", "union"]:
+        assert_equal(escape_mojo_keyword(word), String(word) + "_")
 
 
 def test_sha256() raises:

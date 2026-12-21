@@ -189,13 +189,13 @@ struct Message(Copyable, Movable):
         self.data = List[UInt8]()
         self.code = CloseCode.STATUS
 
-    def text(self) -> StringSlice[origin_of(self.data)]:
+    def text(self) -> StringSpan[origin_of(self.data[0])]:
         """Return the payload as text.
 
         Returns:
             The text; the payload of a text message is UTF-8.
         """
-        return StringSlice(unsafe_from_utf8=Span(self.data))
+        return StringSpan(unsafe_from_utf8=Span(self.data))
 
 
 @fieldwise_init
@@ -215,7 +215,7 @@ struct WsConfig(Copyable, Movable):
         """Make the default limits of tungstenite."""
         self.max_message_size = 64 << 20
         self.max_frame_size = 16 << 20
-        self.max_write_buffer_size = Int.MAX
+        self.max_write_buffer_size = Int.max
         self.accept_unmasked_frames = False
 
 
@@ -317,7 +317,7 @@ struct WebSocket(Movable):
 
     def write_pointer(
         mut self,
-    ) -> Pointer[mut=True, UInt8, origin_of(self.input)]:
+    ) -> Pointer[mut=True, UInt8, origin_of(self.input[0])]:
         """Return where the next bytes from the peer go.
 
         Returns:
@@ -359,7 +359,7 @@ struct WebSocket(Movable):
         """
         return len(self.out) - self._sent
 
-    def output(self) -> Pointer[UInt8, origin_of(self.out)]:
+    def output(self) -> Pointer[UInt8, origin_of(self.out[0])]:
         """Return the first byte that waits to go to the peer.
 
         Returns:
@@ -475,7 +475,7 @@ struct WebSocket(Movable):
                     )
                 )
             if header.state == HeaderState.INVALID_LENGTH:
-                raise self._fail(_too_long(Int.MAX, self.config.max_frame_size))
+                raise self._fail(_too_long(Int.max, self.config.max_frame_size))
             var length = Int(header.length)
             if length > self.config.max_frame_size:
                 raise self._fail(_too_long(length, self.config.max_frame_size))
@@ -675,7 +675,7 @@ struct WebSocket(Movable):
                 WsErrorKind.WRITE_BUFFER_FULL, "Write buffer is full"
             )
 
-    def send_text(mut self, text: StringSlice) raises WsError:
+    def send_text(mut self, text: StringSpan) raises WsError:
         """Add a text message to the output, in one frame.
 
         Args:
@@ -754,7 +754,7 @@ struct WebSocket(Movable):
         self._frame(opcode, True, data)
 
     def close(
-        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSlice = ""
+        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSpan = ""
     ) raises WsError:
         """Start the closing handshake: add a close frame to the output.
 
@@ -777,7 +777,7 @@ struct WebSocket(Movable):
             raise WsError.protocol("Close reason too long")
         self.go_away(code, reason)
 
-    def go_away(mut self, code: CloseCode, reason: StringSlice = ""):
+    def go_away(mut self, code: CloseCode, reason: StringSpan = ""):
         """Start the closing handshake, without errors: as `close`, but it
         does nothing unless the state is `ACTIVE`.
 

@@ -141,7 +141,7 @@ def expected_places(name: String) raises -> String:
     """
     var out = List[String]()
     for line in read("validation/" + name + ".expected").split("\n"):
-        var open = line.find(" (")
+        var open = line.find(" (").or_else(-1)
         if open < 0 or not line.endswith(")"):
             continue
         out.append(String(line[byte = open + 2 : line.byte_length() - 1]))

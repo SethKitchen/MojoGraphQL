@@ -71,7 +71,7 @@ struct GraphQLRequest(Copyable, Movable):
         self.extensions = NO_JSON
         self.http = None
 
-    def set_variables(mut self, text: StringSlice) raises:
+    def set_variables(mut self, text: StringSpan) raises:
         """Set the variable values from JSON text.
 
         Args:
@@ -83,7 +83,7 @@ struct GraphQLRequest(Copyable, Movable):
         var parsed = parse_json(text)
         self.variables = self.json.add_copy(parsed, parsed.root)
 
-    def set_extensions(mut self, text: StringSlice) raises:
+    def set_extensions(mut self, text: StringSpan) raises:
         """Set the extensions from JSON text.
 
         Args:

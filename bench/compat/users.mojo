@@ -51,7 +51,7 @@ def _user_reference(
     var email = values.get(reference, "email")
     if values.kind(email) != ValueKind.STRING or values.string(
         email
-    ) != StringSlice(EMAIL):
+    ) != StringSpan(EMAIL):
         return values.add_null()
     var user = values.add_object()
     values.add_member(user, "email", values.add_string(EMAIL))

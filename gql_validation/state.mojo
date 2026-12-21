@@ -131,7 +131,7 @@ struct Walk(Movable):
                     self.defined_type_names.append(String(name))
             current = document.next_sibling(current)
 
-    def doc_directive(self, name: StringSlice) -> Int:
+    def doc_directive(self, name: StringSpan) -> Int:
         """Return the document's definition of a directive.
 
         Args:

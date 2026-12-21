@@ -32,7 +32,7 @@ from std.testing import (
 )
 
 
-def _count(document: Document, kind: Kind, name: StringSlice) -> Int:
+def _count(document: Document, kind: Kind, name: StringSpan) -> Int:
     """Count the definitions of a kind and a name."""
     var total = 0
     for definition in document.definitions():
@@ -44,7 +44,7 @@ def _count(document: Document, kind: Kind, name: StringSlice) -> Int:
     return total
 
 
-def _find(document: Document, kind: Kind, name: StringSlice) -> Int:
+def _find(document: Document, kind: Kind, name: StringSpan) -> Int:
     """Return the first definition of a kind and a name."""
     for definition in document.definitions():
         if (

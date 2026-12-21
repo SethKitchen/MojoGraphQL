@@ -15,12 +15,12 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
 def _request(
-    method: StringSlice,
-    target: StringSlice,
-    accept: StringSlice = "",
-    token: StringSlice = "",
-    body: StringSlice = "",
-    content_type: StringSlice = "application/json",
+    method: StringSpan,
+    target: StringSpan,
+    accept: StringSpan = "",
+    token: StringSpan = "",
+    body: StringSpan = "",
+    content_type: StringSpan = "application/json",
 ) -> String:
     var text = (
         String(method) + " " + String(target) + " HTTP/1.1\r\nHost: x\r\n"
@@ -40,7 +40,7 @@ def _status(text: String) -> String:
 
 
 def _body(text: String) -> String:
-    var at = text.find("\r\n\r\n")
+    var at = text.find("\r\n\r\n").or_else(-1)
     return String(text[byte = at + 4 :])
 
 
@@ -52,7 +52,9 @@ def test_valid_accept_headers() raises:
     text = exchange(server, _request("GET", "/", "application/json", token))
     assert_equal(_status(text), "400")
     assert_true(
-        text.find("content-type: application/json; charset=utf-8") > 0, text
+        text.find("content-type: application/json; charset=utf-8").or_else(-1)
+        > 0,
+        text,
     )
     assert_equal(_body(text), '{"errors":[{"message":"Missing query"}]}')
     text = exchange(server, _request("PUT", "/", "application/json"))
@@ -77,7 +79,10 @@ def test_put_token() raises:
     var server = sse_server()
     var text = exchange(server, _request("PUT", "/", token="token"))
     assert_equal(_status(text), "201")
-    assert_true(text.find("content-type: text/plain; charset=utf-8") > 0, text)
+    assert_true(
+        text.find("content-type: text/plain; charset=utf-8").or_else(-1) > 0,
+        text,
+    )
     assert_equal(_body(text), "token")
     text = exchange(server, _request("PUT", "/?token=token"))
     assert_equal(_status(text), "409")
@@ -107,10 +112,12 @@ def test_event_stream_on_reservation() raises:
     var text = receive(server, sys, fd)
     assert_equal(_status(text), "200")
     assert_true(
-        text.find("content-type: text/event-stream; charset=utf-8") > 0, text
+        text.find("content-type: text/event-stream; charset=utf-8").or_else(-1)
+        > 0,
+        text,
     )
-    assert_true(text.find("cache-control: no-cache") > 0, text)
-    assert_true(text.find("content-encoding: none") > 0, text)
+    assert_true(text.find("cache-control: no-cache").or_else(-1) > 0, text)
+    assert_true(text.find("content-encoding: none").or_else(-1) > 0, text)
     assert_true(text.endswith("\r\n\r\n3\r\n:\n\n\r\n"), text)
     # One open stream for each token.
     var again = exchange(server, _request("GET", "/", "text/event-stream", "t"))
@@ -122,7 +129,7 @@ def test_event_stream_on_reservation() raises:
     assert_equal(server.handler.streams(), 0)
 
 
-def _ext(id: StringSlice) -> String:
+def _ext(id: StringSpan) -> String:
     return '{"query":"{ a }","extensions":{"operationId":' + String(id) + "}}"
 
 
@@ -162,7 +169,7 @@ def test_operation_id() raises:
     assert_equal(_status(text), "200")
 
 
-def _op(id: StringSlice, query: StringSlice) -> String:
+def _op(id: StringSpan, query: StringSpan) -> String:
     return (
         '{"query":"'
         + String(query)
@@ -187,20 +194,24 @@ def test_single_connection_operations() raises:
     assert_true(
         text.find(
             'event: next\ndata: {"id":"1","payload":{"data":{"q":"{ a }"}}}\n\n'
-        )
+        ).or_else(-1)
         > 0,
         text,
     )
-    assert_true(text.find('event: complete\ndata: {"id":"1"}\n\n') > 0, text)
+    assert_true(
+        text.find('event: complete\ndata: {"id":"1"}\n\n').or_else(-1) > 0, text
+    )
     # A subscription streams each result; the stream stays open.
     _ = exchange(
         server, _request("POST", "/", token="t", body=_op("2", "count:2"))
     )
     text = receive(server, sys, fd)
     assert_true(
-        text.find('data: {"id":"2","payload":{"data":{"n":1}}}') > 0, text
+        text.find('data: {"id":"2","payload":{"data":{"n":1}}}').or_else(-1)
+        > 0,
+        text,
     )
-    assert_true(text.find('data: {"id":"2"}') > 0, text)
+    assert_true(text.find('data: {"id":"2"}').or_else(-1) > 0, text)
     assert_equal(server.handler.operations("t"), 0)
     # An operation id can be used once at a time, and DELETE stops it.
     _ = exchange(
@@ -244,7 +255,7 @@ def test_reserved_stream_queues() raises:
     var fd = connect(sys, server.port)
     send_text(sys, fd, _request("GET", "/?token=q", "text/event-stream"))
     text = receive(server, sys, fd)
-    assert_true(text.find('"id":"a","payload"') > 0, text)
+    assert_true(text.find('"id":"a","payload"').or_else(-1) > 0, text)
     sys.close(fd)
     _ = receive(server, sys, fd, 5)
 
@@ -256,27 +267,32 @@ def test_distinct_connections() raises:
     )
     assert_equal(_status(text), "200")
     assert_true(
-        text.find('event: next\ndata: {"data":{"q":"{ a }"}}\n\n') > 0, text
+        text.find('event: next\ndata: {"data":{"q":"{ a }"}}\n\n').or_else(-1)
+        > 0,
+        text,
     )
-    assert_true(text.find("event: complete\ndata:\n\n") > 0, text)
+    assert_true(text.find("event: complete\ndata:\n\n").or_else(-1) > 0, text)
     assert_true(text.endswith("0\r\n\r\n"), text)
     text = exchange(
         server,
         _request("POST", "/", "text/event-stream", body='{"query":"count:3"}'),
     )
-    assert_true(text.find('data: {"data":{"n":2}}') > 0, text)
+    assert_true(text.find('data: {"data":{"n":2}}').or_else(-1) > 0, text)
     assert_true(text.endswith("event: complete\ndata:\n\n\r\n0\r\n\r\n"), text)
     # Validation issues stream as a result.
     text = exchange(
         server,
         _request("POST", "/", "text/event-stream", body='{"query":"invalid"}'),
     )
-    assert_true(text.find('data: {"errors":[{"message":"invalid"}]}') > 0, text)
+    assert_true(
+        text.find('data: {"errors":[{"message":"invalid"}]}').or_else(-1) > 0,
+        text,
+    )
     text = exchange(
         server, _request("GET", "/?query=mutation", "text/event-stream")
     )
     assert_equal(_status(text), "405")
-    assert_true(text.find("allow: POST") > 0, text)
+    assert_true(text.find("allow: POST").or_else(-1) > 0, text)
     assert_equal(server.handler.streams(), 0)
 
 
@@ -323,8 +339,8 @@ def test_failures() raises:
     var text = exchange(
         server, _request("GET", "/?query=fail", "text/event-stream")
     )
-    assert_true(text.find('data: {"data":{}}') > 0, text)
-    assert_false(text.find("complete") > 0, text)
+    assert_true(text.find('data: {"data":{}}').or_else(-1) > 0, text)
+    assert_false(text.find("complete").or_else(-1) > 0, text)
     assert_equal(server.handler.streams(), 0)
     text = exchange(
         server, _request("GET", "/?query=raise", "text/event-stream")
@@ -332,7 +348,9 @@ def test_failures() raises:
     assert_equal(_status(text), "500")
     text = exchange(server, _request("PATCH", "/", token="x"))
     assert_equal(_status(text), "405")
-    assert_true(text.find("allow: GET, POST, PUT, DELETE") > 0, text)
+    assert_true(
+        text.find("allow: GET, POST, PUT, DELETE").or_else(-1) > 0, text
+    )
     _ = exchange(server, _request("PUT", "/", token="p"))
     text = exchange(server, _request("POST", "/", "text/html", "p"))
     assert_equal(_status(text), "406")
@@ -352,7 +370,9 @@ def test_pings() raises:
         turn += 1
     var n = sys.recv(fd, buffer.unsafe_ptr(), len(buffer))
     var text = String(unsafe_from_utf8=Span(buffer)[: max(n, 0)])
-    assert_true(text.find("\r\n3\r\n:\n\n\r\n3\r\n:\n\n\r\n") > 0, text)
+    assert_true(
+        text.find("\r\n3\r\n:\n\n\r\n3\r\n:\n\n\r\n").or_else(-1) > 0, text
+    )
     sys.close(fd)
     server.handler.ping_ms = 12000
     _ = receive(server, sys, fd, 5)
@@ -499,7 +519,7 @@ def test_edges() raises:
     text = exchange(
         server, _request("GET", "/?query=fail0", "text/event-stream")
     )
-    assert_false(text.find("event:") > 0, text)
+    assert_false(text.find("event:").or_else(-1) > 0, text)
     # Calls for connections without a stream.
     var out = List[UInt8]()
     assert_equal(server.handler.poll_body(9999, out), BodyPoll.DONE)

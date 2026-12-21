@@ -54,7 +54,7 @@ def possible_types(schema: Schema, type: Int) -> List[Int]:
     return [type]
 
 
-def field_type(schema: Schema, parent: Int, name: StringSlice) -> TypeRef:
+def field_type(schema: Schema, parent: Int, name: StringSpan) -> TypeRef:
     """Return the type of a field of a type, meta fields included, as
     Apollo `definitionFromScope`.
 

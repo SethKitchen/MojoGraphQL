@@ -445,7 +445,7 @@ def _validate_enum_definition(
     _push_empty(schema, files, index, DiagnosticKind.EMPTY_VALUE_SET, list)
 
 
-def _get_interface(schema: Schema, name: StringSlice) -> Int:
+def _get_interface(schema: Schema, name: StringSpan) -> Int:
     """Return the index of an interface type: upstream `get_interface`.
 
     Args:
@@ -462,7 +462,7 @@ def _get_interface(schema: Schema, name: StringSlice) -> Int:
     return -1
 
 
-def _implements(schema: Schema, index: Int, name: StringSlice) -> Bool:
+def _implements(schema: Schema, index: Int, name: StringSpan) -> Bool:
     """Return True when a type declares that it implements an interface.
 
     Args:
@@ -653,7 +653,7 @@ def _validate_implements_interfaces(
 
 
 def _is_subtype(
-    schema: Schema, abstract_type: StringSlice, maybe_subtype: StringSlice
+    schema: Schema, abstract_type: StringSpan, maybe_subtype: StringSpan
 ) -> Bool:
     """Return True when a type is a subtype of an abstract type: upstream
     `Schema::is_subtype`.
@@ -733,7 +733,7 @@ def _is_valid_implementation_field_type(
     return False
 
 
-def _find_input_value(document: Document, owner: Int, name: StringSlice) -> Int:
+def _find_input_value(document: Document, owner: Int, name: StringSpan) -> Int:
     """Return the argument definition of a field by name.
 
     Args:

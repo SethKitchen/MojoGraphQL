@@ -34,7 +34,7 @@ comptime FIXTURES = "tests/gql_compiler/validation_fixtures/"
 
 def _file_name(path: String) -> String:
     """Return the file name of a case path."""
-    var slash = path.find("/")
+    var slash = path.find("/").or_else(-1)
     return String(path[byte = slash + 1 :])
 
 

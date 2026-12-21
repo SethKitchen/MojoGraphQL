@@ -117,7 +117,7 @@ struct Run(Movable):
         return self.peer.read(self.session.conn)
 
     def get(
-        mut self, path: StringSlice, method: StringSlice = "GET"
+        mut self, path: StringSpan, method: StringSpan = "GET"
     ) raises -> List[Frame]:
         """Send one request on a new stream, and return the answer."""
         var id = self.session.conn.last_peer_stream + 2
@@ -268,7 +268,7 @@ comptime UPGRADE = (
 """An h2c upgrade request; its settings allow 100 streams."""
 
 
-def _parsed(text: StringSlice) raises -> Bool:
+def _parsed(text: StringSpan) raises -> Bool:
     """Whether a request head asks for the h2c upgrade."""
     var reader = RequestReader(Limits())
     reader.append(text.as_bytes())
@@ -379,7 +379,7 @@ def test_upgrade() raises:
     assert_equal(app.count, 2)
 
 
-def _no_upgrade(text: StringSlice) raises:
+def _no_upgrade(text: StringSpan) raises:
     var session = ServerSession()
     var app = App(0)
     assert_equal(session.upgrade(app, text.as_bytes()), -1)
@@ -459,7 +459,7 @@ def test_serve_transport_ends() raises:
     quiet.close(sys)
 
 
-def _fails(fault: Faults, expected: StringSlice) raises:
+def _fails(fault: Faults, expected: StringSpan) raises:
     var sys = Sys()
     var pair = loopback_pair(sys)
     send_all(sys, pair.client, _client_bytes())

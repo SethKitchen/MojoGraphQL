@@ -72,7 +72,7 @@ comptime WIDTH = 80
 
 comptime HELPERS = '''
 
-def _member(document: JsonDocument, node: Int, name: StringSlice) raises -> Int:
+def _member(document: JsonDocument, node: Int, name: StringSpan) raises -> Int:
     """Return the value of a member of an object, or -1 when it is missing."""
     if document.kind(node) != JsonKind.OBJECT:
         raise Error("expected an object with the field " + String(name))
@@ -80,7 +80,7 @@ def _member(document: JsonDocument, node: Int, name: StringSlice) raises -> Int:
 
 
 def _required(
-    document: JsonDocument, node: Int, name: StringSlice
+    document: JsonDocument, node: Int, name: StringSpan
 ) raises -> Int:
     """Return the value of a member that must be there and not be null."""
     var value = _member(document, node, name)
@@ -168,7 +168,7 @@ def _is_true(false_variables: List[String], name: StaticString) -> Bool:
 """The helpers that the generated readers call."""
 
 
-def _mojo_string(text: StringSlice) -> String:
+def _mojo_string(text: StringSpan) -> String:
     """Quote text as a Mojo string literal, with the quotes that
     `mojo format` prefers: double quotes, unless single quotes need fewer
     escapes."""
@@ -209,7 +209,7 @@ def _escaped(byte: UInt8, quote: UInt8) -> String:
     return String(unsafe_from_utf8=[byte])
 
 
-def _pieces(text: StringSlice, quote_width: Int, width: Int) -> List[String]:
+def _pieces(text: StringSpan, quote_width: Int, width: Int) -> List[String]:
     """Split text into the longest literals whose lines fit in a width.
 
     A byte is never split from its escape, and a UTF-8 sequence is never
@@ -280,7 +280,7 @@ struct _Out(Movable):
         """
         return self.text^
 
-    def line(mut self, indent: Int, text: StringSlice):
+    def line(mut self, indent: Int, text: StringSpan):
         """Write one line.
 
         Args:
@@ -296,7 +296,7 @@ struct _Out(Movable):
         """Write an empty line."""
         self.text += "\n"
 
-    def docstring(mut self, indent: Int, text: StringSlice):
+    def docstring(mut self, indent: Int, text: StringSpan):
         """Write a docstring, wrapped at the spaces of the text.
 
         Args:
@@ -326,7 +326,7 @@ struct _Out(Movable):
             self.line(indent, lines[line_index])
             line_index += 1
 
-    def string(mut self, indent: Int, head: StringSlice, text: StringSlice):
+    def string(mut self, indent: Int, head: StringSpan, text: StringSpan):
         """Write `head` and a string literal, split as `mojo format` would
         split it: on one line, in parentheses, or as pieces joined by `+`.
 
@@ -352,9 +352,9 @@ struct _Out(Movable):
     def call(
         mut self,
         indent: Int,
-        head: StringSlice,
+        head: StringSpan,
         arguments: List[String],
-        tail: StringSlice = ")",
+        tail: StringSpan = ")",
     ):
         """Write a call, laid out as `mojo format` lays it out: on one line,
         with the arguments on one line of their own, or one argument per
@@ -420,7 +420,7 @@ struct _Generator(Movable):
         """
         return self.out^.take()
 
-    def temporary(mut self, prefix: StringSlice) -> String:
+    def temporary(mut self, prefix: StringSpan) -> String:
         """Return a new local name.
 
         Args:
@@ -432,7 +432,7 @@ struct _Generator(Movable):
         self.counter += 1
         return String(prefix) + String(self.counter)
 
-    def property_name(self, name: StringSlice) -> String:
+    def property_name(self, name: StringSpan) -> String:
         """Return the Mojo name of a property.
 
         Args:
@@ -797,7 +797,7 @@ struct _Generator(Movable):
 
     # --- schema types ----------------------------------------------------
 
-    def enum(mut self, schema: Schema, type: Int):
+    def `enum`(mut self, schema: Schema, type: Int):
         """Write the struct of an enum, as upstream `EnumAsEnumBuilder`.
 
         Args:
@@ -858,7 +858,7 @@ struct _Generator(Movable):
         )
         self.out.blank()
         self.out.line(4, "@staticmethod")
-        self.out.line(4, "def safe_value_of(raw: StringSlice) -> " + name + ":")
+        self.out.line(4, "def safe_value_of(raw: StringSpan) -> " + name + ":")
         self.out.docstring(8, "Read a value; `UNKNOWN__` for another name.")
         for index in range(count):
             var value = schema.enum_values[Int(span.start) + index].name
@@ -1178,7 +1178,7 @@ def _has_possible_types(conditions: Conditions, condition: Int) -> Bool:
     return False
 
 
-def operation_struct_name(name: StringSlice, type: OperationType) -> String:
+def operation_struct_name(name: StringSpan, type: OperationType) -> String:
     """Return the struct name of an operation, as upstream semantic naming:
     the name with its operation type appended, unless it ends with it.
 
@@ -1258,7 +1258,7 @@ def generate_mojo(
             continue
         var kind = schema.types[type].kind
         if kind == TypeKind.ENUM:
-            generator.enum(schema, type)
+            generator.`enum`(schema, type)
         elif kind == TypeKind.INPUT_OBJECT:
             generator.input_object(schema, type)
 

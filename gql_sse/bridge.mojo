@@ -83,7 +83,7 @@ struct MultipartBody(BodySource):
     """The waker of each poll."""
 
     def __init__(
-        out self, var stream: AnyStream, boundary: StringSlice = "-"
+        out self, var stream: AnyStream, boundary: StringSpan = "-"
     ) raises:
         """Make a body.
 

@@ -214,7 +214,7 @@ def test_a_subscription_streams_in_batches() raises:
     sys.close(fd)
     subgraphs.stop()
     assert_equal(text.count("event: next"), 11)
-    assert_true(text.find("event: complete") > 0, text)
+    assert_true(text.find("event: complete").or_else(-1) > 0, text)
     assert_equal(server.handler.streams(), 0)
 
 

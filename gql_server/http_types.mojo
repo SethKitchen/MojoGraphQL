@@ -29,7 +29,7 @@ def _lower(byte: UInt8) -> UInt8:
     return byte + 32 if byte >= 65 and byte <= 90 else byte
 
 
-def lower_ascii(text: StringSlice) -> String:
+def lower_ascii(text: StringSpan) -> String:
     """Return text with the ASCII capital letters in lowercase.
 
     Args:
@@ -61,7 +61,7 @@ struct HeaderMap(Copyable, Movable, Sized):
         self.names = List[String]()
         self.values = List[String]()
 
-    def find(self, name: StringSlice) -> Int:
+    def find(self, name: StringSpan) -> Int:
         """Return the position of a field.
 
         Args:
@@ -83,7 +83,7 @@ struct HeaderMap(Copyable, Movable, Sized):
             index += 1
         return -1
 
-    def set(mut self, name: StringSlice, value: StringSlice):
+    def set(mut self, name: StringSpan, value: StringSpan):
         """Set a field. A field that exists keeps its position, as a
         JavaScript `Map` does.
 
@@ -98,7 +98,7 @@ struct HeaderMap(Copyable, Movable, Sized):
         self.names.append(lower_ascii(name))
         self.values.append(String(value))
 
-    def get(self, name: StringSlice) -> Optional[String]:
+    def get(self, name: StringSpan) -> Optional[String]:
         """Return the value of a field.
 
         Args:
@@ -112,7 +112,7 @@ struct HeaderMap(Copyable, Movable, Sized):
             return None
         return self.values[index].copy()
 
-    def has(self, name: StringSlice) -> Bool:
+    def has(self, name: StringSpan) -> Bool:
         """Return True if the map has a field.
 
         Args:
@@ -123,7 +123,7 @@ struct HeaderMap(Copyable, Movable, Sized):
         """
         return self.find(name) >= 0
 
-    def delete(mut self, name: StringSlice) -> Bool:
+    def delete(mut self, name: StringSpan) -> Bool:
         """Remove a field.
 
         Args:
@@ -211,7 +211,7 @@ struct HTTPGraphQLRequest(Copyable, Movable):
     var body: JsonDocument
     """The parsed JSON content; no root when there is none."""
 
-    def __init__(out self, method: StringSlice):
+    def __init__(out self, method: StringSpan):
         """Make a request with no fields, no query string and no content.
 
         Args:

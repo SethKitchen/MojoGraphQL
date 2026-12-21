@@ -57,7 +57,7 @@ from gql_http3.qpack_prefix import decode_prefix_int, decode_prefix_string
 from gql_http3.qpack_static import STATIC_TABLE_SIZE, static_name, static_value
 from gql_http3.qpack_table import DynamicTable
 
-comptime NO_LIMIT = Int.MAX
+comptime NO_LIMIT = Int.max
 """A field section size limit that never applies."""
 
 

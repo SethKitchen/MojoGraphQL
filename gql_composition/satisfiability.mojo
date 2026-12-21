@@ -120,14 +120,14 @@ def _has_untyped_fragment(text: String) -> Bool:
         Whether an inline fragment has no type condition.
     """
     var bytes = text.as_bytes()
-    var at = text.find("...")
+    var at = text.find("...").or_else(-1)
     while at >= 0:
         var index = at + 3
         while bytes[index] == 32:
             index += 1
         if bytes[index] == 123:
             return True
-        at = text.find("...", index)
+        at = text.find("...", index).or_else(-1)
     return False
 
 

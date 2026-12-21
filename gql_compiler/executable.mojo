@@ -477,7 +477,7 @@ struct ExecutableDocument(Copyable, Movable):
 
     @staticmethod
     def parse(
-        schema: Schema, text: StringSlice, name: String = "GraphQL request"
+        schema: Schema, text: StringSpan, name: String = "GraphQL request"
     ) -> Tuple[ExecutableDocument, List[BuildError], List[SyntaxError]]:
         """Parse with the recovering parser and build a document: upstream
         `parse`.
@@ -505,7 +505,7 @@ struct ExecutableDocument(Copyable, Movable):
 
     def node_name(
         self, source: Int, node: Int
-    ) -> StringSlice[origin_of(self.sources)]:
+    ) -> StringSpan[origin_of(self.sources)]:
         """Return the name of a node in one of the sources.
 
         Args:
@@ -515,13 +515,13 @@ struct ExecutableDocument(Copyable, Movable):
         Returns:
             A view of the name, or empty when the node has none.
         """
-        return rebind[StringSlice[origin_of(self.sources)]](
+        return rebind[StringSpan[origin_of(self.sources)]](
             self.sources[source].name(node)
         )
 
     def operation_name(
         self, operation: Operation
-    ) -> StringSlice[origin_of(self.sources)]:
+    ) -> StringSpan[origin_of(self.sources)]:
         """Return the name of an operation.
 
         Args:
@@ -534,7 +534,7 @@ struct ExecutableDocument(Copyable, Movable):
 
     def fragment_name(
         self, fragment: Fragment
-    ) -> StringSlice[origin_of(self.sources)]:
+    ) -> StringSpan[origin_of(self.sources)]:
         """Return the name of a fragment.
 
         Args:
@@ -582,7 +582,7 @@ struct ExecutableDocument(Copyable, Movable):
             )
         return self.operations[0]
 
-    def get_fragment(self, name: StringSlice) -> Int:
+    def get_fragment(self, name: StringSpan) -> Int:
         """Return the index of a fragment: upstream `fragments.get`.
 
         Args:
@@ -620,7 +620,7 @@ struct ExecutableDocument(Copyable, Movable):
 
     def selection_name(
         self, selection: Selection
-    ) -> StringSlice[origin_of(self.sources)]:
+    ) -> StringSpan[origin_of(self.sources)]:
         """Return the name of a field or of a spread fragment.
 
         Args:
@@ -634,7 +634,7 @@ struct ExecutableDocument(Copyable, Movable):
 
     def response_key(
         self, selection: Selection
-    ) -> StringSlice[origin_of(self.sources)]:
+    ) -> StringSpan[origin_of(self.sources)]:
         """Return the response key of a field: upstream
         `Field::response_key`.
 
@@ -648,13 +648,11 @@ struct ExecutableDocument(Copyable, Movable):
         var alias = document.child(Int(selection.node), Role.ALIAS)
         if alias == NO_NODE:
             return self.selection_name(selection)
-        return rebind[StringSlice[origin_of(self.sources)]](
-            document.text(alias)
-        )
+        return rebind[StringSpan[origin_of(self.sources)]](document.text(alias))
 
     def type_condition(
         self, selection: Selection
-    ) -> StringSlice[origin_of(self.sources)]:
+    ) -> StringSpan[origin_of(self.sources)]:
         """Return the type condition of an inline fragment.
 
         Args:
@@ -668,7 +666,7 @@ struct ExecutableDocument(Copyable, Movable):
         if condition == NO_NODE:
             # An inline fragment has no `name` child, so this is empty.
             return self.selection_name(selection)
-        return rebind[StringSlice[origin_of(self.sources)]](
+        return rebind[StringSpan[origin_of(self.sources)]](
             document.name(condition)
         )
 
@@ -797,7 +795,7 @@ struct ExecutableDocumentBuilder(Movable):
     def parse(
         mut self,
         schema: Schema,
-        text: StringSlice,
+        text: StringSpan,
         name: String = "GraphQL request",
     ):
         """Parse a document with the recovering parser and add it:

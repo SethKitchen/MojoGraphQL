@@ -1016,7 +1016,7 @@ comptime COUNTRY_QUERY = (
 """The operation of `TestNewNormalizer`."""
 
 
-def _run_normalization(remove_fragments: Bool, expected: StringSlice) raises:
+def _run_normalization(remove_fragments: Bool, expected: StringSpan) raises:
     """Upstream `runNormalization` of `TestNewNormalizer`."""
     var schema = schema_of(COUNTRY_SCHEMA)
     var document = parse(COUNTRY_QUERY)
@@ -1059,11 +1059,11 @@ def test_parse_missing_base_schema() raises:
 
 
 def run_with_definition(
-    definition: StringSlice,
-    operation: StringSlice,
-    expected: StringSlice,
-    variables: StringSlice,
-    expected_variables: StringSlice,
+    definition: StringSpan,
+    operation: StringSpan,
+    expected: StringSpan,
+    variables: StringSpan,
+    expected_variables: StringSpan,
 ) raises:
     """Normalize with the options of `TestNormalizeOperation`, and with
     `WithNormalizeDefinition`, against the SDL as a document.

@@ -58,7 +58,7 @@ struct _VariableItem(Copyable, Movable):
 
 
 def _definition_named(
-    document: Document, operation: Int, name: StringSlice
+    document: Document, operation: Int, name: StringSpan
 ) -> Int:
     """Return the variable definition of an operation with a name, or
     `NO_NODE`: `VariableDefinitionByNameAndOperation`."""

@@ -383,7 +383,11 @@ def test_default_on_error_throw_error_with_path() raises:
 def _parse_error(type: String, input: String) raises -> String:
     var result = coerce_json(type, input)
     return String(
-        result[byte = result.find("| ", 3) + 2 : result.byte_length() - 1]
+        result[
+            byte = result.find("| ", 3).or_else(-1)
+            + 2 : result.byte_length()
+            - 1
+        ]
     )
 
 

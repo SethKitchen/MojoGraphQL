@@ -140,7 +140,7 @@ struct Message(Movable):
         self.error = String()
 
 
-def parse_message(text: StringSlice) -> Message:
+def parse_message(text: StringSpan) -> Message:
     """Parse and classify one message.
 
     Args:
@@ -202,7 +202,7 @@ def parse_message(text: StringSlice) -> Message:
     return message^
 
 
-def is_integer_id(text: StringSlice) -> Bool:
+def is_integer_id(text: StringSpan) -> Bool:
     """Return whether a JSON number is an `i64` or a `u64`, as an id must be.
 
     Args:
@@ -228,7 +228,7 @@ def is_integer_id(text: StringSlice) -> Bool:
     return digits <= limit
 
 
-def result_message(id: StringSlice, result: StringSlice) -> String:
+def result_message(id: StringSpan, result: StringSpan) -> String:
     """Return the JSON text of a successful response.
 
     Args:
@@ -248,7 +248,7 @@ def result_message(id: StringSlice, result: StringSlice) -> String:
 
 
 def error_message(
-    id: StringSlice, code: ErrorCode, message: StringSlice
+    id: StringSpan, code: ErrorCode, message: StringSpan
 ) -> String:
     """Return the JSON text of an error response.
 

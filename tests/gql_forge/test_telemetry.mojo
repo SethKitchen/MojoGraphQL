@@ -99,9 +99,9 @@ def test_apply_and_insights() raises:
     assert_equal(len(back.operations), 2)
     assert_equal(len(back.recent), 4)
     var insights = insights_json(log)
-    assert_true(insights.find('"requests":4') >= 0)
+    assert_true('"requests":4' in insights)
     var empty = insights_json(empty_log())
-    assert_true(empty.find('"requests":0') >= 0)
+    assert_true('"requests":0' in empty)
     var parsed_empty = parse_telemetry_log("{}")
     assert_equal(len(parsed_empty.operations), 0)
     var messy = parse_telemetry_log(
@@ -117,12 +117,12 @@ def test_ingest() raises:
         catalog,
         TelemetryEvent("acme", "shop", "nope", "Q", "", 1, True, 0, "", 1),
     )
-    assert_true(missing.find("not in Forge") >= 0)
+    assert_true("not in Forge" in missing)
     var ok = ingest_event(
         catalog,
         TelemetryEvent("acme", "shop", "prod", "Q", "s", 5, True, 0, "", 0),
     )
-    assert_true(ok.find("accepted") >= 0)
+    assert_true("accepted" in ok)
     var log = load_log(catalog, "acme", "shop", "prod")
     assert_equal(len(log.operations), 1)
     var none = load_log(catalog, "acme", "shop", "missing")

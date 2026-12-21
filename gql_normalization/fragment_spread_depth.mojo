@@ -95,7 +95,7 @@ def _collect(
     document: Document,
     node: Int,
     depth: Int,
-    parent: StringSlice,
+    parent: StringSpan,
     nested: Bool,
     mut depths: Depths,
 ):

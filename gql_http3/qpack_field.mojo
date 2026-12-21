@@ -91,7 +91,7 @@ struct FieldList(Copyable, Movable, Sized, Writable):
         self.data.extend(value)
         self._ends.append(len(self.data))
 
-    def add_text(mut self, name: StringSlice, value: StringSlice):
+    def add_text(mut self, name: StringSpan, value: StringSpan):
         """Add a field from text.
 
         Args:
@@ -117,7 +117,7 @@ struct FieldList(Copyable, Movable, Sized, Writable):
             return 0
         return self._ends[index * 2 - 1]
 
-    def name(self, index: Int) -> Span[UInt8, origin_of(self.data)]:
+    def name(self, index: Int) -> Span[UInt8, origin_of(self.data[0])]:
         """Return the name of a field.
 
         Args:
@@ -128,7 +128,7 @@ struct FieldList(Copyable, Movable, Sized, Writable):
         """
         return Span(self.data)[self._start(index) : self._ends[index * 2]]
 
-    def value(self, index: Int) -> Span[UInt8, origin_of(self.data)]:
+    def value(self, index: Int) -> Span[UInt8, origin_of(self.data[0])]:
         """Return the value of a field.
 
         Args:
@@ -141,7 +141,7 @@ struct FieldList(Copyable, Movable, Sized, Writable):
             self._ends[index * 2] : self._ends[index * 2 + 1]
         ]
 
-    def name_text(self, index: Int) -> StringSlice[origin_of(self.data)]:
+    def name_text(self, index: Int) -> StringSpan[origin_of(self.data[0])]:
         """Return the name of a field as text.
 
         Args:
@@ -150,9 +150,9 @@ struct FieldList(Copyable, Movable, Sized, Writable):
         Returns:
             The name. The bytes are not checked for UTF-8.
         """
-        return StringSlice(unsafe_from_utf8=self.name(index))
+        return StringSpan(unsafe_from_utf8=self.name(index))
 
-    def value_text(self, index: Int) -> StringSlice[origin_of(self.data)]:
+    def value_text(self, index: Int) -> StringSpan[origin_of(self.data[0])]:
         """Return the value of a field as text.
 
         Args:
@@ -161,7 +161,7 @@ struct FieldList(Copyable, Movable, Sized, Writable):
         Returns:
             The value. The bytes are not checked for UTF-8.
         """
-        return StringSlice(unsafe_from_utf8=self.value(index))
+        return StringSpan(unsafe_from_utf8=self.value(index))
 
     def size(self) -> Int:
         """Return the field section size: the sum of the field sizes.
@@ -171,7 +171,7 @@ struct FieldList(Copyable, Movable, Sized, Writable):
         """
         return len(self.data) + self.count() * ENTRY_OVERHEAD
 
-    def find(self, name: StringSlice) -> Int:
+    def find(self, name: StringSpan) -> Int:
         """Return the index of the first field with a name.
 
         Args:

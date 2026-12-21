@@ -125,9 +125,9 @@ def test_matches_against_the_root_query() raises:
 
 def _check_types(
     mut cache: InMemoryCache,
-    supertype: StringSlice,
-    subtypes: StringSlice,
-    expected: StringSlice,
+    supertype: StringSpan,
+    subtypes: StringSpan,
+    expected: StringSpan,
 ) raises:
     """Check `fragmentMatches` of one type condition for some types.
 

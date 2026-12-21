@@ -724,7 +724,7 @@ struct FrameReader(Movable):
         """
         return self._finished and self.buffered() == 0 and self._data == 0
 
-    def payload(self) -> Span[UInt8, origin_of(self._buffer)]:
+    def payload(self) -> Span[UInt8, origin_of(self._buffer[0])]:
         """Return the payload of the frame of the last True `next`.
 
         Returns:

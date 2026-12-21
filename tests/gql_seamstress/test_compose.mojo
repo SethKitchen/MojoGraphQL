@@ -118,15 +118,12 @@ def test_compose_sources() raises:
     var out = _compose(path)
     assert_equal(out[2], "0")
     assert_true(
-        out[0].find(
-            '@join__graph(name: "products", url: "' + base + 'products")'
-        )
-        >= 0
+        '@join__graph(name: "products", url: "' + base + 'products")' in out[0]
     )
     assert_true(
-        out[0].find('@join__graph(name: "reviews", url: "http://reviews")') >= 0
+        '@join__graph(name: "reviews", url: "http://reviews")' in out[0]
     )
-    assert_true(out[0].find('@join__graph(name: "users", url: "")') >= 0)
+    assert_true('@join__graph(name: "users", url: "")' in out[0])
     var stdin = run_seamstress(
         ["supergraph", "compose", "--config", "-"],
         String(
@@ -172,7 +169,8 @@ def test_resolve_errors() raises:
         + ") for subgraph `dir`: "
         + String(
             out[1][
-                byte = out[1].find("`dir`: ") + 7 : out[1].find("\n    films")
+                byte = out[1].find("`dir`: ").or_else(-1)
+                + 7 : out[1].find("\n    films").or_else(-1)
             ]
         )
         + "\n    films: Could not find schema file (./missing.graphql) relative"
@@ -209,7 +207,7 @@ def test_composition_errors() raises:
     var expected = composition_error(compose_subgraphs(subgraphs).errors)
     var out = _compose(path)
     assert_equal(out[1], MERGING + expected.text())
-    assert_true(out[1].find("error[E029]: Encountered ") >= 0)
+    assert_true("error[E029]: Encountered " in out[1])
     assert_equal(_compose(path, "json")[0], expected.json() + "\n")
     var broken = _write(
         "syntax.yaml",
@@ -260,7 +258,7 @@ def test_configuration_errors() raises:
         " scalar is not closed\n",
     )
     var directory = _compose(DIR)
-    assert_true(directory[1].find("Failed to load the supergraph config") >= 0)
+    assert_true("Failed to load the supergraph config" in directory[1])
     var fed_one = "error[E064]: " + FEDERATION_ONE_UNSUPPORTED + "\n"
     assert_equal(
         _compose(_write("one.yaml", "federation_version: 1\nsubgraphs: {}\n"))[
@@ -295,7 +293,7 @@ def test_configuration_errors() raises:
             "=2.3.0",
         ]
     )
-    assert_equal(flag_two.stderr.find("E064"), -1)
+    assert_equal(flag_two.stderr.find("E064").or_else(-1), -1)
 
 
 def test_select_federation_version() raises:
@@ -309,12 +307,12 @@ def test_select_federation_version() raises:
         " }'\n"
     )
     var default = _compose(_write("default.yaml", subgraphs), "json")
-    assert_true(default[0].find('"federation_version":"2"') >= 0, default[0])
+    assert_true('"federation_version":"2"' in default[0], default[0])
     var pinned = _write(
         "pinned.yaml", "federation_version: =2.3.0\n" + subgraphs
     )
     var config = _compose(pinned, "json")
-    assert_true(config[0].find('"federation_version":"=2.3.0"') >= 0, config[0])
+    assert_true('"federation_version":"=2.3.0"' in config[0], config[0])
     var user = run_seamstress(
         [
             "supergraph",
@@ -327,9 +325,7 @@ def test_select_federation_version() raises:
             "json",
         ]
     )
-    assert_true(
-        user.stdout.find('"federation_version":"=2.4.0"') >= 0, user.stdout
-    )
+    assert_true('"federation_version":"=2.4.0"' in user.stdout, user.stdout)
 
 
 def test_absolute_path() raises:

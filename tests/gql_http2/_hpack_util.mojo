@@ -10,7 +10,7 @@ from gql_http2.hpack_table import DynamicTable
 from gql_http2.huffman import huffman_decode
 
 
-def hex_bytes(text: StringSlice) raises -> List[UInt8]:
+def hex_bytes(text: StringSpan) raises -> List[UInt8]:
     """Return the bytes of a hex string; spaces are skipped.
 
     Args:
@@ -73,9 +73,9 @@ def table_text(table: DynamicTable) -> String:
     var out = String()
     for index in range(table.count()):
         out += String(
-            StringSlice(unsafe_from_utf8=table.name(index)),
+            StringSpan(unsafe_from_utf8=table.name(index)),
             ": ",
-            StringSlice(unsafe_from_utf8=table.value(index)),
+            StringSpan(unsafe_from_utf8=table.value(index)),
             "\n",
         )
     out += String("size ", table.size())

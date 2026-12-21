@@ -185,20 +185,20 @@ struct Peer(Movable):
     ](
         mut self,
         mut server: Server[W, H],
-        path: StringSlice = "/graphql",
+        path: StringSpan = "/graphql",
         protocols: List[String] = [],
     ) raises:
         """Send the handshake and take the 101 answer."""
         self.send(client_request("x", path, KEY, protocols))
         self.pump(server)
         var text = self.text()
-        var end = text.find("\r\n\r\n")
+        var end = text.find("\r\n\r\n").or_else(-1)
         if not text.startswith("HTTP/1.1 101") or end < 0:
             raise Error("no upgrade: " + text)
         var rest = List[UInt8](Span(self.data)[end + 4 :])
         self.data = rest^
 
-    def send_ws_text(mut self, text: StringSlice) raises:
+    def send_ws_text(mut self, text: StringSpan) raises:
         self.ws.send_text(text)
         self.flush_ws()
 

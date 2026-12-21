@@ -48,7 +48,7 @@ from _helpers import (
 )
 
 
-def _seeded(seed: StringSlice) raises -> InMemoryCache:
+def _seeded(seed: StringSpan) raises -> InMemoryCache:
     """Return a cache restored from a normalized seed."""
     var cache = InMemoryCache()
     cache.restore(json(seed))
@@ -340,8 +340,8 @@ def test_read_query_supports_return_partial_data() raises:
 
 def _fragment_text(
     mut cache: InMemoryCache,
-    fragment: StringSlice,
-    id: StringSlice,
+    fragment: StringSpan,
+    id: StringSpan,
     partial: Bool = False,
 ) raises -> String:
     """Return the `readFragment` result as JSON text, or `null`."""
@@ -388,7 +388,7 @@ def read_client_only(
     return _present(options, "also here")
 
 
-def _present(mut options: FieldFunctionOptions, text: StringSlice) -> Int:
+def _present(mut options: FieldFunctionOptions, text: StringSpan) -> Int:
     """Return a new object `{ present: text }`."""
     ref values = options.cache[].values
     var members = List[Member]()
@@ -664,7 +664,7 @@ def _map_items(
     return values.add_array(items)
 
 
-def _diff_text(mut cache: InMemoryCache, query: StringSlice) raises -> String:
+def _diff_text(mut cache: InMemoryCache, query: StringSpan) raises -> String:
     """Return a diff as `complete result missing` text."""
     var diff = cache.diff(gql(query))
     var text = String(diff.complete) + " " + text_of(diff.result.value())

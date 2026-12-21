@@ -40,7 +40,7 @@ comptime APOLLO_MULTIPART_HTTP_CONTENT_TYPE = (
 """The content type of an Apollo multipart HTTP stream."""
 
 
-def _append(mut out: List[UInt8], text: StringSlice):
+def _append(mut out: List[UInt8], text: StringSpan):
     """Append the bytes of a text."""
     out.extend(text.as_bytes())
 

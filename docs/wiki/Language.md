@@ -31,7 +31,7 @@ Each function returns a `Document`, and raises a `GraphQLError` for a syntax err
 | Function | graphql-js | Root of the result |
 | --- | --- | --- |
 | `parse(source: Source, options)` | `parse` | A `Document` node |
-| `parse(text: StringSlice, options)` | `parse` | A `Document` node |
+| `parse(text: StringSpan, options)` | `parse` | A `Document` node |
 | `parse_value(text, options)` | `parseValue` | A value node, which can hold variables |
 | `parse_const_value(text, options)` | `parseConstValue` | A value node without variables |
 | `parse_type(text, options)` | `parseType` | A `NamedType`, `ListType` or `NonNullType` node |
@@ -101,7 +101,7 @@ Each child has a `Role`, which is the graphql-js property of its parent that it 
 | `definitions()` | The definitions of the root `Document` node |
 | `named_type(node)` | The name under the list and non-null wrappers of a type reference |
 
-`text` and `name` return a `StringSlice` into the source, without a copy. `string_value` and `description` decode on each call, and return a new `String`.
+`text` and `name` return a `StringSpan` into the source, without a copy. `string_value` and `description` decode on each call, and return a new `String`.
 
 ```mojo
 from gql_language.ast import Role

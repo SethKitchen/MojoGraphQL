@@ -107,7 +107,7 @@ struct DirectiveLocation(Equatable, ImplicitlyCopyable, Writable):
         return materialize[_NAMES]()[Int(self.value)]
 
     @staticmethod
-    def from_name(name: StringSlice) -> Int:
+    def from_name(name: StringSpan) -> Int:
         """Return the index of the location with a name.
 
         Args:

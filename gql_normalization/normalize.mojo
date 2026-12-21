@@ -200,7 +200,7 @@ struct OperationNormalizer(Copyable, Movable):
         self,
         mut operation: Document,
         schema: Schema,
-        name: StringSlice,
+        name: StringSpan,
         mut variables: String,
     ) raises:
         """Normalize the operation with a name: `NormalizeNamedOperation`.
@@ -224,7 +224,7 @@ struct OperationNormalizer(Copyable, Movable):
         self,
         mut operation: Document,
         schema: Schema,
-        name: StringSlice,
+        name: StringSpan,
         mut variables: String,
         run_options: RunOptions,
     ) raises -> Optional[NormalizationResult]:
@@ -286,7 +286,7 @@ struct OperationNormalizer(Copyable, Movable):
         self,
         mut operation: Document,
         schema: Schema,
-        name: StringSlice,
+        name: StringSpan,
         mut variables: String,
         run_options: RunOptions,
         mut result: NormalizationResult,
@@ -380,7 +380,7 @@ struct OperationNormalizer(Copyable, Movable):
         self,
         mut operation: Document,
         mut definition: Document,
-        name: StringSlice,
+        name: StringSpan,
         mut variables: String,
     ) raises:
         """Normalize the operation with a name against an SDL document:
@@ -465,7 +465,7 @@ def normalize_operation(
 def normalize_named_operation(
     mut operation: Document,
     schema: Schema,
-    name: StringSlice,
+    name: StringSpan,
     mut variables: String,
 ) raises:
     """Normalize the operation with a name, and remove the rest:

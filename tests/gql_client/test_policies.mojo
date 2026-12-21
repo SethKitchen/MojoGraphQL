@@ -75,7 +75,7 @@ comptime BOOK = (
 """The `theInformationBookData` of upstream."""
 
 
-def _key_cache(spec: StringSlice) raises -> InMemoryCache:
+def _key_cache(spec: StringSpan) raises -> InMemoryCache:
     """A cache whose `Book` policy has `keyFields` from JSON text."""
     var config = InMemoryCacheConfig()
     var book = TypePolicy()

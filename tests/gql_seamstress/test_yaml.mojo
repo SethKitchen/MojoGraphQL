@@ -184,7 +184,7 @@ def test_flow_and_json() raises:
         )
     assert_equal(_json('  {"a": [1, {"b": null}]}'), '{"a":[1,{"b":null}]}')
     assert_equal(_json("[true]"), "[true]")
-    assert_true(_error('{"a": }').find("line 1") >= 0)
+    assert_true("line 1" in _error('{"a": }'))
 
 
 def test_structure_errors() raises:

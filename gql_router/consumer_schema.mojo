@@ -180,7 +180,7 @@ enum __DirectiveLocation {
 scalars, and the introspection types."""
 
 
-def _is_stripped_directive(name: StringSlice) -> Bool:
+def _is_stripped_directive(name: StringSpan) -> Bool:
     """Return True if a directive is one of upstream `DIRECTIVES_TO_STRIP`."""
     var names: List[StaticString] = [
         "join__type",
@@ -209,7 +209,7 @@ def _is_stripped_directive(name: StringSlice) -> Bool:
     return False
 
 
-def _is_stripped_definition(name: StringSlice) -> Bool:
+def _is_stripped_definition(name: StringSpan) -> Bool:
     """Return True if a type is one of upstream `DEFINITIONS_TO_STRIP`."""
     var names: List[StaticString] = [
         "link__Purpose",
@@ -438,7 +438,7 @@ def _query_type_name(document: Document) raises -> String:
     raise Error("Query type not found in schema")
 
 
-def _find(document: Document, kind: Kind, name: StringSlice) -> Int:
+def _find(document: Document, kind: Kind, name: StringSpan) -> Int:
     """Return the first definition of a kind and a name, or `NO_NODE`."""
     var definition = document.first_child(document.root)
     while definition != NO_NODE:

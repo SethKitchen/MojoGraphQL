@@ -17,7 +17,7 @@ from gql_http.random import random_u64
 from gql_language.scan import string_from_utf8
 
 
-def is_valid_slug(name: StringSlice) -> Bool:
+def is_valid_slug(name: StringSpan) -> Bool:
     """Return True for an organization, graph or variant name.
 
     Args:
@@ -41,7 +41,7 @@ def is_valid_slug(name: StringSlice) -> Bool:
     return True
 
 
-def is_valid_endpoint_url(url: StringSlice) -> Bool:
+def is_valid_endpoint_url(url: StringSpan) -> Bool:
     """Return True for a customer graph URL that Forge can record.
 
     Live pulls use `http://` only. A customer can still register
@@ -60,7 +60,7 @@ def is_valid_endpoint_url(url: StringSlice) -> Bool:
     return False
 
 
-def is_http_endpoint(url: StringSlice) -> Bool:
+def is_http_endpoint(url: StringSpan) -> Bool:
     """Return True when Forge can pull the schema over `gql_http`.
 
     Args:
@@ -72,7 +72,7 @@ def is_http_endpoint(url: StringSlice) -> Bool:
     return url.startswith("http://") and url.byte_length() > 7
 
 
-def slug_error(kind: StringSlice, name: StringSlice) -> String:
+def slug_error(kind: StringSpan, name: StringSpan) -> String:
     """Return the error for a slug that is not valid.
 
     Args:
@@ -92,7 +92,7 @@ def slug_error(kind: StringSlice, name: StringSlice) -> String:
     )
 
 
-def endpoint_error(url: StringSlice) -> String:
+def endpoint_error(url: StringSpan) -> String:
     """Return the error for an endpoint URL that is not valid.
 
     Args:
@@ -108,7 +108,7 @@ def endpoint_error(url: StringSlice) -> String:
     )
 
 
-def ascii_lower(text: StringSlice) -> String:
+def ascii_lower(text: StringSpan) -> String:
     """Return ASCII letters in lowercase. Other bytes stay the same.
 
     Args:
@@ -126,7 +126,7 @@ def ascii_lower(text: StringSlice) -> String:
     return string_from_utf8(Span(bytes))
 
 
-def contains_folded(haystack: StringSlice, needle: StringSlice) -> Bool:
+def contains_folded(haystack: StringSpan, needle: StringSpan) -> Bool:
     """Return True when `haystack` holds `needle`, ASCII case folded.
 
     Args:
@@ -138,7 +138,7 @@ def contains_folded(haystack: StringSlice, needle: StringSlice) -> Bool:
     """
     if needle.byte_length() == 0:
         return False
-    return ascii_lower(haystack).find(ascii_lower(needle)) >= 0
+    return ascii_lower(needle) in ascii_lower(haystack)
 
 
 def hex16(value: UInt64) -> String:
@@ -189,7 +189,7 @@ def sort_strings(mut names: List[String]):
         i += 1
 
 
-def _less(left: StringSlice, right: StringSlice) -> Bool:
+def _less(left: StringSpan, right: StringSpan) -> Bool:
     """Return True when `left` is before `right` in byte order.
 
     Args:

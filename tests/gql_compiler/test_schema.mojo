@@ -34,7 +34,7 @@ from std.testing import (
 )
 
 
-def _errors(text: StringSlice) raises -> List[String]:
+def _errors(text: StringSpan) raises -> List[String]:
     var builder = SchemaBuilder()
     builder.parse(text)
     var result = builder^.build_inner()
@@ -44,7 +44,7 @@ def _errors(text: StringSlice) raises -> List[String]:
     return out^
 
 
-def _build(text: StringSlice) raises -> Schema:
+def _build(text: StringSpan) raises -> Schema:
     var builder = SchemaBuilder()
     builder.parse(text)
     return builder^.build()

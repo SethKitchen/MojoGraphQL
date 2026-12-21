@@ -109,7 +109,7 @@ def default_options() -> CliOptions:
     )
 
 
-def _split_flag(arg: StringSlice) -> Tuple[String, Optional[String]]:
+def _split_flag(arg: StringSpan) -> Tuple[String, Optional[String]]:
     """Split `--flag=value` or return the flag alone.
 
     Args:
@@ -119,7 +119,7 @@ def _split_flag(arg: StringSlice) -> Tuple[String, Optional[String]]:
         The flag and an optional attached value.
     """
     var text = String(arg)
-    var eq = text.find("=")
+    var eq = text.find("=").or_else(-1)
     if eq < 0:
         return (text, None)
     return (String(text[byte=:eq]), String(text[byte = eq + 1 :]))
@@ -196,7 +196,7 @@ def parse_cli(args: List[String]) -> CliOptions:
     return options^
 
 
-def parse_host(text: StringSlice) -> Optional[IPv4Address]:
+def parse_host(text: StringSpan) -> Optional[IPv4Address]:
     """Read an IPv4 address.
 
     Args:

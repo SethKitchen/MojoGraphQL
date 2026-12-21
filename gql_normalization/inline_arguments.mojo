@@ -213,7 +213,7 @@ struct _Walk(Movable):
         document: Document,
         argument: Int,
         ancestor: Kind,
-        ancestor_name: StringSlice,
+        ancestor_name: StringSpan,
     ) raises:
         """Visit an argument: `EnterArgument`."""
         var value_kind = document.kind(document.child(argument, Role.VALUE))

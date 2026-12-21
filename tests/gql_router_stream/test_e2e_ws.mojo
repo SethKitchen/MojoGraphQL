@@ -38,7 +38,7 @@ comptime WS_SUBGRAPH = (
 
 def _subscribe(mut client: TransportClient, query: String) raises -> String:
     var body = graphql_body(query)
-    return client.subscribe(StringSlice(unsafe_from_utf8=Span(body)))
+    return client.subscribe(StringSpan(unsafe_from_utf8=Span(body)))
 
 
 def test_query_over_websocket() raises:

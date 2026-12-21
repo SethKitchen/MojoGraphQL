@@ -42,7 +42,7 @@ def _hex(text: StaticString) -> List[UInt8]:
     return out^
 
 
-def _encode(text: StringSlice) -> List[UInt8]:
+def _encode(text: StringSpan) -> List[UInt8]:
     var out = List[UInt8]()
     huffman_encode(text.as_bytes(), out)
     return out^

@@ -348,21 +348,21 @@ struct _Validator:
                     + "."
                 )
 
-    def validate_union(mut self, state: SubgraphState, union: TypeState):
+    def validate_union(mut self, state: SubgraphState, union_type: TypeState):
         """Check the members of a union type, as upstream
         `validateUnionMembers`."""
-        if len(union.members) == 0:
+        if len(union_type.members) == 0:
             self.report(
                 "Union type "
-                + union.name
+                + union_type.name
                 + " must define one or more member types."
             )
-        for ref member in union.members.items:
+        for ref member in union_type.members.items:
             var found = state.find_type(member)
             if found == -1 or state.types[found].kind != TypeKind.OBJECT:
                 self.report(
                     "Union type "
-                    + union.name
+                    + union_type.name
                     + " can only include Object types, it cannot include "
                     + member
                     + "."
@@ -554,7 +554,7 @@ def _is_required(value: InputValueState) -> Bool:
     return _is_non_null(value.type) and not value.default_value
 
 
-def _is_int32(text: StringSlice) -> Bool:
+def _is_int32(text: StringSpan) -> Bool:
     """Return True for the text of an integer in the 32-bit range."""
     var bytes = text.as_bytes()
     var negative = len(bytes) > 0 and bytes[0] == UInt8(ord("-"))
@@ -571,7 +571,7 @@ def _is_int32(text: StringSlice) -> Bool:
     return value <= 2147483647
 
 
-def _parses_as_scalar(name: String, kind: Kind, text: StringSlice) -> Bool:
+def _parses_as_scalar(name: String, kind: Kind, text: StringSpan) -> Bool:
     """Return True when graphql-js 16 `parseLiteral` of a specified scalar
     accepts a literal."""
     if name == "Int":

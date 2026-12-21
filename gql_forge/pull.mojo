@@ -84,7 +84,7 @@ def read_introspection_sdl(status: Int, var body: List[UInt8]) raises -> String:
 
 
 def store_schema_sdl(
-    mut catalog: Catalog, mut variant: Variant, sdl: StringSlice
+    mut catalog: Catalog, mut variant: Variant, sdl: StringSpan
 ) raises -> Int:
     """Validate SDL and write it as the next snapshot of a variant.
 
@@ -165,10 +165,10 @@ def record_pull_error(
 
 def upload_schema(
     mut catalog: Catalog,
-    org: StringSlice,
-    graph: StringSlice,
-    name: StringSlice,
-    sdl: StringSlice,
+    org: StringSpan,
+    graph: StringSpan,
+    name: StringSpan,
+    sdl: StringSpan,
 ) raises -> String:
     """Store uploaded SDL as the current snapshot of a variant.
 
@@ -213,9 +213,9 @@ def upload_schema(
 
 def pull_variant(
     mut catalog: Catalog,
-    org: StringSlice,
-    graph: StringSlice,
-    name: StringSlice,
+    org: StringSpan,
+    graph: StringSpan,
+    name: StringSpan,
     timeout_ms: Int = 5000,
 ) raises -> String:
     """Pull the schema of a variant from its customer endpoint.

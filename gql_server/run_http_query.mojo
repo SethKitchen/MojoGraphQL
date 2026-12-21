@@ -246,7 +246,7 @@ def _decode(text: Span[UInt8, _]) -> String:
     return String(from_utf8_lossy=out)
 
 
-def search_params(search: StringSlice) -> List[SearchParam]:
+def search_params(search: StringSpan) -> List[SearchParam]:
     """Read a query string: WHATWG `new URLSearchParams(search)`.
 
     Args:
@@ -365,7 +365,7 @@ def _is_document(json: JsonDocument, node: Int) -> Bool:
 
 
 def _once(
-    params: List[SearchParam], name: StringSlice
+    params: List[SearchParam], name: StringSpan
 ) raises ServerError -> Optional[String]:
     """Upstream `searchParamIfSpecifiedOnce`."""
     var found = Optional[String](None)
@@ -382,7 +382,7 @@ def _once(
 
 
 def _json_once(
-    params: List[SearchParam], name: StringSlice, mut json: JsonDocument
+    params: List[SearchParam], name: StringSpan, mut json: JsonDocument
 ) raises ServerError -> Int:
     """Upstream `jsonParsedSearchParamIfSpecifiedOnce`: the parsed object
     in `json`, or `NO_JSON`."""
@@ -430,7 +430,7 @@ def _get_request(
     return out^
 
 
-def initial_has_next(text: StringSlice) -> Bool:
+def initial_has_next(text: StringSpan) -> Bool:
     """Read the `hasNext` member of the JSON text of an initial result.
 
     Args:

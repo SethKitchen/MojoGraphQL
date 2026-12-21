@@ -405,9 +405,10 @@ def enter_directive_definition(mut context: SubgraphContext, node: Int) raises:
             )
             ref argument = state.types[at.type].input_fields[at.field]
             argument.type = print_node(document, type_node)
-            argument.kind = state.argument_kind(
+            var next_kind = state.argument_kind(
                 String(document.name(named_type_node(document, type_node)))
             )
+            argument.kind = next_kind^
             var default = document.child(child, Role.DEFAULT_VALUE)
             if default != NO_NODE:
                 argument.default_value = _printed_const(document, default)

@@ -261,7 +261,7 @@ struct JsonDocument(Copyable, Movable):
             current = self.next(current)
         return out^
 
-    def text(self, node: Int) -> StringSlice[origin_of(self.bytes)]:
+    def text(self, node: Int) -> StringSpan[origin_of(self.bytes[0])]:
         """Return a scalar's stored text.
 
         That is the source text of a number, and the text between the
@@ -279,9 +279,9 @@ struct JsonDocument(Copyable, Movable):
         if found.kind.value >= JsonKind.ARRAY.value:
             start = 0
             end = 0
-        return StringSlice(unsafe_from_utf8=Span(self.bytes)[start:end])
+        return StringSpan(unsafe_from_utf8=Span(self.bytes)[start:end])
 
-    def raw_key(self, node: Int) -> StringSlice[origin_of(self.bytes)]:
+    def raw_key(self, node: Int) -> StringSpan[origin_of(self.bytes[0])]:
         """Return a member's stored key text, escapes not decoded.
 
         Args:
@@ -291,7 +291,7 @@ struct JsonDocument(Copyable, Movable):
             A view of the key; empty for an array item.
         """
         var found = self._node(node)
-        return StringSlice(
+        return StringSpan(
             unsafe_from_utf8=Span(self.bytes)[
                 Int(found.key_start) : Int(found.key_end)
             ]
@@ -315,7 +315,7 @@ struct JsonDocument(Copyable, Movable):
         decode_string(Span(self.bytes), start, end, out)
         return String(unsafe_from_utf8=out)
 
-    def key_equals(self, node: Int, key: StringSlice) -> Bool:
+    def key_equals(self, node: Int, key: StringSpan) -> Bool:
         """Return True if a member's decoded key equals some text.
 
         Args:
@@ -329,7 +329,7 @@ struct JsonDocument(Copyable, Movable):
             return self.raw_key(node) == key
         return self.key(node) == key
 
-    def find(self, node: Int, key: StringSlice) -> Int:
+    def find(self, node: Int, key: StringSpan) -> Int:
         """Return the last member of an object with a key.
 
         The search is linear. For many lookups in a large object, build a
@@ -350,7 +350,7 @@ struct JsonDocument(Copyable, Movable):
             current = self.next(current)
         return found
 
-    def get(self, node: Int, key: StringSlice) raises JsonError -> Int:
+    def get(self, node: Int, key: StringSpan) raises JsonError -> Int:
         """Return the last member of an object with a key.
 
         Args:
@@ -547,7 +547,7 @@ struct JsonDocument(Copyable, Movable):
         write_number(text, value)
         return self._add_text(JsonKind.NUMBER, FLAG_CANONICAL, Span(text))
 
-    def add_number(mut self, text: StringSlice) raises JsonError -> Int:
+    def add_number(mut self, text: StringSpan) raises JsonError -> Int:
         """Add a number from its JSON text, with no parent.
 
         The text is kept exactly, as a parsed number keeps it.
@@ -568,7 +568,7 @@ struct JsonDocument(Copyable, Movable):
         var flags = FLAG_CANONICAL if is_canonical_number(bytes) else UInt8(0)
         return self._add_text(JsonKind.NUMBER, flags, bytes)
 
-    def add_string(mut self, text: StringSlice) -> Int:
+    def add_string(mut self, text: StringSpan) -> Int:
         """Add a string, with no parent.
 
         Args:
@@ -604,7 +604,7 @@ struct JsonDocument(Copyable, Movable):
         """
         _link(self.nodes, parent, child)
 
-    def add_member(mut self, parent: Int, key: StringSlice, child: Int):
+    def add_member(mut self, parent: Int, key: StringSpan, child: Int):
         """Make a value the last member of an object, with a key.
 
         Args:
@@ -721,7 +721,7 @@ struct JsonObjectIndex(Movable):
             self.slots[slot] = Int32(current)
             current = document.next(current)
 
-    def _slot(self, document: JsonDocument, key: StringSlice) -> Int:
+    def _slot(self, document: JsonDocument, key: StringSpan) -> Int:
         """Return the slot that holds a key, or the empty slot for it."""
         var mask = len(self.slots) - 1
         var slot = Int(_hash(key.as_bytes())) & mask
@@ -731,7 +731,7 @@ struct JsonObjectIndex(Movable):
                 return slot
             slot = (slot + 1) & mask
 
-    def find(self, document: JsonDocument, key: StringSlice) -> Int:
+    def find(self, document: JsonDocument, key: StringSpan) -> Int:
         """Return the last member of the object with a key.
 
         Args:

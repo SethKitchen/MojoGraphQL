@@ -808,7 +808,7 @@ struct OverlapState(Movable):
         if self._field_key(schema, document, node, parent, key):
             var id = self._shape_ids.__len__()
             var found = self._shape_ids.find_or_insert(
-                -1, StringSlice(unsafe_from_utf8=Span(key)), id
+                -1, StringSpan(unsafe_from_utf8=Span(key)), id
             )
             shape = id if found == NOT_FOUND else found
         self._node_shape[node] = Int32(shape)
@@ -1060,7 +1060,7 @@ def _same_text_arguments(document: Document, node1: Int, node2: Int) -> Bool:
     return argument1 == argument2
 
 
-def _append(mut key: List[UInt8], text: StringSlice):
+def _append(mut key: List[UInt8], text: StringSpan):
     """Append text to a class key."""
     key.extend(text.as_bytes())
 

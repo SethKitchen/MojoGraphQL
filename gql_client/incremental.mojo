@@ -178,7 +178,7 @@ struct StreamInfo(Boolable, Copyable, Movable):
         self.entries[key] = entry
 
 
-def path_key_append(mut key: String, segment: StringSlice, is_index: Bool):
+def path_key_append(mut key: String, segment: StringSpan, is_index: Bool):
     """Add one segment to a path key.
 
     Args:
@@ -272,7 +272,7 @@ def has_directives(
     return len(left) < unique
 
 
-def _argument(document: Document, directive: Int, name: StringSlice) -> Int:
+def _argument(document: Document, directive: Int, name: StringSpan) -> Int:
     """Return the first argument of a directive that has a name."""
     var argument = document.child(directive, Role.ARGUMENT)
     while argument != NO_AST_NODE:
@@ -337,7 +337,7 @@ def add_defer_fragment_labels(document: Document) -> Document:
 
 
 def prepare_accept(
-    document: Document, accept: List[String], value: StringSlice
+    document: Document, accept: List[String], value: StringSpan
 ) -> List[String]:
     """Return the `accept` values of a request, as `prepareRequest`.
 
@@ -646,7 +646,7 @@ def _id_text(chunk: JsonDocument, node: Int) -> String:
     return String(chunk.text(id))
 
 
-def _items(chunk: JsonDocument, node: Int, key: StringSlice) -> List[Int]:
+def _items(chunk: JsonDocument, node: Int, key: StringSpan) -> List[Int]:
     """Return the items of an array member, or none when the member is
     not an array."""
     var out = List[Int]()

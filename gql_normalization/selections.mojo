@@ -77,7 +77,7 @@ comptime SetVisitor = def(
 
 
 @always_inline
-def _index_of(names: List[String], name: StringSlice) -> Int:
+def _index_of(names: List[String], name: StringSpan) -> Int:
     """Return the index of a name in a list, or -1."""
     var index = 0
     while index < len(names):
@@ -106,7 +106,7 @@ def add_typename_placeholder(mut document: Document, selection_set: Int):
     _ = document.add_name(field, Role.NAME, "__typename")
 
 
-def remove_operation_definitions(mut document: Document, name: StringSlice):
+def remove_operation_definitions(mut document: Document, name: StringSpan):
     """Remove each operation whose name is not `name`:
     `removeOperationDefinitions`.
 
@@ -127,7 +127,7 @@ def remove_operation_definitions(mut document: Document, name: StringSlice):
 
 
 def variable_boolean(
-    document: Document, variables: String, name: StringSlice
+    document: Document, variables: String, name: StringSpan
 ) -> Tuple[Bool, Bool]:
     """Return the boolean value of a variable: `GetVariableBooleanValue`.
 
@@ -555,7 +555,7 @@ def directive_include_skip_with_defer(
 
 
 @always_inline
-def _fragment_definition(document: Document, name: StringSlice) -> Int:
+def _fragment_definition(document: Document, name: StringSpan) -> Int:
     """Return the first fragment definition with a name, or `NO_NODE`."""
     var pending_4 = document.first_child(document.root)
     while pending_4 != NO_NODE:
@@ -836,7 +836,7 @@ def _could_inline(
 
 @always_inline
 def _object_implements(
-    schema: Schema, type: Int, interface: StringSlice
+    schema: Schema, type: Int, interface: StringSpan
 ) -> Bool:
     """Return True if an object type declares an interface by name:
     `TypeDefinitionContainsImplementsInterface`."""

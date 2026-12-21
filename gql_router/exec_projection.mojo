@@ -291,7 +291,7 @@ struct _Projector[
         self.out = out_state
 
     @always_inline
-    def put(self, text: StringSlice):
+    def put(self, text: StringSpan):
         """Append text to the response.
 
         Args:

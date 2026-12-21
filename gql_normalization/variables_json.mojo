@@ -30,7 +30,7 @@ struct Member(ImplicitlyCopyable, Movable):
     var value_end: Int
     """The offset after the last byte of the value."""
 
-    def key(self, text: StringSlice) -> StringSlice[text.origin]:
+    def key(self, text: StringSpan) -> StringSpan[text.origin]:
         """Return the key, without the quotes.
 
         Args:
@@ -41,7 +41,7 @@ struct Member(ImplicitlyCopyable, Movable):
         """
         return text[byte = self.key_start + 1 : self.key_end - 1]
 
-    def value(self, text: StringSlice) -> StringSlice[text.origin]:
+    def value(self, text: StringSpan) -> StringSpan[text.origin]:
         """Return the raw value.
 
         Args:
@@ -52,7 +52,7 @@ struct Member(ImplicitlyCopyable, Movable):
         """
         return text[byte = self.value_start : self.value_end]
 
-    def is_string(self, text: StringSlice) -> Bool:
+    def is_string(self, text: StringSpan) -> Bool:
         """Return True if the value is a string.
 
         Args:
@@ -137,7 +137,7 @@ def value_end(data: Span[UInt8, _], position: Int) -> Int:
     return at
 
 
-def members(text: StringSlice) -> List[Member]:
+def members(text: StringSpan) -> List[Member]:
     """Return the members of the top-level object of a JSON text.
 
     Args:
@@ -166,7 +166,7 @@ def members(text: StringSlice) -> List[Member]:
     return out^
 
 
-def top_level_member(text: StringSlice, name: StringSlice) -> Int:
+def top_level_member(text: StringSpan, name: StringSpan) -> Int:
     """Return the index of the last top-level member with a key, or -1.
 
     `jsonparser.Get` returns the first match; a JSON object with two equal
@@ -189,7 +189,7 @@ def top_level_member(text: StringSlice, name: StringSlice) -> Int:
 
 
 def _replace_member(
-    text: String, found: List[Member], name: StringSlice, raw: StringSlice
+    text: String, found: List[Member], name: StringSpan, raw: StringSpan
 ) -> Int:
     """Return the index of the member with a key, or -1."""
     var index = 0
@@ -200,7 +200,7 @@ def _replace_member(
     return -1
 
 
-def _with_value(text: String, member: Member, raw: StringSlice) -> String:
+def _with_value(text: String, member: Member, raw: StringSpan) -> String:
     """Return the text with the value of a member replaced."""
     return (
         String(text[byte = : member.value_start])
@@ -209,7 +209,7 @@ def _with_value(text: String, member: Member, raw: StringSlice) -> String:
     )
 
 
-def set_raw(text: String, name: StringSlice, raw: StringSlice) -> String:
+def set_raw(text: String, name: StringSpan, raw: StringSpan) -> String:
     """Set a top-level member to a raw JSON value: `sjson.SetRawBytes` of
     sjson v1.0.4, the version that the graphql-go-tools workspace pins.
 
@@ -239,7 +239,7 @@ def set_raw(text: String, name: StringSlice, raw: StringSlice) -> String:
     return "{" + entry + String(text[byte = open + 1 :])
 
 
-def jsonparser_set(text: String, name: StringSlice, raw: StringSlice) -> String:
+def jsonparser_set(text: String, name: StringSpan, raw: StringSpan) -> String:
     """Set a member of an object to a raw JSON value: `jsonparser.Set`.
 
     A member that exists gets the new value in place. A new member goes at
@@ -263,11 +263,12 @@ def jsonparser_set(text: String, name: StringSlice, raw: StringSlice) -> String:
         close -= 1
     var entry = '"' + String(name) + '":' + String(raw)
     if len(found) > 0:
-        entry = "," + entry
+        var next_entry = "," + entry
+        entry = next_entry^
     return String(text[byte=:close]) + entry + String(text[byte=close:])
 
 
-def delete_member(text: String, name: StringSlice) -> String:
+def delete_member(text: String, name: StringSpan) -> String:
     """Delete a top-level member: `sjson.DeleteBytes` of sjson v1.0.4.
 
     A member after the first goes with the comma before it. The first
@@ -300,7 +301,7 @@ def delete_member(text: String, name: StringSlice) -> String:
     return String(text[byte=:start]) + String(text[byte=end:])
 
 
-def json_kind(text: StringSlice) -> UInt8:
+def json_kind(text: StringSpan) -> UInt8:
     """Return the first byte of a JSON value, which names its kind.
 
     Args:
@@ -317,7 +318,7 @@ def json_kind(text: StringSlice) -> UInt8:
     return data[at]
 
 
-def elements(text: StringSlice) -> List[Tuple[Int, Int]]:
+def elements(text: StringSpan) -> List[Tuple[Int, Int]]:
     """Return the byte ranges of the elements of a JSON array.
 
     Args:
@@ -342,7 +343,7 @@ def elements(text: StringSlice) -> List[Tuple[Int, Int]]:
     return out^
 
 
-def set_path(text: String, path: List[String], raw: StringSlice) -> String:
+def set_path(text: String, path: List[String], raw: StringSpan) -> String:
     """Set the value at a path of keys and indexes: `sjson.SetRawBytes` with
     a dotted path.
 
@@ -361,7 +362,7 @@ def set_path(text: String, path: List[String], raw: StringSlice) -> String:
     return _set_path(text, path, 0, raw)
 
 
-def _parse_index(text: StringSlice) -> Int:
+def _parse_index(text: StringSpan) -> Int:
     """Return a decimal index, or -1 for a text that is not one."""
     var data = text.as_bytes()
     if len(data) == 0:
@@ -378,7 +379,7 @@ def _parse_index(text: StringSlice) -> Int:
 
 
 def _set_path(
-    text: String, path: List[String], depth: Int, raw: StringSlice
+    text: String, path: List[String], depth: Int, raw: StringSpan
 ) -> String:
     """Set the value at `path[depth:]` inside `text`."""
     if depth == len(path):

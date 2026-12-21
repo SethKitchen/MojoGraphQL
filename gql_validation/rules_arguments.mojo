@@ -165,7 +165,7 @@ def known_directives(
 
 
 def _is_unique_directive(
-    walk: Walk, schema: Schema, document: Document, name: StringSlice
+    walk: Walk, schema: Schema, document: Document, name: StringSpan
 ) -> Bool:
     """Return True for a known directive that is not repeatable."""
     var definition = walk.doc_directive(name)
@@ -217,7 +217,7 @@ def unique_directives_per_location(
         directive = document.next_with_role(directive)
 
 
-def _scope(mut walk: Walk, kind: Int, name: StringSlice) -> Int:
+def _scope(mut walk: Walk, kind: Int, name: StringSpan) -> Int:
     """Return the id of a type or directive name's directive scope."""
     var id = walk.directive_scopes.__len__()
     var found = walk.directive_scopes.find_or_insert(kind, name, id)
@@ -227,7 +227,7 @@ def _scope(mut walk: Walk, kind: Int, name: StringSlice) -> Int:
 
 
 def _doc_has_argument(
-    document: Document, definition: Int, name: StringSlice
+    document: Document, definition: Int, name: StringSpan
 ) -> Bool:
     """Return True if a directive definition of the document has an
     argument."""
@@ -417,7 +417,7 @@ def unique_argument_names(mut walk: Walk, document: Document, node: Int):
         at += 1
 
 
-def _is_provided(document: Document, node: Int, name: StringSlice) -> Bool:
+def _is_provided(document: Document, node: Int, name: StringSpan) -> Bool:
     """Return True if a field or directive node has an argument."""
     var argument = document.child(node, Role.ARGUMENT)
     while argument != NO_NODE:
@@ -608,7 +608,7 @@ def _plainly_valid(
     return kind == Kind.INT and _fits_int32(document.text(node))
 
 
-def _fits_int32(text: StringSlice) -> Bool:
+def _fits_int32(text: StringSpan) -> Bool:
     """Return True if the text of an `IntValue` is in the 32-bit range, as
     graphql-js `parseInt` and its range check decide."""
     var bytes = text.as_bytes()
@@ -739,7 +739,7 @@ def object_value(
     return False
 
 
-def _object_field(document: Document, node: Int, name: StringSlice) -> Int:
+def _object_field(document: Document, node: Int, name: StringSpan) -> Int:
     """Return the last field of an object value with a name, as graphql-js
     `keyMap` keeps it, or `NO_NODE`."""
     var found = NO_NODE

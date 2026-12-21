@@ -68,7 +68,7 @@ comptime ERRORS_PAGE = "https://www.apollographql.com/docs/federation/errors/"
 """The page that the `E029` suggestion names."""
 
 
-def absolute_path(path: StringSlice) raises -> String:
+def absolute_path(path: StringSpan) raises -> String:
     """Return a path as an absolute path, without `.` and `..` parts.
 
     Args:
@@ -101,7 +101,7 @@ def absolute_path(path: StringSlice) raises -> String:
 
 def _parent(path: String) -> String:
     """Return the directory of an absolute path."""
-    var slash = path.rfind("/")
+    var slash = path.rfind("/").or_else(-1)
     return String(path[byte=:slash]) if slash > 0 else String("/")
 
 
@@ -257,7 +257,7 @@ def composition_error(errors: List[CompositionError]) -> RoverError:
 
 
 def supergraph_compose(
-    config_path: StringSlice,
+    config_path: StringSpan,
     config_text: Optional[String],
     federation_version: Optional[FederationVersion],
 ) raises -> CommandResult:

@@ -59,7 +59,7 @@ struct Converted(Movable):
 def convert(
     definition: String,
     description: Optional[String] = None,
-    sdl: StringSlice = SDL,
+    sdl: StringSpan = SDL,
     scalars: CustomScalarMap = CustomScalarMap(),
 ) raises -> Converted:
     """Run `type_to_schema` for the one variable of `query Q(...)`."""
@@ -82,7 +82,7 @@ def convert(
     return Converted(tree^, node, definitions)
 
 
-def assert_json(tree: JsonTree, node: Int, expected: StringSlice) raises:
+def assert_json(tree: JsonTree, node: Int, expected: StringSpan) raises:
     """Assert that a value equals JSON text, members in any order."""
     var document = parse_json(expected)
     var other = JsonTree()
@@ -222,7 +222,7 @@ def test_float_maps_to_number() raises:
 
 
 def value_json(
-    value: String, type_text: String = "", sdl: StringSlice = SDL
+    value: String, type_text: String = "", sdl: StringSpan = SDL
 ) raises -> String:
     """Convert the literal of `things(filter: <value>)` against the type of
     `$t: <type_text>`, or without a type."""

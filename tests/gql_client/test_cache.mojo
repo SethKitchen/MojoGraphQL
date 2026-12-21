@@ -48,7 +48,7 @@ from _helpers import (
 )
 
 
-def _seeded(seed: StringSlice) raises -> InMemoryCache:
+def _seeded(seed: StringSpan) raises -> InMemoryCache:
     """Return a cache restored from a normalized seed."""
     var cache = InMemoryCache()
     cache.restore(json(seed))
@@ -57,10 +57,10 @@ def _seeded(seed: StringSlice) raises -> InMemoryCache:
 
 def _fragment(
     mut cache: InMemoryCache,
-    fragment: StringSlice,
-    id: StringSlice,
-    name: StringSlice = "",
-    variables: StringSlice = "{}",
+    fragment: StringSpan,
+    id: StringSpan,
+    name: StringSpan = "",
+    variables: StringSpan = "{}",
 ) raises -> String:
     """Return the `readFragment` result as JSON text, or `null`."""
     var result = cache.read_fragment(gql(fragment), id, name, json(variables))
@@ -73,11 +73,11 @@ def _fragment(
 
 def _assert_fragment(
     mut cache: InMemoryCache,
-    fragment: StringSlice,
-    id: StringSlice,
-    expected: StringSlice,
-    name: StringSlice = "",
-    variables: StringSlice = "{}",
+    fragment: StringSpan,
+    id: StringSpan,
+    expected: StringSpan,
+    name: StringSpan = "",
+    variables: StringSpan = "{}",
 ) raises:
     """Assert that `readFragment` gives a JSON text, in any key order."""
     var text = _fragment(cache, fragment, id, name, variables)

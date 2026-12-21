@@ -21,7 +21,7 @@ yet; they print only in the supergraph phase.
 from gql_language.ast import NO_NODE, Document, Kind, Role
 
 
-def json_string(value: StringSlice) -> String:
+def json_string(value: StringSpan) -> String:
     """Return a string as JavaScript `JSON.stringify` writes it.
 
     Args:
@@ -72,7 +72,7 @@ def _hex_digit(value: UInt8) -> UInt8:
     return UInt8(ord("a")) + value - 10
 
 
-def utf16_length(text: StringSlice) -> Int:
+def utf16_length(text: StringSpan) -> Int:
     """Return the length of a string in UTF-16 code units, as JavaScript
     `length`.
 

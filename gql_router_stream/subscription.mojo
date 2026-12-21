@@ -123,7 +123,7 @@ struct StreamHub[T: SubgraphTransport](Movable):
         """
         return self.epoll
 
-    def url_of(self, subgraph: StringSlice) -> String:
+    def url_of(self, subgraph: StringSpan) -> String:
         """Return the URL of a subgraph.
 
         Args:
@@ -381,7 +381,7 @@ def event_poll(body: List[UInt8]) -> Poll:
         not JSON.
     """
     try:
-        return Poll.ready(Event.parse(StringSlice(unsafe_from_utf8=body)))
+        return Poll.ready(Event.parse(StringSpan(unsafe_from_utf8=body)))
     except error:
         return Poll.error(String(error))
 
@@ -425,7 +425,7 @@ def open_subscription[
         var ws = websocket_url(url, hub[].config.websocket_path(start.subgraph))
         try:
             subscription.ws_operation = hub[].pool.subscribe(
-                ws, StringSlice(unsafe_from_utf8=start.body)
+                ws, StringSpan(unsafe_from_utf8=start.body)
             )
         except error:
             subscription.fail(

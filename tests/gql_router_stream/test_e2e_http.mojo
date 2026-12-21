@@ -137,7 +137,7 @@ def test_failed_source_and_entity_requests() raises:
     router.stop()
     subgraphs.stop()
     assert_true(
-        answer.body.find("SUBGRAPH_STREAM_STATUS_CODE_NOT_OK") >= 0,
+        "SUBGRAPH_STREAM_STATUS_CODE_NOT_OK" in answer.body,
         answer.body,
     )
     subgraphs = start_subgraphs(fail_products=True)

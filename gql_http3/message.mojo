@@ -402,8 +402,8 @@ def from_http1_response(
 
 def request_fields(
     method: Method,
-    authority: StringSlice,
-    target: StringSlice,
+    authority: StringSpan,
+    target: StringSpan,
     headers: Headers,
     body_size: Int,
     mut fields: FieldList,

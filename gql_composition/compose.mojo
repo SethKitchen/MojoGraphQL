@@ -368,7 +368,7 @@ def _feature_version(text: String) -> Int:
         The number, or zero when `text` is empty. Validation accepts only
         a version of the form `v1.2`.
     """
-    var dot = text.find(".")
+    var dot = text.find(".").or_else(-1)
     if dot == -1:
         return 0
     return _decimal(String(text[byte=1:dot])) * 100 + _decimal(
@@ -2040,13 +2040,13 @@ def _strip_inaccessible(text: String) -> String:
     """
     var needle = String(" @inaccessible")
     var cleaned = String(text)
-    var at = cleaned.find(needle)
+    var at = cleaned.find(needle).or_else(-1)
     while at != -1:
         var skip = at + needle.byte_length()
         var head = String(cleaned[byte=0:at])
         var tail = String(cleaned[byte = skip : cleaned.byte_length()])
         cleaned = head + tail
-        at = cleaned.find(needle)
+        at = cleaned.find(needle).or_else(-1)
     return cleaned
 
 
@@ -2085,7 +2085,8 @@ def _record_args(
             if described.byte_length() > 0 and not found.arg_texts[
                 at
             ].startswith('"""'):
-                found.arg_texts[at] = described + found.arg_texts[at]
+                var next_arg_texts = described + found.arg_texts[at]
+                found.arg_texts[at] = next_arg_texts^
             var type_text = String(found.arg_types[at])
             if arg.type_text.endswith("!") and not type_text.endswith("!"):
                 found.arg_texts[at] = found.arg_texts[at].replace(
@@ -2106,7 +2107,7 @@ def _record_args(
                 var piece = (
                     ' @tag(name: "' + _escape_string(arg.tags[tag_index]) + '")'
                 )
-                if found.arg_texts[at].find(piece) == -1:
+                if piece not in found.arg_texts[at]:
                     _insert_before(
                         found.arg_texts[at],
                         piece,
@@ -2138,7 +2139,7 @@ def _record_args(
                 var pieces = _split_applied(arg.applied)
                 var piece_index = 0
                 while piece_index < len(pieces):
-                    if found.arg_texts[at].find(pieces[piece_index]) == -1:
+                    if pieces[piece_index] not in found.arg_texts[at]:
                         _insert_before(
                             found.arg_texts[at],
                             pieces[piece_index],
@@ -2152,7 +2153,7 @@ def _record_args(
             if (
                 arg.inaccessible
                 and not omit_inaccessible
-                and found.arg_texts[at].find("@inaccessible") == -1
+                and "@inaccessible" not in found.arg_texts[at]
             ):
                 _insert_before(
                     found.arg_texts[at],
@@ -2161,8 +2162,8 @@ def _record_args(
                         String(" @deprecated"),
                     ],
                 )
-            if found.arg_texts[at].find("@deprecated") == -1:
-                var marker = arg.printed.find(" @deprecated")
+            if "@deprecated" not in found.arg_texts[at]:
+                var marker = arg.printed.find(" @deprecated").or_else(-1)
                 if marker != -1:
                     found.arg_texts[at] += String(arg.printed[byte=marker:])
 
@@ -2180,7 +2181,7 @@ def _description_prefix(printed: String) -> String:
         return String("")
     # `description_block` closes the block with a line of its own, and it
     # escapes `"""` in the text.
-    var close = printed.find('\n"""\n')
+    var close = printed.find('\n"""\n').or_else(-1)
     return String(printed[byte = 0 : close + 5])
 
 
@@ -2202,7 +2203,7 @@ def _insert_before(mut text: String, piece: String, later: List[String]):
     var at = -1
     var index = 0
     while index < len(needles):
-        var found = text.find(needles[index])
+        var found = text.find(needles[index]).or_else(-1)
         if found != -1 and (at == -1 or found < at):
             at = found
         index += 1
@@ -2233,10 +2234,10 @@ def _weight_name(printed: String) -> String:
     Returns:
         The name, or `cost` when the text has no cost directive.
     """
-    var marker = printed.find("(weight: ")
+    var marker = printed.find("(weight: ").or_else(-1)
     if marker == -1:
         return String("cost")
-    var at = String(printed[byte=0:marker]).rfind("@")
+    var at = String(printed[byte=0:marker]).rfind("@").or_else(-1)
     return String(printed[byte = at + 1 : marker])
 
 
@@ -2263,7 +2264,7 @@ def _argument_cost(printed: String) -> Optional[Int]:
         cost directive.
     """
     var needle = "(weight: "
-    var marker = printed.find(needle)
+    var marker = printed.find(needle).or_else(-1)
     if marker == -1:
         return None
     # The printer writes an integer and then `)`.
@@ -2935,7 +2936,7 @@ def _last_bang(text: String) -> Int:
     Returns:
         The byte index, or -1 when the type is nullable.
     """
-    return text.rfind("!")
+    return text.rfind("!").or_else(-1)
 
 
 def _merge_input_type(mut found: _FieldUse, field: FieldFact):

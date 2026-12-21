@@ -51,7 +51,7 @@ comptime BUILTIN_BOOLEAN = -6
 """The `named` of `ast_type_ref` for `Boolean`."""
 
 
-def builtin_scalar(name: StringSlice) -> Int:
+def builtin_scalar(name: StringSpan) -> Int:
     """Return the code of a specified scalar's name.
 
     A `gql_schema` schema has only the specified scalars that it uses, as a
@@ -149,7 +149,7 @@ def with_desc(
     return object
 
 
-def simple_type(mut tree: JsonTree, type: StringSlice) -> Int:
+def simple_type(mut tree: JsonTree, type: StringSpan) -> Int:
     """Add `{"type": <type>}`.
 
     Args:
@@ -164,7 +164,7 @@ def simple_type(mut tree: JsonTree, type: StringSlice) -> Int:
     return object
 
 
-def ref_schema(mut tree: JsonTree, name: StringSlice) -> Int:
+def ref_schema(mut tree: JsonTree, name: StringSpan) -> Int:
     """Add `{"$ref": "#/definitions/<name>"}`, as `Schema::new_ref`.
 
     Args:

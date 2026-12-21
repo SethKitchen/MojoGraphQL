@@ -419,11 +419,10 @@ struct TlsServer[H: Handler, P: TlsProtocol = NoProtocol](Movable):
         if count < 0:
             raise TlsError.os("epoll_wait", -count)
         self._tick()
-        var events = self._events.unsafe_ptr()
         var index = 0
         while index < count:
-            var fd = event_fd(events, index)
-            var flags = event_flags(events, index)
+            var fd = event_fd(self._events.unsafe_ptr(), index)
+            var flags = event_flags(self._events.unsafe_ptr(), index)
             index += 1
             if fd == self._listen_fd:
                 self._accept()

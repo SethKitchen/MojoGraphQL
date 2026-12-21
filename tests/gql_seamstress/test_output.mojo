@@ -72,7 +72,7 @@ def test_error_text() raises:
     var many = RoverError.of("m")
     for index in range(12):
         many.causes.append(String(index))
-    assert_true(many.text().find("\n   10: 10\n") >= 0)
+    assert_true("\n   10: 10\n" in many.text())
     var suggested = RoverError.of("x")
     suggested.causes.append("A: a\n")
     suggested.suggestions.append("Try again.")

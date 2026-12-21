@@ -45,7 +45,7 @@ struct _Writer(Movable):
         self.indent = 0
         self.bol = True
 
-    def write(mut self, text: StringSlice):
+    def write(mut self, text: StringSpan):
         """Write text; indent each line that it starts, as upstream
         `SDLWriter.write`.
 
@@ -59,13 +59,13 @@ struct _Writer(Movable):
                 self.bol = True
             elif self.bol:
                 self.bol = False
-                self.out += StringSlice(
+                self.out += StringSpan(
                     unsafe_from_utf8=Span(bytes)[start:index]
                 )
                 start = index
                 for _ in range(self.indent):
                     self.out += "  "
-        self.out += StringSlice(unsafe_from_utf8=Span(bytes)[start:])
+        self.out += StringSpan(unsafe_from_utf8=Span(bytes)[start:])
 
     def take(deinit self) -> String:
         """Return the text.

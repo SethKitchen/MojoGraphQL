@@ -101,7 +101,7 @@ def directive_argument(
     return values.get(target, name)
 
 
-def find_directive(document: Document, node: Int, name: StringSlice) -> Int:
+def find_directive(document: Document, node: Int, name: StringSpan) -> Int:
     """Return the first directive of a node with a name.
 
     Args:

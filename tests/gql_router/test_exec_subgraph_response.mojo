@@ -47,16 +47,14 @@ from std.testing import (
 )
 
 
-def _body(text: StringSlice) -> List[UInt8]:
+def _body(text: StringSpan) -> List[UInt8]:
     """Return the bytes of a response body."""
     var out = List[UInt8]()
     out.extend(text.as_bytes())
     return out^
 
 
-def _read(
-    mut arena: JsonDocument, text: StringSlice
-) raises -> SubgraphResponse:
+def _read(mut arena: JsonDocument, text: StringSpan) raises -> SubgraphResponse:
     """Read a response body into an arena."""
     return read_subgraph_response(arena, _body(text))
 
@@ -68,7 +66,7 @@ def _json(document: JsonDocument, node: Int) -> String:
     return String(unsafe_from_utf8=out)
 
 
-def _fails(text: StringSlice, message: StringSlice) raises:
+def _fails(text: StringSpan, message: StringSpan) raises:
     """Check that a body fails to read with a message."""
     var arena = JsonDocument()
     with assert_raises(contains=String(message)):

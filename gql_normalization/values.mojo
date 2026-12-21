@@ -27,7 +27,7 @@ comptime _HEX = "0123456789abcdef"
 them."""
 
 
-def append_json_string(mut out: String, value: StringSlice):
+def append_json_string(mut out: String, value: StringSpan):
     """Append a value as a JSON string, as Go `encoding/json` writes it with
     `SetEscapeHTML(false)`.
 

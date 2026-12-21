@@ -225,7 +225,7 @@ struct Sockets(Movable):
         """Note new output on a connection."""
         self.dirty.append(fd)
 
-    def send_text(mut self, id: Int, text: StringSlice) raises WsError -> Bool:
+    def send_text(mut self, id: Int, text: StringSpan) raises WsError -> Bool:
         """Send a text message.
 
         Args:
@@ -289,7 +289,7 @@ struct Sockets(Movable):
         return True
 
     def close(
-        mut self, id: Int, code: CloseCode, reason: StringSlice = ""
+        mut self, id: Int, code: CloseCode, reason: StringSpan = ""
     ) -> Bool:
         """Start the closing handshake of a connection.
 
@@ -314,7 +314,7 @@ struct Sockets(Movable):
         return True
 
     def attach(
-        mut self, slot: Int, protocol: StringSlice, path: StringSlice
+        mut self, slot: Int, protocol: StringSpan, path: StringSpan
     ) -> Int:
         """Open a WebSocket that a bridge carries, such as one on an HTTP/2
         stream (RFC 8441), in a slot that no socket uses.
@@ -338,7 +338,7 @@ struct Sockets(Movable):
         conn.open = True
         conn.protocol = String(protocol)
         conn.path = String(path)
-        conn.deadline_ms = Int.MAX
+        conn.deadline_ms = Int.max
         conn.code = CloseCode.ABNORMAL.value
         conn.reason = String()
         self._serial += 1
@@ -662,12 +662,11 @@ struct Server[W: WsHandler, H: Handler](Movable):
         if count < 0:
             raise HttpError.os("epoll_wait", -count)
         self.sockets.now_ms = _now_ms()
-        var events = self._events.unsafe_ptr()
         var extra = self.handler.fd()
         var index = 0
         while index < count:
-            var fd = event_fd(events, index)
-            var flags = event_flags(events, index)
+            var fd = event_fd(self._events.unsafe_ptr(), index)
+            var flags = event_flags(self._events.unsafe_ptr(), index)
             index += 1
             if fd == self._listen_fd:
                 self._accept()
@@ -832,7 +831,7 @@ struct Server[W: WsHandler, H: Handler](Movable):
         conn.open = True
         self.sockets._serial += 1
         conn.id = (self.sockets._serial << _FD_BITS) | fd
-        conn.deadline_ms = Int.MAX
+        conn.deadline_ms = Int.max
         try:
             self.handler.on_open(self.sockets, self.sockets.conns[fd].id)
         except:
@@ -888,7 +887,7 @@ struct Server[W: WsHandler, H: Handler](Movable):
         # A connection that cannot write any more waits for the reply to its
         # close frame, or for its output to go: either ends after
         # close_timeout_ms, as the close timer of `ws`.
-        if not ws.can_write() and self.sockets.conns[fd].deadline_ms == Int.MAX:
+        if not ws.can_write() and self.sockets.conns[fd].deadline_ms == Int.max:
             self.sockets.conns[fd].deadline_ms = (
                 self.sockets.now_ms + self.sockets.close_timeout_ms
             )

@@ -73,7 +73,7 @@ def dump_tokens(text: String) -> String:
         elif token.kind == TokenKind.EOF:
             out += String("EOF@", token.start, ":", token.end, "\n")
         else:
-            var data = StringSlice(
+            var data = StringSpan(
                 unsafe_from_utf8=bytes[Int(token.start) : Int(token.end)]
             )
             out += String(

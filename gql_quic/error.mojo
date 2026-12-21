@@ -17,13 +17,13 @@ quinn-proto/src/transport_error.rs (MIT OR Apache-2.0, used under MIT).
 
 Differences from upstream: upstream holds the frame type as an
 `Option<FrameType>`. Here `frame_type` is a bare `UInt64`, because this
-module comes before `frame`, and `NO_FRAME` (`UInt64.MAX`, which is not a
+module comes before `frame`, and `NO_FRAME` (`UInt64.max`, which is not a
 variable-length integer) means that no frame caused the error. A code
 writes its name, such as `PROTOCOL_VIOLATION`, in place of the long
 description of upstream's `Display`.
 """
 
-comptime NO_FRAME: UInt64 = UInt64.MAX
+comptime NO_FRAME: UInt64 = UInt64.max
 """The `frame_type` of an error that no frame caused."""
 
 

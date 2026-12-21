@@ -636,7 +636,7 @@ struct _Field(Copyable, Movable):
     """Its selection set node, or `NO_NODE`."""
 
 
-def _fragment_named(document: Document, name: StringSlice) -> Int:
+def _fragment_named(document: Document, name: StringSpan) -> Int:
     """Return the fragment definition with a name, or `NO_NODE`."""
     for definition in document.definitions():
         if (

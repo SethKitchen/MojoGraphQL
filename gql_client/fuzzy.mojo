@@ -46,7 +46,7 @@ struct Pattern(Copyable, Movable):
         """Make the empty pattern, which matches the empty string."""
         self.atoms = List[PatternAtom]()
 
-    def first_match_is_whole(self, text: StringSlice) -> Bool:
+    def first_match_is_whole(self, text: StringSpan) -> Bool:
         """Return True when the first match of the pattern is the text.
 
         This is `match && match[0] === text` for `text.match(regExp)`.
@@ -66,7 +66,7 @@ struct Pattern(Copyable, Movable):
             start += 1
         return False
 
-    def test(self, text: StringSlice) -> Bool:
+    def test(self, text: StringSpan) -> Bool:
         """Return True when the pattern matches somewhere in a text.
 
         This is `regExp.test(text)`.
@@ -144,7 +144,7 @@ def is_name_byte(byte: UInt8, position: Int) -> Bool:
     return position > 0 and byte >= UInt8(ord("0")) and byte <= UInt8(ord("9"))
 
 
-def is_plain_name(text: StringSlice) -> Bool:
+def is_plain_name(text: StringSpan) -> Bool:
     """Return True when a subtype is a plain GraphQL name.
 
     Upstream checks that `/^[_a-z][_0-9a-z]*/i` matches the whole subtype.
@@ -162,7 +162,7 @@ def is_plain_name(text: StringSlice) -> Bool:
     return position > 0 and position == len(bytes)
 
 
-def compile_pattern(text: StringSlice) raises -> Pattern:
+def compile_pattern(text: StringSpan) raises -> Pattern:
     """Compile a fuzzy subtype pattern.
 
     Args:

@@ -251,7 +251,7 @@ def _read_all(mut sys: Sys, fd: Int) -> String:
     return String(unsafe_from_utf8=out)
 
 
-def run_load(name: StringSlice, port: Int) raises:
+def run_load(name: StringSpan, port: Int) raises:
     """Run the load against a server on a loopback port and print the
     `BENCH` and `LATENCY` lines.
 
@@ -279,7 +279,7 @@ def run_load(name: StringSlice, port: Int) raises:
                     share,
                     start,
                     fds[1],
-                    String(name).find("chunked") >= 0,
+                    "chunked" in String(name),
                 )
             except e:
                 print("client failed:", e)
@@ -305,7 +305,7 @@ def run_load(name: StringSlice, port: Int) raises:
                 continue
             var parts = item.split(":")
             buckets[Int(String(parts[0]))] += Int(String(parts[1]))
-    var best = Float64.MAX
+    var best = Float64.max
     for r in range(ROUNDS):
         if rounds[r] > 0:
             best = min(best, Float64(ROUND_NS) / Float64(rounds[r]))

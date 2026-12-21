@@ -89,7 +89,7 @@ Do not claim exact upstream output when a documented correction changes it. A co
 Restore the pinned skills after a clone:
 
 ```bash
-npx skills experimental_install
+npx skills install
 ```
 
 Update them to the latest upstream, which writes a new lockfile:
@@ -98,7 +98,7 @@ Update them to the latest upstream, which writes a new lockfile:
 npx skills update -p -y
 ```
 
-The skills go into `.agents/skills/` or `.claude/skills/`, and git ignores both. Commit the lockfile when the hashes change, so everyone fetches the same revision. `computedHash` is a SHA-256 over every file in the skill folder. Do not edit it by hand.
+The skills go into `.agents/skills/` or `.claude/skills/`, and git ignores both. Commit the lockfile when it changes, so everyone fetches the same revision. `commit` is the upstream commit, and `computedHash` is a SHA-256 over every file in the skill folder. Do not edit it by hand.
 
 ## Commit messages
 

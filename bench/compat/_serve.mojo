@@ -49,7 +49,7 @@ struct SubgraphPlugin(ServerPlugin):
 def serve_subgraph(
     var subgraph: SubgraphSchema,
     name: String,
-    port_variable: StringSlice,
+    port_variable: StringSpan,
     default_port: Int,
 ) raises:
     """Serve a subgraph until the process is stopped.

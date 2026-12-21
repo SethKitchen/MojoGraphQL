@@ -61,7 +61,7 @@ struct CommandOutput(Copyable, Movable):
     """0 for success, 1 for an error, 2 for invalid arguments."""
 
 
-def json_string(text: StringSlice) -> String:
+def json_string(text: StringSpan) -> String:
     """Return a JSON string literal, as serde_json writes it.
 
     Args:
@@ -75,7 +75,7 @@ def json_string(text: StringSlice) -> String:
     return String(unsafe_from_utf8=out)
 
 
-def success_json(members: StringSlice) -> String:
+def success_json(members: StringSpan) -> String:
     """Return the JSON envelope of a successful command.
 
     Args:

@@ -81,7 +81,7 @@ def _definition_kind(extension: Kind) -> Kind:
     return Kind.UNION_TYPE_DEFINITION
 
 
-def _key(kind: Kind, name: StringSlice) -> String:
+def _key(kind: Kind, name: StringSpan) -> String:
     """Return the index key of a definition kind and a name."""
     var key = String(kind.value)
     key += ":"
@@ -299,7 +299,7 @@ def remove_merged_type_extensions(mut document: Document):
         recompute_roles(document, root)
 
 
-def _object_definition_named(document: Document, name: StringSlice) -> String:
+def _object_definition_named(document: Document, name: StringSpan) -> String:
     """Return `name` if an object type definition has it, else empty:
     upstream `implicitSchemaDefinitionVisitor.nodeName`."""
     var current = document.first_child(document.root)
@@ -316,9 +316,9 @@ def _object_definition_named(document: Document, name: StringSlice) -> String:
 def _add_operation_types(
     mut document: Document,
     schema: Int,
-    query: StringSlice,
-    mutation: StringSlice,
-    subscription: StringSlice,
+    query: StringSpan,
+    mutation: StringSpan,
+    subscription: StringSpan,
 ):
     """Add the root operation types with a name to a schema definition:
     upstream `ImportRootOperationTypeDefinitions`."""

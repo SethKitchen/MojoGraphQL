@@ -615,7 +615,7 @@ struct DiagnosticList(Copyable, Movable, Sized, Writable):
         self.diagnostics = List[Diagnostic]()
         self.files = List[String]()
 
-    def file(mut self, name: StringSlice) -> Int:
+    def file(mut self, name: StringSpan) -> Int:
         """Return the rank of a file, and add it when it is new.
 
         Upstream ranks a file by its `FileId`, in the order the files were

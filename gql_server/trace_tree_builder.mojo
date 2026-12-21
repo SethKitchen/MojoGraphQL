@@ -134,7 +134,7 @@ struct SendErrorsOptions(Copyable, Movable):
         return options^
 
 
-def _internal_error(message: StringSlice) -> Error:
+def _internal_error(message: StringSpan) -> Error:
     """Upstream `internalError`."""
     return Error("[internal apollo-server error] " + String(message))
 

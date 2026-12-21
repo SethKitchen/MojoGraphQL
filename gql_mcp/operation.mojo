@@ -632,7 +632,7 @@ def _is_private(document: Document, field: Int) -> Bool:
     return False
 
 
-def _fragment(document: Document, name: StringSlice) -> Int:
+def _fragment(document: Document, name: StringSpan) -> Int:
     """Return the last fragment definition with a name, or `NO_NODE`."""
     var found = NO_NODE
     var definitions = document.definitions()

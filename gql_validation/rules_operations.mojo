@@ -388,7 +388,7 @@ def unique_variable_names(mut walk: Walk, document: Document, node: Int):
 
 def _variable_name(
     document: Document, definition: Int
-) -> StringSlice[origin_of(document.source.bytes)]:
+) -> StringSpan[origin_of(document.source.bytes[0])]:
     """Return the name of the variable of a variable definition."""
     return document.name(document.child(definition, Role.VARIABLE))
 

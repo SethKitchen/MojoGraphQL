@@ -69,7 +69,7 @@ def escaped(byte: UInt8, quote: UInt8) -> String:
     return String(unsafe_from_utf8=[byte])
 
 
-def literal(text: StringSlice) -> String:
+def literal(text: StringSpan) -> String:
     """Quote text as `mojo format` quotes it: double quotes, unless single
     quotes need fewer escapes."""
     var doubles = 0
@@ -87,7 +87,7 @@ def literal(text: StringSlice) -> String:
     return out^
 
 
-def chunks(text: StringSlice) -> List[String]:
+def chunks(text: StringSpan) -> List[String]:
     """Split text into pieces whose escaped text is at most `CHUNK` bytes,
     never inside a UTF-8 sequence."""
     var bytes = text.as_bytes()
@@ -112,7 +112,7 @@ def chunks(text: StringSlice) -> List[String]:
     return out^
 
 
-def function(name: String, text: StringSlice) -> String:
+def function(name: String, text: StringSpan) -> String:
     """Return a function that builds a text from short literals."""
     var out = "\n\ndef " + name + "() -> String:\n"
     out += "    var out = String()\n"
@@ -146,7 +146,7 @@ def main() raises:
     for index in range(len(paths)):
         out += "    out.append(_path_" + String(index) + "())\n"
     out += "    return out^\n"
-    out += "\n\ndef fixture_text(path: StringSlice) raises -> String:\n"
+    out += "\n\ndef fixture_text(path: StringSpan) raises -> String:\n"
     out += '    """Return the text of a file of `fixtures/`."""\n'
     for index in range(len(paths)):
         out += "    if path == _path_" + String(index) + "():\n"

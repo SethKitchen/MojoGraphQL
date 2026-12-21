@@ -26,7 +26,7 @@ comptime TITLE_MARKER = "__FORGE_TITLE__"
 """The text of the `<title>` in `PAGE_HTML`."""
 
 
-def escape_html(text: StringSlice) -> String:
+def escape_html(text: StringSpan) -> String:
     """Escape text for an HTML text node or a quoted attribute.
 
     Args:
@@ -52,7 +52,7 @@ def escape_html(text: StringSlice) -> String:
     return out^
 
 
-def script_json(text: StringSlice) -> String:
+def script_json(text: StringSpan) -> String:
     """Write a string as JSON that is safe inside a `<script>` element.
 
     Args:
@@ -66,7 +66,7 @@ def script_json(text: StringSlice) -> String:
     return writer^.take_string().replace("<", "\\u003c")
 
 
-def forge_page(title: StringSlice) -> String:
+def forge_page(title: StringSpan) -> String:
     """Return the Forge page.
 
     Args:

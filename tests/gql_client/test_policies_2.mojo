@@ -47,7 +47,7 @@ from _policy_helpers import add_field, arg, number, text
 
 
 def _key_args_cache(
-    typename: String, field: String, spec: StringSlice
+    typename: String, field: String, spec: StringSpan
 ) raises -> InMemoryCacheConfig:
     """A config with one `keyArgs` specifier."""
     var config = InMemoryCacheConfig()
@@ -246,7 +246,7 @@ comptime WRITINGS = (
 
 
 def _check_writings(
-    mut cache: InMemoryCache, query: StringSlice, variables: StringSlice = "{}"
+    mut cache: InMemoryCache, query: StringSpan, variables: StringSpan = "{}"
 ) raises:
     """Write the writings data with a query, and read it back."""
     _ = cache.write_query(gql(query), json(WRITINGS), json(variables))
@@ -664,7 +664,7 @@ comptime WASM = (
 """`wasmWithRustBook`."""
 
 
-def _add_books(mut cache: InMemoryCache, books: StringSlice) raises:
+def _add_books(mut cache: InMemoryCache, books: StringSpan) raises:
     """`addBooks(...books)`."""
     _ = write(
         cache,

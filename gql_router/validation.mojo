@@ -175,7 +175,7 @@ def location_policy(rule: ValidationRule) -> LocationPolicy:
 
 def _strip_suggestion(message: String) -> String:
     """Return a message without its graphql-js " Did you mean" part."""
-    var at = message.find(" Did you mean")
+    var at = message.find(" Did you mean").or_else(-1)
     if at < 0:
         return message
     return String(message[byte=:at])
@@ -189,7 +189,7 @@ def _drop_period(message: String) -> String:
 
 def _quoted(message: String, start: Int) -> String:
     """Return the text between the quote at `start` and the next quote."""
-    var end = message.find('"', start + 1)
+    var end = message.find('"', start + 1).or_else(-1)
     return String(message[byte = start + 1 : end])
 
 
@@ -206,7 +206,7 @@ def _values_message(message: String) -> String:
         if message.endswith("found null."):
             return _drop_period(message)
         var type = _quoted(message, EXPECTED.byte_length() - 1)
-        var rest = message.find('", found ')
+        var rest = message.find('", found ').or_else(-1)
         return EXPECTED + _named(type) + String(message[byte=rest:])
     var stripped = _strip_suggestion(message)
     if stripped.startswith('Enum "'):
@@ -226,7 +226,7 @@ def _values_message(message: String) -> String:
         if stripped.startswith(String(scalar) + " cannot represent ") and not (
             stripped.startswith("Int cannot represent non 32-bit")
         ):
-            var value = stripped.find("value: ") + 7
+            var value = stripped.find("value: ").or_else(-1) + 7
             return (
                 EXPECTED
                 + scalar
@@ -302,7 +302,7 @@ def _options() -> ValidationOptions:
     """Return the options of each check: no error limit, as upstream, and
     no check of the schema, which was built once."""
     var options = ValidationOptions()
-    options.max_errors = Int.MAX
+    options.max_errors = Int.max
     options.assume_valid_schema = True
     return options
 

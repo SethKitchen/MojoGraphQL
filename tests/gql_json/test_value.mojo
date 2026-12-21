@@ -143,7 +143,7 @@ def test_build() raises:
     document.add_member(root, "yes", document.add_bool(True))
     document.add_member(root, "no", document.add_bool(False))
     document.add_member(root, "int", document.add_int(-42))
-    document.add_member(root, "big", document.add_int(Int64.MAX))
+    document.add_member(root, "big", document.add_int(Int64.max))
     document.add_member(root, "float", document.add_float(0.1))
     var zero: Float64 = 0.0
     document.add_member(root, "nan", document.add_float(zero / zero))
@@ -163,7 +163,7 @@ def test_build() raises:
         ),
     )
     var big = document.get(root, "big")
-    assert_equal(document.as_int64(big), Int64.MAX)
+    assert_equal(document.as_int64(big), Int64.max)
     assert_true(document.is_integer(document.get(root, "short")))
     assert_equal(
         document.string_value(document.get(root, "quote\n")), 'say "hi"\t'

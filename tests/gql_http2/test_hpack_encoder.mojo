@@ -34,7 +34,7 @@ from _hpack_util import (
 )
 
 
-def _bytes(text: StringSlice) -> List[UInt8]:
+def _bytes(text: StringSpan) -> List[UInt8]:
     return List[UInt8](text.as_bytes())
 
 
@@ -114,7 +114,8 @@ def test_repeated_headers_are_indexed() raises:
 def _key(index: Int) -> String:
     var digits = String(index)
     if index < 10:
-        digits = "0" + digits
+        var next_digits = "0" + digits
+        digits = next_digits^
     return "x-hello-world-" + digits
 
 
@@ -292,7 +293,7 @@ def test_decreasing_table_size_without_eviction() raises:
 
 def test_large_size_update() raises:
     var encoder = Encoder()
-    encoder.set_max_allowed_size(Int.MAX)
+    encoder.set_max_allowed_size(Int.max)
     encoder.update_max_size(1912930560)
     assert_true(_updates(encoder) == [63, 225, 129, 148, 144, 7])
 
@@ -459,7 +460,8 @@ def test_name_hash() raises:
 def _name(number: Int, length: Int) -> String:
     var name = String("n", number)
     while name.byte_length() < length:
-        name = "x" + name
+        var next_name = "x" + name
+        name = next_name^
     return name^
 
 

@@ -82,7 +82,7 @@ struct AltService(Copyable, Movable, Writable):
         writer.write('h3="', self.host, ":", self.port, '"; ma=', self.max_age)
 
 
-def _number(text: StringSlice) -> Int:
+def _number(text: StringSpan) -> Int:
     """Read decimal digits; -1 when there are none or another byte."""
     var bytes = text.as_bytes()
     if len(bytes) == 0 or len(bytes) > 9:
@@ -98,7 +98,7 @@ def _number(text: StringSlice) -> Int:
     return value
 
 
-def parse_alt_svc(value: StringSlice) -> Optional[AltService]:
+def parse_alt_svc(value: StringSpan) -> Optional[AltService]:
     """Find the first `h3` alternative of an `Alt-Svc` value.
 
     Args:
@@ -118,7 +118,7 @@ def parse_alt_svc(value: StringSlice) -> Optional[AltService]:
         if not first.startswith('h3="') or not first.endswith('"'):
             continue
         var authority = first[byte = 4 : first.byte_length() - 1]
-        var colon = authority.rfind(":")
+        var colon = authority.rfind(":").or_else(-1)
         if colon < 0:
             continue
         var port = _number(authority[byte = colon + 1 :])
@@ -161,7 +161,7 @@ struct AltSvcCache(Movable, Sized):
         """
         return len(self._entries)
 
-    def remember(mut self, origin: String, value: StringSlice, now: Int):
+    def remember(mut self, origin: String, value: StringSpan, now: Int):
         """Take the `Alt-Svc` value of a response from an origin.
 
         Args:

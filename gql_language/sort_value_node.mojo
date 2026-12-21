@@ -36,7 +36,7 @@ def _is_digit(code: Int) -> Bool:
     return code >= 48 and code <= 57
 
 
-def _natural_compare(a: StringSlice, b: StringSlice) -> Int:
+def _natural_compare(a: StringSpan, b: StringSpan) -> Int:
     """Compare two texts as graphql-js `naturalCompare`: negative when `a`
     comes first, positive when `b` comes first."""
     var a_bytes = a.as_bytes()

@@ -54,7 +54,7 @@ def test_endpoints() raises:
     assert_true(is_http_endpoint("http://10.0.0.5:4000/"))
     assert_false(is_http_endpoint("https://10.0.0.5:4000/"))
     assert_false(is_http_endpoint("http://"))
-    assert_true(endpoint_error("ftp://x").find("http://") >= 0)
+    assert_true("http://" in endpoint_error("ftp://x"))
 
 
 def test_folding() raises:

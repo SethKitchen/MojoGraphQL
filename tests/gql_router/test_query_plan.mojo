@@ -81,7 +81,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
 def _selections(
-    mut store: Store, type_name: StringSlice, query: String
+    mut store: Store, type_name: StringSpan, query: String
 ) raises -> FetchStepSelections:
     """Return single-type selections read from `{ ... }` text."""
     var set = selection_set_from_text(store, query)
@@ -118,7 +118,7 @@ def _root_step(mut store: Store) -> FetchStepData:
 
 
 def _root_call(
-    mut store: Store, id: Int, service: StringSlice, output: String
+    mut store: Store, id: Int, service: StringSpan, output: String
 ) raises -> FetchStepData:
     """Return a query root call."""
     return FetchStepData(
@@ -138,9 +138,9 @@ def _root_call(
 def _entity_call(
     mut store: Store,
     id: Int,
-    service: StringSlice,
+    service: StringSpan,
     path: String,
-    type_name: StringSlice,
+    type_name: StringSpan,
     input: String,
     output: String,
     cond: Cond,
@@ -161,7 +161,7 @@ def _entity_call(
 
 
 def _variable(
-    mut store: Store, name: StringSlice, type_text: String
+    mut store: Store, name: StringSpan, type_text: String
 ) raises -> VariableDefinition:
     """Return a variable definition with no default value."""
     return VariableDefinition(
@@ -1046,7 +1046,7 @@ struct _Fixture(Movable):
     def entity(
         mut self,
         id: Int,
-        service: StringSlice,
+        service: StringSpan,
         root_path_field: String,
         requires_query: String,
         entities_query: String,
@@ -1102,7 +1102,7 @@ struct _Fixture(Movable):
             child,
         )
 
-    def non_entity(mut self, id: Int, service: StringSlice) raises -> Int:
+    def non_entity(mut self, id: Int, service: StringSpan) raises -> Int:
         """Return upstream `non_entity_fetch_node`, as a `Fetch` node.
 
         Args:
@@ -1368,7 +1368,7 @@ def test_optimize_parallel_node_alias_order_is_deterministic() raises:
 
 
 def _fragment(
-    mut store: Store, name: StringSlice, type_name: StringSlice, body: String
+    mut store: Store, name: StringSpan, type_name: StringSpan, body: String
 ) raises -> FragmentDefinition:
     """Return a fragment definition read from `{ ... }` text."""
     return FragmentDefinition(

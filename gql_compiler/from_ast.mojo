@@ -174,7 +174,7 @@ struct SchemaBuilder(Copyable, Movable):
             )
         )
 
-    def parse(mut self, text: StringSlice, name: String = "GraphQL request"):
+    def parse(mut self, text: StringSpan, name: String = "GraphQL request"):
         """Parse a document with the recovering parser and add it:
         upstream `parse`.
 

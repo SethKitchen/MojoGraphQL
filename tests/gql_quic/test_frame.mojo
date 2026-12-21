@@ -337,7 +337,7 @@ def test_close_frames() raises:
     assert_equal(f.reason_len, 10)
     assert_equal(
         String(
-            StringSlice(
+            StringSpan(
                 unsafe_from_utf8=Span(buf)[
                     f.reason_start : f.reason_start + f.reason_len
                 ]

@@ -36,7 +36,7 @@ from _serializer_fixtures import (
 from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
 
-def _schema(text: StringSlice) raises -> Schema:
+def _schema(text: StringSpan) raises -> Schema:
     var builder = SchemaBuilder()
     builder.parse(text)
     return builder^.build()
@@ -95,7 +95,7 @@ comptime FIXTURES = "tests/gql_compiler/serializer_fixtures/"
 """The fixture files, from the repository root."""
 
 
-def _document(text: StringSlice) raises -> String:
+def _document(text: StringSpan) raises -> String:
     var document = parse(text)
     return serialize_document(document)
 
@@ -203,7 +203,7 @@ def test_values() raises:
     )
 
 
-def _description(text: StringSlice) raises -> String:
+def _description(text: StringSpan) raises -> String:
     return _document(String(text, " scalar S"))
 
 

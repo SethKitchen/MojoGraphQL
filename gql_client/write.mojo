@@ -493,7 +493,7 @@ def _display_json(data: JsonDocument, node: Int) -> String:
     return String(text[byte=:cut])
 
 
-def _member(data: JsonDocument, object: Int, key: StringSlice) -> Int:
+def _member(data: JsonDocument, object: Int, key: StringSpan) -> Int:
     """Return the member of a result object with a key, or `NO_NODE`."""
     if object == NO_NODE or data.kind(object) != JsonKind.OBJECT:
         return NO_NODE
@@ -599,7 +599,7 @@ def typename_from_result(
     return ""
 
 
-def _string_member(data: JsonDocument, object: Int, key: StringSlice) -> String:
+def _string_member(data: JsonDocument, object: Int, key: StringSpan) -> String:
     """Return a string member of a result object, or empty."""
     var found = _member(data, object, key)
     if found != NO_NODE and data.kind(found) == JsonKind.STRING:
@@ -634,7 +634,7 @@ def fragment_matches(
     mut cache: InMemoryCache,
     document: Document,
     fragment: Int,
-    typename: StringSlice,
+    typename: StringSpan,
     data: JsonDocument,
     result: Int,
     variables: Int,
@@ -1219,7 +1219,7 @@ def _object_field(
     incoming: List[Member],
     start: Int,
     name: Int,
-    key: StringSlice,
+    key: StringSpan,
 ) -> Int:
     """Return a field of `{...result, ...incoming}`, by its interned name
     and its text."""

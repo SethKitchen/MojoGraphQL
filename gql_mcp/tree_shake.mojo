@@ -667,7 +667,7 @@ struct ShakenSchema(Copyable, Movable):
         """
         return self._types[i]
 
-    def has_type(self, schema: Schema, name: StringSlice) -> Bool:
+    def has_type(self, schema: Schema, name: StringSpan) -> Bool:
         """Return whether a type that is not built in is kept.
 
         Args:

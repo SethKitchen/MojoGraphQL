@@ -30,14 +30,14 @@ def raw(
 
 
 def text_frame(
-    text: StringSlice, fin: Bool = True, masked: Bool = True
+    text: StringSpan, fin: Bool = True, masked: Bool = True
 ) -> List[UInt8]:
     """Make a text frame."""
     return raw(OpCode.TEXT, text.as_bytes(), fin, masked)
 
 
 def close_frame(
-    code: Int, reason: StringSlice = "", masked: Bool = True
+    code: Int, reason: StringSpan = "", masked: Bool = True
 ) -> List[UInt8]:
     """Make a close frame with a code and a reason."""
     var payload = List[UInt8]()

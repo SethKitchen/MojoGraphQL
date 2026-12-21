@@ -70,7 +70,7 @@ def _value(byte: UInt8) raises -> UInt32:
     raise Error("Invalid base64 character: " + String(Int(byte)))
 
 
-def base64_decode(text: StringSlice) raises -> List[UInt8]:
+def base64_decode(text: StringSpan) raises -> List[UInt8]:
     """Return the bytes of base64 text with `=` padding.
 
     Args:

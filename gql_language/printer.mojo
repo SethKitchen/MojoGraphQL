@@ -612,9 +612,9 @@ struct _Printer(ImplicitlyCopyable, Movable):
         var bytes = data.unsafe_ptr()
         var first = start + 3
         var stop = end - 3
-        var common_indent = Int.MAX
+        var common_indent = Int.max
         # The least indent of a non-blank line after the first kept line.
-        var later_indent = Int.MAX
+        var later_indent = Int.max
         var first_line = -1
         var last_line = -1
         var first_start = 0
@@ -654,7 +654,7 @@ struct _Printer(ImplicitlyCopyable, Movable):
         if first_line < 0:
             self.write('""""""')
             return True
-        if common_indent == Int.MAX:
+        if common_indent == Int.max:
             common_indent = 0
         # The layout of graphql-js `printBlockString`, from the kept lines.
         var single = first_line == last_line
@@ -668,7 +668,7 @@ struct _Printer(ImplicitlyCopyable, Movable):
         # A later line starts with white space after the dedent exactly
         # when its indent is more than the common one.
         var later_indented = (
-            later_indent == Int.MAX or later_indent > common_indent
+            later_indent == Int.max or later_indent > common_indent
         )
         var force_leading = not single and later_indented
         var trailing_quote = bytes[unsafe_offset=last_end - 1] == 0x22

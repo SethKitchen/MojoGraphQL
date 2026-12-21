@@ -357,16 +357,16 @@ def _eisel_lemire(value: UInt64, power: Int) -> Tuple[Bool, Float64]:
     var product = UInt128(normal) * UInt128(high)
     var lower = UInt128(normal) * UInt128(low)
     product += lower >> 64
-    var below = UInt64(lower & UInt128(UInt64.MAX))
+    var below = UInt64(lower & UInt128(UInt64.max))
     var top = UInt64(product >> 64)
-    var middle = UInt64(product & UInt128(UInt64.MAX))
+    var middle = UInt64(product & UInt128(UInt64.max))
     # The power is rounded down, so the true product can be up to `normal`
     # more in the lowest 64 bits; that can carry into the result bits only
     # when every bit between them is one.
     var unsure = (
         (top & 0x1FF == 0x1FF)
-        & (middle == UInt64.MAX)
-        & (below > UInt64.MAX - normal)
+        & (middle == UInt64.max)
+        & (below > UInt64.max - normal)
     )
     var msb = top >> 63
     var mantissa = top >> (msb + 9)
@@ -393,7 +393,7 @@ def _exact(decimal: _Decimal) -> Float64:
     if count + exponent < -330:
         return 0.0
     if count + exponent > 310:
-        return Float64.MAX * 2.0
+        return Float64.max * 2.0
     var numerator = _BigInt.from_digits(decimal.digits, decimal.sticky)
     if decimal.sticky:
         exponent -= 1
@@ -456,7 +456,7 @@ def _round(quotient: UInt64, scale: Int, sticky: Bool) -> Float64:
         mantissa >>= 1
         exponent += 1
     if exponent > 1023:
-        return Float64.MAX * 2.0
+        return Float64.max * 2.0
     if mantissa < UInt64(1) << 52:
         return bitcast[DType.float64](mantissa)
     var field = UInt64(exponent + 1023) << 52
@@ -810,7 +810,7 @@ def _round_odd(g1: UInt64, g0: UInt64, scaled: UInt64) -> UInt64:
     """Return `(g1 * 2^63 + g0) * scaled / 2^128`, rounded to odd."""
     var x1 = UInt64((UInt128(g0) * UInt128(scaled)) >> 64)
     var y = UInt128(g1) * UInt128(scaled)
-    var z = (UInt64(y & UInt128(UInt64.MAX)) >> 1) + x1
+    var z = (UInt64(y & UInt128(UInt64.max)) >> 1) + x1
     var result = UInt64(y >> 64) + (z >> 63)
     return result | (((z & _MASK_63) + _MASK_63) >> 63)
 

@@ -281,4 +281,4 @@ def _last_bang(text: String) -> Int:
     Returns:
         The index Hive's `lastIndexOf` returns.
     """
-    return text.rfind("!")
+    return text.rfind("!").or_else(-1)

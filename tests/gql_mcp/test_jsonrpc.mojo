@@ -23,7 +23,7 @@ from gql_mcp.jsonrpc import (
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def _kind(text: StringSlice) -> MessageKind:
+def _kind(text: StringSpan) -> MessageKind:
     return parse_message(text).kind
 
 

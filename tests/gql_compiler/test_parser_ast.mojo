@@ -39,7 +39,7 @@ def _errors(tree: SyntaxTree) -> String:
     return out^
 
 
-def _parse(text: String, limit: Int = Int.MAX, depth: Int = 500) -> SyntaxTree:
+def _parse(text: String, limit: Int = Int.max, depth: Int = 500) -> SyntaxTree:
     """Parse with a token limit and a recursion limit."""
     return parse_recovering(text, "t.graphql", depth, limit)
 
@@ -198,7 +198,7 @@ def test_no_infinite_loop() raises:
     _ = _parse("{ ...", 3)
 
 
-def _repeat(text: StringSlice, count: Int) -> String:
+def _repeat(text: StringSpan, count: Int) -> String:
     """Return `count` copies of a text."""
     var out = String(capacity_bytes=text.byte_length() * count)
     var index = 0
@@ -271,16 +271,16 @@ def test_every_recursion_limit() raises:
         var needed = _parse(text).recursion_high
         var depth = 0
         while depth < needed:
-            var tree = _parse(text, Int.MAX, depth)
+            var tree = _parse(text, Int.max, depth)
             assert_equal(len(tree.errors), 1, text)
             assert_equal(
                 tree.errors[0].message, "parser recursion limit reached"
             )
             assert_equal(tree.recursion_high, depth + 1)
             depth += 1
-        assert_equal(len(_parse(text, Int.MAX, needed).errors), 0)
+        assert_equal(len(_parse(text, Int.max, needed).errors), 0)
     # The limit inside a list of a list value, and of a list type.
-    var tree = _parse("type O { f(a: T = [[[0]]]): [[[Int]]] }", Int.MAX, 1)
+    var tree = _parse("type O { f(a: T = [[[0]]]): [[[Int]]] }", Int.max, 1)
     assert_equal(len(tree.errors), 1)
 
 

@@ -64,7 +64,7 @@ def upcs() -> List[String]:
     return ["1", "1", "1", "1", "2", "2", "2", "2", "3", "4", "4"]
 
 
-def product_name(upc: StringSlice) raises -> String:
+def product_name(upc: StringSpan) raises -> String:
     """Return the name of a product of upstream `products.rs`."""
     var names = ["Table", "Couch", "Glass", "Chair", "TV", "Lamp"]
     var index = Int(atol(upc)) - 1
@@ -103,7 +103,7 @@ def review_root(
     var text = String(unsafe_from_utf8=Span(document.source.bytes))
     var field = String("reviewAdded")
     var product = String()
-    if text.find("reviewAddedForProduct") >= 0:
+    if "reviewAddedForProduct" in text:
         field = "reviewAddedForProduct"
         product = "2"
     var root = values.add_object()
@@ -199,7 +199,7 @@ struct SubgraphHttp(Handler):
                 )
                 return
             var text = String(unsafe_from_utf8=request.body())
-            if text.find("topProducts") >= 0:
+            if "topProducts" in text:
                 response.write_text(
                     '{"data":{"topProducts":[{"name":"Table","upc":"1"}]}}'
                 )

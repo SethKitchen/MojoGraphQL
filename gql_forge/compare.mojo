@@ -79,7 +79,7 @@ def field_names(schema: Schema, type_index: Int) -> List[String]:
     return names^
 
 
-def _has_name(names: List[String], name: StringSlice) -> Bool:
+def _has_name(names: List[String], name: StringSpan) -> Bool:
     """Return True when a name is in a list.
 
     Args:
@@ -140,7 +140,7 @@ def additive_changes(old: Schema, new: Schema) -> List[SchemaChange]:
 
 
 def compare_schemas(
-    old_sdl: StringSlice, new_sdl: StringSlice
+    old_sdl: StringSpan, new_sdl: StringSpan
 ) raises -> List[SchemaChange]:
     """Compare two SDL documents.
 
@@ -233,7 +233,7 @@ def compare_json(diff: VariantDiff) -> String:
 
 
 def current_schema_sdl(
-    catalog: Catalog, org: StringSlice, graph: StringSlice, variant: StringSlice
+    catalog: Catalog, org: StringSpan, graph: StringSpan, variant: StringSpan
 ) -> Optional[String]:
     """Read the current schema snapshot of a variant.
 
@@ -260,10 +260,10 @@ def current_schema_sdl(
 
 def compare_variants(
     catalog: Catalog,
-    org: StringSlice,
-    graph: StringSlice,
-    from_variant: StringSlice,
-    to_variant: StringSlice,
+    org: StringSpan,
+    graph: StringSpan,
+    from_variant: StringSpan,
+    to_variant: StringSpan,
 ) raises -> VariantDiff:
     """Compare the current schemas of two variants.
 

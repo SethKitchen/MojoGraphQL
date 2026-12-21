@@ -29,7 +29,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 
 def expect_syntax_error(
-    text: StringSlice, message: String, line: Int, column: Int
+    text: StringSpan, message: String, line: Int, column: Int
 ) raises:
     """Assert that parsing a text fails with a message at a location."""
     try:
@@ -43,7 +43,7 @@ def expect_syntax_error(
 
 
 def expect_error_message(
-    text: StringSlice, options: ParseOptions, message: String
+    text: StringSpan, options: ParseOptions, message: String
 ) raises:
     """Assert that parsing a text with options fails with a message."""
     try:
@@ -450,7 +450,7 @@ def test_parse_value_allows_variables() raises:
 
 
 def expect_value_error(
-    text: StringSlice, is_const: Bool, message: String, column: Int
+    text: StringSpan, is_const: Bool, message: String, column: Int
 ) raises:
     """Assert that parsing a value fails on line 1."""
     try:
@@ -561,7 +561,7 @@ def test_parse_schema_coordinate_parses_member() raises:
 
 
 def expect_coordinate_error(
-    text: StringSlice, message: String, column: Int
+    text: StringSpan, message: String, column: Int
 ) raises:
     """Assert that parsing a schema coordinate fails on line 1."""
     try:

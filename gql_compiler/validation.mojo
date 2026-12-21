@@ -253,7 +253,7 @@ def validate_executable(
 
 
 def parse_and_validate_schema(
-    text: StringSlice, name: String
+    text: StringSpan, name: String
 ) raises -> Tuple[Schema, DiagnosticList]:
     """Parse, build and validate a schema: upstream
     `Schema::parse_and_validate`.
@@ -286,7 +286,7 @@ def parse_and_validate_schema(
 
 
 def parse_mixed_validate(
-    text: StringSlice, name: String
+    text: StringSpan, name: String
 ) raises -> Tuple[Schema, ExecutableDocument, DiagnosticList]:
     """Parse a document with type system and executable definitions,
     build both and validate both: upstream `Parser::parse_mixed_validate`.
@@ -330,7 +330,7 @@ def parse_mixed_validate(
 
 
 def validate_standalone_executable(
-    text: StringSlice, name: String
+    text: StringSpan, name: String
 ) -> DiagnosticList:
     """Parse, build and validate an executable document with no schema:
     upstream `ast::Document::validate_standalone_executable`.
@@ -369,7 +369,7 @@ def validate_standalone_executable(
 
 
 def parse_and_validate_executable(
-    schema: Schema, text: StringSlice, name: String
+    schema: Schema, text: StringSpan, name: String
 ) -> Tuple[ExecutableDocument, DiagnosticList]:
     """Parse, build and validate an executable document: upstream
     `ExecutableDocument::parse_and_validate`.

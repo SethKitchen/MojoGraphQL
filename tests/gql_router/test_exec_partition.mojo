@@ -142,12 +142,12 @@ def test_introspection_keeps_the_variables_it_uses() raises:
     )
 
 
-def _field(mut store: Store, name: StringSlice) -> Int:
+def _field(mut store: Store, name: StringSpan) -> Int:
     """Add a field with no children."""
     return store.add_item(ItemKind.FIELD, store.sym(name))
 
 
-def _fragment(mut store: Store, type_name: StringSlice) -> Int:
+def _fragment(mut store: Store, type_name: StringSpan) -> Int:
     """Add an inline fragment with no children."""
     return store.add_item(ItemKind.FRAGMENT, store.sym(type_name))
 

@@ -237,7 +237,7 @@ struct SyntaxError(Copyable, Movable, Writable):
             writer.write("EOF")
 
 
-def rust_debug_string(text: StringSlice) -> String:
+def rust_debug_string(text: StringSpan) -> String:
     """Quote a string as Rust `{:?}` does for the messages of errors.
 
     Args:
@@ -1092,7 +1092,7 @@ struct LexOutput(Movable):
         self.token_high = 0
 
 
-def lex(text: StringSlice, token_limit: Int = Int.MAX) -> LexOutput:
+def lex(text: StringSpan, token_limit: Int = Int.max) -> LexOutput:
     """Lex an input: the upstream `Lexer` iterator, run to its end.
 
     Args:

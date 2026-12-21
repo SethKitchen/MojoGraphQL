@@ -164,7 +164,7 @@ struct Conditions(Copyable, Movable):
         var operator = "|(" if kind == ConditionKind.OR else "&("
         return operator + ",".join(keys) + ")"
 
-    def variable(mut self, name: StringSlice) -> Int:
+    def variable(mut self, name: StringSpan) -> Int:
         """Return the element `BVariable(name)`.
 
         Args:
@@ -433,7 +433,7 @@ struct IrType(Copyable, Equatable, Movable):
         out.optional = optional
         return out^
 
-    def with_model(self, model: StringSlice) -> IrType:
+    def with_model(self, model: StringSpan) -> IrType:
         """Return the type of a composite field with its model id, as
         upstream `replacePlaceholder`.
 
@@ -592,7 +592,7 @@ struct UsedCoordinates(Copyable, Movable):
         self._uses = List[_TypeUse]()
         self._index = Dict[String, Int]()
 
-    def _entry(mut self, type: StringSlice) -> Int:
+    def _entry(mut self, type: StringSpan) -> Int:
         """Return the entry of a type, made on first use."""
         var key = String(type)
         var found = self._index.get(key)
@@ -602,7 +602,7 @@ struct UsedCoordinates(Copyable, Movable):
         self._index[key] = len(self._uses) - 1
         return len(self._uses) - 1
 
-    def put_type(mut self, type: StringSlice):
+    def put_type(mut self, type: StringSpan):
         """Record a type, as upstream `putType`.
 
         Args:
@@ -611,7 +611,7 @@ struct UsedCoordinates(Copyable, Movable):
         _ = self._entry(type)
 
     def put_argument(
-        mut self, type: StringSlice, field: StringSlice, argument: StringSlice
+        mut self, type: StringSpan, field: StringSpan, argument: StringSpan
     ):
         """Record an argument of a field, as upstream `putArgument`.
 
@@ -644,7 +644,7 @@ struct UsedCoordinates(Copyable, Movable):
             out.append(use.name)
         return out^
 
-    def has_type(self, type: StringSlice) -> Bool:
+    def has_type(self, type: StringSpan) -> Bool:
         """Return True when a type is recorded, as upstream `hasType`.
 
         Args:
@@ -691,7 +691,7 @@ struct UsedCoordinates(Copyable, Movable):
         return out^
 
 
-def _json_string(text: StringSlice) -> String:
+def _json_string(text: StringSpan) -> String:
     """Quote text as a JSON string."""
     var bytes = List[UInt8]()
     write_string(bytes, text.as_bytes())

@@ -450,7 +450,7 @@ def test_modify_removes_items_from_paginated_lists() raises:
 
 
 def _check_book(
-    book: Int, mut details: ModifierDetails, isbn_to_delete: StringSlice
+    book: Int, mut details: ModifierDetails, isbn_to_delete: StringSpan
 ) raises -> Int:
     """The `book` modifier of "should handle argument-determined field
     identities", with the ISBN that it deletes."""

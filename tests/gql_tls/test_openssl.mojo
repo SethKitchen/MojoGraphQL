@@ -123,7 +123,7 @@ def test_old_library() raises:
     except e:
         raised = True
         assert_equal(e.kind, TlsErrorKind.LIBRARY)
-        assert_true(e.message.find("OpenSSL 3 or newer") >= 0)
+        assert_true("OpenSSL 3 or newer" in e.message)
     assert_true(raised)
 
 

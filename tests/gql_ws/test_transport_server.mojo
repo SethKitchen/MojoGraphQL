@@ -43,7 +43,7 @@ def open_peer[
     return peer^
 
 
-def subscribe(id: StringSlice, query: StringSlice) -> String:
+def subscribe(id: StringSpan, query: StringSpan) -> String:
     return (
         '{"id":"'
         + String(id)
@@ -55,7 +55,7 @@ def subscribe(id: StringSlice, query: StringSlice) -> String:
 
 def exchange[
     W: WsHandler, H: Handler
-](mut server: Server[W, H], mut peer: Peer, text: StringSlice) raises -> String:
+](mut server: Server[W, H], mut peer: Peer, text: StringSpan) raises -> String:
     peer.send_ws_text(text)
     peer.pump(server)
     return joined(texts(peer))

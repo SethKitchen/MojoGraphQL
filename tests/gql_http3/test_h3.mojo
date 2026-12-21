@@ -111,7 +111,7 @@ def test_round_trip() raises:
 def test_curl_interop() raises:
     """Run curl over HTTP/3 when it has HTTP/3 support; skip otherwise."""
     var features = run("curl --version 2> /dev/null || true")
-    if features.find("HTTP3") < 0:
+    if "HTTP3" not in features:
         print("skip: curl has no HTTP/3 support")
         return
     var child = start_server()

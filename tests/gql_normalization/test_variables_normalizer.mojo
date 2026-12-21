@@ -56,7 +56,7 @@ def lines(mappings: List[UploadPathMapping]) -> String:
 
 
 def find(
-    schema_text: StringSlice, operation: StringSlice, variables: StringSlice
+    schema_text: StringSpan, operation: StringSpan, variables: StringSpan
 ) raises -> String:
     """Find the uploads of each argument of the root fields: upstream
     `runTest` of `upload_finder_test.go`.

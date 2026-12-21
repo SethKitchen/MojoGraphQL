@@ -147,7 +147,7 @@ def is_assignable_to(
 
 
 def _has_argument(
-    document: Document, owner: Int, name: StringSlice, before: Int
+    document: Document, owner: Int, name: StringSpan, before: Int
 ) -> Bool:
     """Return True when an argument before `before` has the name."""
     var child = document.first_child(owner)
@@ -202,7 +202,7 @@ def validate_arguments(
         child = document.next_sibling(child)
 
 
-def find_argument(document: Document, owner: Int, name: StringSlice) -> Int:
+def find_argument(document: Document, owner: Int, name: StringSpan) -> Int:
     """Return the first `Argument` child of a node with a name.
 
     Args:
@@ -242,7 +242,7 @@ def is_required(document: Document, definition: Int) -> Bool:
 
 
 def find_variable(
-    var_document: Document, operation: Int, name: StringSlice
+    var_document: Document, operation: Int, name: StringSpan
 ) -> Int:
     """Return the variable definition of an operation with a name.
 
@@ -490,7 +490,7 @@ def describe_value(kind: Kind) -> StaticString:
     return "an input object"
 
 
-def int_fits_i32(text: StringSlice) -> Bool:
+def int_fits_i32(text: StringSpan) -> Bool:
     """Return True when an integer literal fits a 32-bit signed integer:
     upstream `IntValue::try_to_i32`.
 
@@ -512,7 +512,7 @@ def int_fits_i32(text: StringSlice) -> Bool:
     return magnitude < 2147483648 or negative
 
 
-def float_is_finite(text: StringSlice) -> Bool:
+def float_is_finite(text: StringSpan) -> Bool:
     """Return True when a number literal is a finite 64-bit float: upstream
     `try_to_f64`.
 
@@ -719,7 +719,7 @@ def value_of_correct_type(
         _unsupported(type_document, type_node, document, value, file, list)
 
 
-def _object_field(document: Document, value: Int, name: StringSlice) -> Int:
+def _object_field(document: Document, value: Int, name: StringSpan) -> Int:
     """Return the first field of an object value with a name, or
     `NO_NODE`."""
     var child = document.first_child(value)

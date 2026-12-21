@@ -58,7 +58,7 @@ def test_field_name_from_store_name() raises:
     assert_equal(name_prefix_length("ab-c"), 2)
 
 
-def _object(mut values: Values, text: StringSlice) raises -> Int:
+def _object(mut values: Values, text: StringSpan) raises -> Int:
     """Add a JSON object to an arena."""
     var document = json(text)
     return values.from_json(document, document.root)
@@ -133,7 +133,7 @@ def test_get_fragment_query_document_refuses_operations() raises:
     assert_true(print_ast(named).endswith("{\n  ...B\n}"))
 
 
-def _include(text: StringSlice, variables: StringSlice) raises -> Bool:
+def _include(text: StringSpan, variables: StringSpan) raises -> Bool:
     """Run `shouldInclude` on the first selection of a query."""
     var document = gql(text)
     var values = Values()

@@ -109,7 +109,7 @@ def _find_initial_plan(
     var current_cost = 0
     var group = 0
     while group < len(groups):
-        var best_delta = Int.MAX
+        var best_delta = Int.max
         var best_next = NONE
         var at = 0
         while at < len(groups[group]):

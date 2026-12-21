@@ -257,7 +257,7 @@ def _add_sub(
     var found = subs.get(type_name)
     if found:
         var existing = String(found.value())
-        if existing.find(needle) == -1:
+        if needle not in existing:
             subs[type_name] = existing + coordinate + "\n"
         return
     subs[type_name] = needle
@@ -343,7 +343,7 @@ def _intersects(blob: String, names: List[String]) -> Bool:
     """
     var index = 0
     while index < len(names):
-        if blob.find("\n" + names[index] + "\n") != -1:
+        if "\n" + names[index] + "\n" in blob:
             return True
         index += 1
     return False
@@ -545,7 +545,7 @@ def _copy_fields(
     var copy = _copy_one(dest, src, node, Role.DEFINITION)
     # Upstream applies `@inaccessible` once per type name in a subgraph.
     var pending = False
-    if type_hit and applied.find("\n" + type_name + "\n") == -1:
+    if type_hit and "\n" + type_name + "\n" not in applied:
         applied = applied + type_name + "\n"
         pending = not _has_directive(src, node, inaccessible_name)
     var child = src.first_child(node)
@@ -829,7 +829,7 @@ def _mark_empty_types(
             # Each tracker line is `name=1` or `name=0`.
             var line = lines[line_index]
             line_index += 1
-            var eq = line.find("=")
+            var eq = line.find("=").or_else(-1)
             var name = String(line[byte=0:eq])
             if String(line[byte = eq + 1 :]) == "1":
                 var every = True
@@ -899,7 +899,7 @@ def _mark_type_names(
         var hidden = False
         if _is_type(document.kind(child)):
             var wrapped = "\n" + String(document.name(child)) + "\n"
-            if marks.find(wrapped) != -1 and done.find(wrapped) == -1:
+            if wrapped in marks and wrapped not in done:
                 done = done + String(document.name(child)) + "\n"
                 hidden = True
         if hidden:
@@ -1253,7 +1253,7 @@ def _remove(blob: String, needle: String) -> String:
     Returns:
         The blob without that entry.
     """
-    var at = blob.find(needle)
+    var at = blob.find(needle).or_else(-1)
     if at == -1:
         return blob
     var head = String(blob[byte=0:at])
@@ -1271,9 +1271,9 @@ def _flag(blob: String, name: String) -> String:
     Returns:
         The flag, or empty when the type is absent.
     """
-    if blob.find("\n" + name + "=1\n") != -1:
+    if "\n" + name + "=1\n" in blob:
         return String("1")
-    if blob.find("\n" + name + "=0\n") != -1:
+    if "\n" + name + "=0\n" in blob:
         return String("0")
     return String("")
 

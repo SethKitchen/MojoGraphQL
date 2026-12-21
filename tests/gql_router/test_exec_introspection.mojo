@@ -567,7 +567,7 @@ def test_aliases_fragments_and_unknown_root_fields() raises:
     )
 
 
-def _string_args(mut store: Store, name: StringSlice, text: StringSlice) -> Int:
+def _string_args(mut store: Store, name: StringSpan, text: StringSpan) -> Int:
     """Intern the argument map `{name: "text"}`."""
     var value = store.add_value(ValueKind.STRING)
     store.values[value].text = store.sym(text)
@@ -575,7 +575,7 @@ def _string_args(mut store: Store, name: StringSlice, text: StringSlice) -> Int:
 
 
 def _field(
-    mut store: Store, parent: Int, name: StringSlice, alias: StringSlice = ""
+    mut store: Store, parent: Int, name: StringSpan, alias: StringSpan = ""
 ) -> Int:
     """Add a field as the last child of a set."""
     var field = store.add_item(ItemKind.FIELD, store.sym(name))

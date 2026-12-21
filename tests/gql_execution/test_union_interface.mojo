@@ -82,7 +82,7 @@ def instance_field(
     var id = values.id(source)
     var name = info.field_name
     if name == "name":
-        return values.add_string(StringSlice(NAMES).split("|")[id])
+        return values.add_string(StringSpan(NAMES).split("|")[id])
     if name == "barks" or name == "meows":
         return values.add_bool(id == 2 or id == 3)
     if name == "mother":

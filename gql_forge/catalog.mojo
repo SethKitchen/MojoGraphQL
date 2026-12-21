@@ -286,7 +286,7 @@ def list_json_files(directory: String) raises -> List[String]:
     return names^
 
 
-def file_stem(file_name: StringSlice) -> String:
+def file_stem(file_name: StringSpan) -> String:
     """Return a `.json` file name without the suffix.
 
     Args:
@@ -340,7 +340,7 @@ struct Catalog(Copyable, Movable):
             )
         return out^
 
-    def get_organization(self, slug: StringSlice) raises -> Organization:
+    def get_organization(self, slug: StringSpan) raises -> Organization:
         """Read one organization.
 
         Args:
@@ -354,7 +354,7 @@ struct Catalog(Copyable, Movable):
         """
         return parse_organization(read_file(self.store.org_path(slug)))
 
-    def has_organization(self, slug: StringSlice) -> Bool:
+    def has_organization(self, slug: StringSpan) -> Bool:
         """Return True when an organization exists.
 
         Args:
@@ -370,7 +370,7 @@ struct Catalog(Copyable, Movable):
             return False
 
     def create_organization(
-        mut self, slug: StringSlice, name: StringSlice
+        mut self, slug: StringSpan, name: StringSpan
     ) raises -> CatalogResult:
         """Create an organization.
 
@@ -401,7 +401,7 @@ struct Catalog(Copyable, Movable):
         _ = self.store.bump_revision()
         return CatalogResult(True, True, String(""))
 
-    def graphs(self, org: StringSlice) raises -> List[Graph]:
+    def graphs(self, org: StringSpan) raises -> List[Graph]:
         """Read every graph of an organization.
 
         Args:
@@ -419,9 +419,7 @@ struct Catalog(Copyable, Movable):
             out.append(parse_graph(read_file(directory + "/" + name)))
         return out^
 
-    def get_graph(
-        self, org: StringSlice, graph_key: StringSlice
-    ) raises -> Graph:
+    def get_graph(self, org: StringSpan, graph_key: StringSpan) raises -> Graph:
         """Read one graph.
 
         Args:
@@ -436,7 +434,7 @@ struct Catalog(Copyable, Movable):
         """
         return parse_graph(read_file(self.store.graph_path(org, graph_key)))
 
-    def has_graph(self, org: StringSlice, graph_key: StringSlice) -> Bool:
+    def has_graph(self, org: StringSpan, graph_key: StringSpan) -> Bool:
         """Return True when a graph exists.
 
         Args:
@@ -454,10 +452,10 @@ struct Catalog(Copyable, Movable):
 
     def create_graph(
         mut self,
-        org: StringSlice,
-        graph_key: StringSlice,
-        name: StringSlice,
-        description: StringSlice,
+        org: StringSpan,
+        graph_key: StringSpan,
+        name: StringSpan,
+        description: StringSpan,
     ) raises -> CatalogResult:
         """Create a graph in an organization.
 
@@ -507,7 +505,7 @@ struct Catalog(Copyable, Movable):
         return CatalogResult(True, True, String(""))
 
     def variants(
-        self, org: StringSlice, graph: StringSlice
+        self, org: StringSpan, graph: StringSpan
     ) raises -> List[Variant]:
         """Read every variant of a graph.
 
@@ -528,7 +526,7 @@ struct Catalog(Copyable, Movable):
         return out^
 
     def get_variant(
-        self, org: StringSlice, graph: StringSlice, name: StringSlice
+        self, org: StringSpan, graph: StringSpan, name: StringSpan
     ) raises -> Variant:
         """Read one variant.
 
@@ -548,7 +546,7 @@ struct Catalog(Copyable, Movable):
         )
 
     def has_variant(
-        self, org: StringSlice, graph: StringSlice, name: StringSlice
+        self, org: StringSpan, graph: StringSpan, name: StringSpan
     ) -> Bool:
         """Return True when a variant exists.
 
@@ -570,11 +568,11 @@ struct Catalog(Copyable, Movable):
 
     def create_variant(
         mut self,
-        org: StringSlice,
-        graph: StringSlice,
-        name: StringSlice,
-        endpoint_url: StringSlice,
-        pull_token: StringSlice,
+        org: StringSpan,
+        graph: StringSpan,
+        name: StringSpan,
+        endpoint_url: StringSpan,
+        pull_token: StringSpan,
     ) raises -> CatalogResult:
         """Create a variant that points at a customer-hosted graph.
 
@@ -647,9 +645,9 @@ struct Catalog(Copyable, Movable):
 
     def update_variant(
         mut self,
-        org: StringSlice,
-        graph: StringSlice,
-        name: StringSlice,
+        org: StringSpan,
+        graph: StringSpan,
+        name: StringSpan,
         endpoint_url: Optional[String],
         pull_token: Optional[String],
     ) raises -> CatalogResult:
@@ -687,7 +685,7 @@ struct Catalog(Copyable, Movable):
         return CatalogResult(True, False, String(""))
 
     def remove_variant(
-        mut self, org: StringSlice, graph: StringSlice, name: StringSlice
+        mut self, org: StringSpan, graph: StringSpan, name: StringSpan
     ) raises -> CatalogResult:
         """Remove a variant.
 

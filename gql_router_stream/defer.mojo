@@ -112,7 +112,7 @@ struct _Edit(Copyable, Movable):
     var text: String
 
 
-def has_defer(query: StringSlice) -> Bool:
+def has_defer(query: StringSpan) -> Bool:
     """Tell if a document can have `@defer`, without a parse.
 
     Args:
@@ -121,7 +121,7 @@ def has_defer(query: StringSlice) -> Bool:
     Returns:
         True when the text has `@defer`.
     """
-    return query.find("@defer") >= 0
+    return "@defer" in query
 
 
 def _key(doc: Document, field: Int) -> String:
@@ -140,7 +140,7 @@ def _defer_directive(doc: Document, node: Int) -> Int:
     return NO_NODE
 
 
-def _argument(doc: Document, directive: Int, name: StringSlice) -> Int:
+def _argument(doc: Document, directive: Int, name: StringSpan) -> Int:
     """Return the value of a directive argument, or `NO_NODE`."""
     for argument in doc.children(directive, Role.ARGUMENT):
         if doc.name(argument) == name:
@@ -165,7 +165,7 @@ def _is_active(
     return True
 
 
-def _fragment(doc: Document, name: StringSlice) -> Int:
+def _fragment(doc: Document, name: StringSpan) -> Int:
     """Return the fragment definition of a name, or `NO_NODE`."""
     # A document has a definition, so the loops are `while` loops.
     var definitions = doc.definitions()
@@ -309,7 +309,7 @@ def _walk(
             edits.append(_Edit(start, doc.end(selection), "__typename"))
 
 
-def _apply(source: StringSlice, var edits: List[_Edit]) -> String:
+def _apply(source: StringSpan, var edits: List[_Edit]) -> String:
     """Replace byte ranges of a text; the ranges do not overlap."""
     # An insertion sort by start; the lists are short.
     for position in range(1, len(edits)):
@@ -391,12 +391,12 @@ struct _Pending(Copyable, Movable):
         self.omit = List[String]()
 
 
-def _append(mut out: List[UInt8], text: StringSlice):
+def _append(mut out: List[UInt8], text: StringSpan):
     """Append the bytes of a text."""
     out.extend(text.as_bytes())
 
 
-def _key_text(key: StringSlice) -> String:
+def _key_text(key: StringSpan) -> String:
     """Return the JSON string of a key."""
     var out = List[UInt8]()
     write_string(out, key.as_bytes())

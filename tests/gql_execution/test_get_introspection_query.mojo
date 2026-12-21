@@ -39,7 +39,7 @@ def _count(text: String, word: String) -> Int:
     var total = 0
     var start = 0
     while True:
-        var at = text.find(word, start)
+        var at = text.find(word, start).or_else(-1)
         if at < 0:
             return total
         var before = at == 0 or not _is_word(bytes[at - 1])

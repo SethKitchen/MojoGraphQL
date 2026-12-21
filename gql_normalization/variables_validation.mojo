@@ -180,7 +180,7 @@ comptime _NONE = -1
 """The index of a missing JSON value, as a nil upstream `*astjson.Value`."""
 
 
-def _member(json: JsonDocument, node: Int, key: StringSlice) -> Int:
+def _member(json: JsonDocument, node: Int, key: StringSpan) -> Int:
     """Return the first member of an object with a key, as `astjson` `Get`.
 
     Args:
@@ -267,7 +267,7 @@ struct VariablesValidator(Movable):
         mut self,
         operation: Document,
         schema: Schema,
-        variables: StringSlice,
+        variables: StringSpan,
         variables_map: Dict[String, String],
     ) raises JsonError -> Optional[InvalidVariableError]:
         """Validate with renamed variables, as upstream `ValidateWithRemap`.
@@ -289,7 +289,7 @@ struct VariablesValidator(Movable):
         return self.validate(operation, schema, variables)
 
     def validate(
-        mut self, operation: Document, schema: Schema, variables: StringSlice
+        mut self, operation: Document, schema: Schema, variables: StringSpan
     ) raises JsonError -> Optional[InvalidVariableError]:
         """Validate the variables of each operation, as upstream `Validate`.
 

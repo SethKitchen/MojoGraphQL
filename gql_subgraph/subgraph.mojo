@@ -96,7 +96,7 @@ def invalid_schema(messages: List[String]) -> Error:
     return Error(message)
 
 
-def _is_builtin_directive(name: StringSlice) -> Bool:
+def _is_builtin_directive(name: StringSpan) -> Bool:
     """Return True for the name of a directive that graphql-js defines."""
     var index = 0
     while index < 5:
@@ -290,7 +290,7 @@ def _weight(byte: Int) -> Int:
     return byte
 
 
-def locale_compare(a: StringSlice, b: StringSlice) -> Int:
+def locale_compare(a: StringSpan, b: StringSpan) -> Int:
     """Compare two names as JavaScript `localeCompare` does for names: the
     letters without case first, so `_x < aType < Atype < bType`.
 
@@ -358,7 +358,7 @@ def _add_directive(
     mut model: SubgraphModel,
     mut sdl: String,
     name: String,
-    body: StringSlice,
+    body: StringSpan,
 ):
     """Generate a federation directive, or hide the user's definition."""
     var index = _user_directive(doc, model, name)

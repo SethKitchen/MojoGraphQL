@@ -563,7 +563,7 @@ def _strip_list(text: String) -> String:
     Returns:
         The text between the first `[` and the last `]`.
     """
-    return String(text[byte = 1 : text.rfind("]")])
+    return String(text[byte = 1 : text.rfind("]").or_else(-1)])
 
 
 def _starts_with_list(text: String) -> Bool:
@@ -587,7 +587,7 @@ def _last_bang(text: String) -> Int:
     Returns:
         The byte index, or -1 when there is no `!`.
     """
-    return text.rfind("!")
+    return text.rfind("!").or_else(-1)
 
 
 def _named_type(text: String) -> String:

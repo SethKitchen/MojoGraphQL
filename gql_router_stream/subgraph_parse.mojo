@@ -145,7 +145,7 @@ def parse_sse_event(raw: List[UInt8], mut out: SseEvent) raises -> Bool:
             continue
         if line.startswith(":"):
             continue
-        var colon = line.find(":")
+        var colon = line.find(":").or_else(-1)
         if colon < 0:
             continue
         var field = String(line[byte=:colon])
@@ -221,7 +221,7 @@ struct SseParser(Movable):
                 return True
 
 
-def parse_boundary_from_header(content_type: StringSlice) raises -> String:
+def parse_boundary_from_header(content_type: StringSpan) raises -> String:
     """Read the boundary of a `multipart/mixed` content type, as upstream
     `parse_boundary_from_header`.
 
@@ -237,13 +237,13 @@ def parse_boundary_from_header(content_type: StringSlice) raises -> String:
             value.
     """
     var text = String(content_type.strip())
-    var start = text.lower().find("boundary=")
+    var start = text.lower().find("boundary=").or_else(-1)
     if start < 0:
         raise Error("Missing boundary parameter in Content-Type header")
     var remaining = String(text[byte = start + 9 :])
     var boundary: String
     if remaining.startswith('"'):
-        var close = remaining.find('"', 1)
+        var close = remaining.find('"', 1).or_else(-1)
         if close < 0:
             raise Error("Invalid boundary parameter: Unclosed quoted boundary")
         boundary = String(remaining[byte=1:close])
@@ -272,10 +272,10 @@ def extract_body_after_headers(content: String) -> String:
         The trimmed text after the first blank line, or the whole trimmed
         text when there is no blank line.
     """
-    var crlf = content.find("\r\n\r\n")
+    var crlf = content.find("\r\n\r\n").or_else(-1)
     if crlf >= 0:
         return String(content[byte = crlf + 4 :].strip())
-    var lf = content.find("\n\n")
+    var lf = content.find("\n\n").or_else(-1)
     if lf >= 0:
         return String(content[byte = lf + 2 :].strip())
     return String(content.strip())
@@ -339,7 +339,7 @@ struct MultipartParser(Movable):
     var limit: Int
     """The most bytes without a part boundary."""
 
-    def __init__(out self, boundary: StringSlice, limit: Int = MAX_BUFFER_SIZE):
+    def __init__(out self, boundary: StringSpan, limit: Int = MAX_BUFFER_SIZE):
         """Start a parser.
 
         Args:

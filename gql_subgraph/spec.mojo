@@ -222,7 +222,7 @@ def directive_name(index: Int) -> String:
     return String(materialize[_NAMES]()[index])
 
 
-def directive_index(name: StringSlice) -> Int:
+def directive_index(name: StringSpan) -> Int:
     """Return the index of a federation directive.
 
     Args:
@@ -293,7 +293,7 @@ def type_name(index: Int) -> String:
     return String(materialize[_TYPE_NAMES]()[index])
 
 
-def type_index(name: StringSlice) -> Int:
+def type_index(name: StringSpan) -> Int:
     """Return the index of a federation type.
 
     Args:
@@ -323,7 +323,7 @@ def has_type(version: FederationVersion, index: Int) -> Bool:
     return version.minor() >= materialize[_TYPE_SINCE]()[index]
 
 
-def _number(text: StringSlice, start: Int, end: Int) -> Int:
+def _number(text: StringSpan, start: Int, end: Int) -> Int:
     """Return the decimal number of some bytes, or -1 for none or a byte
     that is not a digit; large numbers stop at 10000."""
     if start >= end:
@@ -343,7 +343,7 @@ def _number(text: StringSlice, start: Int, end: Int) -> Int:
 def _version_numbers(version: String) -> List[Int]:
     """Return the major and minor numbers of `v1.2`; -1 for one that is
     not a number."""
-    var dot = version.find(".")
+    var dot = version.find(".").or_else(-1)
     var numbers: List[Int] = [-1, -1]
     if version.startswith("v") and dot > 0:
         numbers[0] = _number(version, 1, dot)
@@ -351,7 +351,7 @@ def _version_numbers(version: String) -> List[Int]:
     return numbers^
 
 
-def check_federation_url(url: StringSlice) raises:
+def check_federation_url(url: StringSpan) raises:
     """Check the form of the version of a `@link` URL to the federation
     specification, before the version is checked against those supported.
 
@@ -372,7 +372,7 @@ def check_federation_url(url: StringSlice) raises:
         )
 
 
-def parse_federation_url(url: StringSlice) raises -> FederationVersion:
+def parse_federation_url(url: StringSpan) raises -> FederationVersion:
     """Return the version of a `@link` URL to the federation specification.
 
     Args:

@@ -346,7 +346,7 @@ struct ApolloServer[P: ServerPlugin = NoPlugin](Movable):
 
     @staticmethod
     def from_type_defs(
-        type_defs: StringSlice,
+        type_defs: StringSpan,
         var resolvers: Resolvers,
         var options: ApolloServerOptions,
         var plugin: Self.P,

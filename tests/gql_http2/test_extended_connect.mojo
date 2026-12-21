@@ -27,9 +27,9 @@ comptime EOS = END_HEADERS | END_STREAM
 
 
 def _connect(
-    authority: StringSlice = "bread",
-    path: StringSlice = "/baguette",
-    protocol: StringSlice = "the-bread-protocol",
+    authority: StringSpan = "bread",
+    path: StringSpan = "/baguette",
+    protocol: StringSpan = "the-bread-protocol",
 ) -> HeaderList:
     """The head of an extended `CONNECT`."""
     var fields = HeaderList()

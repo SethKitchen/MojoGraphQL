@@ -256,7 +256,7 @@ def _unresolved() -> _Result:
     return _Result(_UNRESOLVED, String(""), String(""), String(""))
 
 
-def _selectable(context: SubgraphContext, name: StringSlice) -> _Selectable:
+def _selectable(context: SubgraphContext, name: StringSpan) -> _Selectable:
     """Find a type by name, as upstream `buildSelectableType`."""
     var merged = context.merged_type(name)
     if merged != -1:
@@ -274,7 +274,7 @@ def _name_of(context: SubgraphContext, type: _Selectable) -> String:
 
 
 def _field_definition(
-    context: SubgraphContext, type: _Selectable, name: StringSlice
+    context: SubgraphContext, type: _Selectable, name: StringSpan
 ) -> Int:
     """Find a field of an object or interface type, or of an interface of
     an object type, as upstream `getFieldDefinition`."""

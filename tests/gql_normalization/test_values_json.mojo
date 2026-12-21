@@ -47,7 +47,7 @@ def _value(document: Document) -> Int:
     return document.child(document.child(field, Role.ARGUMENT), Role.VALUE)
 
 
-def _json(text: StringSlice, variables: StringSlice = "") raises -> String:
+def _json(text: StringSpan, variables: StringSpan = "") raises -> String:
     """Return `{ f(a: <text>) }`'s value as JSON."""
     var document = parse("{ f(a: " + String(text) + ") }")
     return value_to_json(document, _value(document), String(variables))

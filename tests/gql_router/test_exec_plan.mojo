@@ -174,7 +174,7 @@ def _failure(
     transport.add("products", PRODUCTS, PRODUCTS_DATA)
     transport.add("inventory", INVENTORY, inventory, 200, content_type)
     var out = run_router(simple_requires.sdl(), transport^, QUERY)
-    var start = out.find('"errors":')
+    var start = out.find('"errors":').or_else(-1)
     return String(out[byte=start:])
 
 
@@ -373,13 +373,13 @@ def _entity_fetch(
     return plan.add_flatten(FlattenNodePath.from_merge_path(path), child)
 
 
-def _count(text: String, part: StringSlice) -> Int:
+def _count(text: String, part: StringSpan) -> Int:
     """Count the places of a text in another."""
     var count = 0
-    var at = text.find(part)
+    var at = text.find(part).or_else(-1)
     while at >= 0:
         count += 1
-        at = text.find(part, at + part.byte_length())
+        at = text.find(part, at + part.byte_length()).or_else(-1)
     return count
 
 

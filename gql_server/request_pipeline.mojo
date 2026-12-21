@@ -307,7 +307,7 @@ def is_bad_user_input_error(error: ServerError) -> Bool:
     if not error.message.startswith(prefix):
         return False
     var rest = error.message[byte = prefix.byte_length() :]
-    var quote = rest.find('"')
+    var quote = rest.find('"').or_else(-1)
     if quote < 0:
         return False
     var after = rest[byte = quote + 1 :]
@@ -331,7 +331,7 @@ def remove_suggestions(message: String) -> String:
         The message without its last sentence when that sentence is a
         `Did you mean` question.
     """
-    var at = message.find("Did you mean")
+    var at = message.find("Did you mean").or_else(-1)
     if at < 0 or not message.endswith("?") or message.byte_length() < at + 14:
         return message
     if at > 0 and message.as_bytes()[at - 1] == 32:

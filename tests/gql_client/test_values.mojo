@@ -37,7 +37,7 @@ from std.testing import (
 from _helpers import json
 
 
-def _value(mut values: Values, text: StringSlice) raises -> Int:
+def _value(mut values: Values, text: StringSpan) raises -> Int:
     """Add a JSON text to an arena."""
     var document = json(text)
     return values.from_json(document, document.root)

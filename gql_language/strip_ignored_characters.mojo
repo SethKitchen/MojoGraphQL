@@ -70,7 +70,7 @@ def strip_ignored_characters(var source: Source) raises GraphQLError -> String:
     return string_from_utf8(out)
 
 
-def strip_ignored_characters(text: StringSlice) raises GraphQLError -> String:
+def strip_ignored_characters(text: StringSpan) raises GraphQLError -> String:
     """Return GraphQL text without its ignored characters.
 
     Args:

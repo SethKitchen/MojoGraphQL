@@ -42,7 +42,7 @@ def _tags(name: String) -> List[String]:
 
 def _from_graphs(sdl: String) -> String:
     """Return the supergraph from `enum join__Graph` onward."""
-    var at = sdl.find("enum join__Graph")
+    var at = sdl.find("enum join__Graph").or_else(-1)
     return String(sdl[byte=at:])
 
 
@@ -603,12 +603,10 @@ def test_policy_and_scope_scalars_are_marked() raises:
     )
     assert_equal(len(result.errors), 0)
     var sdl = result.supergraph_sdl
-    assert_true(sdl.find("\nscalar policy__Policy @inaccessible\n") != -1)
-    assert_true(
-        sdl.find("\nscalar requiresScopes__Scope @inaccessible\n") != -1
-    )
-    assert_true(sdl.find("\nscalar join__FieldSet\n") != -1)
-    assert_true(sdl.find("\nscalar link__Import\n") != -1)
+    assert_true("\nscalar policy__Policy @inaccessible\n" in sdl)
+    assert_true("\nscalar requiresScopes__Scope @inaccessible\n" in sdl)
+    assert_true("\nscalar join__FieldSet\n" in sdl)
+    assert_true("\nscalar link__Import\n" in sdl)
     assert_equal(result.public_sdl, "type Query {\n  a: String\n  b: String\n}")
 
 

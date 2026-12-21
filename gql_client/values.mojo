@@ -215,7 +215,7 @@ struct Interner(Copyable, Movable):
             index += 1
         return True
 
-    def intern(mut self, text: StringSlice) -> Int:
+    def intern(mut self, text: StringSpan) -> Int:
         """Return the id of a text, and add the text when it is new.
 
         Args:
@@ -253,7 +253,7 @@ struct Interner(Copyable, Movable):
             self.slots[slot] = Int32(id)
             id += 1
 
-    def find(self, text: StringSlice) -> Int:
+    def find(self, text: StringSpan) -> Int:
         """Return the id of a text, without adding it.
 
         Args:
@@ -266,7 +266,7 @@ struct Interner(Copyable, Movable):
         return Int(self.slots[self._slot(bytes, _fnv(bytes))])
 
     @always_inline
-    def text(self, id: Int) -> StringSlice[origin_of(self.bytes)]:
+    def text(self, id: Int) -> StringSpan[origin_of(self.bytes[0])]:
         """Return the text of an id.
 
         Args:
@@ -277,7 +277,7 @@ struct Interner(Copyable, Movable):
         """
         var start = Int(self.starts.unsafe_ptr()[unsafe_offset=id])
         var end = Int(self.starts.unsafe_ptr()[unsafe_offset=id + 1])
-        return StringSlice(unsafe_from_utf8=Span(self.bytes)[start:end])
+        return StringSpan(unsafe_from_utf8=Span(self.bytes)[start:end])
 
     def __len__(self) -> Int:
         """Return how many texts the table has.
@@ -298,7 +298,7 @@ def _fnv(bytes: Span[UInt8, _]) -> UInt64:
     return hash
 
 
-def array_index(text: StringSlice) -> Int64:
+def array_index(text: StringSpan) -> Int64:
     """Return the array index that a key is, as ECMAScript decides it.
 
     ECMAScript puts the keys that are array indices first in an object, in
@@ -330,7 +330,7 @@ def array_index(text: StringSlice) -> Int64:
     return value
 
 
-def utf16_less(a: StringSlice, b: StringSlice) -> Bool:
+def utf16_less(a: StringSpan, b: StringSpan) -> Bool:
     """Return True when a string sorts before another in JavaScript.
 
     JavaScript compares strings by UTF-16 code units. That is the order of
@@ -511,7 +511,7 @@ struct Values(Copyable, Movable):
         """
         return self.kind(value).value >= ValueKind.REFERENCE.value
 
-    def text(self, value: Int) -> StringSlice[origin_of(self.bytes)]:
+    def text(self, value: Int) -> StringSpan[origin_of(self.bytes[0])]:
         """Return the text of a number or a string.
 
         Args:
@@ -522,11 +522,11 @@ struct Values(Copyable, Movable):
         """
         var found = self.node(value)
         var start = Int(found.start)
-        return StringSlice(
+        return StringSpan(
             unsafe_from_utf8=Span(self.bytes)[start : start + Int(found.count)]
         )
 
-    def text_equals(self, value: Int, text: StringSlice) -> Bool:
+    def text_equals(self, value: Int, text: StringSpan) -> Bool:
         """Return True when a string or a number has a text.
 
         Args:
@@ -553,7 +553,7 @@ struct Values(Copyable, Movable):
         """
         return Int(self.node(value).start)
 
-    def ref_text(self, value: Int) -> StringSlice[origin_of(self.ids.bytes)]:
+    def ref_text(self, value: Int) -> StringSpan[origin_of(self.ids.bytes[0])]:
         """Return the entity id text of a `Reference`.
 
         Args:
@@ -652,7 +652,7 @@ struct Values(Copyable, Movable):
             index += 1
         return NO_VALUE
 
-    def get(self, value: Int, key: StringSlice) -> Int:
+    def get(self, value: Int, key: StringSpan) -> Int:
         """Return the value of the member with a key text.
 
         Args:
@@ -685,7 +685,7 @@ struct Values(Copyable, Movable):
         self.nodes.append(ValueNode(kind, Int32(start), Int32(len(text))))
         return len(self.nodes) - 1
 
-    def add_string(mut self, text: StringSlice) -> Int:
+    def add_string(mut self, text: StringSpan) -> Int:
         """Add a string.
 
         Args:
@@ -757,7 +757,7 @@ struct Values(Copyable, Movable):
         self.nodes.append(ValueNode(ValueKind.REFERENCE, Int32(id), 0))
         return len(self.nodes) - 1
 
-    def add_reference(mut self, id: StringSlice) -> Int:
+    def add_reference(mut self, id: StringSpan) -> Int:
         """Add a `Reference`, as Apollo Client `makeReference`.
 
         Args:

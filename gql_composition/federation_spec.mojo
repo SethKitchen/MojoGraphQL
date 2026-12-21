@@ -383,7 +383,7 @@ scalar federation__ContextFieldValue
 """The SDL of each version, in `FederationVersion` order."""
 
 
-def is_specified_scalar(name: StringSlice) -> Bool:
+def is_specified_scalar(name: StringSpan) -> Bool:
     """Return True for the five scalars of the GraphQL specification.
 
     Args:
@@ -401,7 +401,7 @@ def is_specified_scalar(name: StringSlice) -> Bool:
     )
 
 
-def strip_at(name: StringSlice) -> String:
+def strip_at(name: StringSpan) -> String:
     """Return a name without one leading `@`, as upstream
     `name.replace(/^@/, "")`.
 
@@ -472,7 +472,7 @@ struct SpecSchema(Copyable):
         self.directives = List[SpecDefinition]()
         self.types = List[SpecDefinition]()
 
-    def has_directive(self, name: StringSlice) -> Bool:
+    def has_directive(self, name: StringSpan) -> Bool:
         """Return True if a directive with a name is in the schema.
 
         Args:
@@ -488,7 +488,7 @@ struct SpecSchema(Copyable):
             index += 1
         return False
 
-    def has_type(self, name: StringSlice) -> Bool:
+    def has_type(self, name: StringSpan) -> Bool:
         """Return True if a type with a name is in the schema.
 
         Args:
@@ -564,7 +564,7 @@ def _print_type(document: Document, node: Int, prefix: String) -> String:
     return prefix + name
 
 
-def _contains(names: List[String], name: StringSlice) -> Bool:
+def _contains(names: List[String], name: StringSpan) -> Bool:
     """Return True if a list holds a name. The list is never empty."""
     var index = 0
     while index < len(names):
@@ -701,7 +701,7 @@ struct FederationSpec(Copyable):
 
 
 def _first_argument(
-    document: Document, directive: Int, name: StringSlice
+    document: Document, directive: Int, name: StringSpan
 ) -> Int:
     """Return the first argument of a directive with a name, or
     `NO_NODE`."""
@@ -782,7 +782,7 @@ def detect_federation_version(
     return FederationSpec(FederationVersion.V1_0, [])
 
 
-def _set_text(mut document: Document, node: Int, text: StringSlice):
+def _set_text(mut document: Document, node: Int, text: StringSpan):
     """Point a node's text at new bytes after the document's source."""
     var start = len(document.source.bytes)
     document.source.bytes.extend(text.as_bytes())

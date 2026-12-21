@@ -43,7 +43,7 @@ def _is_white_space(byte: UInt8) -> Bool:
     return byte == 0x09 or byte == 0x20
 
 
-def is_printable_as_block_string(value: StringSlice) -> Bool:
+def is_printable_as_block_string(value: StringSpan) -> Bool:
     """Return True if a block string can hold the value exactly.
 
     Port of graphql-js `isPrintableAsBlockString`.
@@ -219,7 +219,7 @@ def append_block_string(
     out.extend('"""'.as_bytes())
 
 
-def print_block_string(value: StringSlice, minimize: Bool = False) -> String:
+def print_block_string(value: StringSpan, minimize: Bool = False) -> String:
     """Return a value as a block string literal.
 
     Port of graphql-js `printBlockString`.
@@ -291,7 +291,7 @@ def append_string_literal(mut out: List[UInt8], value: Span[UInt8, _]):
     out.append(0x22)
 
 
-def print_string(value: StringSlice) -> String:
+def print_string(value: StringSpan) -> String:
     """Return a value as a quoted string literal, as graphql-js
     `printString`.
 

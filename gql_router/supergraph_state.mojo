@@ -446,7 +446,7 @@ struct SupergraphState(Movable):
             return NONE
         return self.definitions[definition].fields[field].field_type.name
 
-    def subgraph_exists_by_name(self, store: Store, name: StringSlice) -> Bool:
+    def subgraph_exists_by_name(self, store: Store, name: StringSpan) -> Bool:
         """Return True if a subgraph has a name.
 
         Args:
@@ -465,7 +465,7 @@ def _field_key(type_name: Int, field_name: Int) -> Int:
     return (type_name << 32) | field_name
 
 
-def _directives(document: Document, node: Int, name: StringSlice) -> List[Int]:
+def _directives(document: Document, node: Int, name: StringSpan) -> List[Int]:
     """Return the directives of a node with a name, in source order."""
     var out = List[Int]()
     var directive = document.child(node, Role.DIRECTIVE)

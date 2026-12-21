@@ -922,7 +922,7 @@ def representations_type(mut store: Store) -> TypeNode:
     return TypeNode(store.sym("_Any"), "[%!]!")
 
 
-def variable_args(mut store: Store, name: StringSlice, variable: Int) -> Int:
+def variable_args(mut store: Store, name: StringSpan, variable: Int) -> Int:
     """Return the argument map `{name: $variable}`.
 
     Args:

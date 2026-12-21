@@ -185,7 +185,7 @@ struct Store(Movable):
 
     # --- symbols --------------------------------------------------------
 
-    def sym(mut self, text: StringSlice) -> Int:
+    def sym(mut self, text: StringSpan) -> Int:
         """Return the symbol of a text, adding it when it is new.
 
         Args:
@@ -203,7 +203,7 @@ struct Store(Movable):
         self.name_ids[key^] = id
         return id
 
-    def find_sym(self, text: StringSlice) -> Int:
+    def find_sym(self, text: StringSpan) -> Int:
         """Return the symbol of a text, or `NONE` when it is not known.
 
         Args:

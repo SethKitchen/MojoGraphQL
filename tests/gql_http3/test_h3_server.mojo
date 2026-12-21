@@ -28,7 +28,7 @@ def test_request_and_control() raises:
     client.send(stream, request_bytes("/a", "hi"), True)
     var answer = client.receive(server, stream)
     assert_equal(answer[1], ReadState.END)
-    assert_true(answer[0].find("/a:hi") > 0)
+    assert_true(answer[0].find("/a:hi").or_else(-1) > 0)
     assert_equal(server.connections(), 1)
     var failing = client.open(False)
     client.send(failing, request_bytes("/fail"), True)

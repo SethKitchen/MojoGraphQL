@@ -142,7 +142,7 @@ struct MergedType(Copyable):
             or self.kind == Kind.INTERFACE_TYPE_EXTENSION
         )
 
-    def find_field(self, document: Document, name: StringSlice) -> Int:
+    def find_field(self, document: Document, name: StringSpan) -> Int:
         """Return the first field with a name.
 
         Args:
@@ -159,7 +159,7 @@ struct MergedType(Copyable):
             index += 1
         return NO_NODE
 
-    def implements(self, document: Document, name: StringSlice) -> Bool:
+    def implements(self, document: Document, name: StringSpan) -> Bool:
         """Return True if a part implements an interface.
 
         Args:
@@ -448,7 +448,7 @@ struct SubgraphContext(Movable):
                     position += 1
             index += 1
 
-    def directive_mask(self, name: StringSlice) -> Int:
+    def directive_mask(self, name: StringSpan) -> Int:
         """Return the federation directives that a local directive name is
         available as.
 
@@ -466,7 +466,7 @@ struct SubgraphContext(Movable):
     # --- lookups ----------------------------------------------------------
 
     def is_available_directive(
-        self, spec_name: StringSlice, name: StringSlice
+        self, spec_name: StringSpan, name: StringSpan
     ) -> Bool:
         """Return True if a directive name is the federation directive
         `spec_name` in this subgraph, as upstream
@@ -484,7 +484,7 @@ struct SubgraphContext(Movable):
             return False
         return self.directive_alternatives[found.value()].contains(name)
 
-    def is_available_type(self, name: StringSlice) -> Bool:
+    def is_available_type(self, name: StringSpan) -> Bool:
         """Return True if a federation type is available under its own
         name, as upstream `isAvailableFederationType`.
 
@@ -499,7 +499,7 @@ struct SubgraphContext(Movable):
             return False
         return self.type_alternatives[found.value()].contains(name)
 
-    def is_leaf_type(self, name: StringSlice) -> Bool:
+    def is_leaf_type(self, name: StringSpan) -> Bool:
         """Return True for a specified scalar, a scalar or an enum type.
 
         Args:
@@ -510,7 +510,7 @@ struct SubgraphContext(Movable):
         """
         return is_specified_scalar(name) or String(name) in self.leaf_types
 
-    def merged_type(self, name: StringSlice) -> Int:
+    def merged_type(self, name: StringSpan) -> Int:
         """Return the merged object or interface type with a name.
 
         Args:
@@ -524,7 +524,7 @@ struct SubgraphContext(Movable):
             return found.value()
         return -1
 
-    def union_type(self, name: StringSlice) -> Int:
+    def union_type(self, name: StringSpan) -> Int:
         """Return the union type with a name.
 
         Args:
@@ -662,16 +662,16 @@ def _add_alternative(
 def _before_dot(coordinate: String) -> String:
     """Return the part of `Type.field` before the dot. A coordinate always
     has one dot."""
-    return String(coordinate[byte = : coordinate.find(".")])
+    return String(coordinate[byte = : coordinate.find(".").or_else(-1)])
 
 
 def _after_dot(coordinate: String) -> String:
     """Return the part of `Type.field` after the dot, as upstream
     `coordinate.split(".")[1]`. A coordinate always has one dot."""
-    return String(coordinate[byte = coordinate.find(".") + 1 :])
+    return String(coordinate[byte = coordinate.find(".").or_else(-1) + 1 :])
 
 
-def strip_type_modifiers(type: StringSlice) -> String:
+def strip_type_modifiers(type: StringSpan) -> String:
     """Return a printed type without `!`, `[` and `]`, as upstream
     `stripTypeModifiers`.
 

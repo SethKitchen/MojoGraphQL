@@ -70,7 +70,7 @@ def _delete_field(value: Int, mut details: ModifierDetails) raises -> Int:
     return DELETE
 
 
-def assert_read_opt(mut cache: InMemoryCache, expected: StringSlice) raises:
+def assert_read_opt(mut cache: InMemoryCache, expected: StringSpan) raises:
     var res = cache.read_query(gql(BOOK_QUERY))
     assert_true(Bool(res))
     assert_equal(stringify(res.value(), res.value().root), String(expected))

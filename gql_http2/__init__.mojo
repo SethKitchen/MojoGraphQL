@@ -3,4 +3,4 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""gql_http2: HTTP/2 (RFC 9113) and HPACK (RFC 7541) over gql_http."""
+"""HTTP/2 (RFC 9113) and HPACK (RFC 7541) over gql_http."""

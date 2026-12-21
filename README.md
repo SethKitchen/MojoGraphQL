@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # MojoGraphQL
 
-[![Mojo 1.2.0](https://img.shields.io/badge/Mojo-1.2.0-orange)](https://docs.modular.com/mojo/)
+[![Mojo 1.3.0](https://img.shields.io/badge/Mojo-1.3.0-orange)](https://docs.modular.com/mojo/)
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
 [![Coverage requirement: 100% line, branch, condition, MC/DC](https://img.shields.io/badge/coverage%20requirement-100%25%20line%20%7C%20branch%20%7C%20condition%20%7C%20MC%2FDC-informational)](https://github.com/SethKitchen/MojoGraphQL/wiki/Coverage-tool)
 [![Benchmark requirement: faster than upstream](https://img.shields.io/badge/benchmark%20requirement-faster%20than%20upstream-informational)](https://github.com/SethKitchen/MojoGraphQL/wiki/Benchmarks)
@@ -35,11 +35,11 @@ You need Linux on x86-64 or aarch64, macOS on Apple Silicon, or Windows with WSL
 ```bash
 git clone https://github.com/SethKitchen/MojoGraphQL.git
 cd MojoGraphQL
-uv venv && uv pip install "mojo==1.2.0"
+uv venv && uv pip install "mojo==1.3.0"
 make check
 ```
 
-The toolchain is pinned to Mojo `1.2.0` (`2016d0cd`). Other Mojo versions do not work. See [How to install](https://github.com/SethKitchen/MojoGraphQL/wiki/How-to-install) for the details and for Windows.
+The toolchain is pinned to Mojo `1.3.0` (`421b1046`). Other Mojo versions do not work. See [How to install](https://github.com/SethKitchen/MojoGraphQL/wiki/How-to-install) for the details and for Windows.
 
 ## Start
 

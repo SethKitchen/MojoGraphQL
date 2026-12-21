@@ -198,7 +198,7 @@ def sha256(data: Span[UInt8, _]) -> List[UInt8]:
     return out^
 
 
-def sha256_hex(text: StringSlice) -> String:
+def sha256_hex(text: StringSpan) -> String:
     """Return the SHA-256 digest of the UTF-8 bytes of text, in lowercase
     hexadecimal: Node `createHash('sha256').update(text).digest('hex')`.
 

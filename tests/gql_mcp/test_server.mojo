@@ -76,7 +76,7 @@ def _server(var config: ServerConfig) raises -> McpServer:
 
 
 def _reply(
-    mut server: McpServer, mut session: Session, text: StringSlice
+    mut server: McpServer, mut session: Session, text: StringSpan
 ) -> String:
     var reply = server.handle(session, text)
     if reply:
@@ -166,7 +166,7 @@ def test_tools_list_matches_upstream() raises:
     )
 
 
-def _init(version: StringSlice) -> String:
+def _init(version: StringSpan) -> String:
     return (
         '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"'
         + String(version)
@@ -228,7 +228,7 @@ def test_get_info_should_use_custom_metadata_when_config_provided() raises:
     )
 
 
-def _call(name: StringSlice, arguments: StringSlice) -> String:
+def _call(name: StringSpan, arguments: StringSpan) -> String:
     return (
         '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"'
         + String(name)
@@ -314,7 +314,7 @@ def test_other_methods() raises:
     )
 
 
-def _sent(reply: String, key: StringSlice) raises -> String:
+def _sent(reply: String, key: StringSpan) raises -> String:
     """Return a member of what the echo endpoint got, from a tool reply."""
     var outer = parse(reply)
     var content = outer.get(outer.get(outer.root, "result"), "content")

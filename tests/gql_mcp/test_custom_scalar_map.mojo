@@ -17,7 +17,7 @@ from std.pathlib import Path
 from std.testing import TestSuite, assert_equal, assert_true
 
 
-def error_of(text: StringSlice) -> String:
+def error_of(text: StringSpan) -> String:
     try:
         _ = CustomScalarMap.parse(text)
     except e:

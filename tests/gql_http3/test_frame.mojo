@@ -49,7 +49,7 @@ def _b(text: StaticString) -> Span[UInt8, ImmStaticOrigin]:
 
 
 def _text(data: Span[UInt8, _]) -> String:
-    return String(StringSlice(unsafe_from_utf8=data))
+    return String(StringSpan(unsafe_from_utf8=data))
 
 
 def test_frame_types() raises:

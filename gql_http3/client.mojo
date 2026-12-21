@@ -228,7 +228,7 @@ struct H3Client(Movable):
         self.quic.free(conn.ssl)
         self.sys.close(conn.fd)
 
-    def endpoint(mut self, url: StringSlice) raises TlsError -> HttpsEndpoint:
+    def endpoint(mut self, url: StringSpan) raises TlsError -> HttpsEndpoint:
         """Parse an `https` URL and resolve its host.
 
         Args:
@@ -260,7 +260,7 @@ struct H3Client(Movable):
         except e:
             raise TlsError.from_http(e)
 
-    def get(mut self, url: StringSlice) raises TlsError -> Response:
+    def get(mut self, url: StringSpan) raises TlsError -> Response:
         """Send a `GET` request.
 
         Args:
@@ -278,7 +278,7 @@ struct H3Client(Movable):
         return self.send(endpoint, Method.GET, target, Headers(), List[UInt8]())
 
     def post(
-        mut self, url: StringSlice, content_type: StringSlice, body: StringSlice
+        mut self, url: StringSpan, content_type: StringSpan, body: StringSpan
     ) raises TlsError -> Response:
         """Send a `POST` request with content.
 
@@ -403,7 +403,7 @@ struct H3Client(Movable):
         mut self,
         endpoint: HttpsEndpoint,
         method: Method,
-        target: StringSlice,
+        target: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises TlsError -> Response:
@@ -454,7 +454,7 @@ struct H3Client(Movable):
         index: Int,
         method: Method,
         endpoint: HttpsEndpoint,
-        target: StringSlice,
+        target: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
         deadline: Int,
@@ -477,7 +477,7 @@ struct H3Client(Movable):
         stream: Int,
         method: Method,
         endpoint: HttpsEndpoint,
-        target: StringSlice,
+        target: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
         deadline: Int,

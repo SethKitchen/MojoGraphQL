@@ -41,7 +41,7 @@ from std.sys import argv
 
 
 # Top-level directories that hold Mojo but are not packages.
-def _is_tool_directory(name: StringSlice) -> Bool:
+def _is_tool_directory(name: StringSpan) -> Bool:
     """Return True for the top-level directories that are not packages."""
     return (
         name == "coverage"
@@ -68,7 +68,7 @@ struct Graph(Movable):
         self.depends = List[List[String]]()
         self.test_depends = List[List[String]]()
 
-    def index(self, name: StringSlice) -> Int:
+    def index(self, name: StringSpan) -> Int:
         """Return a package's index, or -1.
 
         Args:
@@ -83,7 +83,7 @@ struct Graph(Movable):
         return -1
 
 
-def _strings(value: StringSlice) raises -> List[String]:
+def _strings(value: StringSpan) raises -> List[String]:
     """Parse `"a"` or `["a", "b"]` into strings."""
     var out = List[String]()
     var text = String(value.strip())
@@ -129,7 +129,7 @@ def load(path: String) raises -> Graph:
             graph.test_depends.append(List[String]())
             current = len(graph.names) - 1
             continue
-        var equals = line.find("=")
+        var equals = line.find("=").or_else(-1)
         if equals < 0 or current < 0:
             raise Error("packages.toml: cannot read: " + line)
         var key = String(line[byte=0:equals].strip())

@@ -235,7 +235,7 @@ struct IPv4Address(Equatable, ImplicitlyCopyable, Writable):
     """`127.0.0.1`."""
 
     @staticmethod
-    def parse(text: StringSlice) -> Optional[IPv4Address]:
+    def parse(text: StringSpan) -> Optional[IPv4Address]:
         """Read a dotted-decimal address, such as `127.0.0.1`.
 
         Each of the four parts is 0 to 255, without a leading zero. This
@@ -944,7 +944,7 @@ struct Sys(Copyable, Movable):
             )
         )
 
-    def resolve(mut self, host: StringSlice) raises HttpError -> IPv4Address:
+    def resolve(mut self, host: StringSpan) raises HttpError -> IPv4Address:
         """Find the IPv4 address of a host name with `getaddrinfo`.
 
         A dotted-decimal address is read without a lookup.

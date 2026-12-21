@@ -37,7 +37,7 @@ def _version_text(minor: Int) raises -> String:
 
 def _has(text: String, needle: String) -> Bool:
     """Return True when `text` contains `needle`."""
-    return text.find(needle) != -1
+    return needle in text
 
 
 def test_field_arguments_follow_the_federation_version() raises:

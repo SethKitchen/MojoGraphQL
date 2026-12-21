@@ -21,7 +21,7 @@ comptime NO_TYPE = -1
 """No type: graphql-go-tools `ast.InvalidNode`."""
 
 
-def unknown_type(name: StringSlice) -> Error:
+def unknown_type(name: StringSpan) -> Error:
     """Return the error of an unknown type: `ErrTypeUndefined`.
 
     Args:
@@ -99,7 +99,7 @@ def type_condition(
 @always_inline
 def type_condition_name(
     document: Document, node: Int
-) -> StringSlice[origin_of(document.source.bytes)]:
+) -> StringSpan[origin_of(document.source.bytes[0])]:
     """Return the type condition of a fragment, or empty.
 
     Args:
@@ -111,7 +111,7 @@ def type_condition_name(
     """
     var condition = document.child(node, Role.TYPE_CONDITION)
     if condition == NO_NODE:
-        return StringSlice[origin_of(document.source.bytes)]()
+        return StringSpan[origin_of(document.source.bytes[0])]()
     return document.name(condition)
 
 
@@ -215,18 +215,18 @@ def has_fields_of(schema: Schema, type: Int, interface: Int) -> Bool:
 
 
 @always_inline
-def is_member(schema: Schema, type: Int, union: Int) -> Bool:
+def is_member(schema: Schema, type: Int, union_type: Int) -> Bool:
     """Return True if a type is a member of a union: `NodeIsUnionMember`.
 
     Args:
         schema: The schema.
         type: A type, or `NO_TYPE`.
-        union: A union.
+        union_type: A union.
 
     Returns:
         Whether the union lists the type.
     """
-    var span = schema.types[union].members
+    var span = schema.types[union_type].members
     var index = Int(span.start)
     while index < span.end():
         if Int(schema.type_lists[index]) == type:
@@ -258,20 +258,20 @@ def interfaces_intersect(schema: Schema, left: Int, right: Int) -> Bool:
 
 
 def union_intersects_interface(
-    schema: Schema, union: Int, interface: Int
+    schema: Schema, union_type: Int, interface: Int
 ) -> Bool:
     """Return True if an object member of a union declares an interface:
     `UnionNodeIntersectsInterfaceNode`.
 
     Args:
         schema: The schema.
-        union: A union.
+        union_type: A union.
         interface: An interface.
 
     Returns:
         Whether a member declares the interface.
     """
-    var span = schema.types[union].members
+    var span = schema.types[union_type].members
     var index = Int(span.start)
     while index < span.end():
         var member = Int(schema.type_lists[index])

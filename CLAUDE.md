@@ -43,22 +43,48 @@ MojoGraphQL ports MIT licensed GraphQL libraries to Mojo. Read the [README](READ
 
 ## Toolchain
 
-The pin is exact: Mojo `1.2.0` (`2016d0cd`), installed with
-`uv venv && uv pip install "mojo==1.2.0"`. It is a pin and not a floor,
-because one source cannot serve two minor versions. These things moved in 1.1
-and 1.2, and they are easy to write back the old way by habit:
+The pin is exact: Mojo `1.3.0` (`421b1046`), installed with
+`uv venv && uv pip install "mojo==1.3.0"`. It is a pin and not a floor,
+because one source cannot serve two minor versions. These things moved in
+1.1, 1.2 and 1.3, and they are easy to write back the old way by habit:
 
+- `String.find` and `rfind` return `Optional[Int]` in 1.3. The old test
+  `text.find(x) == -1` still compiles, with no warning, and is always false.
+  Write `x in text` or `x not in text`, and `text.find(x).or_else(-1)` for an
+  index. The `find` methods of this project, such as `JsonDocument.find`,
+  still return an `Int`.
+- `union`, `enum` and `guard` are keywords in 1.3. Rename a variable. Put a
+  method that keeps an upstream name in backticks: `` tables.`union`(a, b) ``.
+  When a new version adds a keyword, add it to `_MOJO_KEYWORDS` in
+  `gql_codegen/strings.mojo` too, because the generated code is Mojo.
+- A pointer, span or reference into a `List` has the origin of its elements in
+  1.3: write `origin_of(self.data[0])`, not `origin_of(self.data)`. A call that
+  can change the list ends the pointer's life, so get the pointer again after
+  the call.
+- `text = "[" + text` is a compile error in 1.3, because the result and the
+  right operand are the same variable. Use a temporary variable.
+- `StringSlice` is `StringSpan`, `Int.MAX` is `Int.max`, and
+  `Layout[T](count=n)` is `Layout[T](length=n)` in 1.3.
+- `FileHandle.handle` is gone in 1.3, and no public name replaces it. The
+  registry locks use `file._get_raw_fd()._raw()`.
+- `TestSuite` prints `pass`, `fail` and `skip` in lower case in 1.3.
+  `tools/run_suite.mojo` reads that output.
 - `TaskGroup` is `from std.runtime._asyncrt import TaskGroup`. The public
   `std.runtime` keeps only `parallelism_level` and `initialize_runtime`, and
-  nothing public in `std` runs work on a thread pool. This is one of two places
-  the project reaches past a leading underscore. 1.0 has no `_asyncrt`; 1.1 and
-  1.2 have no `asyncrt`.
+  nothing public in `std` runs work on a thread pool. No package uses it now.
+- The project reaches past a leading underscore in `std` in two places only:
+  the registry locks, and `_DLCallable` in `gql_tls/openssl.mojo`.
 - `Hasher` is `from std.hash import Hasher`. In 1.1 it was in `std.hashlib`.
 - A transfer sigil (`^`) on a value passed to a borrowed (`imm`) argument is a
-  compile error in 1.2, including `String(unsafe_from_utf8=bytes)`.
+  warning in 1.3, so it fails `make lint` and `make test`. That includes
+  `String(unsafe_from_utf8=bytes)`.
 - A module beside the file being compiled is found before any `-I` path.
   That is why `make coverage` runs the suites from inside `coverage/build/`,
   beside the instrumented copies.
 - `mojo package` is deprecated. `mojo precompile <dir> -o <name>.mojoc`
   builds a package, and the output must end in `.mojoc`. A precompiled
   package loads only in the compiler version that built it.
+
+The `mojo-syntax` skill describes the current syntax. Install it with
+`npx skills install`, which restores the revision in `skills-lock.json`.
+Where the skill and the pinned compiler disagree, the compiler is right.

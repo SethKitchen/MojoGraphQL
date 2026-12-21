@@ -173,7 +173,7 @@ struct FallbackClient(Movable):
         self._h3 = List[H3Client]()
         self._broken = List[_Broken]()
 
-    def get(mut self, url: StringSlice) raises TlsError -> Response:
+    def get(mut self, url: StringSpan) raises TlsError -> Response:
         """Send a `GET` request.
 
         Args:
@@ -188,7 +188,7 @@ struct FallbackClient(Movable):
         return self.send(Method.GET, url, Headers(), List[UInt8]())
 
     def post(
-        mut self, url: StringSlice, content_type: StringSlice, body: StringSlice
+        mut self, url: StringSpan, content_type: StringSpan, body: StringSpan
     ) raises TlsError -> Response:
         """Send a `POST` request with content.
 
@@ -234,7 +234,7 @@ struct FallbackClient(Movable):
     def _send_h3(
         mut self,
         method: Method,
-        url: StringSlice,
+        url: StringSpan,
         port: Int,
         headers: Headers,
         body: Span[UInt8, _],
@@ -256,7 +256,7 @@ struct FallbackClient(Movable):
     def _send_https(
         mut self,
         method: Method,
-        url: StringSlice,
+        url: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises TlsError -> Response:
@@ -284,7 +284,7 @@ struct FallbackClient(Movable):
     def _send_http(
         mut self,
         method: Method,
-        url: StringSlice,
+        url: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises TlsError -> Response:
@@ -320,7 +320,7 @@ struct FallbackClient(Movable):
     def send(
         mut self,
         method: Method,
-        url: StringSlice,
+        url: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises TlsError -> Response:

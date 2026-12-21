@@ -62,7 +62,7 @@ struct CallToolResult(Copyable, Movable):
         return CallToolResult(content^, None, False)
 
     @staticmethod
-    def error(text: StringSlice) -> CallToolResult:
+    def error(text: StringSpan) -> CallToolResult:
         """Make a failed result of one text block, as `rmcp` `error`.
 
         Args:

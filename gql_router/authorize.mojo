@@ -76,7 +76,7 @@ def _groups(document: Document, value: Int) -> List[List[String]]:
     return out^
 
 
-def _argument(document: Document, directive: Int, name: StringSlice) -> Int:
+def _argument(document: Document, directive: Int, name: StringSpan) -> Int:
     """Return the value of a directive argument, or `NO_NODE`."""
     for argument in document.children(directive, Role.ARGUMENT):
         if document.name(argument) == name:
@@ -206,7 +206,7 @@ struct DeniedElements(Copyable, Movable):
         return self.signature.byte_length() == 0
 
     def field_denied(
-        self, parent: StringSlice, field: StringSlice, output: StringSlice
+        self, parent: StringSpan, field: StringSpan, output: StringSpan
     ) -> Bool:
         """Return True when a field is denied.
 

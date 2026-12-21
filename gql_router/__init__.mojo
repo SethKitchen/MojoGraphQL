@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""gql_router: a port of the MIT Hive Router `1a29df9`.
+"""A port of the MIT Hive Router `1a29df9`.
 
 The main part is the query planner of `bin/router/src/query_planner`.
 `gql_router.planner.Planner` reads a supergraph SDL once. Then it

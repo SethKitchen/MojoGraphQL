@@ -97,7 +97,7 @@ struct Event(Copyable, Movable):
         self.document = ArcPointer(document^)
 
     @staticmethod
-    def parse(text: StringSlice) raises -> Event:
+    def parse(text: StringSpan) raises -> Event:
         """Parse a JSON text into an event.
 
         Args:

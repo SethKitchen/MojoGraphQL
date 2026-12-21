@@ -44,9 +44,7 @@ type Query {
 """A schema with each relation of interfaces, unions and objects."""
 
 
-def _spread(
-    enclosing: StringSlice, fragment: StringSlice, inlined: Bool
-) raises:
+def _spread(enclosing: StringSpan, fragment: StringSpan, inlined: Bool) raises:
     """Spread a fragment on `fragment` in a selection of `enclosing`."""
     var fields = "__typename"
     var operation = (
@@ -172,7 +170,7 @@ def test_spread_in_introspection() raises:
     )
 
 
-def _inline(operation: StringSlice, expected: StringSlice) raises:
+def _inline(operation: StringSpan, expected: StringSpan) raises:
     """Run `inlineSelectionsFromInlineFragments`."""
     run(inline_selections_pass, SCHEMA, operation, expected)
 
@@ -208,7 +206,7 @@ def test_could_inline() raises:
     )
 
 
-def _merge(operation: StringSlice, expected: StringSlice) raises:
+def _merge(operation: StringSpan, expected: StringSpan) raises:
     """Run `mergeInlineFragmentSelections`."""
     run(merge_pass, SCHEMA, operation, expected)
 
@@ -283,7 +281,7 @@ def test_merge_fields_defer() raises:
     )
 
 
-def _dedupe(operation: StringSlice, expected: StringSlice) raises:
+def _dedupe(operation: StringSpan, expected: StringSpan) raises:
     """Run `deduplicateFields`."""
     run(deduplicate_pass, SCHEMA, operation, expected)
 

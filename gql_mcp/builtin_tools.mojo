@@ -49,7 +49,7 @@ comptime _VALIDATE_INPUT = _SCHEMA_PREFIX + 'validate tool","type":"object","pro
 
 
 def append_description_hint(
-    default: StringSlice, hint: Optional[String]
+    default: StringSpan, hint: Optional[String]
 ) -> String:
     """Append a configured hint to a tool description, as upstream
     `append_description_hint`.
@@ -68,7 +68,7 @@ def append_description_hint(
     return String(default)
 
 
-def _schema(text: StringSlice) raises -> JsonTree:
+def _schema(text: StringSpan) raises -> JsonTree:
     """Make a tree from the JSON text of an input schema."""
     var tree = JsonTree()
     var document = parse(text)

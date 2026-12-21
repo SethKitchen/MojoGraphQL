@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""gql_scorchql: ScorchQL, a federated GraphQL gateway with an explorer.
+"""ScorchQL, a federated GraphQL gateway with an explorer.
 
 ScorchQL joins the other packages into one gateway program:
 

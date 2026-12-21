@@ -88,7 +88,7 @@ def _is_valid_li(c: UInt32) -> Bool:
     return False
 
 
-def _ends(w: Span[UInt32, _], suffix: StringSlice) -> Bool:
+def _ends(w: Span[UInt32, _], suffix: StringSpan) -> Bool:
     """Whether the word ends with an ASCII suffix."""
     var s = suffix.as_bytes()
     if len(s) > len(w):
@@ -119,7 +119,7 @@ def _longest(w: _Chars, suffixes: StaticString) -> StaticString:
     return best
 
 
-def _replace(mut w: _Chars, size: Int, by: StringSlice):
+def _replace(mut w: _Chars, size: Int, by: StringSpan):
     """Replace the last `size` code points with ASCII text."""
     w.resize(len(w) - size, 0)
     var bytes = by.as_bytes()

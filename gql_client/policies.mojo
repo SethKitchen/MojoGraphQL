@@ -166,7 +166,7 @@ struct KeyFields(Copyable, Movable):
         self.function = function
 
     @staticmethod
-    def parse(text: StringSlice) raises -> KeyFields:
+    def parse(text: StringSpan) raises -> KeyFields:
         """Make a specifier option from its JSON text.
 
         Args:
@@ -229,7 +229,7 @@ struct KeyArgs(Copyable, Movable):
         self.function = function
 
     @staticmethod
-    def parse(text: StringSlice) raises -> KeyArgs:
+    def parse(text: StringSpan) raises -> KeyArgs:
         """Make a specifier option from its JSON text.
 
         Args:
@@ -465,7 +465,7 @@ struct Policies(Movable):
             index += 1
 
     def set_root_typename(
-        mut self, which: StringSlice, typename: StringSlice
+        mut self, which: StringSpan, typename: StringSpan
     ) raises:
         """Make a type the root type of an operation.
 
@@ -497,7 +497,7 @@ struct Policies(Movable):
                 self.root_names[position] = String(typename)
             position += 1
 
-    def is_root_typename(self, typename: StringSlice) -> Bool:
+    def is_root_typename(self, typename: StringSpan) -> Bool:
         """Return True for a root type name, as `rootIdsByTypename[name]`.
 
         Args:
@@ -668,7 +668,7 @@ struct Policies(Movable):
                 existing.key_mode = KeyMode.FALSE
 
     def get_field_policy(
-        mut self, typename: StringSlice, field_name: StringSlice
+        mut self, typename: StringSpan, field_name: StringSpan
     ) raises -> Int:
         """Return the policy of a field of a type.
 
@@ -689,8 +689,8 @@ struct Policies(Movable):
 
     def fragment_matches(
         mut self,
-        supertype: StringSlice,
-        typename: StringSlice,
+        supertype: StringSpan,
+        typename: StringSpan,
         result_matches: Bool,
     ) raises -> Bool:
         """Return True when a type matches a type condition.

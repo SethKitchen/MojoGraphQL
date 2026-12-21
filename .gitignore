@@ -6,6 +6,7 @@
 .venv/
 .venv-mojo10/
 .venv-mojo11/
+.venv-mojo12/
 
 # Instrumented copies of the sources, plus the manifest and captured probe
 # records. Regenerated from scratch by every `make coverage`.

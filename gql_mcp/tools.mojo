@@ -250,7 +250,7 @@ def _json_text(document: JsonDocument, node: Int) raises -> String:
     return tree.to_string(tree.root)
 
 
-def _count(text: StringSlice) -> Int:
+def _count(text: StringSpan) -> Int:
     """Read a `usize` that `check_input` accepted; a count above the `Int`
     range is the largest `Int`, which means no practical limit."""
     var bytes = text.as_bytes()
@@ -258,8 +258,8 @@ def _count(text: StringSlice) -> Int:
     var index = 0
     while index < len(bytes):
         var digit = Int(bytes[index]) - ord("0")
-        if value > (Int.MAX - digit) // 10:
-            return Int.MAX
+        if value > (Int.max - digit) // 10:
+            return Int.max
         value = value * 10 + digit
         index += 1
     return value

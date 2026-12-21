@@ -935,8 +935,8 @@ def write_connection_close(
     mut out: List[UInt8],
     code: TransportErrorCode,
     frame_type: UInt64,
-    reason: StringSlice,
-    max_len: Int = Int.MAX,
+    reason: StringSpan,
+    max_len: Int = Int.max,
 ):
     """Append a CONNECTION_CLOSE frame, as upstream's
     `ConnectionClose::encode`.
@@ -962,8 +962,8 @@ def write_connection_close(
 def write_application_close(
     mut out: List[UInt8],
     code: UInt64,
-    reason: StringSlice,
-    max_len: Int = Int.MAX,
+    reason: StringSpan,
+    max_len: Int = Int.max,
 ):
     """Append an APPLICATION_CLOSE frame, as upstream's
     `ApplicationClose::encode`.

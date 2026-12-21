@@ -375,7 +375,7 @@ struct _Echo(Handler):
             + " "
             + (String(auth.value()) if auth else String("-"))
             + " "
-            + String(StringSlice(unsafe_from_utf8=request.body()))
+            + String(StringSpan(unsafe_from_utf8=request.body()))
         )
 
 

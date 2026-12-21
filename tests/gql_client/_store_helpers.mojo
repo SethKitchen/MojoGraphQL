@@ -74,8 +74,8 @@ def gc_text(mut cache: InMemoryCache) raises -> String:
 
 def diff_text(
     mut cache: InMemoryCache,
-    query: StringSlice,
-    variables: StringSlice = "{}",
+    query: StringSpan,
+    variables: StringSpan = "{}",
     return_partial_data: Bool = True,
 ) raises -> String:
     """Return a diff as `complete result | message | tree` text."""

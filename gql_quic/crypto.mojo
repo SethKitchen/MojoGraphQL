@@ -299,7 +299,7 @@ struct Crypto(ImplicitlyCopyable, Movable):
         self,
         suite: CipherSuite,
         secret: Span[UInt8, _],
-        label: StringSlice,
+        label: StringSpan,
         size: Int,
     ) -> List[UInt8]:
         """Run HKDF-Expand-Label of TLS 1.3 with an empty context.

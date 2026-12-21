@@ -1348,7 +1348,7 @@ def _union_members_for_field(
     store: Store,
     state: SupergraphState,
     field: SupergraphField,
-    union: Int,
+    union_type: Int,
     graph_id: Int,
 ) -> List[Int]:
     """Return the union members a field reaches in a subgraph, sorted, as
@@ -1362,7 +1362,7 @@ def _union_members_for_field(
                     return [in_graph]
             break
     var members = List[Int]()
-    ref union_members = state.definitions[union].union_members
+    ref union_members = state.definitions[union_type].union_members
     var index = 0
     while index < len(union_members):
         ref member = union_members[index]

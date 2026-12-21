@@ -134,8 +134,9 @@ def test_frames_with_the_request() raises:
     peer.pump(server)
     var text = peer.text()
     assert_true(text.startswith("HTTP/1.1 101"))
-    var end = text.find("\r\n\r\n")
-    peer.data = List[UInt8](Span(peer.data)[end + 4 :])
+    var end = text.find("\r\n\r\n").or_else(-1)
+    var next_data = List[UInt8](Span(peer.data)[end + 4 :])
+    peer.data = next_data^
     var got = peer.messages()
     assert_equal(got[0].text(), "early")
     peer.close()

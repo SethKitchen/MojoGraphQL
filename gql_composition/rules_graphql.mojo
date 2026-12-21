@@ -59,10 +59,12 @@ def print_type_node(document: Document, node: Int) -> String:
     var text = String("")
     while kind != Kind.NAMED_TYPE:
         if kind == Kind.NON_NULL_TYPE:
-            suffix = "!" + suffix
+            var next_suffix = "!" + suffix
+            suffix = next_suffix^
         else:
             text += "["
-            suffix = "]" + suffix
+            var next_suffix = "]" + suffix
+            suffix = next_suffix^
         current = document.first_child(current)
         kind = document.kind(current)
     return text + String(document.name(current)) + suffix

@@ -83,7 +83,7 @@ def main() raises:
             iterations = max(ROUND_NS // per_op, 1)
             break
         iterations *= 2
-    var best = Float64.MAX
+    var best = Float64.max
     for _ in range(ROUNDS):
         var elapsed = _run(planner, operation, iterations)
         best = min(best, Float64(elapsed) / Float64(iterations))

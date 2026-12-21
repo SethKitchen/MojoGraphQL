@@ -143,7 +143,7 @@ struct RangeSet(Copyable, Movable, Sized, Writable):
         """Add one value.
 
         Args:
-            x: The value; below `UInt64.MAX`.
+            x: The value; below `UInt64.max`.
 
         Returns:
             Whether the value is new.

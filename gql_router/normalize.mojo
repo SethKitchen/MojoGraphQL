@@ -135,7 +135,7 @@ def _args_of(mut store: Store, document: Document, node: Int) raises -> Int:
     return store.intern_args(names, values)
 
 
-def _literal_condition(store: Store, directives: Int, name: StringSlice) -> Int:
+def _literal_condition(store: Store, directives: Int, name: StringSpan) -> Int:
     """Return the first boolean `if` of a named directive: 1, 0 or `NONE`."""
     for id in store.directive_items(directives):
         var directive = store.directives[id].copy()

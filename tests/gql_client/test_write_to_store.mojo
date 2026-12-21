@@ -667,7 +667,7 @@ def test_normalizes_an_object_with_an_id_and_no_extension() raises:
     )
 
 
-def _store_key(mutation: StringSlice, variables: StringSlice) raises -> String:
+def _store_key(mutation: StringSpan, variables: StringSpan) raises -> String:
     """`storeKeyNameFromField` of the first field of an operation."""
     var document = gql(mutation)
     var values = Values()

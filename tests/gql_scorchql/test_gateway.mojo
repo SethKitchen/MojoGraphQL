@@ -66,9 +66,9 @@ def _registry_config(name: String) -> GatewayConfig:
 def _call(
     mut gateway: Gateway,
     method: Method,
-    path: StringSlice,
-    body: StringSlice = "",
-    query: StringSlice = "",
+    path: StringSpan,
+    body: StringSpan = "",
+    query: StringSpan = "",
     accept: Optional[String] = None,
     authorization: Optional[String] = None,
 ) raises -> HttpAnswer:
@@ -84,7 +84,7 @@ def _call(
 
 
 def _text(answer: HttpAnswer) -> String:
-    return String(StringSlice(unsafe_from_utf8=Span(answer.body)))
+    return String(StringSpan(unsafe_from_utf8=Span(answer.body)))
 
 
 def _publish_json(name: String, url: String, sdl: String) -> String:

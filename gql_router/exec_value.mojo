@@ -66,7 +66,7 @@ def node_at(document: JsonDocument, node: Int) -> JsonNode:
 @always_inline
 def raw_key_bytes(
     document: JsonDocument, node: Int
-) -> Span[UInt8, origin_of(document.bytes)]:
+) -> Span[UInt8, origin_of(document.bytes[0])]:
     """Return the key text of a member, escapes not decoded.
 
     Args:
@@ -83,7 +83,7 @@ def raw_key_bytes(
 @always_inline
 def raw_text_bytes(
     document: JsonDocument, node: Int
-) -> Span[UInt8, origin_of(document.bytes)]:
+) -> Span[UInt8, origin_of(document.bytes[0])]:
     """Return the text of a number or a string, escapes not decoded.
 
     Args:
@@ -97,7 +97,7 @@ def raw_text_bytes(
     return Span(document.bytes)[Int(found.start) : Int(found.end)]
 
 
-def key_is(document: JsonDocument, node: Int, key: StringSlice) -> Bool:
+def key_is(document: JsonDocument, node: Int, key: StringSpan) -> Bool:
     """Return True if the key of a member equals a text.
 
     Args:
@@ -149,7 +149,7 @@ def append_bytes(mut out: List[UInt8], source: Pointer[UInt8, _], count: Int):
 
 
 @always_inline
-def append_text(mut out: List[UInt8], text: StringSlice):
+def append_text(mut out: List[UInt8], text: StringSpan):
     """Copy the bytes of a text to the end of a buffer.
 
     Args:
@@ -233,7 +233,7 @@ def keys_equal(document: JsonDocument, a: Int, b: Int) -> Bool:
     )
 
 
-def object_get(document: JsonDocument, object: Int, key: StringSlice) -> Int:
+def object_get(document: JsonDocument, object: Int, key: StringSpan) -> Int:
     """Return the first member of an object with a key, as upstream
     `object_get`.
 
@@ -254,7 +254,7 @@ def object_get(document: JsonDocument, object: Int, key: StringSlice) -> Int:
 
 
 def object_get_from(
-    document: JsonDocument, object: Int, key: StringSlice, mut cursor: Int
+    document: JsonDocument, object: Int, key: StringSpan, mut cursor: Int
 ) -> Int:
     """Find a member from a cursor, then from the start, as upstream
     `object_position_from`.
@@ -285,7 +285,7 @@ def object_get_from(
     return NO_NODE
 
 
-def string_is(document: JsonDocument, node: Int, text: StringSlice) -> Bool:
+def string_is(document: JsonDocument, node: Int, text: StringSpan) -> Bool:
     """Return True if a node is a string with a value.
 
     Args:
@@ -340,7 +340,7 @@ def string_text(document: JsonDocument, node: Int) -> String:
 @always_inline
 def raw_string(
     document: JsonDocument, node: Int
-) -> StringSlice[origin_of(document.bytes)]:
+) -> StringSpan[origin_of(document.bytes[0])]:
     """Return the text of a string node, escapes not decoded, with no copy.
 
     Args:
@@ -351,7 +351,7 @@ def raw_string(
         A view of the text; it equals the value when the string has no
         escapes.
     """
-    return StringSlice(unsafe_from_utf8=raw_text_bytes(document, node))
+    return StringSpan(unsafe_from_utf8=raw_text_bytes(document, node))
 
 
 @always_inline
@@ -373,7 +373,7 @@ def type_satisfies(
     possible_types: PossibleTypes,
     document: JsonDocument,
     type_node: Int,
-    condition: StringSlice,
+    condition: StringSpan,
 ) -> Bool:
     """Return True if the type in a `__typename` string satisfies a type
     condition, with no copy of the type name.
@@ -397,7 +397,7 @@ def type_satisfies(
 
 
 def take_member(
-    mut document: JsonDocument, object: Int, key: StringSlice
+    mut document: JsonDocument, object: Int, key: StringSpan
 ) -> Int:
     """Unlink the first member of an object with a key, as upstream
     `take_entities_by_key` takes the member out.
@@ -606,7 +606,7 @@ def import_document(mut document: JsonDocument, other: JsonDocument) -> Int:
     return other.root + Int(node_offset)
 
 
-def set_key(mut document: JsonDocument, node: Int, key: StringSlice):
+def set_key(mut document: JsonDocument, node: Int, key: StringSpan):
     """Give a member a new key.
 
     Args:
@@ -622,7 +622,7 @@ def set_key(mut document: JsonDocument, node: Int, key: StringSlice):
     member.flags = (member.flags & ~KEY_FLAGS) | FLAG_KEY_DECODED
 
 
-def set_string(mut document: JsonDocument, node: Int, text: StringSlice):
+def set_string(mut document: JsonDocument, node: Int, text: StringSpan):
     """Make a node the string with a value; it keeps its key.
 
     Args:

@@ -171,7 +171,7 @@ def measure[W: Work](mut work: W, name: StaticString) raises:
             iterations = max(ROUND_NS // max(elapsed // iterations, 1), 1)
             break
         iterations *= 2
-    var best = Float64.MAX
+    var best = Float64.max
     for _ in range(ROUNDS):
         var elapsed = _round(work, iterations)
         best = min(best, Float64(elapsed) / Float64(iterations))

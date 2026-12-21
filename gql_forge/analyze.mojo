@@ -121,7 +121,7 @@ def strings(a: String, b: String = "", c: String = "") -> List[String]:
     return out^
 
 
-def _first_variant(names: List[String], preferred: StringSlice) -> String:
+def _first_variant(names: List[String], preferred: StringSpan) -> String:
     """Return a preferred variant name, or the first name.
 
     Args:
@@ -140,7 +140,7 @@ def _first_variant(names: List[String], preferred: StringSlice) -> String:
 
 
 def classify_question(
-    question: StringSlice, type_names: List[String]
+    question: StringSpan, type_names: List[String]
 ) -> AnalyzeIntent:
     """Classify a question.
 
@@ -196,9 +196,7 @@ def classify_question(
     return AnalyzeIntent.HEALTH
 
 
-def matched_type_name(
-    question: StringSlice, type_names: List[String]
-) -> String:
+def matched_type_name(question: StringSpan, type_names: List[String]) -> String:
     """Return the longest type name that occurs in the question.
 
     Args:
@@ -221,7 +219,7 @@ def matched_type_name(
 
 
 def _variant_names(
-    catalog: Catalog, org: StringSlice, graph: StringSlice
+    catalog: Catalog, org: StringSpan, graph: StringSpan
 ) raises -> List[String]:
     """Return the variant names of a graph.
 
@@ -243,7 +241,7 @@ def _variant_names(
 
 
 def _type_names_for(
-    catalog: Catalog, org: StringSlice, graph: StringSlice, variant: StringSlice
+    catalog: Catalog, org: StringSpan, graph: StringSpan, variant: StringSpan
 ) -> List[String]:
     """Return user type names of a variant schema.
 
@@ -269,11 +267,11 @@ def _type_names_for(
 
 def analyze(
     catalog: Catalog,
-    org: StringSlice,
-    graph: StringSlice,
-    question: StringSlice,
-    from_variant: StringSlice,
-    to_variant: StringSlice,
+    org: StringSpan,
+    graph: StringSpan,
+    question: StringSpan,
+    from_variant: StringSpan,
+    to_variant: StringSpan,
 ) raises -> Analysis:
     """Answer a question about one graph.
 
@@ -385,8 +383,8 @@ def _analyze_connect(catalog: Catalog) -> Analysis:
 
 def _analyze_health(
     catalog: Catalog,
-    org: StringSlice,
-    graph: StringSlice,
+    org: StringSpan,
+    graph: StringSpan,
     names: List[String],
     source: String,
 ) raises -> Analysis:
@@ -453,8 +451,8 @@ def _analyze_health(
 
 def _analyze_compare(
     catalog: Catalog,
-    org: StringSlice,
-    graph: StringSlice,
+    org: StringSpan,
+    graph: StringSpan,
     source: String,
     target: String,
 ) raises -> Analysis:
@@ -541,7 +539,7 @@ def _analyze_compare(
 
 
 def _analyze_latency(
-    catalog: Catalog, org: StringSlice, graph: StringSlice, source: String
+    catalog: Catalog, org: StringSpan, graph: StringSpan, source: String
 ) -> Analysis:
     """Name the slowest operations.
 
@@ -596,7 +594,7 @@ def _analyze_latency(
 
 
 def _analyze_errors(
-    catalog: Catalog, org: StringSlice, graph: StringSlice, source: String
+    catalog: Catalog, org: StringSpan, graph: StringSpan, source: String
 ) -> Analysis:
     """Name operations that fail.
 
@@ -643,7 +641,7 @@ def _analyze_errors(
 
 
 def _analyze_operations(
-    catalog: Catalog, org: StringSlice, graph: StringSlice, source: String
+    catalog: Catalog, org: StringSpan, graph: StringSpan, source: String
 ) -> Analysis:
     """List recorded operations.
 
@@ -680,8 +678,8 @@ def _analyze_operations(
 
 def analyze_type(
     catalog: Catalog,
-    org: StringSlice,
-    graph: StringSlice,
+    org: StringSpan,
+    graph: StringSpan,
     source: String,
     type_name: String,
 ) -> Analysis:

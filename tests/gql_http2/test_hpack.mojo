@@ -32,11 +32,11 @@ from _hpack_util import (
 )
 
 
-def _bytes(text: StringSlice) -> List[UInt8]:
+def _bytes(text: StringSpan) -> List[UInt8]:
     return List[UInt8](text.as_bytes())
 
 
-def _huff(text: StringSlice) -> List[UInt8]:
+def _huff(text: StringSpan) -> List[UInt8]:
     var out = List[UInt8]()
     huffman_encode(text.as_bytes(), out)
     return out^
@@ -44,9 +44,9 @@ def _huff(text: StringSlice) -> List[UInt8]:
 
 def _step(
     mut decoder: Decoder,
-    block: StringSlice,
-    fields: StringSlice,
-    table: StringSlice,
+    block: StringSpan,
+    fields: StringSpan,
+    table: StringSpan,
 ) raises:
     var out = decode_block(decoder, hex_bytes(block))
     assert_equal(fields_text(out), String(fields))

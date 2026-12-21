@@ -132,9 +132,11 @@ def type_node_from_ast(
     while document.kind(current) != Kind.NAMED_TYPE:
         if document.kind(current) == Kind.LIST_TYPE:
             prefix += "["
-            suffix = "]" + suffix
+            var next_suffix = "]" + suffix
+            suffix = next_suffix^
         else:
-            suffix = "!" + suffix
+            var next_suffix = "!" + suffix
+            suffix = next_suffix^
         current = document.first_child(current)
     return TypeNode(store.sym(document.name(current)), prefix + "%" + suffix)
 
@@ -202,7 +204,7 @@ def parse_override_label(
     if not (label.startswith("percent(") and label.endswith(")")):
         return OverrideLabel(False, 0, store.sym(label))
     var inner = String(label[byte = 8 : label.byte_length() - 1])
-    var dot = inner.find(".")
+    var dot = inner.find(".").or_else(-1)
     if dot >= 0 and inner.byte_length() - dot - 1 > 8:
         raise Error(
             "Invalid precision for percentage override. Must be no more"
@@ -220,7 +222,7 @@ def parse_override_label(
     )
 
 
-def directive_arg(document: Document, directive: Int, name: StringSlice) -> Int:
+def directive_arg(document: Document, directive: Int, name: StringSpan) -> Int:
     """Return the value node of one argument of a directive.
 
     Args:
@@ -240,7 +242,7 @@ def directive_arg(document: Document, directive: Int, name: StringSlice) -> Int:
 
 
 def _text_arg(
-    document: Document, directive: Int, name: StringSlice, allow_enum: Bool
+    document: Document, directive: Int, name: StringSpan, allow_enum: Bool
 ) -> Optional[String]:
     """Return a string argument, or an enum argument when allowed."""
     var value = directive_arg(document, directive, name)
@@ -255,7 +257,7 @@ def _text_arg(
 
 
 def _bool_arg(
-    document: Document, directive: Int, name: StringSlice, default: Bool
+    document: Document, directive: Int, name: StringSpan, default: Bool
 ) -> Bool:
     """Return a boolean argument, or a default."""
     var value = directive_arg(document, directive, name)

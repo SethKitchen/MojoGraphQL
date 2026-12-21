@@ -30,7 +30,7 @@ from gql_language.source import Source, SourceLocation
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def printed(text: StringSlice) raises -> String:
+def printed(text: StringSpan) raises -> String:
     """Return a text parsed and printed."""
     return print_ast(parse(text))
 
@@ -268,7 +268,7 @@ def test_prints_schema_coordinates() raises:
         assert_equal(print_ast(parse_schema_coordinate(coordinate)), coordinate)
 
 
-def expect_coordinate_error(text: StringSlice, message: String) raises:
+def expect_coordinate_error(text: StringSpan, message: String) raises:
     """Assert that a schema coordinate fails to parse."""
     try:
         _ = parse_schema_coordinate(text)
@@ -604,7 +604,7 @@ def test_is_printable_rejects_strings_with_trailing_empty_lines() raises:
 
 
 def expect_block_string(
-    text: StringSlice, readable: String, minimize: String
+    text: StringSpan, readable: String, minimize: String
 ) raises:
     """Assert graphql-js `printBlockString` in both modes."""
     assert_equal(print_block_string(text), readable)
@@ -758,7 +758,8 @@ def test_print_source_location_prints_minified_documents() raises:
     var source = Source(body)
     assert_equal(
         print_source_location(
-            source, SourceLocation(1, body.find("FIRST_ERROR_HERE") + 1)
+            source,
+            SourceLocation(1, body.find("FIRST_ERROR_HERE").or_else(-1) + 1),
         ),
         "GraphQL request:1:53\n"
         + "1 | query SomeMinifiedQueryWithErrorInside($foo:String!="
@@ -769,7 +770,8 @@ def test_print_source_location_prints_minified_documents() raises:
     )
     assert_equal(
         print_source_location(
-            source, SourceLocation(1, body.find("SECOND_ERROR_HERE") + 1)
+            source,
+            SourceLocation(1, body.find("SECOND_ERROR_HERE").or_else(-1) + 1),
         ),
         "GraphQL request:1:114\n"
         + "1 | query SomeMinifiedQueryWithErrorInside($foo:String!="
@@ -781,7 +783,8 @@ def test_print_source_location_prints_minified_documents() raises:
     )
     assert_equal(
         print_source_location(
-            source, SourceLocation(1, body.find("THIRD_ERROR_HERE") + 1)
+            source,
+            SourceLocation(1, body.find("THIRD_ERROR_HERE").or_else(-1) + 1),
         ),
         "GraphQL request:1:166\n"
         + "1 | query SomeMinifiedQueryWithErrorInside($foo:String!="

@@ -61,7 +61,7 @@ comptime PARENT_DEFER_ID = "parentDeferId"
 
 
 @always_inline
-def _directive(document: Document, node: Int, name: StringSlice) -> Int:
+def _directive(document: Document, node: Int, name: StringSpan) -> Int:
     """Return the first directive of a node with a name, or `NO_NODE`:
     `HasDirectiveByNameBytes`."""
     var directive = document.child(node, Role.DIRECTIVE)
@@ -73,7 +73,7 @@ def _directive(document: Document, node: Int, name: StringSlice) -> Int:
 
 
 @always_inline
-def _argument(document: Document, directive: Int, name: StringSlice) -> Int:
+def _argument(document: Document, directive: Int, name: StringSpan) -> Int:
     """Return the first argument of a directive with a name, or `NO_NODE`."""
     var argument = document.child(directive, Role.ARGUMENT)
     while argument != NO_NODE:
@@ -84,7 +84,7 @@ def _argument(document: Document, directive: Int, name: StringSlice) -> Int:
 
 
 @always_inline
-def _value(document: Document, directive: Int, name: StringSlice) -> Int:
+def _value(document: Document, directive: Int, name: StringSpan) -> Int:
     """Return the value of the first argument with a name, or `NO_NODE`:
     `DirectiveArgumentValueByName`."""
     var argument = _argument(document, directive, name)
@@ -173,7 +173,7 @@ def field_defer_info(document: Document, field: Int) -> DeferInfo:
 
 
 def _add_int_argument(
-    mut document: Document, directive: Int, name: StringSlice, value: Int
+    mut document: Document, directive: Int, name: StringSpan, value: Int
 ):
     """Add `name: value` as the last argument of a directive:
     `AddIntArgument`."""

@@ -18,7 +18,7 @@ from gql_sse.event import (
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def _parse(mut parser: EventParser, text: StringSlice) raises -> String:
+def _parse(mut parser: EventParser, text: StringSpan) raises -> String:
     """Feed a text; describe the messages as `event=data;`."""
     var out = List[StreamMessage]()
     parser.feed(text.as_bytes(), out)
@@ -30,12 +30,12 @@ def _parse(mut parser: EventParser, text: StringSlice) raises -> String:
     return described
 
 
-def _one(text: StringSlice) raises -> String:
+def _one(text: StringSpan) raises -> String:
     var parser = EventParser()
     return _parse(parser, text)
 
 
-def _error(text: StringSlice) -> String:
+def _error(text: StringSpan) -> String:
     try:
         _ = _one(text)
     except e:

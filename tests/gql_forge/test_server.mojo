@@ -66,7 +66,7 @@ def test_auth_helpers() raises:
     )
     var err = json_error(400, "nope")
     assert_equal(err.status, 400)
-    assert_true(err.body.find("nope") >= 0)
+    assert_true("nope" in err.body)
     assert_equal(json_ok("{}").status, 200)
 
 
@@ -74,16 +74,16 @@ def test_pages_and_state() raises:
     var forge = _forge("srv")
     var page = forge.answer(Method.GET, "/", "", None, "")
     assert_equal(page.status, 200)
-    assert_true(page.body.find("Forge") >= 0)
+    assert_true("Forge" in page.body)
     var icon = forge.answer(Method.GET, "/favicon.svg", "", None, "")
-    assert_true(icon.body.find("<svg") >= 0)
+    assert_true("<svg" in icon.body)
     var health = forge.answer(Method.GET, "/health", "", None, "")
-    assert_true(health.body.find("pass") >= 0)
+    assert_true("pass" in health.body)
     var missing = forge.answer(Method.GET, "/nope", "", None, "")
     assert_equal(missing.status, 404)
     var state = forge.answer(Method.GET, "/forge/state", "", None, "")
-    assert_true(state.body.find("203.0.113.10") >= 0)
-    assert_true(state.body.find("organizations") >= 0)
+    assert_true("203.0.113.10" in state.body)
+    assert_true("organizations" in state.body)
 
 
 def test_catalog_http() raises:
@@ -250,7 +250,7 @@ def test_catalog_http() raises:
         '{"org":"acme","graph":"shop","name":"../../../victim"}',
     )
     assert_equal(escape.status, 400)
-    assert_true(escape.body.find("Invalid variant name") >= 0)
+    assert_true("Invalid variant name" in escape.body)
     assert_true(forge.catalog.store.exists_file(victim))
     var read = forge.answer(
         Method.GET, "/forge/schema", "org=..&graph=x&variant=y", None, ""
@@ -355,7 +355,7 @@ def test_handle_and_serve() raises:
     assert_equal(reader.next().state, ParseState.COMPLETE)
     var response = ResponseWriter()
     forge.handle(reader.request, response)
-    assert_true(String(unsafe_from_utf8=response.body).find("pass") >= 0)
+    assert_true("pass" in String(unsafe_from_utf8=response.body))
     var auth_reader = RequestReader(Limits())
     auth_reader.append(
         "GET /health HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer t\r\n\r\n"
@@ -370,7 +370,7 @@ def test_handle_and_serve() raises:
     var open_forge = Forge(quiet^)
     open_forge.open()
     var state = open_forge.answer(Method.GET, "/forge/state", "", None, "")
-    assert_true(state.body.find("advertiseIp") >= 0)
+    assert_true("advertiseIp" in state.body)
     with assert_raises():
         _ = forge.answer(Method.GET, "/forge/schema", "org=%ZZ", None, "")
     var missing_coords = forge.answer(Method.GET, "/forge/schema", "", None, "")

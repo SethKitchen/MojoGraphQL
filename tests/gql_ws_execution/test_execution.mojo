@@ -70,7 +70,7 @@ def serve[
     return listen(TransportServer(executor^), UpgradeRequired(), config())
 
 
-def subscribe(id: StringSlice, payload: StringSlice) -> String:
+def subscribe(id: StringSpan, payload: StringSpan) -> String:
     return (
         '{"id":"'
         + String(id)

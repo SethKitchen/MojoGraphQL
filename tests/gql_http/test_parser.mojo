@@ -42,7 +42,7 @@ def _code(result: ParseResult) -> Int:
     return result.status.code
 
 
-def _head(text: StringSlice, limits: Limits = Limits()) -> Int:
+def _head(text: StringSpan, limits: Limits = Limits()) -> Int:
     """Parse a request head directly, without the reader's LF check."""
     var request = Request()
     var bytes = text.as_bytes()
@@ -51,20 +51,20 @@ def _head(text: StringSlice, limits: Limits = Limits()) -> Int:
     )
 
 
-def _reader(text: StringSlice, limits: Limits = Limits()) -> RequestReader:
+def _reader(text: StringSpan, limits: Limits = Limits()) -> RequestReader:
     """Return a reader that holds the bytes of `text`."""
     var reader = RequestReader(limits)
     reader.append(text.as_bytes())
     return reader^
 
 
-def _status(text: StringSlice, limits: Limits = Limits()) -> Int:
+def _status(text: StringSpan, limits: Limits = Limits()) -> Int:
     """Return the code of the first `next` of a reader of `text`."""
     var reader = _reader(text, limits)
     return _code(reader.next())
 
 
-def _bytewise(text: StringSlice, mut reader: RequestReader) -> Int:
+def _bytewise(text: StringSpan, mut reader: RequestReader) -> Int:
     """Feed a reader one byte at a time; return the first final code."""
     var bytes = text.as_bytes()
     var index = 0
@@ -234,7 +234,7 @@ def test_expect() raises:
     assert_equal(_head(H + "Accept: 200-ok\r\n\r\n"), 0)
 
 
-def _keep_alive(text: StringSlice) raises -> Bool:
+def _keep_alive(text: StringSpan) raises -> Bool:
     var reader = _reader(text)
     assert_equal(_code(reader.next()), 0)
     return reader.request.keep_alive
@@ -254,7 +254,7 @@ def test_connection() raises:
     )
 
 
-def _framing(text: StringSlice) raises -> Tuple[Int, Bool, Bool]:
+def _framing(text: StringSpan) raises -> Tuple[Int, Bool, Bool]:
     """Return the content length, chunked and keep-alive of a request."""
     var reader = _reader(text)
     assert_equal(_code(reader.next()), 0)
@@ -555,7 +555,7 @@ def test_values() raises:
 
 
 def _response(
-    text: StringSlice, mut head: ResponseHead, limits: Limits = Limits()
+    text: StringSpan, mut head: ResponseHead, limits: Limits = Limits()
 ) -> Int:
     var bytes = text.as_bytes()
     return _code(
@@ -563,7 +563,7 @@ def _response(
     )
 
 
-def _response_code(text: StringSlice, limits: Limits = Limits()) -> Int:
+def _response_code(text: StringSpan, limits: Limits = Limits()) -> Int:
     var head = ResponseHead()
     return _response(text, head, limits)
 

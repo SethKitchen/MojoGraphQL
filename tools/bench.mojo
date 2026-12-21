@@ -39,6 +39,19 @@ from std.sys import argv
 
 comptime RESULTS = "bench/RESULTS.md"
 """The report the tool writes."""
+comptime CURRENT = "1.3"
+"""The minor version of the pinned Mojo, as the report names it."""
+comptime PREVIOUS = "1.2"
+"""The minor version of the Mojo that the report compares with the pinned
+one. Its programs are built from the last commit that it compiles."""
+comptime CURRENT_BINARIES = ".cache/bin-mojo13"
+"""The helper programs of the pinned Mojo, for a run that also measures the
+previous one."""
+comptime PREVIOUS_BINARIES = ".cache/bin-mojo12"
+"""The benchmark and helper programs of the previous Mojo. The tool measures
+them when this directory exists."""
+comptime PREVIOUS_MOJO = ".venv-mojo12/bin/mojo"
+"""The compiler that built the programs in `PREVIOUS_BINARIES`."""
 comptime TOOL_PATH = (
     'PATH="$PATH:$HOME/node/bin:$HOME/.cargo/bin:$HOME/go-sdk/go/bin"; '
 )
@@ -491,7 +504,7 @@ def serves(baseline: Baseline, packages: List[String]) -> Bool:
     for index in range(0, len(also), 2):
         if name == also[index] and String(also[index + 1]) in packages:
             return True
-    var dash = name.find("-")
+    var dash = name.find("-").or_else(-1)
     if dash >= 0:
         return "gql_" + String(name[byte = dash + 1 :]) in packages
     var core = materialize[CORE_PACKAGES]()
@@ -619,6 +632,24 @@ def mojo_benches(package: String) raises -> List[String]:
     return out^
 
 
+def use_helpers(directory: String) -> String:
+    """Return the shell prefix that puts one compiler's helper programs in
+    `.cache/bin/`, where the benchmarks start them.
+
+    Args:
+        directory: `CURRENT_BINARIES` or `PREVIOUS_BINARIES`.
+
+    Returns:
+        The prefix. It skips a program that the directory does not have.
+    """
+    var out = String("")
+    for name in ["mcp_server", "gql_seamstress"]:
+        var program = directory + "/" + name
+        out += "([ ! -x " + program + " ] || cp " + program + " .cache/bin/"
+        out += String(name) + ") && "
+    return out^
+
+
 def run_mojo(mojo: String, program: String) raises -> List[Measurement]:
     """Build one Mojo benchmark in release mode, run it and read its results.
 
@@ -655,12 +686,7 @@ def run_mojo(mojo: String, program: String) raises -> List[Measurement]:
         raise Error("BUILD FAILED: " + program)
     print("running ", program)
     var ran = shell(
-        "([ ! -x .cache/bin-mojo12/mcp_server ] || cp"
-        " .cache/bin-mojo12/mcp_server .cache/bin/mcp_server) && ([ ! -x"
-        " .cache/bin-mojo12/gql_seamstress ] || cp"
-        " .cache/bin-mojo12/gql_seamstress .cache/bin/gql_seamstress) && "
-        + quote(binary)
-        + " < /dev/null"
+        use_helpers(CURRENT_BINARIES) + quote(binary) + " < /dev/null"
     )
     if ran[0] != 0:
         print(ran[1], end="")
@@ -668,21 +694,18 @@ def run_mojo(mojo: String, program: String) raises -> List[Measurement]:
     var results = parse_results("Mojo", ran[1])
     if len(results) == 0:
         raise Error(program + " printed no BENCH lines")
-    var binary11 = ".cache/bin-mojo11/" + name
-    if isdir(".cache/bin-mojo11"):
-        print("running  Mojo 1.1.0", program)
-        var ran11 = shell(
-            "([ ! -x .cache/bin-mojo11/mcp_server ] || cp"
-            " .cache/bin-mojo11/mcp_server .cache/bin/mcp_server) && ([ ! -x"
-            " .cache/bin-mojo11/gql_seamstress ] || cp"
-            " .cache/bin-mojo11/gql_seamstress .cache/bin/gql_seamstress) && "
-            + quote(binary11)
+    var previous_binary = PREVIOUS_BINARIES + "/" + name
+    if isdir(PREVIOUS_BINARIES):
+        print("running  Mojo", PREVIOUS, program)
+        var previous_run = shell(
+            use_helpers(PREVIOUS_BINARIES)
+            + quote(previous_binary)
             + " < /dev/null"
         )
-        if ran11[0] != 0:
-            print(ran11[1], end="")
-            raise Error("FAILED: " + binary11)
-        results.extend(parse_results("Mojo 1.1.0", ran11[1]))
+        if previous_run[0] != 0:
+            print(previous_run[1], end="")
+            raise Error("FAILED: " + previous_binary)
+        results.extend(parse_results("Mojo " + PREVIOUS, previous_run[1]))
     return results^
 
 
@@ -741,14 +764,17 @@ def fixed(value: Float64, digits: Int) -> String:
     var bytes = whole.as_bytes()
     for index in range(len(bytes) - 1, -1, -1):
         if count > 0 and count % 3 == 0:
-            grouped = "," + grouped
-        grouped = chr(Int(bytes[index])) + grouped
+            var next_grouped = "," + grouped
+            grouped = next_grouped^
+        var next_grouped = chr(Int(bytes[index])) + grouped
+        grouped = next_grouped^
         count += 1
     if digits == 0:
         return grouped^
     var fraction = String(scaled % scale)
     while fraction.byte_length() < digits:
-        fraction = "0" + fraction
+        var next_fraction = "0" + fraction
+        fraction = next_fraction^
     return grouped + "." + fraction
 
 
@@ -792,12 +818,15 @@ def machine(mojo: String) raises -> String:
     out += "- CPU: " + cpu + ", " + first_line("nproc") + " logical cores\n"
     out += "- OS: " + first_line("uname -sr") + "\n"
     out += "- Mojo: " + first_line(quote(mojo) + " --version") + "\n"
-    if isdir(".cache/bin-mojo11"):
+    if isdir(PREVIOUS_BINARIES):
         out += (
-            "- Mojo 1.1: "
+            "- Mojo "
+            + PREVIOUS
+            + ": "
             + first_line(
-                "env -u PYTHONPATH -u VIRTUAL_ENV .venv-mojo11/bin/mojo"
-                " --version"
+                "env -u PYTHONPATH -u VIRTUAL_ENV "
+                + PREVIOUS_MOJO
+                + " --version"
             )
             + "\n"
         )
@@ -1237,7 +1266,7 @@ def suite_of(workload: String) -> String:
     Returns:
         Such as `go-tools`.
     """
-    var slash = workload.find("/")
+    var slash = workload.find("/").or_else(-1)
     if slash < 0:
         return workload
     return String(workload[byte=:slash])
@@ -1313,7 +1342,7 @@ def report(
         " the library cannot do the operation.\n\n"
     )
     var losses = 0
-    var tightest = Float64.MAX
+    var tightest = Float64.max
     var tightest_text = String("")
     for ref workload in workloads:
         var mojo = find(results, "Mojo", workload)
@@ -1342,24 +1371,31 @@ def report(
         + ".\n"
     )
 
-    var has_11 = find(results, "Mojo 1.1.0", workloads[0]) >= 0
+    var has_previous = find(results, "Mojo " + PREVIOUS, workloads[0]) >= 0
     out += "\n## Summary\n"
     var suite = String("")
     for ref workload in workloads:
         if suite_of(workload) != suite:
             suite = suite_of(workload)
-            if has_11:
+            if has_previous:
                 out += (
                     "\n### "
                     + suite
-                    + "\n\n| Workload | Mojo 1.2 (µs) | Mojo 1.1 (µs) | 1.2 vs"
-                    " 1.1 |"
+                    + "\n\n| Workload | Mojo "
+                    + CURRENT
+                    + " (µs) | Mojo "
+                    + PREVIOUS
+                    + " (µs) | "
+                    + CURRENT
+                    + " vs "
+                    + PREVIOUS
+                    + " |"
                 )
             else:
                 out += "\n### " + suite + "\n\n| Workload | Mojo (µs) |"
             for ref name in names:
                 out += " " + name + " |"
-            if has_11:
+            if has_previous:
                 out += "\n|---|---:|---:|---:|"
             else:
                 out += "\n|---|---:|"
@@ -1368,16 +1404,16 @@ def report(
             out += "\n"
         var mojo = find(results, "Mojo", workload)
         out += "| `" + workload + "` | " + fixed(mojo / 1000.0, 2) + " |"
-        if has_11:
-            var mojo11 = find(results, "Mojo 1.1.0", workload)
-            if mojo11 < 0:
+        if has_previous:
+            var previous = find(results, "Mojo " + PREVIOUS, workload)
+            if previous < 0:
                 out += " n/a | n/a |"
             else:
                 out += (
                     " "
-                    + fixed(mojo11 / 1000.0, 2)
+                    + fixed(previous / 1000.0, 2)
                     + " | "
-                    + fixed(mojo11 / mojo, 2)
+                    + fixed(previous / mojo, 2)
                     + "x |"
                 )
         for ref name in names:
@@ -1440,19 +1476,23 @@ def report(
         out += "\n### `" + workload + "`\n\n"
         out += "| Implementation | Time (µs) | Speedup of Mojo |\n"
         out += "|---|---:|---:|\n"
-        if has_11:
+        if has_previous:
             out += (
-                "| MojoGraphQL (Mojo 1.2.0) | "
+                "| MojoGraphQL (Mojo "
+                + CURRENT
+                + ") | "
                 + fixed(mojo / 1000.0, 2)
                 + " | |\n"
             )
-            var mojo11 = find(results, "Mojo 1.1.0", workload)
-            if mojo11 >= 0:
+            var previous = find(results, "Mojo " + PREVIOUS, workload)
+            if previous >= 0:
                 out += (
-                    "| MojoGraphQL (Mojo 1.1.0) | "
-                    + fixed(mojo11 / 1000.0, 2)
+                    "| MojoGraphQL (Mojo "
+                    + PREVIOUS
+                    + ") | "
+                    + fixed(previous / 1000.0, 2)
                     + " | "
-                    + fixed(mojo11 / mojo, 2)
+                    + fixed(previous / mojo, 2)
                     + "x |\n"
                 )
         else:

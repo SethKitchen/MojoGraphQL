@@ -127,36 +127,36 @@ directive @onField on FIELD
 """The schema of the graphql-js tests of `field_merging.rs`."""
 
 
-def _schema(sdl: StringSlice) raises -> Schema:
+def _schema(sdl: StringSpan) raises -> Schema:
     """Parse and validate a schema that must be valid."""
     var result = parse_and_validate_schema(sdl, "schema.graphql")
     assert_true(result[1].is_empty(), String(result[1]))
     return result[0].copy()
 
 
-def _errors(schema: Schema, query: StringSlice) raises -> String:
+def _errors(schema: Schema, query: StringSpan) raises -> String:
     """Return the diagnostics of a query against a schema."""
     return String(
         parse_and_validate_executable(schema, query, "query.graphql")[1]
     )
 
 
-def _expect_valid(query: StringSlice) raises:
+def _expect_valid(query: StringSpan) raises:
     """Check that a query is valid against the graphql-js schema."""
     assert_equal(_errors(_schema(GRAPHQL_JS_TEST_SCHEMA), query), "")
 
 
-def _expect_errors(query: StringSlice, expected: StringSlice) raises:
+def _expect_errors(query: StringSpan, expected: StringSpan) raises:
     """Check the diagnostics of a query against the graphql-js schema."""
     assert_equal(_errors(_schema(GRAPHQL_JS_TEST_SCHEMA), query), expected)
 
 
-def _mixed(text: StringSlice) raises -> String:
+def _mixed(text: StringSpan) raises -> String:
     """Return the diagnostics of a mixed document."""
     return String(parse_mixed_validate(text, "schema.graphql")[2])
 
 
-def _standalone(text: StringSlice) raises -> String:
+def _standalone(text: StringSpan) raises -> String:
     """Return the diagnostics of a document with no schema."""
     return String(validate_standalone_executable(text, "query.graphql"))
 
@@ -341,7 +341,7 @@ type Query {
 """The schema of the `field_conflicts` tests."""
 
 
-def _conflicts(query: StringSlice, expected: StringSlice) raises:
+def _conflicts(query: StringSpan, expected: StringSpan) raises:
     """Check the diagnostics of a query against the conflict schema."""
     assert_equal(_errors(_schema(CONFLICT_TEST_SCHEMA), query), expected)
 
@@ -480,7 +480,7 @@ type Query {
 """The schema of the `return_types` tests."""
 
 
-def _returns(query: StringSlice, expected: StringSlice) raises:
+def _returns(query: StringSpan, expected: StringSpan) raises:
     """Check the diagnostics of a query against the return types schema."""
     assert_equal(_errors(_schema(RETURN_TYPES_TEST_SCHEMA), query), expected)
 
@@ -827,7 +827,7 @@ def _flat_fragment_chain(size: Int) -> String:
     return query^
 
 
-def _count(text: String, part: StringSlice) -> Int:
+def _count(text: String, part: StringSpan) -> Int:
     """Return how many times `part` is in `text`."""
     return text.count(part)
 
@@ -953,7 +953,7 @@ comptime _DEFER = (
 """The `@defer` directive and a directive with no effect."""
 
 
-def _single(text: StringSlice) raises -> String:
+def _single(text: StringSpan) raises -> String:
     """Return the diagnostics of a one-line mixed document."""
     return String(parse_mixed_validate(text, "q.graphql")[2])
 

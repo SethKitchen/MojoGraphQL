@@ -128,9 +128,9 @@ def answer_request[
 ](
     hub: ArcPointer[StreamHub[T]],
     method: Method,
-    query_string: StringSlice,
+    query_string: StringSpan,
     content_type: Optional[String],
-    accept: StringSlice,
+    accept: StringSpan,
     var body: List[UInt8],
 ) -> StreamAnswer[T]:
     """Answer one GraphQL request of a router that streams.

@@ -66,7 +66,7 @@ def _sdl_names(sdl: Document) -> Tuple[List[String], List[String]]:
     return (types^, directives^)
 
 
-def sdl_to_introspection_json(sdl: StringSlice) raises -> String:
+def sdl_to_introspection_json(sdl: StringSpan) raises -> String:
     """Return the `{"__schema": ...}` object of an SDL, as upstream
     `sdl_to_introspection_json`.
 

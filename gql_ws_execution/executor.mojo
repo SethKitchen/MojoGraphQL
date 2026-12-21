@@ -180,7 +180,7 @@ struct PubSubRoot(Hooks):
         self.fields = List[String]()
         self.triggers = List[String]()
 
-    def add(mut self, field: StringSlice, trigger: StringSlice):
+    def add(mut self, field: StringSpan, trigger: StringSpan):
         """Give a root field the events of a trigger.
 
         Args:

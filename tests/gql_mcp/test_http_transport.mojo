@@ -121,7 +121,7 @@ def test_failed_initialize_keeps_no_session() raises:
         post('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'),
     )
     assert_equal(_status(bad), "200")
-    assert_true(body_of(bad).find("-32602") >= 0, bad)
+    assert_true("-32602" in body_of(bad), bad)
     # The handshake failed, so its session is gone at once, as upstream.
     var id = header_of(bad, "mcp-session-id")
     assert_equal(id.byte_length(), 36)
@@ -131,7 +131,7 @@ def test_failed_initialize_keeps_no_session() raises:
     server.close()
 
 
-def _expect(response: String, status: StringSlice, body: StringSlice) raises:
+def _expect(response: String, status: StringSpan, body: StringSpan) raises:
     assert_equal(_status(response), status, response)
     assert_equal(body_of(response), body)
 

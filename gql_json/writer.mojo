@@ -205,7 +205,7 @@ struct JsonWriter(Movable):
         """End an array: write `]`."""
         self._close(UInt8(ord("]")))
 
-    def key(mut self, name: StringSlice):
+    def key(mut self, name: StringSpan):
         """Write the key of the next member of an object, and its colon.
 
         Args:
@@ -222,7 +222,7 @@ struct JsonWriter(Movable):
             self.out.append(0x20)
         self._after_key = True
 
-    def string(mut self, text: StringSlice):
+    def string(mut self, text: StringSpan):
         """Write a string value.
 
         Args:
@@ -263,7 +263,7 @@ struct JsonWriter(Movable):
         self._prefix()
         self.out.extend("null".as_bytes())
 
-    def raw(mut self, json: StringSlice):
+    def raw(mut self, json: StringSpan):
         """Write a value that is JSON text already.
 
         The writer does not check the text, and does not indent it again.
@@ -426,7 +426,7 @@ def _write_value(
 @always_inline
 def _reserve(
     mut out: List[UInt8], size: Int, need: Int
-) -> Pointer[UInt8, origin_of(out)]:
+) -> Pointer[UInt8, origin_of(out[0])]:
     """Make the buffer hold `need` more bytes after `size`; return it."""
     if size + need > len(out):
         out.resize(

@@ -116,7 +116,7 @@ struct NewReno(Copyable, Movable):
     var window: Int
     """The congestion window, in bytes."""
     var ssthresh: Int
-    """The slow start threshold; `Int.MAX` before the first loss."""
+    """The slow start threshold; `Int.max` before the first loss."""
     var recovery_start: Int
     """The time when the current recovery started; -1 for none."""
     var bytes_acked: Int
@@ -131,7 +131,7 @@ struct NewReno(Copyable, Movable):
         """
         self.datagram_size = datagram_size
         self.window = min(10 * datagram_size, max(2 * datagram_size, 14720))
-        self.ssthresh = Int.MAX
+        self.ssthresh = Int.max
         self.recovery_start = -1
         self.bytes_acked = 0
 

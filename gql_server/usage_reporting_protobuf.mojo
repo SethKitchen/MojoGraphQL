@@ -234,7 +234,7 @@ def _uint_size(field: Int, value: Int) -> Int:
     return _varint_size(UInt64(field << 3)) + _varint_size(UInt64(value))
 
 
-def _text_size(field: Int, value: StringSlice) -> Int:
+def _text_size(field: Int, value: StringSpan) -> Int:
     """Return the size of a string field; 0 for the empty string."""
     if value.byte_length() == 0:
         return 0
@@ -330,11 +330,11 @@ struct _Writer(Movable):
         self.varint(UInt64(field << 3 | 2))
         self.varint(UInt64(size))
 
-    def bytes(mut self, field: Int, value: StringSlice):
+    def bytes(mut self, field: Int, value: StringSpan):
         self.message_key(field, value.byte_length())
         self.out.extend(value.as_bytes())
 
-    def text(mut self, field: Int, value: StringSlice):
+    def text(mut self, field: Int, value: StringSpan):
         if value.byte_length() > 0:
             self.bytes(field, value)
 

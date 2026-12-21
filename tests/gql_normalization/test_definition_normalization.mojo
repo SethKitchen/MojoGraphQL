@@ -530,7 +530,7 @@ def test_support_both_extends_directive_and_implicit_extend_keyword_in_schema() 
     )
 
 
-def run_definition(sdl: StringSlice, expected: StringSlice) raises:
+def run_definition(sdl: StringSpan, expected: StringSpan) raises:
     """Run `NewDefinitionNormalizer`: `run` of `TestNormalizeDefinition`.
 
     Args:
@@ -545,7 +545,7 @@ def run_definition(sdl: StringSlice, expected: StringSlice) raises:
     assert_equal(print_ast(document), print_ast(parse_sdl(expected)))
 
 
-def run_subgraph_definition(sdl: StringSlice, expected: StringSlice) raises:
+def run_subgraph_definition(sdl: StringSpan, expected: StringSpan) raises:
     """Run `NewSubgraphDefinitionNormalizer`: `run` of
     `TestNormalizeSubgraphDefinition`.
 

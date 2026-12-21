@@ -268,7 +268,7 @@ struct Resolvers(Copyable, Movable):
         self.default_subscribe = resolve
 
     def subscribe_function(
-        self, type_name: StringSlice, field_name: StringSlice
+        self, type_name: StringSpan, field_name: StringSpan
     ) -> FieldResolver:
         """Return the `subscribe` of a field, or the default.
 
@@ -2005,7 +2005,7 @@ struct _Executor[
             flag
         ) == ValueKind.BOOLEAN and self.values.bool_value(flag)
 
-    def _text_or_null(mut self, present: Bool, text: StringSlice) -> Int:
+    def _text_or_null(mut self, present: Bool, text: StringSpan) -> Int:
         """Return a string, or `null`."""
         if present:
             return self.data.add_string(text)
@@ -2755,7 +2755,7 @@ def _is_js_space(bytes: Span[UInt8, _], at: Int) -> Int:
     return 0
 
 
-def js_number(text: StringSlice) -> Float64:
+def js_number(text: StringSpan) -> Float64:
     """Convert a string to a number, as ECMAScript `Number(string)`.
 
     Args:
@@ -2783,7 +2783,7 @@ def js_number(text: StringSlice) -> Float64:
         end = back
     if start == end:
         return 0
-    var body = StringSlice(unsafe_from_utf8=bytes[start:end])
+    var body = StringSpan(unsafe_from_utf8=bytes[start:end])
     if body == "Infinity" or body == "+Infinity":
         return inf[DType.float64]()
     if body == "-Infinity":
@@ -2894,12 +2894,12 @@ def _slot(table: List[Int32], index: Int) -> Int:
     return Int(table.unsafe_ptr()[unsafe_offset=index])
 
 
-def _intro_code(which: Int, name: StringSlice) -> Int:
+def _intro_code(which: Int, name: StringSpan) -> Int:
     """Return the resolver code of a field of an introspection type: `20 *
     which + position + 1`. Every field of the six types is in `_CODES`: an
     extension of an introspection type does not change the built-in type.
     """
-    var words = StringSlice(_CODES).split("|")[which].split(" ")
+    var words = StringSpan(_CODES).split("|")[which].split(" ")
     var position = 0
     while words[position] != name:
         position += 1

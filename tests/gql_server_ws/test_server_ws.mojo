@@ -87,7 +87,7 @@ def _post(body: String, accept: String = "") -> String:
     return out + body
 
 
-def _subscribe(id: StringSlice, query: StringSlice) -> String:
+def _subscribe(id: StringSpan, query: StringSpan) -> String:
     return (
         '{"id":"'
         + String(id)

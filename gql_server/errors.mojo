@@ -150,7 +150,7 @@ struct Extension(Copyable, Movable):
 
 
 def set_extension(
-    mut extensions: List[Extension], key: StringSlice, json: StringSlice
+    mut extensions: List[Extension], key: StringSpan, json: StringSpan
 ):
     """Set a member: a key that exists keeps its position, as in a
     JavaScript object.
@@ -169,7 +169,7 @@ def set_extension(
     extensions.append(Extension(String(key), String(json)))
 
 
-def find_extension(extensions: List[Extension], key: StringSlice) -> Int:
+def find_extension(extensions: List[Extension], key: StringSpan) -> Int:
     """Return the position of a member.
 
     Args:
@@ -217,7 +217,7 @@ struct ServerError(Copyable, Movable, Writable):
     var stack: String
     """The first line of the upstream stack, such as `Error: boom`."""
 
-    def __init__(out self, message: String, stack_name: StringSlice = "Error"):
+    def __init__(out self, message: String, stack_name: StringSpan = "Error"):
         """Make an error with only a message.
 
         Args:
@@ -233,7 +233,7 @@ struct ServerError(Copyable, Movable, Writable):
 
     @staticmethod
     def from_graphql_error(
-        error: GraphQLError, stack_name: StringSlice = "GraphQLError"
+        error: GraphQLError, stack_name: StringSpan = "GraphQLError"
     ) raises -> ServerError:
         """Make an error from a GraphQL error of the other packages.
 
@@ -357,7 +357,7 @@ def operation_resolution_error(var error: ServerError) -> ServerError:
 
 
 def _persisted_query_error(
-    message: String, stack_name: StringSlice, code: ApolloServerErrorCode
+    message: String, stack_name: StringSpan, code: ApolloServerErrorCode
 ) -> ServerError:
     var error = ServerError(message, stack_name)
     error.http = HTTPGraphQLHead(200)
@@ -395,7 +395,7 @@ def persisted_query_not_supported_error() -> ServerError:
     )
 
 
-def ensure_graphql_error(error: Error, prefix: StringSlice = "") -> ServerError:
+def ensure_graphql_error(error: Error, prefix: StringSpan = "") -> ServerError:
     """Make a GraphQL error from a Mojo `Error`: upstream
     `ensureGraphQLError` of a JavaScript `Error`.
 

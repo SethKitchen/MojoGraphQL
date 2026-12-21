@@ -225,7 +225,7 @@ struct MediaRange(Copyable, Movable):
             count += 1
         return count
 
-    def param(self, name: StringSlice) -> Int:
+    def param(self, name: StringSpan) -> Int:
         """Find a parameter.
 
         Args:
@@ -271,12 +271,12 @@ struct MediaRange(Copyable, Movable):
         return True
 
 
-def _lower(text: StringSlice) -> String:
+def _lower(text: StringSpan) -> String:
     """Return the text with ASCII letters in lower case."""
     return String(text).lower()
 
 
-def _is_token(text: StringSlice) -> Bool:
+def _is_token(text: StringSpan) -> Bool:
     """Tell if the text is a non-empty RFC 9110 token."""
     var bytes = text.as_bytes()
     if len(bytes) == 0:
@@ -289,7 +289,7 @@ def _is_token(text: StringSlice) -> Bool:
             (byte >= 48 and byte <= 57)
             or (byte >= 65 and byte <= 90)
             or (byte >= 97 and byte <= 122)
-            or StringSlice("!#$%&'*+-.^_`|~").find(chr(Int(byte))) >= 0
+            or chr(Int(byte)) in StringSpan("!#$%&'*+-.^_`|~")
         )
         if not ok:
             return False
@@ -320,7 +320,7 @@ def _quality(text: String) -> Int:
     return -1
 
 
-def parse_media_range(text: StringSlice) raises -> MediaRange:
+def parse_media_range(text: StringSpan) raises -> MediaRange:
     """Parse one media type or range, as mediatype `MediaTypeBuf`.
 
     Args:
@@ -355,12 +355,12 @@ def parse_media_range(text: StringSlice) raises -> MediaRange:
     parts.append(current)
     var media = MediaRange()
     var head = String(parts[0].strip())
-    var slash = head.find("/")
+    var slash = head.find("/").or_else(-1)
     if slash < 0:
         raise Error("missing subtype")
     media.type = _lower(head[byte=:slash])
     var subtype = _lower(head[byte = slash + 1 :])
-    var plus = subtype.find("+")
+    var plus = subtype.find("+").or_else(-1)
     if plus >= 0:
         media.suffix = String(subtype[byte = plus + 1 :])
         var base = String(subtype[byte=:plus])
@@ -372,7 +372,7 @@ def parse_media_range(text: StringSlice) raises -> MediaRange:
         raise Error("bad type")
     for index in range(1, len(parts)):
         var param = String(parts[index].strip())
-        var equals = param.find("=")
+        var equals = param.find("=").or_else(-1)
         if equals <= 0:
             raise Error("bad parameter")
         var name = _lower(param[byte=:equals].strip())
@@ -397,7 +397,7 @@ def parse_media_range(text: StringSlice) raises -> MediaRange:
     return media^
 
 
-def parse_accept(header: StringSlice) raises -> List[MediaRange]:
+def parse_accept(header: StringSpan) raises -> List[MediaRange]:
     """Parse an `Accept` header and sort its ranges, as headers-accept
     `Accept::parse`.
 
@@ -498,7 +498,7 @@ def _type(
     return media^
 
 
-def negotiate(accept_header: StringSlice) raises PipelineError -> ResponseMode:
+def negotiate(accept_header: StringSpan) raises PipelineError -> ResponseMode:
     """Agree on a response mode, as upstream `RequestAccepts::negotiate`.
 
     Args:

@@ -149,7 +149,7 @@ def _invalid(
 
 
 def _string(
-    document: JsonDocument, object: Int, key: StringSlice
+    document: JsonDocument, object: Int, key: StringSpan
 ) -> Optional[String]:
     """Return a member that is a string, or None."""
     var node = document.find(object, key)
@@ -158,7 +158,7 @@ def _string(
     return document.string_value(node)
 
 
-def is_url(text: StringSlice) -> Bool:
+def is_url(text: StringSpan) -> Bool:
     """Return True when a text starts with a URL scheme and `:`, as the
     `url` crate requires of an absolute URL.
 
@@ -191,7 +191,7 @@ def is_url(text: StringSlice) -> Bool:
     return False
 
 
-def normalize_url(text: StringSlice) -> String:
+def normalize_url(text: StringSpan) -> String:
     """Normalize an absolute URL, as the `url` crate prints it.
 
     The scheme and the host are lowercase, and an `http` or `https` URL
@@ -203,7 +203,7 @@ def normalize_url(text: StringSlice) -> String:
     Returns:
         Such as `http://example.com:4001/`.
     """
-    var colon = text.find(":")
+    var colon = text.find(":").or_else(-1)
     var scheme = String(text[byte=:colon]).lower()
     var rest = String(text[byte = colon + 1 :])
     if (scheme == "http" or scheme == "https") and rest.startswith("//"):
@@ -220,7 +220,8 @@ def normalize_url(text: StringSlice) -> String:
         var authority = String(after[byte=:end]).lower()
         var tail = String(after[byte=end:])
         if not tail.startswith("/"):
-            tail = "/" + tail
+            var next_tail = "/" + tail
+            tail = next_tail^
         return scheme + "://" + authority + tail
     return scheme + ":" + rest
 
@@ -394,7 +395,7 @@ def supergraph_config_from_document(
     return SupergraphConfig(subgraphs^, version^)
 
 
-def parse_supergraph_config(text: StringSlice) raises -> SupergraphConfig:
+def parse_supergraph_config(text: StringSpan) raises -> SupergraphConfig:
     """Read a supergraph configuration from YAML or JSON text, as upstream
     `SupergraphConfig::new_from_yaml`.
 

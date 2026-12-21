@@ -150,7 +150,7 @@ def test_minified_descriptions() raises:
     )
 
 
-def _message(arguments: StringSlice) raises -> String:
+def _message(arguments: StringSpan) raises -> String:
     var fields = List[InputField]()
     fields.append(InputField("type_name", FieldKind.STRING, True))
     fields.append(InputField("depth", FieldKind.USIZE, False))

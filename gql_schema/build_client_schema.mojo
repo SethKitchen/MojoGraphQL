@@ -65,7 +65,7 @@ def _show(document: JsonDocument, node: Int) -> String:
     return inspect(values, values.add_json(document, node))
 
 
-def _find(document: JsonDocument, object: Int, key: StringSlice) -> Int:
+def _find(document: JsonDocument, object: Int, key: StringSpan) -> Int:
     """Return a member of an object; `NO_NODE` for a missing member or a
     value that is not an object."""
     if document.kind(object) != JsonKind.OBJECT:
@@ -78,7 +78,7 @@ def _is_set(document: JsonDocument, node: Int) -> Bool:
     return node != NO_NODE and document.kind(node) != JsonKind.NULL
 
 
-def _text(document: JsonDocument, object: Int, key: StringSlice) -> String:
+def _text(document: JsonDocument, object: Int, key: StringSpan) -> String:
     """Return a string member, or empty for none."""
     var node = _find(document, object, key)
     if node == NO_NODE or document.kind(node) != JsonKind.STRING:
@@ -100,13 +100,13 @@ def _key(document: JsonDocument, node: Int) -> String:
     return String("")
 
 
-def _has_text(document: JsonDocument, object: Int, key: StringSlice) -> Bool:
+def _has_text(document: JsonDocument, object: Int, key: StringSpan) -> Bool:
     """Return True for a string member, empty or not."""
     var node = _find(document, object, key)
     return node != NO_NODE and document.kind(node) == JsonKind.STRING
 
 
-def _flag(document: JsonDocument, object: Int, key: StringSlice) -> Bool:
+def _flag(document: JsonDocument, object: Int, key: StringSpan) -> Bool:
     """Return True for a member that is `true`."""
     var node = _find(document, object, key)
     return (
@@ -116,7 +116,7 @@ def _flag(document: JsonDocument, object: Int, key: StringSlice) -> Bool:
     )
 
 
-def _equals(document: JsonDocument, node: Int, text: StringSlice) -> Bool:
+def _equals(document: JsonDocument, node: Int, text: StringSpan) -> Bool:
     """Return True for a string value with a text."""
     return (
         node != NO_NODE
@@ -135,9 +135,9 @@ def _unknown(name: String) -> Error:
     )
 
 
-def _kind_code(name: StringSlice) -> Int:
+def _kind_code(name: StringSpan) -> Int:
     """Return the `TypeKind` value of a `__TypeKind` name, or -1."""
-    var words = StringSlice(_KINDS).split(" ")
+    var words = StringSpan(_KINDS).split(" ")
     var position = 0
     while position < len(words):
         if words[position] == name:
@@ -174,16 +174,16 @@ struct _Client[o: Origin[mut=False]](Movable):
         self.out = List[UInt8](capacity=len(document.bytes))
 
     @always_inline
-    def put(mut self, text: StringSlice):
+    def put(mut self, text: StringSpan):
         """Append text to the SDL."""
         self.out.extend(text.as_bytes())
 
-    def put_member(mut self, object: Int, key: StringSlice):
+    def put_member(mut self, object: Int, key: StringSpan):
         """Append the JSON text of a string member."""
         var node = _find(self.document[], object, key)
         self.out.extend(self.document[].text(node).as_bytes())
 
-    def put_quoted(mut self, object: Int, key: StringSlice):
+    def put_quoted(mut self, object: Int, key: StringSpan):
         """Append a string member as a GraphQL string literal."""
         self.out.append(0x22)
         self.put_member(object, key)
@@ -305,7 +305,7 @@ struct _Client[o: Origin[mut=False]](Movable):
                 self.put(literal)
         self.put_deprecated(value)
 
-    def input_values(mut self, list: Int, indent: StringSlice) raises:
+    def input_values(mut self, list: Int, indent: StringSpan) raises:
         """Append graphql-js `buildInputValueDefMap`, as SDL."""
         var item = self.document[].first(list)
         while item != NO_NODE:
@@ -526,7 +526,7 @@ def _has_variable(document: Document) -> Bool:
     return False
 
 
-def _std_kind(name: StringSlice) -> Int:
+def _std_kind(name: StringSpan) -> Int:
     """Return the kind of a specified scalar or an introspection type, or
     -1 for another name."""
     var scalars = materialize[SPECIFIED_SCALAR_NAMES]()
@@ -535,10 +535,10 @@ def _std_kind(name: StringSlice) -> Int:
         if scalars[index] == name:
             return Int(TypeKind.SCALAR.value)
         index += 1
-    var entries = StringSlice(_INTROSPECTION_KINDS).split(" ")
+    var entries = StringSpan(_INTROSPECTION_KINDS).split(" ")
     index = 0
     while index < len(entries):
-        var colon = entries[index].find(":")
+        var colon = entries[index].find(":").or_else(-1)
         if entries[index][byte=:colon] == name:
             return Int(entries[index].as_bytes()[colon + 1]) - 48
         index += 1

@@ -80,10 +80,10 @@ def count_tests(source: String) -> Int:
     return count
 
 
-def _milliseconds(line: StringSlice) -> Float64:
-    """Return the time in `PASS [ 12.5 ] name`, or -1."""
-    var open = line.find("[")
-    var close = line.find("]")
+def _milliseconds(line: StringSpan) -> Float64:
+    """Return the time in `pass [ 12.5 ] name`, or -1."""
+    var open = line.find("[").or_else(-1)
+    var close = line.find("]").or_else(-1)
     if open < 0 or close < open:
         return -1
     try:
@@ -117,12 +117,12 @@ def check_results(output: String, seconds: Float64) -> List[String]:
             if not " 0 failed" in line:
                 problems.append("the summary reports failed tests")
         elif (
-            line.startswith("PASS [")
-            or line.startswith("FAIL [")
-            or line.startswith("SKIP [")
+            line.startswith("pass [")
+            or line.startswith("fail [")
+            or line.startswith("skip [")
         ):
             results += 1
-            if line.startswith("FAIL ["):
+            if line.startswith("fail ["):
                 problems.append("a test failed: " + line)
             var took = _milliseconds(line)
             if took / 1000.0 > seconds:

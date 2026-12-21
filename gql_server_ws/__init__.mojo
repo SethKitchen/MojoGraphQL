@@ -3,5 +3,5 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""gql_server_ws: Apollo Server subscriptions over graphql-transport-ws, on
+"""Apollo Server subscriptions over graphql-transport-ws, on
 the port of its HTTP server."""

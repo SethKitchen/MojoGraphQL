@@ -36,7 +36,7 @@ from gql_validation.suggest import Suggester
 from gql_validation.type_info import NO_FIELD, is_defined
 
 
-def _is_standard_type_name(name: StringSlice) -> Bool:
+def _is_standard_type_name(name: StringSpan) -> Bool:
     """Return True for a specified scalar or an introspection type."""
     comptime count = len(SPECIFIED_SCALAR_NAMES)
     var index = 0
@@ -47,7 +47,7 @@ def _is_standard_type_name(name: StringSlice) -> Bool:
     return _is_introspection_type_name(name)
 
 
-def _is_introspection_type_name(name: StringSlice) -> Bool:
+def _is_introspection_type_name(name: StringSpan) -> Bool:
     """Return True for the name of an introspection type."""
     comptime count = len(INTROSPECTION_TYPE_NAMES)
     var index = 0
@@ -160,7 +160,7 @@ def scalar_leafs(mut walk: Walk, schema: Schema, document: Document, node: Int):
 
 
 def _suggested_type_names(
-    schema: Schema, type: Int, field: StringSlice
+    schema: Schema, type: Int, field: StringSpan
 ) -> List[String]:
     """Return graphql-js `getSuggestedTypeNames`: the types of an abstract
     type that have a field, the most used first."""
@@ -320,7 +320,7 @@ def fields_on_correct_type(
 comptime _MAX_LISTS_DEPTH = 3
 
 
-def _is_list_field(name: StringSlice) -> Bool:
+def _is_list_field(name: StringSpan) -> Bool:
     """Return True for an introspection field that returns a list of
     types or fields."""
     return (
@@ -331,7 +331,7 @@ def _is_list_field(name: StringSlice) -> Bool:
     )
 
 
-def _is_meta_root(name: StringSlice) -> Bool:
+def _is_meta_root(name: StringSpan) -> Bool:
     """Return True for `__schema` and `__type`."""
     return name == "__schema" or name == "__type"
 

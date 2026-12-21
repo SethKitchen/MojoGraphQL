@@ -66,7 +66,7 @@ def read_service_sdl(status: Int, var body: List[UInt8]) raises -> String:
     return document.string_value(node)
 
 
-def fetch_subgraph_sdl(mut client: Client, url: StringSlice) raises -> String:
+def fetch_subgraph_sdl(mut client: Client, url: StringSpan) raises -> String:
     """Send the `_service { sdl }` query to a subgraph.
 
     Args:

@@ -240,7 +240,7 @@ def _check_field(
         if missing.byte_length() == 0:
             continue
         var place = String('field "') + missing + '"'
-        if missing.find(".") == -1:
+        if "." not in missing:
             place = String('type "') + missing + '"'
         errors.append(
             CompositionError(

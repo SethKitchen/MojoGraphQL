@@ -24,7 +24,7 @@ from gql_json.number import (
 )
 
 
-def _hex(text: StringSlice) -> UInt64:
+def _hex(text: StringSpan) -> UInt64:
     var bits = UInt64(0)
     for byte in text.as_bytes():
         var digit = UInt64(byte - 48) if byte < 58 else UInt64(byte - 87)
@@ -32,7 +32,7 @@ def _hex(text: StringSlice) -> UInt64:
     return bits
 
 
-def _read(text: StringSlice) -> Float64:
+def _read(text: StringSpan) -> Float64:
     return read_float64(text.as_bytes())
 
 
@@ -133,8 +133,8 @@ def test_read_int64() raises:
         100,
         5,
         12,
-        Int64.MAX,
-        Int64.MIN,
+        Int64.max,
+        Int64.min,
         0,
     ]
     for index in range(len(texts)):

@@ -101,7 +101,7 @@ trait MessageSocket(Deinitable, Movable):
         """
         ...
 
-    def send_text(mut self, text: StringSlice) raises WsError:
+    def send_text(mut self, text: StringSpan) raises WsError:
         """Send a text message.
 
         Args:
@@ -112,7 +112,7 @@ trait MessageSocket(Deinitable, Movable):
         """
         ...
 
-    def close(mut self, code: CloseCode, reason: StringSlice) raises WsError:
+    def close(mut self, code: CloseCode, reason: StringSpan) raises WsError:
         """Start the closing handshake.
 
         Args:
@@ -160,7 +160,7 @@ struct WsClient(MessageSocket):
 
     @staticmethod
     def connect(
-        url: StringSlice,
+        url: StringSpan,
         protocols: List[String] = [],
         config: ClientConfig = ClientConfig(),
         var sys: Sys = Sys(),
@@ -331,7 +331,7 @@ struct WsClient(MessageSocket):
                 )
             raise WsError.protocol("Connection reset without closing handshake")
 
-    def send_text(mut self, text: StringSlice) raises WsError:
+    def send_text(mut self, text: StringSpan) raises WsError:
         """Send a text message.
 
         Args:
@@ -368,7 +368,7 @@ struct WsClient(MessageSocket):
         self.flush()
 
     def close(
-        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSlice = ""
+        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSpan = ""
     ) raises WsError:
         """Send a close frame. Read on until `read` raises `CLOSED`.
 
@@ -421,7 +421,7 @@ def wait_socket(
 
 
 def open_socket(
-    mut sys: Sys, host: StringSlice, port: Int, deadline: Int
+    mut sys: Sys, host: StringSpan, port: Int, deadline: Int
 ) raises WsError -> Int:
     """Resolve a host and connect a non-blocking socket to it.
 

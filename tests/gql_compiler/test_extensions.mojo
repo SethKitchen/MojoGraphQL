@@ -24,7 +24,7 @@ def _messages(errors: List[BuildError]) -> String:
     return text
 
 
-def _adopting(text: StringSlice) raises -> SchemaBuilder:
+def _adopting(text: StringSpan) raises -> SchemaBuilder:
     var builder = SchemaBuilder().adopt_orphan_extensions()
     builder.parse(text)
     return builder^

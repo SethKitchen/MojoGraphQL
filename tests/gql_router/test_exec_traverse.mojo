@@ -77,7 +77,7 @@ def _json(document: JsonDocument, node: Int) -> String:
 
 
 def _walk(
-    data: StringSlice,
+    data: StringSpan,
     steps: List[String],
     collect_paths: Bool = True,
     possible_types: PossibleTypes = PossibleTypes(),

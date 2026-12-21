@@ -166,7 +166,7 @@ struct ProjectionTables(Copyable, Movable):
         """
         return self.intern_sorted([name])
 
-    def matches(self, set: Int, name: StringSlice) -> Bool:
+    def matches(self, set: Int, name: StringSpan) -> Bool:
         """Return True if a set holds a name.
 
         Args:
@@ -181,7 +181,7 @@ struct ProjectionTables(Copyable, Movable):
         var high = len(members)
         while low < high:
             var middle = (low + high) // 2
-            var member = StringSlice(members[middle])
+            var member = StringSpan(members[middle])
             if member == name:
                 return True
             if member < name:
@@ -205,7 +205,7 @@ struct ProjectionTables(Copyable, Movable):
                 return False
         return True
 
-    def union(mut self, set: Int, other: Int) -> Int:
+    def `union`(mut self, set: Int, other: Int) -> Int:
         """Intern the union of two sets.
 
         Args:
@@ -336,7 +336,7 @@ struct ProjectionTables(Copyable, Movable):
             return ALWAYS
         if self._same_set_kind(left, right):
             var kind = self.conds[left].kind
-            var set = self.union(self.conds[left].set, self.conds[right].set)
+            var set = self.`union`(self.conds[left].set, self.conds[right].set)
             return self.set_cond(kind, set)
         return self._pair(CondKind.OR, left, right)
 
@@ -437,7 +437,7 @@ struct ProjectionTables(Copyable, Movable):
             return left
         if kind == CondKind.AND:
             return self.intersect(left, right)
-        return self.union(left, right)
+        return self.`union`(left, right)
 
 
 @fieldwise_init

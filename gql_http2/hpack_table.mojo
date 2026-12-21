@@ -741,7 +741,7 @@ struct DynamicTable(Copyable, Movable):
         ]
 
     @always_inline
-    def name(self, index: Int) -> Span[UInt8, origin_of(self._data)]:
+    def name(self, index: Int) -> Span[UInt8, origin_of(self._data[0])]:
         """Return the name of an entry.
 
         Args:
@@ -751,13 +751,13 @@ struct DynamicTable(Copyable, Movable):
             The bytes of the name.
         """
         var found = self.entry(index)
-        return Span[UInt8, origin_of(self._data)](
+        return Span[UInt8, origin_of(self._data[0])](
             unsafe_ptr=self._data.unsafe_ptr().unsafe_offset(found.start),
             length=found.name_length,
         )
 
     @always_inline
-    def value(self, index: Int) -> Span[UInt8, origin_of(self._data)]:
+    def value(self, index: Int) -> Span[UInt8, origin_of(self._data[0])]:
         """Return the value of an entry.
 
         Args:
@@ -768,7 +768,7 @@ struct DynamicTable(Copyable, Movable):
         """
         var found = self.entry(index)
         var start = found.start + found.name_length
-        return Span[UInt8, origin_of(self._data)](
+        return Span[UInt8, origin_of(self._data[0])](
             unsafe_ptr=self._data.unsafe_ptr().unsafe_offset(start),
             length=found.value_length,
         )
@@ -800,7 +800,8 @@ struct DynamicTable(Copyable, Movable):
             moved.start -= self._data_start
             live.append(moved)
             index += 1
-        self._data = List[UInt8](Span(self._data)[self._data_start :])
+        var live_data = List[UInt8](Span(self._data)[self._data_start :])
+        self._data = live_data^
         self._entries = live^
         self._sequence_base += self._first
         self._first = 0

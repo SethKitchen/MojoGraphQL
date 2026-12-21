@@ -104,7 +104,7 @@ struct DynamicTable(Movable, Writable):
         """Return the list position of a stored entry."""
         return absolute - self._removed
 
-    def name(self, absolute: Int) -> Span[UInt8, origin_of(self._bytes)]:
+    def name(self, absolute: Int) -> Span[UInt8, origin_of(self._bytes[0])]:
         """Return the name of a live entry.
 
         Args:
@@ -116,7 +116,7 @@ struct DynamicTable(Movable, Writable):
         var at = self._position(absolute)
         return Span(self._bytes)[self._starts[at] : self._name_ends[at]]
 
-    def value(self, absolute: Int) -> Span[UInt8, origin_of(self._bytes)]:
+    def value(self, absolute: Int) -> Span[UInt8, origin_of(self._bytes[0])]:
         """Return the value of a live entry.
 
         Args:

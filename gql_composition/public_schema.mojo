@@ -171,7 +171,7 @@ def _read_link(document: Document, directive: Int, mut spec: _Strip) raises:
     if not parsed:
         return
     var link = parsed.value().copy()
-    if link.identity.find("//specs.apollo.dev/") == -1:
+    if "//specs.apollo.dev/" not in link.identity:
         return
     spec.prefixes.append(_last_segment(link.identity) + "__")
     for index in range(len(link.imports)):
@@ -295,7 +295,7 @@ def _marked_extra(name: String, extra: String) -> Bool:
     Returns:
         Whether `name` is one of those names.
     """
-    return extra.find(" " + name + " ") != -1
+    return " " + name + " " in extra
 
 
 def _is_specified(name: String) -> Bool:

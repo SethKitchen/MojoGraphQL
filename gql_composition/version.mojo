@@ -100,7 +100,7 @@ struct FederationVersion(Equatable, ImplicitlyCopyable, Writable):
         return String(materialize[VERSION_NAMES]()[Int(self.value)])
 
     @staticmethod
-    def from_text(text: StringSlice) -> Int:
+    def from_text(text: StringSpan) -> Int:
         """Return the index of the version with a string, as upstream
         `isFederationVersion`.
 
@@ -172,7 +172,7 @@ def satisfies_version_range(version: String, bounds: String) -> Bool:
         Whether the version meets the bound. `v2.10` meets `>= v2.9`.
         False when the version or the bound is not in that form.
     """
-    var space = bounds.find(" ")
+    var space = bounds.find(" ").or_else(-1)
     if space < 1:
         return False
     var sign = String(bounds[byte=0:space])

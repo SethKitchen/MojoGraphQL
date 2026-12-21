@@ -37,7 +37,7 @@ struct Serializer(Movable):
         """
         return self.out^
 
-    def write(mut self, text: StringSlice):
+    def write(mut self, text: StringSpan):
         """Append text.
 
         Args:
@@ -78,7 +78,7 @@ struct Serializer(Movable):
         """Start a line, or write a space when line breaks are off."""
         self._line(True)
 
-    def string_value(mut self, text: StringSlice, is_description: Bool):
+    def string_value(mut self, text: StringSpan, is_description: Bool):
         """Write a string value, as `serialize_string_value`.
 
         A description, or a value with a line break, is a block string
@@ -88,7 +88,7 @@ struct Serializer(Movable):
             text: The value.
             is_description: Whether the value is a description.
         """
-        var has_newline = text.find("\n") >= 0
+        var has_newline = "\n" in text
         if (
             self.newlines
             and (is_description or has_newline)
@@ -129,7 +129,7 @@ struct Serializer(Movable):
         self.out += String(text[byte=run:])
         self.out += '"'
 
-    def _block_string(mut self, text: StringSlice, has_newline: Bool):
+    def _block_string(mut self, text: StringSpan, has_newline: Bool):
         """Write a block string, as `serialize_block_string`."""
         var multi_line = (
             has_newline
@@ -166,7 +166,7 @@ struct Serializer(Movable):
             self.new_line_or_space()
 
 
-def _blank(line: StringSlice) -> Bool:
+def _blank(line: StringSpan) -> Bool:
     """Return True for a line of only spaces and tabs."""
     for byte in line.as_bytes():
         if byte != 32 and byte != 9:
@@ -174,7 +174,7 @@ def _blank(line: StringSlice) -> Bool:
     return True
 
 
-def can_be_block_string(value: StringSlice) -> Bool:
+def can_be_block_string(value: StringSpan) -> Bool:
     """Return True when a block string can hold a value exactly, as
     apollo-compiler `can_be_block_string`.
 
@@ -185,7 +185,7 @@ def can_be_block_string(value: StringSlice) -> Bool:
         False for a carriage return, a blank first or last line, or a
         common indent.
     """
-    if value.find("\r") >= 0:
+    if "\r" in value:
         return False
     var lines = value.split("\n")
     if _blank(lines[0]) or _blank(lines[len(lines) - 1]):

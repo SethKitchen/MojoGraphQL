@@ -49,7 +49,7 @@ struct SdlWriter(Movable):
         self.newlines = True
         self.level = 0
 
-    def write(mut self, text: StringSlice):
+    def write(mut self, text: StringSpan):
         """Append text.
 
         Args:
@@ -104,7 +104,7 @@ def _is_white(byte: UInt8) -> Bool:
     return byte == 32 or byte == 9
 
 
-def _all_white(text: StringSlice) -> Bool:
+def _all_white(text: StringSpan) -> Bool:
     """Whether a line has only spaces and tabs."""
     for byte in text.as_bytes():
         if not _is_white(byte):
@@ -193,7 +193,7 @@ def write_string_value(
     writer.write(String(unsafe_from_utf8=out))
 
 
-def _write_block_line(mut writer: SdlWriter, line: StringSlice):
+def _write_block_line(mut writer: SdlWriter, line: StringSpan):
     """Write one line of a block string, with each triple quote escaped."""
     writer.write(String(line).replace('"""', '\\"""'))
 

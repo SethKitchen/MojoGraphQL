@@ -246,9 +246,9 @@ def _untracked(address: Int) -> Pointer[UInt8, ImmUntrackedOrigin]:
 @always_inline
 def _slice(
     base: Pointer[UInt8, ImmUntrackedOrigin], start: Int, end: Int
-) -> StringSlice[ImmUntrackedOrigin]:
+) -> StringSpan[ImmUntrackedOrigin]:
     """Return the bytes `start` to `end` from `base` as text."""
-    return StringSlice(
+    return StringSpan(
         unsafe_from_utf8=Span[UInt8, ImmUntrackedOrigin](
             unsafe_ptr=base.unsafe_offset(start), length=end - start
         )
@@ -577,7 +577,7 @@ struct Request(Movable):
         self._body_start = 0
         self._body_end = 0
 
-    def method_text(self) -> StringSlice[ImmUntrackedOrigin]:
+    def method_text(self) -> StringSpan[ImmUntrackedOrigin]:
         """Return the method as it was sent, such as `POST`.
 
         Returns:
@@ -585,7 +585,7 @@ struct Request(Movable):
         """
         return _slice(self._base, self._method_start, self._method_end)
 
-    def target(self) -> StringSlice[ImmUntrackedOrigin]:
+    def target(self) -> StringSpan[ImmUntrackedOrigin]:
         """Return the request target, such as `/graphql?query=x`.
 
         Returns:
@@ -593,7 +593,7 @@ struct Request(Movable):
         """
         return _slice(self._base, self._target_start, self._target_end)
 
-    def path(self) -> StringSlice[ImmUntrackedOrigin]:
+    def path(self) -> StringSpan[ImmUntrackedOrigin]:
         """Return the target up to its `?`, still percent-encoded.
 
         Returns:
@@ -604,7 +604,7 @@ struct Request(Movable):
         )
         return _slice(self._base, self._target_start, end)
 
-    def query(self) -> StringSlice[ImmUntrackedOrigin]:
+    def query(self) -> StringSpan[ImmUntrackedOrigin]:
         """Return the target after its `?`, still percent-encoded.
 
         Returns:
@@ -624,7 +624,7 @@ struct Request(Movable):
         """
         return len(self.fields)
 
-    def header_name(self, index: Int) -> StringSlice[ImmUntrackedOrigin]:
+    def header_name(self, index: Int) -> StringSpan[ImmUntrackedOrigin]:
         """Return the name of a header field, case kept.
 
         Args:
@@ -636,7 +636,7 @@ struct Request(Movable):
         var field = self.fields[index]
         return _slice(self._base, Int(field.name_start), Int(field.name_end))
 
-    def header_value(self, index: Int) -> StringSlice[ImmUntrackedOrigin]:
+    def header_value(self, index: Int) -> StringSpan[ImmUntrackedOrigin]:
         """Return the value of a header field, without white space around it.
 
         Args:
@@ -648,7 +648,7 @@ struct Request(Movable):
         var field = self.fields[index]
         return _slice(self._base, Int(field.value_start), Int(field.value_end))
 
-    def find_header(self, name: StringSlice, start: Int = 0) -> Int:
+    def find_header(self, name: StringSpan, start: Int = 0) -> Int:
         """Return the index of the next field with a name, case folded.
 
         Args:
@@ -675,8 +675,8 @@ struct Request(Movable):
         return -1
 
     def header(
-        self, name: StringSlice
-    ) -> Optional[StringSlice[ImmUntrackedOrigin]]:
+        self, name: StringSpan
+    ) -> Optional[StringSpan[ImmUntrackedOrigin]]:
         """Return the value of the first field with a name, case folded.
 
         Args:

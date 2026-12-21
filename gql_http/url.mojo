@@ -38,7 +38,7 @@ def _hex(byte: UInt8) -> Int:
 
 
 def percent_decode(
-    text: StringSlice, plus_is_space: Bool = False
+    text: StringSpan, plus_is_space: Bool = False
 ) raises HttpError -> String:
     """Decode `%XX` escapes.
 
@@ -75,7 +75,7 @@ def percent_decode(
             out.append(byte)
         index += 1
     try:
-        return String(StringSlice(from_utf8=Span(out)))
+        return String(StringSpan(from_utf8=Span(out)))
     except:
         raise _invalid("percent escapes decode to invalid UTF-8")
 
@@ -90,7 +90,7 @@ struct QueryParam(Copyable, Movable):
     """The decoded value; empty when the pair has no `=`."""
 
 
-def parse_query(query: StringSlice) raises HttpError -> List[QueryParam]:
+def parse_query(query: StringSpan) raises HttpError -> List[QueryParam]:
     """Read a query string or a form body into its pairs.
 
     Empty pairs, as in `a=1&&b=2`, are skipped.
@@ -107,7 +107,7 @@ def parse_query(query: StringSlice) raises HttpError -> List[QueryParam]:
     var out = List[QueryParam]()
     var rest = query
     while rest.byte_length() > 0:
-        var amp = rest.find("&")
+        var amp = rest.find("&").or_else(-1)
         var pair = rest
         if amp < 0:
             rest = rest[byte = rest.byte_length() :]
@@ -116,7 +116,7 @@ def parse_query(query: StringSlice) raises HttpError -> List[QueryParam]:
             rest = rest[byte = amp + 1 :]
         if pair.byte_length() == 0:
             continue
-        var equals = pair.find("=")
+        var equals = pair.find("=").or_else(-1)
         if equals < 0:
             out.append(QueryParam(percent_decode(pair, True), String()))
         else:
@@ -129,9 +129,7 @@ def parse_query(query: StringSlice) raises HttpError -> List[QueryParam]:
     return out^
 
 
-def query_value(
-    params: List[QueryParam], name: StringSlice
-) -> Optional[String]:
+def query_value(params: List[QueryParam], name: StringSpan) -> Optional[String]:
     """Return the value of the first pair with a name.
 
     Args:
@@ -168,7 +166,7 @@ struct Url(Copyable, Movable, Writable):
     """The text after `#`, without the `#`, or empty."""
 
     @staticmethod
-    def parse(text: StringSlice) raises HttpError -> Url:
+    def parse(text: StringSpan) raises HttpError -> Url:
         """Read an absolute URL.
 
         Args:
@@ -186,7 +184,7 @@ struct Url(Copyable, Movable, Writable):
         for byte in bytes:
             if byte <= 32 or byte == 127:
                 raise _invalid("a URL cannot hold white space or controls")
-        var colon = text.find("://")
+        var colon = text.find("://").or_else(-1)
         if colon <= 0:
             raise _invalid("expected scheme://")
         var scheme = String(text[byte=:colon]).lower()
@@ -206,18 +204,18 @@ struct Url(Copyable, Movable, Writable):
         var authority = rest[byte=:authority_end]
         var tail = rest[byte=authority_end:]
         var userinfo = String()
-        var at = authority.rfind("@")
+        var at = authority.rfind("@").or_else(-1)
         if at >= 0:
             userinfo = String(authority[byte=:at])
             authority = authority[byte = at + 1 :]
         var host_end = authority.byte_length()
         if authority.startswith("["):
-            var close = authority.find("]")
+            var close = authority.find("]").or_else(-1)
             if close < 0:
                 raise _invalid("unterminated IPv6 literal")
             host_end = close + 1
         else:
-            var port_colon = authority.find(":")
+            var port_colon = authority.find(":").or_else(-1)
             if port_colon >= 0:
                 host_end = port_colon
         var host = String(authority[byte=:host_end]).lower()
@@ -234,12 +232,12 @@ struct Url(Copyable, Movable, Writable):
             if digits.byte_length() > 0:
                 port = _port(digits)
         var fragment = String()
-        var hash = tail.find("#")
+        var hash = tail.find("#").or_else(-1)
         if hash >= 0:
             fragment = String(tail[byte = hash + 1 :])
             tail = tail[byte=:hash]
         var query = String()
-        var mark = tail.find("?")
+        var mark = tail.find("?").or_else(-1)
         if mark >= 0:
             query = String(tail[byte = mark + 1 :])
             tail = tail[byte=:mark]
@@ -287,7 +285,7 @@ def _is_scheme_byte(byte: UInt8) -> Bool:
     return letter or digit or byte == 43 or byte == 45 or byte == 46
 
 
-def _port(digits: StringSlice) raises HttpError -> Int:
+def _port(digits: StringSpan) raises HttpError -> Int:
     """Read a port number: at most five digits, at most 65535."""
     var bytes = digits.as_bytes()
     if len(bytes) > 5:

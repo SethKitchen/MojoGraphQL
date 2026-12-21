@@ -123,7 +123,7 @@ def extends_pass(mut document: Document):
     extends_directive(document)
 
 
-def parse_sdl(text: StringSlice) raises -> Document:
+def parse_sdl(text: StringSpan) raises -> Document:
     """Parse SDL, and remove each `@__bare` directive of a definition.
 
     graphql-js, and so `gql_language`, refuses an extension without
@@ -152,7 +152,7 @@ def parse_sdl(text: StringSlice) raises -> Document:
     return document^
 
 
-def run_def(normalize: DefPass, sdl: StringSlice, expected: StringSlice) raises:
+def run_def(normalize: DefPass, sdl: StringSpan, expected: StringSpan) raises:
     """Run one SDL pass and compare the printed result: upstream `run`.
 
     Args:
@@ -169,7 +169,7 @@ def run_def(normalize: DefPass, sdl: StringSlice, expected: StringSlice) raises:
 
 
 def run_many_def(
-    passes: List[DefPass], sdl: StringSlice, expected: StringSlice
+    passes: List[DefPass], sdl: StringSpan, expected: StringSpan
 ) raises:
     """Run SDL passes in order and compare the printed result: upstream
     `runManyOnDefinition`, which registers them on one walker.

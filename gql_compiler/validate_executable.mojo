@@ -244,7 +244,7 @@ struct _Context(Movable):
                 self.ops.append(_Op(source, node, ast.operation(node), set))
             source += 1
 
-    def fragment(self, document: ExecutableDocument, name: StringSlice) -> Int:
+    def fragment(self, document: ExecutableDocument, name: StringSpan) -> Int:
         """Return the index of a fragment by name.
 
         Args:
@@ -2234,7 +2234,7 @@ struct _ArgumentLookup(Movable):
             child = document.next_sibling(child)
         self.names = names^
 
-    def by_name(self, document: Document, field: Int, name: StringSlice) -> Int:
+    def by_name(self, document: Document, field: Int, name: StringSpan) -> Int:
         """Return the first argument with a name.
 
         Args:

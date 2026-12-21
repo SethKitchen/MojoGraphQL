@@ -26,12 +26,12 @@ from gql_schema.definition import Schema
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def _args(json: StringSlice) raises -> JsonDocument:
+def _args(json: StringSpan) raises -> JsonDocument:
     return parse(json)
 
 
 def _introspect(
-    schema: Schema, json: StringSlice, allow: Bool = False, minify: Bool = False
+    schema: Schema, json: StringSpan, allow: Bool = False, minify: Bool = False
 ) raises -> CallToolResult:
     var document = _args(json)
     var node = document.root if String(json) != "null" else NO_NODE
@@ -122,7 +122,7 @@ def test_introspect_inputs_and_limits() raises:
     assert_false("type Subscription" in _joined(shown))
 
 
-def _validate(json: StringSlice) raises -> CallToolResult:
+def _validate(json: StringSpan) raises -> CallToolResult:
     var schema = build_schema(
         "type Query { id: ID! hello(name: String!): String! }"
     )
@@ -173,14 +173,14 @@ def test_validate_inputs() raises:
 
 
 def _execute(
-    json: StringSlice, mode: MutationMode = MutationMode.NONE
+    json: StringSpan, mode: MutationMode = MutationMode.NONE
 ) raises -> ExecuteRequest:
     var document = _args(json)
     return prepare_execute(document, document.root, mode)
 
 
 def _execute_error(
-    json: StringSlice, mode: MutationMode = MutationMode.NONE
+    json: StringSpan, mode: MutationMode = MutationMode.NONE
 ) -> String:
     try:
         _ = _execute(json, mode)
@@ -272,7 +272,7 @@ def test_execute_query_invalid_variables() raises:
 
 
 def _search(
-    json: StringSlice, allow: Bool, minify: Bool = False
+    json: StringSpan, allow: Bool, minify: Bool = False
 ) raises -> CallToolResult:
     var schema = build_schema(TOOLS_SCHEMA)
     var roots = (

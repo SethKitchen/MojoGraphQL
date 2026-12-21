@@ -65,7 +65,7 @@ comptime DATA_BUILDERS: Array[StaticString, 2] = [
 fields in the used coordinates. Data builders are not ported."""
 
 
-def is_unsupported(fixture: StringSlice) -> Bool:
+def is_unsupported(fixture: StringSpan) -> Bool:
     """Return True for a fixture of `UNSUPPORTED`.
 
     Args:
@@ -81,7 +81,7 @@ def is_unsupported(fixture: StringSlice) -> Bool:
     return False
 
 
-def uses_data_builders(fixture: StringSlice) -> Bool:
+def uses_data_builders(fixture: StringSpan) -> Bool:
     """Return True for a fixture of `DATA_BUILDERS`.
 
     Args:
@@ -162,7 +162,7 @@ def fixture_schema(fixture: String) raises -> Schema:
         return build_codegen_schema(sdl, check=False)
 
 
-def options_for(fixture: StringSlice) -> CodegenOptions:
+def options_for(fixture: StringSpan) -> CodegenOptions:
     """Return the options that the upstream `CodegenTest` gives a fixture.
 
     Args:

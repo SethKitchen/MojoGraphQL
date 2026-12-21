@@ -92,7 +92,7 @@ struct CoerceVariablesPayload(Copyable, Movable):
         self.names.append(name)
         self.values.append(node)
 
-    def variable(self, name: StringSlice) -> Int:
+    def variable(self, name: StringSpan) -> Int:
         """Return the value of a variable.
 
         Args:
@@ -108,7 +108,7 @@ struct CoerceVariablesPayload(Copyable, Movable):
             index += 1
         return NO_NODE
 
-    def bool_value(self, name: StringSlice) -> Int:
+    def bool_value(self, name: StringSpan) -> Int:
         """Return a boolean variable, as upstream `as_bool`.
 
         Args:
@@ -123,7 +123,7 @@ struct CoerceVariablesPayload(Copyable, Movable):
             return -1
         return 1 if self.document.bool_value(node) else 0
 
-    def variable_equals_true(self, name: StringSlice) -> Bool:
+    def variable_equals_true(self, name: StringSpan) -> Bool:
         """Return True if a variable is the boolean `true`.
 
         Args:

@@ -24,7 +24,7 @@ from gql_compiler.parser_lexer import (
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def _tokens(text: String, limit: Int = Int.MAX) -> Int:
+def _tokens(text: String, limit: Int = Int.max) -> Int:
     """Return how many tokens the upstream `lex` returns."""
     var count = 0
     for token in lex(text, limit).tokens:
@@ -33,7 +33,7 @@ def _tokens(text: String, limit: Int = Int.MAX) -> Int:
     return count
 
 
-def _errors(text: String, limit: Int = Int.MAX) -> String:
+def _errors(text: String, limit: Int = Int.max) -> String:
     """Return the errors of a lex, one `Debug` line each."""
     var out = String()
     for error in lex(text, limit).errors:
@@ -50,7 +50,7 @@ def _data(text: String, index: Int) -> String:
             continue
         if seen == index:
             return String(
-                StringSlice(
+                StringSpan(
                     unsafe_from_utf8=bytes[Int(token.start) : Int(token.end)]
                 )
             )
@@ -101,7 +101,7 @@ def test_stream_produces_original_input() raises:
     var bytes = schema.as_bytes()
     var out = String()
     for token in lexed.tokens:
-        out += StringSlice(
+        out += StringSpan(
             unsafe_from_utf8=bytes[Int(token.start) : Int(token.end)]
         )
     assert_equal(out, schema)

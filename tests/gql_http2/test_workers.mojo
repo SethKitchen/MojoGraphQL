@@ -37,7 +37,7 @@ def config() -> ServerConfig:
     return c^
 
 
-def _url(port: Int, path: StringSlice) -> String:
+def _url(port: Int, path: StringSpan) -> String:
     return "http://127.0.0.1:" + String(port) + String(path)
 
 

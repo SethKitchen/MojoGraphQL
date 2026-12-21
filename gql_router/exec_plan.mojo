@@ -1188,7 +1188,7 @@ def _entity_nodes(arena: JsonDocument, array: Int) -> List[Int]:
     return out^
 
 
-def _take_entities(mut arena: JsonDocument, data: Int, key: StringSlice) -> Int:
+def _take_entities(mut arena: JsonDocument, data: Int, key: StringSpan) -> Int:
     """Take an entity array off the response data, as upstream
     `take_entities_by_key`; `NO_NODE` when it is absent or not a list."""
     if data == NO_NODE:

@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""gql_router_stream: subscriptions and streamed `@defer` for gql_router.
+"""Subscriptions and streamed `@defer` for gql_router.
 
 Port of the streaming parts of Hive Router `1a29df9`: the subscription
 configuration, the response mode negotiation, the SSE and multipart

@@ -222,8 +222,8 @@ struct HeaderList(Copyable, Movable):
 
     def add_text(
         mut self,
-        name: StringSlice,
-        value: StringSlice,
+        name: StringSpan,
+        value: StringSpan,
         sensitive: Bool = False,
     ):
         """Append a field given as text.
@@ -245,7 +245,7 @@ struct HeaderList(Copyable, Movable):
         return len(self.fields)
 
     @always_inline
-    def name(self, index: Int) -> Span[UInt8, origin_of(self.data)]:
+    def name(self, index: Int) -> Span[UInt8, origin_of(self.data[0])]:
         """Return the name of a field.
 
         Args:
@@ -255,13 +255,13 @@ struct HeaderList(Copyable, Movable):
             The bytes of the name.
         """
         var field = self.fields.unsafe_ptr()[unsafe_offset=index]
-        return Span[UInt8, origin_of(self.data)](
+        return Span[UInt8, origin_of(self.data[0])](
             unsafe_ptr=self.data.unsafe_ptr().unsafe_offset(field.start),
             length=field.name_length,
         )
 
     @always_inline
-    def value(self, index: Int) -> Span[UInt8, origin_of(self.data)]:
+    def value(self, index: Int) -> Span[UInt8, origin_of(self.data[0])]:
         """Return the value of a field.
 
         Args:
@@ -272,12 +272,12 @@ struct HeaderList(Copyable, Movable):
         """
         var field = self.fields.unsafe_ptr()[unsafe_offset=index]
         var start = field.start + field.name_length
-        return Span[UInt8, origin_of(self.data)](
+        return Span[UInt8, origin_of(self.data[0])](
             unsafe_ptr=self.data.unsafe_ptr().unsafe_offset(start),
             length=field.value_length,
         )
 
-    def name_text(self, index: Int) -> StringSlice[origin_of(self.data)]:
+    def name_text(self, index: Int) -> StringSpan[origin_of(self.data[0])]:
         """Return the name of a field as text, unchecked.
 
         The bytes are not checked to be UTF-8; the caller checks them.
@@ -288,9 +288,9 @@ struct HeaderList(Copyable, Movable):
         Returns:
             The name.
         """
-        return StringSlice(unsafe_from_utf8=self.name(index))
+        return StringSpan(unsafe_from_utf8=self.name(index))
 
-    def value_text(self, index: Int) -> StringSlice[origin_of(self.data)]:
+    def value_text(self, index: Int) -> StringSpan[origin_of(self.data[0])]:
         """Return the value of a field as text, unchecked.
 
         The bytes are not checked to be UTF-8; the caller checks them.
@@ -301,7 +301,7 @@ struct HeaderList(Copyable, Movable):
         Returns:
             The value.
         """
-        return StringSlice(unsafe_from_utf8=self.value(index))
+        return StringSpan(unsafe_from_utf8=self.value(index))
 
     def is_sensitive(self, index: Int) -> Bool:
         """Return whether a field must never be indexed.

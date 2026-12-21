@@ -337,7 +337,7 @@ def dedent_block_string_lines(lines: List[String]) -> List[String]:
         The lines, with the common indent removed from all but the first,
         and leading and trailing blank lines dropped.
     """
-    var common_indent = Int.MAX
+    var common_indent = Int.max
     var first_non_empty = -1
     var last_non_empty = -1
     for index in range(len(lines)):
@@ -471,7 +471,7 @@ def _put_block_string(
         return at
     # First pass: the common indent, and the first and last lines that are
     # not blank. A blank line is white space only.
-    var common_indent = Int.MAX
+    var common_indent = Int.max
     var first_line = -1
     var last_line = -1
     var line_index = 0
@@ -491,7 +491,7 @@ def _put_block_string(
                 common_indent = indent
         position = _next_line(data, line_end, stop)
         line_index += 1
-    if common_indent == Int.MAX:
+    if common_indent == Int.max:
         common_indent = 0
     # Second pass: the kept lines, dedented, joined with line feeds.
     var out = at

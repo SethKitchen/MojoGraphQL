@@ -46,7 +46,7 @@ comptime Pass = def(
 """One upstream visitor, registered on its own walker."""
 
 
-def schema_of(sdl: StringSlice) raises -> Schema:
+def schema_of(sdl: StringSpan) raises -> Schema:
     """Build a test definition, as `MergeDefinitionWithBaseSchema` does.
 
     Args:
@@ -64,7 +64,7 @@ def schema_of(sdl: StringSlice) raises -> Schema:
     return build_schema(sdl, options)
 
 
-def printed(text: StringSlice) raises -> String:
+def printed(text: StringSpan) raises -> String:
     """Return a document as the printer writes it.
 
     Args:
@@ -182,9 +182,9 @@ def delete_unused_pass(
 
 def run(
     normalize: Pass,
-    definition: StringSlice,
-    operation: StringSlice,
-    expected: StringSlice,
+    definition: StringSpan,
+    operation: StringSpan,
+    expected: StringSpan,
 ) raises:
     """Run one pass and compare the printed result: upstream `run`.
 
@@ -202,10 +202,10 @@ def run(
 
 def run_with_variables(
     normalize: Pass,
-    definition: StringSlice,
-    operation: StringSlice,
-    expected: StringSlice,
-    variables: StringSlice,
+    definition: StringSpan,
+    operation: StringSpan,
+    expected: StringSpan,
+    variables: StringSpan,
 ) raises:
     """Run one pass with variables: upstream `runWithVariables`.
 
@@ -228,9 +228,9 @@ def run_with_variables(
 
 def run_many(
     passes: List[Pass],
-    definition: StringSlice,
-    operation: StringSlice,
-    expected: StringSlice,
+    definition: StringSpan,
+    operation: StringSpan,
+    expected: StringSpan,
 ) raises:
     """Run passes in order and compare the printed result: upstream
     `runMany`, which registers them on one walker.
@@ -257,11 +257,11 @@ def run_many(
 
 def run_vars(
     normalize: Pass,
-    definition: StringSlice,
-    operation: StringSlice,
-    expected: StringSlice,
-    variables: StringSlice,
-    expected_variables: StringSlice,
+    definition: StringSpan,
+    operation: StringSpan,
+    expected: StringSpan,
+    variables: StringSpan,
+    expected_variables: StringSpan,
     additional: List[Pass] = [],
 ) raises:
     """Run a pass, then more passes, and compare the document and the
@@ -294,11 +294,11 @@ def run_vars(
 
 def run_vars_pre(
     normalize: Pass,
-    definition: StringSlice,
-    operation: StringSlice,
-    expected: StringSlice,
-    variables: StringSlice,
-    expected_variables: StringSlice,
+    definition: StringSpan,
+    operation: StringSpan,
+    expected: StringSpan,
+    variables: StringSpan,
+    expected_variables: StringSpan,
     prerequisites: List[Pass],
 ) raises:
     """Run passes, then the pass under test, and compare the document and
@@ -331,9 +331,9 @@ def run_vars_pre(
 
 def run_error(
     normalize: Pass,
-    definition: StringSlice,
-    operation: StringSlice,
-    message: StringSlice,
+    definition: StringSpan,
+    operation: StringSpan,
+    message: StringSpan,
 ) raises:
     """Run a pass that must fail: upstream `runWithExpectedErrors`.
 
@@ -358,11 +358,11 @@ def run_error(
 
 
 def run_normalize(
-    definition: StringSlice,
-    operation: StringSlice,
-    expected: StringSlice,
-    variables: StringSlice,
-    expected_variables: StringSlice,
+    definition: StringSpan,
+    operation: StringSpan,
+    expected: StringSpan,
+    variables: StringSpan,
+    expected_variables: StringSpan,
 ) raises:
     """Normalize with the options of `TestNormalizeOperation`: upstream
     `NewWithOpts(WithInlineFragmentSpreads(), WithExtractVariables(),
@@ -394,12 +394,12 @@ def run_normalize(
 
 
 def run_named(
-    definition: StringSlice,
-    operation: StringSlice,
-    name: StringSlice,
-    expected: StringSlice,
-    variables: StringSlice,
-    expected_variables: StringSlice,
+    definition: StringSpan,
+    operation: StringSpan,
+    name: StringSpan,
+    expected: StringSpan,
+    variables: StringSpan,
+    expected_variables: StringSpan,
     normalize_expected: Bool = False,
 ) raises:
     """Run `normalize_named_operation`, as the tests of

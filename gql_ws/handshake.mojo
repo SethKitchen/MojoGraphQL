@@ -47,7 +47,7 @@ comptime WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 """The GUID of RFC 6455 section 1.3, appended to the key."""
 
 
-def accept_key(key: StringSlice) -> String:
+def accept_key(key: StringSpan) -> String:
     """Return the `Sec-WebSocket-Accept` value for a key, as tungstenite
     `derive_accept_key`.
 
@@ -64,7 +64,7 @@ def accept_key(key: StringSlice) -> String:
     return base64_encode(Span(digest))
 
 
-def is_valid_key(key: StringSlice) -> Bool:
+def is_valid_key(key: StringSpan) -> Bool:
     """Return True for a key that is the base64 of 16 bytes, as tungstenite
     `is_valid_sec_websocket_key`.
 
@@ -96,7 +96,7 @@ def generate_key() -> String:
     return base64_encode(random_bytes(16))
 
 
-def has_token(value: StringSlice, token: StringSlice) -> Bool:
+def has_token(value: StringSpan, token: StringSpan) -> Bool:
     """Return True when a field value holds a token, with ASCII case
     folded. Spaces and commas separate the tokens.
 
@@ -265,11 +265,11 @@ def reject_response(error: WsError) -> List[UInt8]:
 
 
 def client_request(
-    host: StringSlice,
-    target: StringSlice,
-    key: StringSlice,
+    host: StringSpan,
+    target: StringSpan,
+    key: StringSpan,
     protocols: List[String],
-    extra: StringSlice = "",
+    extra: StringSpan = "",
 ) -> List[UInt8]:
     """Make the Upgrade request of a client, as tungstenite
     `generate_request`.
@@ -301,7 +301,7 @@ def client_request(
 
 
 def _response_header(
-    data: Pointer[UInt8, _], head: ResponseHead, name: StringSlice
+    data: Pointer[UInt8, _], head: ResponseHead, name: StringSpan
 ) -> Optional[String]:
     """Return the value of the first field of a response with a name."""
     var want = name.as_bytes()
@@ -321,7 +321,7 @@ def _response_header(
                 ),
                 length=Int(field.value_end - field.value_start),
             )
-            return String(StringSlice(unsafe_from_utf8=value))
+            return String(StringSpan(unsafe_from_utf8=value))
         index += 1
     return None
 
@@ -329,7 +329,7 @@ def _response_header(
 def verify_response(
     data: Pointer[UInt8, _],
     head: ResponseHead,
-    key: StringSlice,
+    key: StringSpan,
     protocols: List[String],
 ) raises WsError -> String:
     """Check the answer of a server, as tungstenite

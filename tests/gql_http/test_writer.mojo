@@ -42,7 +42,7 @@ def test_http_date() raises:
     assert_equal(format_http_date(1704067199), "Sun, 31 Dec 2023 23:59:59 GMT")
 
 
-def _writer(text: StringSlice, keep_alive: Bool = True) -> ResponseWriter:
+def _writer(text: StringSpan, keep_alive: Bool = True) -> ResponseWriter:
     """Return a writer begun for the request in `text`, on no socket."""
     var reader = RequestReader(Limits())
     reader.append(text.as_bytes())
@@ -298,7 +298,7 @@ def test_router() raises:
     router.reject(wrong, writer)
     writer.finish()
     assert_true(_out(writer).startswith("HTTP/1.1 405 Method Not Allowed\r\n"))
-    assert_true(_out(writer).find("Allow: GET, POST\r\n") > 0)
+    assert_true(_out(writer).find("Allow: GET, POST\r\n").or_else(-1) > 0)
     var other = _writer(GET)
     router.reject(missing, other)
     other.finish()

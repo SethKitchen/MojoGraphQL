@@ -93,7 +93,7 @@ struct Assembler(Movable):
         self.consume(count)
         return count
 
-    def peek(self) -> Span[UInt8, origin_of(self.data)]:
+    def peek(self) -> Span[UInt8, origin_of(self.data[0])]:
         """Return the bytes that `read` can give now, without taking them.
 
         Returns:

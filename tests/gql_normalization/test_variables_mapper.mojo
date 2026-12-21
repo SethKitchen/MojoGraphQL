@@ -77,7 +77,7 @@ def rendered(mapping: Dict[String, String]) raises -> String:
     return out^
 
 
-def run(input: StringSlice, output: StringSlice, expected: StringSlice) raises:
+def run(input: StringSpan, output: StringSpan, expected: StringSpan) raises:
     """Normalize, map, and compare the operation and the mapping.
 
     Args:
@@ -372,9 +372,7 @@ def test_13_mutation_with_single_file_upload() raises:
     )
 
 
-def mapped(
-    input: StringSlice, output: StringSlice, expected: StringSlice
-) raises:
+def mapped(input: StringSpan, output: StringSpan, expected: StringSpan) raises:
     """Run only the mapper, and compare the operation and the mapping.
 
     Args:

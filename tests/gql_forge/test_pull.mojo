@@ -35,7 +35,7 @@ def test_read_introspection_sdl() raises:
     var data = introspection_from_schema(build_schema(PRODUCTS_SDL))
     var body = '{"data":' + stringify(data, data.root) + "}"
     var sdl = read_introspection_sdl(200, List[UInt8](body.as_bytes()))
-    assert_true(sdl.find("type Product") >= 0)
+    assert_true("type Product" in sdl)
     with assert_raises(contains="HTTP 500"):
         _ = read_introspection_sdl(500, List[UInt8]("x".as_bytes()))
     with assert_raises(contains="not a JSON object"):
@@ -56,27 +56,27 @@ def test_read_introspection_sdl() raises:
 def test_upload_and_store() raises:
     var catalog = seeded_catalog("pull")
     var missing = upload_schema(catalog, "acme", "shop", "nope", PRODUCTS_SDL)
-    assert_true(missing.find("not in Forge") >= 0)
+    assert_true("not in Forge" in missing)
     var bad = upload_schema(catalog, "acme", "shop", "prod", "not sdl")
-    assert_true(bad.find("error") >= 0)
+    assert_true("error" in bad)
     var ok = upload_schema(catalog, "acme", "shop", "prod", PRODUCTS_SDL)
-    assert_true(ok.find("revision") >= 0)
-    assert_true(ok.find('"changed":true') >= 0)
+    assert_true("revision" in ok)
+    assert_true('"changed":true' in ok)
     var again = upload_schema(catalog, "acme", "shop", "prod", PRODUCTS_SDL)
-    assert_true(again.find("revision") >= 0)
+    assert_true("revision" in again)
     # The same SDL again keeps the current snapshot.
-    assert_true(again.find('"changed":false') >= 0)
+    assert_true('"changed":false' in again)
     var prod = catalog.get_variant("acme", "shop", "prod")
     assert_true(prod.last_pull_ok)
     assert_true(prod.schema_revision >= 1)
     record_pull_error(catalog, prod, String("x"))
     assert_false(catalog.get_variant("acme", "shop", "prod").last_pull_ok)
     var https = pull_variant(catalog, "acme", "shop", "staging")
-    assert_true(https.find("http://") >= 0)
+    assert_true("http://" in https)
     var none = pull_variant(catalog, "acme", "shop", "nope")
-    assert_true(none.find("not in Forge") >= 0)
+    assert_true("not in Forge" in none)
     var fail = pull_variant(catalog, "acme", "shop", "prod", 10)
-    assert_true(fail.find("error") >= 0)
+    assert_true("error" in fail)
 
 
 struct _Graph(Handler):
@@ -115,19 +115,19 @@ def test_a_pull_stores_the_schema() raises:
         "acme", "shop", "prod", Optional[String](url), Optional[String]("p")
     )
     var pulled = pull_variant(catalog, "acme", "shop", "prod")
-    assert_true(pulled.find('"revision":1') >= 0, pulled)
+    assert_true('"revision":1' in pulled, pulled)
     var prod = catalog.get_variant("acme", "shop", "prod")
     assert_true(prod.last_pull_ok)
     assert_equal(prod.schema_revision, 1)
     # The same schema again keeps the revision.
     var again = pull_variant(catalog, "acme", "shop", "prod")
-    assert_true(again.find('"revision":1') >= 0, again)
+    assert_true('"revision":1' in again, again)
     # A wrong pull token gets 401, and the variant records the error.
     _ = catalog.update_variant(
         "acme", "shop", "prod", None, Optional[String]("wrong")
     )
     var refused = pull_variant(catalog, "acme", "shop", "prod")
-    assert_true(refused.find("HTTP 401") >= 0, refused)
+    assert_true("HTTP 401" in refused, refused)
     assert_false(catalog.get_variant("acme", "shop", "prod").last_pull_ok)
     assert_equal(pool.stop(), 0)
 

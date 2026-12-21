@@ -49,9 +49,9 @@ comptime CLIENT_VERSION = "2.0.0"
 
 
 def request_body(
-    query: StringSlice,
+    query: StringSpan,
     operation_name: Optional[String],
-    variables: StringSlice,
+    variables: StringSpan,
 ) -> String:
     """Return the JSON body of a GraphQL request.
 
@@ -80,7 +80,7 @@ def request_body(
     return String(unsafe_from_utf8=out)
 
 
-def serde_number(text: StringSlice) raises -> String:
+def serde_number(text: StringSpan) raises -> String:
     """Return a JSON number as `serde_json` writes it after it reads it.
 
     Args:
@@ -131,7 +131,7 @@ def normalized_json(document: JsonDocument, node: Int) raises -> JsonTree:
 
 def _read_json(body: Span[UInt8, _]) raises -> JsonTree:
     """Parse and normalize response content."""
-    var document = parse(StringSlice(unsafe_from_utf8=body))
+    var document = parse(StringSpan(unsafe_from_utf8=body))
     return normalized_json(document, document.root)
 
 
@@ -163,9 +163,9 @@ def read_response(body: Span[UInt8, _]) -> CallToolResult:
 
 def execute_request(
     mut client: Client,
-    url: StringSlice,
+    url: StringSpan,
     headers: Headers,
-    body: StringSlice,
+    body: StringSpan,
 ) -> CallToolResult:
     """Post a GraphQL request body to the endpoint, and make the result.
 

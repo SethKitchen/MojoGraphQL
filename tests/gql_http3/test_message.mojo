@@ -151,9 +151,13 @@ def test_to_http1_request() raises:
     no_authority.add_text(":method", "GET")
     no_authority.add_text(":scheme", "https")
     no_authority.add_text(":path", "/")
-    assert_true(request_text(no_authority).find("Host: localhost") > 0)
+    assert_true(
+        request_text(no_authority).find("Host: localhost").or_else(-1) > 0
+    )
     no_authority.add_text("host", "h.example")
-    assert_true(request_text(no_authority).find("Host: h.example") > 0)
+    assert_true(
+        request_text(no_authority).find("Host: h.example").or_else(-1) > 0
+    )
 
 
 def bad(

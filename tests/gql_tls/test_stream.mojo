@@ -115,7 +115,7 @@ def test_verify_failure_wrong_host() raises:
         handshake_both(sys, client, server)
         raise Error("expected a verification error")
     except e:
-        assert_true(String(e).find("mismatch") >= 0)
+        assert_true("mismatch" in String(e))
     pair.close(sys)
 
 
@@ -138,8 +138,8 @@ def test_missing_library() raises:
     except e:
         raised = True
         assert_equal(e.kind, TlsErrorKind.LIBRARY)
-        assert_true(e.message.find("libssl-missing.so.3") >= 0)
-        assert_true(e.message.find("Install") >= 0)
+        assert_true("libssl-missing.so.3" in e.message)
+        assert_true("Install" in e.message)
     assert_true(raised)
 
 

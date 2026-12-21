@@ -321,7 +321,7 @@ struct ValidationContext(Movable):
 
     # --- fragments ----------------------------------------------------------
 
-    def fragment_id(mut self, name: StringSlice) -> Int:
+    def fragment_id(mut self, name: StringSpan) -> Int:
         """Return the id of a fragment name, as a small number.
 
         Args:
@@ -362,7 +362,7 @@ struct ValidationContext(Movable):
             self._load_fragments(document)
         return Int(self._fragment_nodes[id])
 
-    def get_fragment(mut self, document: Document, name: StringSlice) -> Int:
+    def get_fragment(mut self, document: Document, name: StringSpan) -> Int:
         """Return the fragment with a name, as graphql-js `getFragment`.
 
         Args:

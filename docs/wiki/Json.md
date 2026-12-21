@@ -33,7 +33,7 @@ Each function returns a `JsonDocument` whose root is node 0. Each function raise
 
 | Function | Input |
 | --- | --- |
-| `parse(text, max_depth=1000, max_length=MAX_LENGTH)` | A `StringSlice`; the parser copies it once |
+| `parse(text, max_depth=1000, max_length=MAX_LENGTH)` | A `StringSpan`; the parser copies it once |
 | `parse_bytes(bytes, max_depth=1000, max_length=MAX_LENGTH)` | A `List[UInt8]`; the document takes the list, and nothing is copied |
 
 The parser accepts exactly the grammar of RFC 8259. Any value can be the top-level value.

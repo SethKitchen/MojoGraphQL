@@ -366,7 +366,7 @@ def _mark_shareable(mut context: SubgraphContext) raises:
     """Mark the key fields of object types as shareable, as upstream does
     after the walks."""
     for ref coordinate in context.fields_to_mark_as_shareable():
-        var dot = coordinate.find(".")
+        var dot = coordinate.find(".").or_else(-1)
         var type_name = String(coordinate[byte=:dot])
         if context.state.is_interface_object(type_name):
             continue
@@ -448,7 +448,8 @@ def validate_subgraph(
     errors.extend(state_errors^)
     for ref error in errors:
         if not error.subgraph_name:
-            error.message = "[" + name + "] " + error.message
+            var next_message = "[" + name + "] " + error.message
+            error.message = next_message^
             error.subgraph_name = name
     facts.append(graph_facts(context.state, context.document))
     return errors^

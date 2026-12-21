@@ -3,4 +3,4 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""gql_sse: the GraphQL over Server-Sent Events protocol of graphql-sse."""
+"""The GraphQL over Server-Sent Events protocol of graphql-sse."""

@@ -170,7 +170,8 @@ def write_operations(root: String) raises -> Int:
         count += 1
         var name = String(count)
         while name.byte_length() < 3:
-            name = "0" + name
+            var next_name = "0" + name
+            name = next_name^
         with open(directory + "/" + name + ".graphql", "w") as file:
             file.write(operation, "\n")
     return count
@@ -317,7 +318,7 @@ struct Session(Movable):
                 raise Error("the server closed its output")
             self.buffer.resize(old + n, 0)
 
-    def request(mut self, tail: StringSlice) raises -> Tuple[Int, Int]:
+    def request(mut self, tail: StringSpan) raises -> Tuple[Int, Int]:
         """Send a request with the next id, and read its response.
 
         Lines without the id, such as notifications, are skipped.
@@ -371,7 +372,7 @@ struct Session(Movable):
             raise Error("initialize failed: " + line)
         self.send(INITIALIZED)
 
-    def run(mut self, tail: StringSlice, iterations: Int) raises -> Int:
+    def run(mut self, tail: StringSpan, iterations: Int) raises -> Int:
         """Send a request `iterations` times, one at a time.
 
         Args:
@@ -407,7 +408,7 @@ struct Session(Movable):
         _ = sys.wait(self.pid, True)
 
 
-def measure(name: StaticString, mut session: Session, tail: StringSlice) raises:
+def measure(name: StaticString, mut session: Session, tail: StringSpan) raises:
     """Time one workload and print its `BENCH` line.
 
     Args:

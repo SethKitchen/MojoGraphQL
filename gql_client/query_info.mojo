@@ -196,7 +196,7 @@ def as_query(document: Document) raises -> Document:
     return out^
 
 
-def member_document(result: JsonDocument, key: StringSlice) -> JsonDocument:
+def member_document(result: JsonDocument, key: StringSpan) -> JsonDocument:
     """Return a copy of one member of a result as a document.
 
     Args:

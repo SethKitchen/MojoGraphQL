@@ -52,7 +52,7 @@ struct _Random(Movable):
         return (self.next() >> 56).cast[DType.uint8]()
 
 
-def _bytes(text: StringSlice) -> List[UInt8]:
+def _bytes(text: StringSpan) -> List[UInt8]:
     return List[UInt8](text.as_bytes())
 
 

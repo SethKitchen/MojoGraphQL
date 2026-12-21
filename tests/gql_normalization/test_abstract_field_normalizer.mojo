@@ -31,7 +31,7 @@ type Query { node: Node nodes: [Node!]! entity: Entity user: User }
 """The definition of the cases."""
 
 
-def field_named(document: Document, node: Int, name: StringSlice) -> Int:
+def field_named(document: Document, node: Int, name: StringSpan) -> Int:
     """Return the first field under a node with an alias or a name.
 
     Args:
@@ -58,7 +58,7 @@ def field_named(document: Document, node: Int, name: StringSlice) -> Int:
     return NO_NODE
 
 
-def run(input: StringSlice, target: StringSlice, output: StringSlice) raises:
+def run(input: StringSpan, target: StringSpan, output: StringSpan) raises:
     """Normalize one field, and compare the operation.
 
     Args:

@@ -140,7 +140,7 @@ def is_authorized(expected: Optional[String], header: Optional[String]) -> Bool:
     return bearer_matches(header, expected.value())
 
 
-def json_error(status: Int, message: StringSlice) -> HttpAnswer:
+def json_error(status: Int, message: StringSpan) -> HttpAnswer:
     """Return a JSON error object.
 
     Args:
@@ -158,7 +158,7 @@ def json_error(status: Int, message: StringSlice) -> HttpAnswer:
     return HttpAnswer(status, String(JSON_TYPE), writer^.take_string())
 
 
-def json_ok(text: StringSlice) -> HttpAnswer:
+def json_ok(text: StringSpan) -> HttpAnswer:
     """Return a JSON success.
 
     Args:
@@ -191,7 +191,7 @@ def result_answer(result: CatalogResult) -> HttpAnswer:
     return json_ok(writer^.take_string())
 
 
-def _query(query_string: StringSlice, name: StringSlice) raises -> String:
+def _query(query_string: StringSpan, name: StringSpan) raises -> String:
     """Return a query parameter, or empty.
 
     Args:
@@ -213,7 +213,7 @@ def _query(query_string: StringSlice, name: StringSlice) raises -> String:
     return value.value().copy()
 
 
-def _body_object(body: StringSlice) raises -> JsonDocument:
+def _body_object(body: StringSpan) raises -> JsonDocument:
     """Parse a JSON object body.
 
     Args:
@@ -340,10 +340,10 @@ struct Forge(Copyable, Handler, Movable):
     def answer(
         mut self,
         method: Method,
-        path: StringSlice,
-        query_string: StringSlice,
+        path: StringSpan,
+        query_string: StringSpan,
         authorization: Optional[String],
-        body: StringSlice,
+        body: StringSpan,
     ) raises -> HttpAnswer:
         """Answer one request as a single HTTP response.
 
@@ -389,7 +389,7 @@ struct Forge(Copyable, Handler, Movable):
             return self._change(method, path, body)
 
     def _change(
-        mut self, method: Method, path: StringSlice, body: StringSlice
+        mut self, method: Method, path: StringSpan, body: StringSpan
     ) raises -> HttpAnswer:
         """Answer a request that changes the catalog. The caller holds the
         store lock.
@@ -420,7 +420,7 @@ struct Forge(Copyable, Handler, Movable):
         return json_error(405, "method not allowed")
 
     def _read(
-        self, path: StringSlice, query_string: StringSlice
+        self, path: StringSpan, query_string: StringSpan
     ) raises -> HttpAnswer:
         """Answer a GET request that only reads the catalog.
 
@@ -446,7 +446,7 @@ struct Forge(Copyable, Handler, Movable):
             return self._operations(query_string)
         return json_error(405, "method not allowed")
 
-    def _create_org(mut self, body: StringSlice) raises -> HttpAnswer:
+    def _create_org(mut self, body: StringSpan) raises -> HttpAnswer:
         """Create an organization.
 
         Args:
@@ -469,7 +469,7 @@ struct Forge(Copyable, Handler, Movable):
         except error:
             return json_error(400, String(error))
 
-    def _create_graph(mut self, body: StringSlice) raises -> HttpAnswer:
+    def _create_graph(mut self, body: StringSpan) raises -> HttpAnswer:
         """Create a graph.
 
         Args:
@@ -495,7 +495,7 @@ struct Forge(Copyable, Handler, Movable):
         except error:
             return json_error(400, String(error))
 
-    def _create_variant(mut self, body: StringSlice) raises -> HttpAnswer:
+    def _create_variant(mut self, body: StringSpan) raises -> HttpAnswer:
         """Create a variant.
 
         Args:
@@ -522,7 +522,7 @@ struct Forge(Copyable, Handler, Movable):
         except error:
             return json_error(400, String(error))
 
-    def _update_variant(mut self, body: StringSlice) raises -> HttpAnswer:
+    def _update_variant(mut self, body: StringSpan) raises -> HttpAnswer:
         """Update a variant.
 
         Args:
@@ -559,7 +559,7 @@ struct Forge(Copyable, Handler, Movable):
         except error:
             return json_error(400, String(error))
 
-    def _remove_variant(mut self, body: StringSlice) raises -> HttpAnswer:
+    def _remove_variant(mut self, body: StringSpan) raises -> HttpAnswer:
         """Remove a variant.
 
         Args:
@@ -584,7 +584,7 @@ struct Forge(Copyable, Handler, Movable):
         except error:
             return json_error(400, String(error))
 
-    def _upload(mut self, body: StringSlice) raises -> HttpAnswer:
+    def _upload(mut self, body: StringSpan) raises -> HttpAnswer:
         """Store uploaded SDL.
 
         Args:
@@ -612,7 +612,7 @@ struct Forge(Copyable, Handler, Movable):
         except error:
             return json_error(400, String(error))
 
-    def _pull(mut self, body: StringSlice) raises -> HttpAnswer:
+    def _pull(mut self, body: StringSpan) raises -> HttpAnswer:
         """Pull a variant schema.
 
         Args:
@@ -641,7 +641,7 @@ struct Forge(Copyable, Handler, Movable):
             return json_error(400, String(error))
 
     def _coords(
-        self, query_string: StringSlice
+        self, query_string: StringSpan
     ) raises -> Tuple[String, String, String]:
         """Read org, graph and variant query parameters.
 
@@ -663,7 +663,7 @@ struct Forge(Copyable, Handler, Movable):
             variant^,
         )
 
-    def _schema(self, query_string: StringSlice) raises -> HttpAnswer:
+    def _schema(self, query_string: StringSpan) raises -> HttpAnswer:
         """Return stored SDL.
 
         Args:
@@ -683,7 +683,7 @@ struct Forge(Copyable, Handler, Movable):
             return json_error(404, "no schema snapshot")
         return HttpAnswer(200, String(TEXT_TYPE), sdl.value().copy())
 
-    def _schema_index(self, query_string: StringSlice) raises -> HttpAnswer:
+    def _schema_index(self, query_string: StringSpan) raises -> HttpAnswer:
         """Return the explorer index.
 
         Args:
@@ -706,7 +706,7 @@ struct Forge(Copyable, Handler, Movable):
         except error:
             return json_error(400, String(error))
 
-    def _compare(self, query_string: StringSlice) raises -> HttpAnswer:
+    def _compare(self, query_string: StringSpan) raises -> HttpAnswer:
         """Compare two variants.
 
         Args:
@@ -728,7 +728,7 @@ struct Forge(Copyable, Handler, Movable):
             return HttpAnswer(400, String(JSON_TYPE), text)
         return json_ok(text)
 
-    def _insights(self, query_string: StringSlice) raises -> HttpAnswer:
+    def _insights(self, query_string: StringSpan) raises -> HttpAnswer:
         """Return dashboard numbers.
 
         Args:
@@ -747,7 +747,7 @@ struct Forge(Copyable, Handler, Movable):
             )
         )
 
-    def _operations(self, query_string: StringSlice) raises -> HttpAnswer:
+    def _operations(self, query_string: StringSpan) raises -> HttpAnswer:
         """Return the telemetry log.
 
         Args:
@@ -766,7 +766,7 @@ struct Forge(Copyable, Handler, Movable):
             )
         )
 
-    def _analyze(self, body: StringSlice) raises -> HttpAnswer:
+    def _analyze(self, body: StringSpan) raises -> HttpAnswer:
         """Answer an analyst question.
 
         Args:
@@ -794,7 +794,7 @@ struct Forge(Copyable, Handler, Movable):
             return json_error(400, String(error))
 
     def _telemetry(
-        mut self, authorization: Optional[String], body: StringSlice
+        mut self, authorization: Optional[String], body: StringSpan
     ) raises -> HttpAnswer:
         """Ingest one operation event.
 

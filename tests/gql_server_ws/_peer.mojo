@@ -103,7 +103,7 @@ struct Peer(Movable):
         )
         var head = self.pump(server)
         var text = String(unsafe_from_utf8=Span(head))
-        var end = text.find("\r\n\r\n")
+        var end = text.find("\r\n\r\n").or_else(-1)
         if end < 0:
             raise Error("no handshake: " + text)
         self.ws.receive(Span(head)[end + 4 :])
@@ -111,7 +111,7 @@ struct Peer(Movable):
     def send[
         P: ServerPlugin, K: Hooks
     ](
-        mut self, mut server: ApolloWsServer[P, K], text: StringSlice
+        mut self, mut server: ApolloWsServer[P, K], text: StringSpan
     ) raises -> List[String]:
         """Send a message and return the messages that come back."""
         self.ws.send_text(text)

@@ -227,7 +227,7 @@ struct Parser(Movable):
         return False
 
     @always_inline
-    def _is_keyword(self, token: Token, keyword: StringSlice) -> Bool:
+    def _is_keyword(self, token: Token, keyword: StringSpan) -> Bool:
         """Return True if a token is the name `keyword`."""
         return (
             token.kind == TokenKind.NAME
@@ -1200,7 +1200,7 @@ def parse(
 
 
 def parse(
-    text: StringSlice, options: ParseOptions = ParseOptions()
+    text: StringSpan, options: ParseOptions = ParseOptions()
 ) raises GraphQLError -> Document:
     """Parse GraphQL text with the default source name.
 
@@ -1218,7 +1218,7 @@ def parse(
 
 
 def parse_value(
-    text: StringSlice, options: ParseOptions = ParseOptions()
+    text: StringSpan, options: ParseOptions = ParseOptions()
 ) raises GraphQLError -> Document:
     """Parse one value, which can hold variables, as graphql-js
     `parseValue`.
@@ -1241,7 +1241,7 @@ def parse_value(
 
 
 def parse_const_value(
-    text: StringSlice, options: ParseOptions = ParseOptions()
+    text: StringSpan, options: ParseOptions = ParseOptions()
 ) raises GraphQLError -> Document:
     """Parse one constant value, as graphql-js `parseConstValue`.
 
@@ -1263,7 +1263,7 @@ def parse_const_value(
 
 
 def parse_type(
-    text: StringSlice, options: ParseOptions = ParseOptions()
+    text: StringSpan, options: ParseOptions = ParseOptions()
 ) raises GraphQLError -> Document:
     """Parse one type reference, as graphql-js `parseType`.
 
@@ -1285,7 +1285,7 @@ def parse_type(
 
 
 def parse_schema_coordinate(
-    text: StringSlice,
+    text: StringSpan,
 ) raises GraphQLError -> Document:
     """Parse a schema coordinate, as graphql-js `parseSchemaCoordinate`.
 

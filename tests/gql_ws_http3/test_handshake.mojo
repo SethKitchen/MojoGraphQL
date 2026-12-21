@@ -74,7 +74,7 @@ def _code(fields: FieldList, enabled: Bool) -> Int:
     return 0
 
 
-def _without(name: StringSlice) -> FieldList:
+def _without(name: StringSpan) -> FieldList:
     """The extended CONNECT without one field."""
     var all = _connect()
     var fields = FieldList()

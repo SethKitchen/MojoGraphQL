@@ -202,7 +202,7 @@ struct SubgraphModel(Movable):
         self.type_refs = List[String]()
         self.entities = List[String]()
 
-    def type_index(self, name: StringSlice) -> Int:
+    def type_index(self, name: StringSpan) -> Int:
         """Return the index of a type in `types`.
 
         Args:

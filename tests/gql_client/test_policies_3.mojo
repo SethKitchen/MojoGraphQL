@@ -1140,7 +1140,7 @@ def first_book(existing: Int, mut options: FieldFunctionOptions) raises -> Int:
     return found
 
 
-def _add_book(mut cache: InMemoryCache, book: StringSlice) raises:
+def _add_book(mut cache: InMemoryCache, book: StringSpan) raises:
     """`addBook(bookData)`."""
     _ = write(
         cache,

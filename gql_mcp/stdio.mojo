@@ -83,7 +83,7 @@ def _answer(
     if end > 0 and line[end - 1] == UInt8(ord("\r")):
         end -= 1
     var reply = server.handle(
-        session, StringSlice(unsafe_from_utf8=Span(line)[:end])
+        session, StringSpan(unsafe_from_utf8=Span(line)[:end])
     )
     if not reply:
         return 0

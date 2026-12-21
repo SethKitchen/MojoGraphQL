@@ -28,7 +28,7 @@ def _is_space(byte: UInt8) -> Bool:
     return byte == 32 or (byte >= 9 and byte <= 13)
 
 
-def normalize_description(text: StringSlice) -> String:
+def normalize_description(text: StringSpan) -> String:
     """Collapse each run of white space to one space, and trim the ends.
 
     Args:
@@ -50,7 +50,7 @@ def normalize_description(text: StringSlice) -> String:
     return String(unsafe_from_utf8=out)
 
 
-def shorten_scalar_name(name: StringSlice) -> String:
+def shorten_scalar_name(name: StringSpan) -> String:
     """Return the short name of a built-in scalar.
 
     Args:

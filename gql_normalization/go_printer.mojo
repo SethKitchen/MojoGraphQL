@@ -52,7 +52,7 @@ def print_compact(document: Document) raises -> String:
     return printer^.take()
 
 
-def print_indent(document: Document, indent: StringSlice) raises -> String:
+def print_indent(document: Document, indent: StringSpan) raises -> String:
     """Print a document as graphql-go-tools `astprinter.PrintIndent`.
 
     Args:
@@ -110,7 +110,7 @@ struct GoPrinter(Movable):
         """
         return self.out^
 
-    def _indented(mut self, depth: Int, text: StringSlice):
+    def _indented(mut self, depth: Int, text: StringSpan):
         """Write the indentation of a depth, then some text."""
         if self.pretty:
             for _ in range(depth):

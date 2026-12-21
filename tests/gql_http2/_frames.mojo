@@ -49,13 +49,13 @@ struct Frame(Copyable, Movable):
             return Reason(UInt32(self.u32(4)))
         return Reason(UInt32(self.u32(0)))
 
-    def field(self, name: StringSlice) -> String:
+    def field(self, name: StringSpan) -> String:
         """The value of a decoded field, or `<none>`."""
         var index = 0
         while index < self.fields.count():
-            if StringSlice(unsafe_from_utf8=self.fields.name(index)) == name:
+            if StringSpan(unsafe_from_utf8=self.fields.name(index)) == name:
                 return String(
-                    StringSlice(unsafe_from_utf8=self.fields.value(index))
+                    StringSpan(unsafe_from_utf8=self.fields.value(index))
                 )
             index += 1
         return String("<none>")
@@ -66,9 +66,9 @@ struct Frame(Copyable, Movable):
 
 
 def request(
-    method: StringSlice = "GET",
-    path: StringSlice = "/",
-    authority: StringSlice = "example.com",
+    method: StringSpan = "GET",
+    path: StringSpan = "/",
+    authority: StringSpan = "example.com",
 ) -> HeaderList:
     """Return the fields of a request head."""
     var fields = HeaderList()
@@ -138,7 +138,7 @@ struct Peer(Movable):
         var block = self.block(fields)
         self.raw(FrameKind.HEADERS, flags, stream_id, block)
 
-    def data(mut self, stream_id: Int, text: StringSlice, flags: UInt8 = 0):
+    def data(mut self, stream_id: Int, text: StringSpan, flags: UInt8 = 0):
         """A `DATA` frame."""
         var payload = List[UInt8]()
         payload.extend(text.as_bytes())
@@ -245,7 +245,7 @@ def client(config: Config = Config()) raises -> Pair:
     return Pair(conn^, peer^)
 
 
-def bytes(text: StringSlice) -> List[UInt8]:
+def bytes(text: StringSpan) -> List[UInt8]:
     """The bytes of a text, as a list."""
     var out = List[UInt8]()
     out.extend(text.as_bytes())
@@ -279,7 +279,7 @@ def part(data: List[UInt8], start: Int, end: Int = -1) -> List[UInt8]:
     return out^
 
 
-def repeat(text: StringSlice, count: Int) -> String:
+def repeat(text: StringSpan, count: Int) -> String:
     """A text repeated."""
     var out = String()
     for _ in range(count):

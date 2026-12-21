@@ -126,13 +126,13 @@ def test_extract_errors() raises:
     assert_false(Bool(modern.extract_errors(json('{"data":{}}'))))
 
 
-def _path(mut values: Values, text: StringSlice) raises -> List[Int]:
+def _path(mut values: Values, text: StringSpan) raises -> List[Int]:
     """Return the segments of a JSON path array."""
     var document = json(text)
     return values.array_items(values.from_json(document, document.root))
 
 
-def _value(mut values: Values, text: StringSlice) raises -> Int:
+def _value(mut values: Values, text: StringSpan) raises -> Int:
     """Add a JSON value to an arena."""
     var document = json(text)
     return values.from_json(document, document.root)

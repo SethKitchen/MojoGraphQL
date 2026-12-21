@@ -372,9 +372,13 @@ def test_held_stream() raises:
     # A request that comes during the stream waits for its end.
     send_text(sys, fd, GET_SSE + "GET /x HTTP/1.1\r\nHost: x\r\n\r\n")
     var text = receive(server, sys, fd)
-    assert_true(text.find("Transfer-Encoding: chunked\r\n") > 0, text)
     assert_true(
-        text.find("\r\n\r\n9\r\ndata: a\n\n\r\n9\r\ndata: b\n\n\r\n0\r\n\r\n")
+        text.find("Transfer-Encoding: chunked\r\n").or_else(-1) > 0, text
+    )
+    assert_true(
+        text.find(
+            "\r\n\r\n9\r\ndata: a\n\n\r\n9\r\ndata: b\n\n\r\n0\r\n\r\n"
+        ).or_else(-1)
         > 0,
         text,
     )

@@ -23,15 +23,15 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates build-essential clang git make curl python3 \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=ghcr.io/astral-sh/uv:0.9.0 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 
 COPY . /src
 WORKDIR /src
 
-# The pinned toolchain, as README.md installs it: a uv venv and Mojo 1.2.0.
+# The pinned toolchain, as README.md installs it: a uv venv and Mojo 1.3.0.
 # The Makefile expects .venv/bin/mojo.
 RUN uv venv --python 3.12 \
-    && uv pip install "mojo==1.2.0" \
+    && uv pip install "mojo==1.3.0" \
     && .venv/bin/mojo --version
 
 # Run the cheap checks so the image is known to work. A failure here must not

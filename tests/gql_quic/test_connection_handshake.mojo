@@ -61,7 +61,7 @@ def test_certificate_does_not_verify() raises:
     var pair = Pair(host="example.com")
     pair.drive(100)
     assert_true(pair.client.tls_failed)
-    assert_true(pair.client.close_reason.find("did not verify") >= 0)
+    assert_true("did not verify" in pair.client.close_reason)
     assert_true(pair.client.close_code >= TransportErrorCode.crypto(0).value)
     assert_true(pair.server[0].peer_closed)
 
@@ -81,7 +81,7 @@ def test_handshake_fails_without_alert() raises:
     )
     assert_true(client.tls_failed)
     assert_equal(client.close_code, TransportErrorCode.INTERNAL_ERROR.value)
-    assert_equal(client.close_reason.find("did not verify"), -1)
+    assert_equal(client.close_reason.find("did not verify").or_else(-1), -1)
 
 
 def test_wrong_source_connection_id() raises:

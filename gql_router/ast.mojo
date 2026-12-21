@@ -201,9 +201,9 @@ def _rust_float_text(value: Float64) -> String:
     """Write a float as Rust `f64` `Display`: shortest digits, no exponent."""
     if value != value:
         return "NaN"
-    if value == Float64.MAX_FINITE * 2.0:
+    if value == Float64.max_finite * 2.0:
         return "inf"
-    if value == -Float64.MAX_FINITE * 2.0:
+    if value == -Float64.max_finite * 2.0:
         return "-inf"
     var bytes = String(value).as_bytes()
     var negative = len(bytes) > 0 and Int(bytes[0]) == ord("-")
@@ -256,7 +256,7 @@ def _rust_float_text(value: Float64) -> String:
     return out + text[byte=:int_len] + "." + text[byte=int_len:]
 
 
-def write_graphql_string(mut out: String, text: StringSlice):
+def write_graphql_string(mut out: String, text: StringSpan):
     """Write a string as a GraphQL string literal, as upstream
     `write_graphql_string_literal`.
 

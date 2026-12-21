@@ -207,7 +207,7 @@ def build_request_body(
     return body^
 
 
-def is_valid_graphql_content_type(value: StringSlice) -> Bool:
+def is_valid_graphql_content_type(value: StringSpan) -> Bool:
     """Return True if a `Content-Type` is a GraphQL response type, as
     upstream `is_valid_graphql_content_type`.
 
@@ -219,7 +219,7 @@ def is_valid_graphql_content_type(value: StringSlice) -> Bool:
         `application/graphql-response+json`, in any case.
     """
     var essence = String(value)
-    var semicolon = essence.find(";")
+    var semicolon = essence.find(";").or_else(-1)
     if semicolon >= 0:
         var head = String(essence[byte=:semicolon])
         essence = head^

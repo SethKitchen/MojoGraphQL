@@ -50,14 +50,14 @@ comptime _TYPENAME_FIELD = '"__typename":'
 
 
 @always_inline
-def _put(mut buffer: List[UInt8], text: StringSlice):
+def _put(mut buffer: List[UInt8], text: StringSpan):
     """Append text to a buffer."""
     append_text(buffer, text)
 
 
 def _write_response_key(
     first: Bool,
-    response_key: StringSlice,
+    response_key: StringSpan,
     has_key: Bool,
     mut buffer: List[UInt8],
 ):
@@ -112,7 +112,7 @@ def _type_matches(
     possible_types: PossibleTypes,
     document: JsonDocument,
     type_node: Int,
-    condition: StringSlice,
+    condition: StringSpan,
 ) -> Bool:
     """Return True if either side of a type condition satisfies the other,
     as upstream checks for projection."""
@@ -131,7 +131,7 @@ def project_requires(
     entity: Int,
     mut buffer: List[UInt8],
     first: Bool,
-    response_key: StringSlice,
+    response_key: StringSpan,
     has_key: Bool,
     nested: Bool,
     subgraph_keys: KeysByType,
@@ -255,7 +255,7 @@ struct _Requires[
         selections: Int,
         entity: Int,
         first: Bool,
-        response_key: StringSlice,
+        response_key: StringSpan,
         has_key: Bool,
         nested: Bool,
         has_keys: Bool,
@@ -354,7 +354,7 @@ struct _Requires[
         entity: Int,
         type_node: Int,
         mut first: Bool,
-        parent_response_key: StringSlice,
+        parent_response_key: StringSpan,
         parent_has_key: Bool,
         parent_first: Bool,
         keys_known: Bool,

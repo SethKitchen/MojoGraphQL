@@ -55,7 +55,7 @@ struct PublishedEntry(Copyable, Movable):
     """When it was published, in seconds since 1970-01-01 UTC."""
 
 
-def gateway_base(gateway: StringSlice) -> String:
+def gateway_base(gateway: StringSpan) -> String:
     """Return the gateway URL without a final `/` or `/graphql`.
 
     Args:
@@ -91,7 +91,7 @@ def registry_token() -> Optional[String]:
 
 
 def read_schema(
-    path: StringSlice, stdin: Optional[String]
+    path: StringSpan, stdin: Optional[String]
 ) raises -> Tuple[String, Optional[RoverError]]:
     """Read the `--schema` value, as Rover `read_file_descriptor`.
 
@@ -144,7 +144,7 @@ def _connect_error(e: HttpError) -> RoverError:
     return error^
 
 
-def _messages(text: StringSlice) -> List[String]:
+def _messages(text: StringSpan) -> List[String]:
     """Return the `errors[].message` values of a gateway answer."""
     var messages = List[String]()
     try:
@@ -167,7 +167,7 @@ def _messages(text: StringSlice) -> List[String]:
 
 
 def _refused(
-    status: Int, text: StringSlice, gateway: StringSlice, subgraph: StringSlice
+    status: Int, text: StringSpan, gateway: StringSpan, subgraph: StringSpan
 ) -> RoverError:
     """Return the error of a gateway answer that is not a success."""
     var messages = _messages(text)
@@ -202,7 +202,7 @@ def _refused(
 
 
 def _post(
-    mut client: Client, url: StringSlice, body: StringSlice
+    mut client: Client, url: StringSpan, body: StringSpan
 ) raises HttpError -> Tuple[Int, String]:
     """Send a JSON `POST`, with the token when one is set."""
     var endpoint = client.endpoint(url)
@@ -219,14 +219,14 @@ def _post(
 
 
 def _get(
-    mut client: Client, url: StringSlice
+    mut client: Client, url: StringSpan
 ) raises HttpError -> Tuple[Int, String]:
     """Send a `GET`."""
     var response = client.get(url)
     return (Int(response.status.code), response.text())
 
 
-def read_state(text: StringSlice) raises -> List[PublishedEntry]:
+def read_state(text: StringSpan) raises -> List[PublishedEntry]:
     """Read the subgraphs of a `/scorchql/state` answer.
 
     Args:
@@ -262,7 +262,7 @@ def read_state(text: StringSlice) raises -> List[PublishedEntry]:
 
 
 def _fetch_state(
-    mut client: Client, base: StringSlice
+    mut client: Client, base: StringSpan
 ) -> Tuple[List[PublishedEntry], Optional[RoverError]]:
     """Read the published subgraphs of a gateway."""
     var answer: Tuple[Int, String]
@@ -285,7 +285,7 @@ def _fetch_state(
         return (List[PublishedEntry](), error^)
 
 
-def _ok_answer(text: StringSlice) -> Tuple[Bool, Int]:
+def _ok_answer(text: StringSpan) -> Tuple[Bool, Int]:
     """Read `changed` and `revision` of a publish or removal answer."""
     try:
         var document = parse_json(text)
@@ -308,8 +308,8 @@ def _null_or(text: Optional[String]) -> String:
 
 
 def subgraph_publish(
-    gateway: StringSlice,
-    name: StringSlice,
+    gateway: StringSpan,
+    name: StringSpan,
     sdl: Optional[String],
     routing_url: Optional[String],
 ) -> CommandResult:
@@ -435,7 +435,7 @@ def subgraph_publish(
     return CommandResult(None, text^, members^, "", stderr^)
 
 
-def subgraph_delete(gateway: StringSlice, name: StringSlice) -> CommandResult:
+def subgraph_delete(gateway: StringSpan, name: StringSpan) -> CommandResult:
     """Delete a subgraph, as `rover subgraph delete --confirm`.
 
     Args:
@@ -590,7 +590,7 @@ def subgraph_table(entries: List[PublishedEntry]) -> String:
     return out + "\n" + _rule(widths, "└", "─", "┴", "┘")
 
 
-def subgraph_list(gateway: StringSlice) -> CommandResult:
+def subgraph_list(gateway: StringSpan) -> CommandResult:
     """List the subgraphs of a gateway, as `rover subgraph list`.
 
     Args:

@@ -39,7 +39,7 @@ struct KeysByType(Copyable, Movable):
         self.types = List[String]()
         self.keys = List[List[List[String]]]()
 
-    def index_of(self, type_name: StringSlice) -> Int:
+    def index_of(self, type_name: StringSpan) -> Int:
         """Return the position of a type, with no copy of the name.
 
         Args:
@@ -101,7 +101,7 @@ struct EntityKeys(Copyable, Movable):
         self.subgraphs = List[KeysByType]()
         self.subgraphs.append(KeysByType())
 
-    def index_of(self, subgraph: StringSlice) -> Int:
+    def index_of(self, subgraph: StringSpan) -> Int:
         """Return the position of a subgraph.
 
         Args:

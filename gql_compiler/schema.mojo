@@ -418,7 +418,7 @@ struct Schema(Copyable, Movable):
 
     def node_name(
         self, source: Int, node: Int
-    ) -> StringSlice[origin_of(self.sources)]:
+    ) -> StringSpan[origin_of(self.sources)]:
         """Return the name of a node in one of the sources.
 
         Args:
@@ -430,13 +430,13 @@ struct Schema(Copyable, Movable):
             A view of the name.
         """
         ref document = self.sources[source]
-        return rebind[StringSlice[origin_of(self.sources)]](
+        return rebind[StringSpan[origin_of(self.sources)]](
             document.text(document.child(node, Role.NAME))
         )
 
     def component_name(
         self, component: Component
-    ) -> StringSlice[origin_of(self.sources)]:
+    ) -> StringSpan[origin_of(self.sources)]:
         """Return the name of a component.
 
         Args:
@@ -447,7 +447,7 @@ struct Schema(Copyable, Movable):
         """
         return self.node_name(Int(component.source), Int(component.node))
 
-    def type_name(self, index: Int) -> StringSlice[origin_of(self.sources)]:
+    def type_name(self, index: Int) -> StringSpan[origin_of(self.sources)]:
         """Return the name of a type.
 
         Args:
@@ -458,7 +458,7 @@ struct Schema(Copyable, Movable):
         """
         return self.component_name(self.types[index].definition)
 
-    def get_type(self, name: StringSlice) -> Int:
+    def get_type(self, name: StringSpan) -> Int:
         """Return the index of a type: upstream `types.get`.
 
         Args:
@@ -469,7 +469,7 @@ struct Schema(Copyable, Movable):
         """
         return self.names.find(-1, name)
 
-    def get_directive_definition(self, name: StringSlice) -> Int:
+    def get_directive_definition(self, name: StringSpan) -> Int:
         """Return the index of a directive definition.
 
         Args:
@@ -515,7 +515,7 @@ struct Schema(Copyable, Movable):
         """
         return Int(self.types[type_index].members.count)
 
-    def find_member(self, type_index: Int, name: StringSlice) -> Int:
+    def find_member(self, type_index: Int, name: StringSpan) -> Int:
         """Return the position of a member by name: upstream `fields.get`,
         `values.get` and `members.get`.
 
@@ -541,7 +541,7 @@ struct Schema(Copyable, Movable):
             position += 1
         return NOT_FOUND
 
-    def count_directives(self, members: Members, name: StringSlice) -> Int:
+    def count_directives(self, members: Members, name: StringSpan) -> Int:
         """Return how many directives of a run have a name: upstream
         `DirectiveList::get_all(name).count()`.
 

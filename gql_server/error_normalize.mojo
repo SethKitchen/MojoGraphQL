@@ -59,7 +59,7 @@ struct FormattedError(Copyable, Movable):
         self.extensions = List[Extension]()
         self.has_extensions = False
 
-    def set_extension(mut self, key: StringSlice, json: StringSlice):
+    def set_extension(mut self, key: StringSpan, json: StringSpan):
         """Set a member of `extensions`, and give the error the key.
 
         Args:
@@ -69,7 +69,7 @@ struct FormattedError(Copyable, Movable):
         set_extension(self.extensions, key, json)
         self.has_extensions = True
 
-    def extension(self, key: StringSlice) -> Optional[String]:
+    def extension(self, key: StringSpan) -> Optional[String]:
         """Return a member of `extensions`.
 
         Args:

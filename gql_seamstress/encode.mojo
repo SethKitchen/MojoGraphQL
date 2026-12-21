@@ -45,7 +45,7 @@ comptime _SKIPPED_TYPES: List[String] = [
 
 
 def _text(
-    document: JsonDocument, object: Int, key: StringSlice
+    document: JsonDocument, object: Int, key: StringSpan
 ) -> Optional[String]:
     """Return a string member, or None when it is absent or not a string."""
     var node = document.find(object, key)
@@ -55,7 +55,7 @@ def _text(
 
 
 def _list(
-    document: JsonDocument, object: Int, key: StringSlice
+    document: JsonDocument, object: Int, key: StringSpan
 ) -> Optional[List[Int]]:
     """Return the items of an array member, or None when it is not an
     array."""
@@ -65,7 +65,7 @@ def _list(
     return document.children(node)
 
 
-def _flag(document: JsonDocument, object: Int, key: StringSlice) -> Bool:
+def _flag(document: JsonDocument, object: Int, key: StringSpan) -> Bool:
     """Return a boolean member, or False."""
     var node = document.find(object, key)
     return (
@@ -214,7 +214,7 @@ def _enum_value(mut out: Serializer, document: JsonDocument, node: Int) raises:
 
 
 def _names(
-    document: JsonDocument, type_node: Int, key: StringSlice
+    document: JsonDocument, type_node: Int, key: StringSpan
 ) -> List[String]:
     """Return the names of the type references of a list member."""
     var out = List[String]()
@@ -314,7 +314,7 @@ def _directive(document: JsonDocument, node: Int) raises -> String:
 
 
 def _root(
-    document: JsonDocument, schema: Int, key: StringSlice
+    document: JsonDocument, schema: Int, key: StringSpan
 ) -> Optional[String]:
     """Return the name of a root type, or None when the root is null.
 

@@ -148,7 +148,7 @@ struct WsH3AnyClient(MessageSocket):
             return self.h2[0].read(message, timeout_ms)
         return self.tcp[0].read(message, timeout_ms)
 
-    def send_text(mut self, text: StringSlice) raises WsError:
+    def send_text(mut self, text: StringSpan) raises WsError:
         """Send a text message.
 
         Args:
@@ -165,7 +165,7 @@ struct WsH3AnyClient(MessageSocket):
             self.tcp[0].send_text(text)
 
     def close(
-        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSlice = ""
+        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSpan = ""
     ) raises WsError:
         """Start the closing handshake.
 
@@ -193,7 +193,7 @@ def _falls_back(error: WsError) -> Bool:
 
 
 def connect_h2_tls(
-    url: StringSlice,
+    url: StringSpan,
     protocols: List[String] = [],
     config: ClientConfig = ClientConfig(),
     ca_file: String = "",
@@ -269,7 +269,7 @@ def connect_h2_tls(
 
 
 def connect_any(
-    url: StringSlice,
+    url: StringSpan,
     protocols: List[String] = [],
     config: ClientConfig = ClientConfig(),
     ca_file: String = "",
@@ -329,8 +329,8 @@ def connect_any(
 
 
 def connect_any_transport(
-    url: StringSlice,
-    connection_params: StringSlice = "",
+    url: StringSpan,
+    connection_params: StringSpan = "",
     ack_timeout_ms: Int = 0,
     config: ClientConfig = ClientConfig(),
     ca_file: String = "",

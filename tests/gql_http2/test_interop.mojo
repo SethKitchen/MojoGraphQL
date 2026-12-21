@@ -43,7 +43,7 @@ def _has_curl() -> Bool:
         return False
 
 
-def _curl(flags: StringSlice) raises -> String:
+def _curl(flags: StringSpan) raises -> String:
     var config = ServerConfig()
     config.http.host = IPv4Address.LOOPBACK
     config.http.port = 0

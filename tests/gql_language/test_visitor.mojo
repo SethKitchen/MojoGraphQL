@@ -206,7 +206,7 @@ def joined(lines: List[String]) -> String:
     return out^
 
 
-def walk(text: StringSlice, var visitor: Recorder) raises -> String:
+def walk(text: StringSpan, var visitor: Recorder) raises -> String:
     """Walk a document with one recorder; return its log."""
     var log = visitor.log
     visit(parse(text), visitor)
@@ -214,7 +214,7 @@ def walk(text: StringSlice, var visitor: Recorder) raises -> String:
 
 
 def walk_parallel(
-    text: StringSlice, var first: Recorder, var second: Recorder
+    text: StringSpan, var first: Recorder, var second: Recorder
 ) raises -> String:
     """Walk a document with two recorders in parallel; return the log."""
     var log = first.log

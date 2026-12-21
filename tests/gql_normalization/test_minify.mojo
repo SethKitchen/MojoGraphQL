@@ -67,7 +67,7 @@ comptime SORTED = MinifyOptions(pretty=False, sort_ast=True)
 
 
 def _edge(
-    operation: StringSlice, options: MinifyOptions = SORTED
+    operation: StringSpan, options: MinifyOptions = SORTED
 ) raises -> String:
     """Minify an operation against `EDGE_SCHEMA`."""
     return minify(operation, build_schema(EDGE_SCHEMA), options)

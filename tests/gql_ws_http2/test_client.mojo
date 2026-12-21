@@ -36,7 +36,7 @@ def _quick() -> ClientConfig:
 
 def _open(
     var loop: Loop,
-    path: StringSlice = "/graphql",
+    path: StringSpan = "/graphql",
     config: ClientConfig = _quick(),
 ) raises -> H2WebSocket[Loop]:
     """A WebSocket after its handshake."""
@@ -287,7 +287,7 @@ def test_transport_faults() raises:
 
 
 def _handshake_error(
-    var loop: Loop, path: StringSlice = "/graphql"
+    var loop: Loop, path: StringSpan = "/graphql"
 ) raises -> WsError:
     """The error of a handshake that fails."""
     var socket = H2WebSocket[Loop](loop^, _quick())

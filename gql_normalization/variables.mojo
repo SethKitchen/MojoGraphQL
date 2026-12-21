@@ -64,7 +64,7 @@ comptime _ALPHABET = "abcdefghijklmnopqrstuvwxyz"
 
 
 def _variable_definition(
-    document: Document, operation: Int, name: StringSlice
+    document: Document, operation: Int, name: StringSpan
 ) -> Int:
     """Return the variable definition of an operation with a name, or
     `NO_NODE`: `VariableDefinitionByNameAndOperation`."""
@@ -103,7 +103,7 @@ def unused_variable_name(document: Document, operation: Int) -> String:
         length += 1
 
 
-def _set_value(mut document: Document, argument: Int, name: StringSlice):
+def _set_value(mut document: Document, argument: Int, name: StringSpan):
     """Replace the value of an argument with a variable."""
     var old = document.child(argument, Role.VALUE)
     var previous = previous_sibling(document, argument, old)
@@ -117,7 +117,7 @@ def add_variable_definition(
     mut document: Document,
     schema: Schema,
     operation: Int,
-    name: StringSlice,
+    name: StringSpan,
     type: TypeRef,
 ):
     """Add `$name: Type` after the variable definitions of an operation.
@@ -243,9 +243,10 @@ def _extract_set(
                     variables = set_raw(variables, name, json)
                     for ref item in mapping:
                         if item.new_upload_path != "":
-                            item.new_upload_path = (
+                            var next_new_upload_path = (
                                 "variables." + name + "." + item.new_upload_path
                             )
+                            item.new_upload_path = next_new_upload_path^
                             item.variable_name = name
                         state.uploads.append(item)
                     state.names.append(name)
@@ -360,7 +361,7 @@ def _is_scalar_or_enum(schema: Schema, type: TypeRef) -> Bool:
     return kind == TypeKind.SCALAR or kind == TypeKind.ENUM
 
 
-def _with(path: List[String], key: StringSlice) -> List[String]:
+def _with(path: List[String], key: StringSpan) -> List[String]:
     """Return a path with one more key."""
     var out = path.copy()
     out.append(String(key))

@@ -663,7 +663,7 @@ def test_supports_identify_of_an_object() raises:
         )
 
 
-def _title(isbn: StringSlice) -> String:
+def _title(isbn: StringSpan) -> String:
     """`titlesByISBN.get(isbn)` of the toReference cases, or empty."""
     if isbn == "9781451673319":
         return "Fahrenheit 451"
@@ -680,7 +680,7 @@ def _title(isbn: StringSlice) -> String:
     return ""
 
 
-def _book_document(isbn: StringSlice, with_title: Bool) -> JsonDocument:
+def _book_document(isbn: StringSpan, with_title: Bool) -> JsonDocument:
     """`{ __typename: "Book", title?, isbn }` as a JSON document."""
     var document = JsonDocument()
     document.root = document.add_object()

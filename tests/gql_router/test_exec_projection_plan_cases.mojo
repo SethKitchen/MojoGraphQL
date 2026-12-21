@@ -543,8 +543,8 @@ def test_union_and_intersect() raises:
     var ab = tables.intern_sorted(["a", "b"])
     var bc = tables.intern_sorted(["b", "c"])
     var empty = tables.intern_sorted(List[String]())
-    assert_equal(tables.union(ab, ab), ab)
-    assert_equal(tables.union(ab, bc), tables.intern_sorted(["a", "b", "c"]))
+    assert_equal(tables.`union`(ab, ab), ab)
+    assert_equal(tables.`union`(ab, bc), tables.intern_sorted(["a", "b", "c"]))
     assert_equal(tables.intersect(ab, ab), ab)
     assert_equal(tables.intersect(ab, bc), tables.exact("b"))
     assert_equal(tables.intersect(empty, ab), empty)
@@ -563,7 +563,7 @@ def test_or_of_conditions() raises:
     var pbc = tables.set_cond(CondKind.PARENT_TYPE, bc)
     assert_equal(
         tables.or_(pab, pbc),
-        tables.set_cond(CondKind.PARENT_TYPE, tables.union(ab, bc)),
+        tables.set_cond(CondKind.PARENT_TYPE, tables.`union`(ab, bc)),
     )
     assert_equal(
         tables.and_(pab, pbc),
@@ -630,7 +630,7 @@ def test_parent_type_set() raises:
         tables.parent_type_set(
             tables.or_(tables.and_(pab, x), tables.and_(pbc, y))
         ),
-        tables.union(ab, bc),
+        tables.`union`(ab, bc),
     )
 
 

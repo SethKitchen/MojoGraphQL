@@ -97,7 +97,7 @@ def test_server_errors() raises:
     )
     var cert = server_error(OpenSsl(), "/no/such/cert.pem", certs.key)
     assert_true(cert.startswith("cannot load the certificate /no/such"))
-    assert_true(cert.find(": ") > 0)
+    assert_true(cert.find(": ").or_else(-1) > 0)
     var key = server_error(OpenSsl(), certs.cert, "/no/such/key.pem")
     assert_true(key.startswith("cannot load the private key"))
 

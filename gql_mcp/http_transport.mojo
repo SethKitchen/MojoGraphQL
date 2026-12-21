@@ -229,9 +229,7 @@ struct McpHttpHandler(Handler):
                 "Unsupported Media Type: Content-Type must be application/json",
             )
             return
-        var message = parse_message(
-            StringSlice(unsafe_from_utf8=request.body())
-        )
+        var message = parse_message(StringSpan(unsafe_from_utf8=request.body()))
         if message.kind == MessageKind.MALFORMED:
             _text(
                 response,
@@ -319,7 +317,7 @@ struct McpHttpHandler(Handler):
 
 
 def _text(
-    mut response: ResponseWriter, status: Status, text: StringSlice
+    mut response: ResponseWriter, status: Status, text: StringSpan
 ) raises:
     """Send a plain-text error."""
     response.set_status(status)

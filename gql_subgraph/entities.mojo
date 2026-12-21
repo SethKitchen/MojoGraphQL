@@ -68,7 +68,7 @@ struct ReferenceResolvers(Copyable, Movable):
         self.type_names.append(type_name)
         self.functions.append(resolve)
 
-    def find(self, type_name: StringSlice) -> Int:
+    def find(self, type_name: StringSpan) -> Int:
         """Return the index of the function of a type.
 
         Args:
@@ -112,7 +112,7 @@ def add_typename(mut values: Values, value: Int, typename: String) -> Int:
     return value
 
 
-def _last(names: List[String], name: StringSlice) -> Int:
+def _last(names: List[String], name: StringSpan) -> Int:
     """Return the index of the last occurrence of a name, or -1."""
     var index = len(names) - 1
     while index >= 0 and names[index] != name:

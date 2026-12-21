@@ -71,7 +71,7 @@ struct ImportKind(Equatable, ImplicitlyCopyable, Writable):
         return "<invalid>"
 
     @staticmethod
-    def of(name: StringSlice) -> ImportKind:
+    def of(name: StringSpan) -> ImportKind:
         """Return the kind of an imported name.
 
         Args:
@@ -639,7 +639,7 @@ def parse_link_url(url: String) -> LinkUrl:
     return LinkUrl(last, None, identity^)
 
 
-def _code_points(text: StringSlice) -> Int:
+def _code_points(text: StringSpan) -> Int:
     """Return the number of code points of a string, as JSON5 counts
     columns."""
     var count = 0
@@ -730,7 +730,7 @@ def _format_char(text: String, column: Int) -> String:
     return "invalid character '" + char + "'"
 
 
-def _is_falsy_number(text: StringSlice) -> Bool:
+def _is_falsy_number(text: StringSpan) -> Bool:
     """Return True when a number literal is zero, which JavaScript reads
     as false."""
     var bytes = text.as_bytes()
@@ -763,7 +763,7 @@ def _truthiness(document: Document, node: Int) -> Int:
     return 2
 
 
-def _last_field(document: Document, node: Int, name: StringSlice) -> Int:
+def _last_field(document: Document, node: Int, name: StringSpan) -> Int:
     """Return the value of the last field with a name of an object value,
     as JSON5 keeps the last key, or `NO_NODE`."""
     var found = NO_NODE

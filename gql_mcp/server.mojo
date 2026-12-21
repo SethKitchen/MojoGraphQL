@@ -100,7 +100,7 @@ comptime META_ERROR = (
 session."""
 
 
-def is_known_protocol_version(version: StringSlice) -> Bool:
+def is_known_protocol_version(version: StringSpan) -> Bool:
     """Return whether the server speaks a protocol version.
 
     Args:
@@ -392,7 +392,7 @@ struct McpServer(Movable):
         return self._tools_without_output
 
     def handle(
-        mut self, mut session: Session, text: StringSlice
+        mut self, mut session: Session, text: StringSpan
     ) -> Optional[String]:
         """Answer one message of a client.
 
@@ -659,7 +659,7 @@ def _post(
 
 
 def _string_member(
-    document: JsonDocument, object: Int, key: StringSlice
+    document: JsonDocument, object: Int, key: StringSpan
 ) -> Optional[String]:
     """Return a string member of an object, if it is there."""
     if object == NO_NODE:

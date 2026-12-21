@@ -156,7 +156,7 @@ def _digits(text: Span[UInt8, _], var index: Int) -> Int:
     return index
 
 
-def parse_float(text: StringSlice) -> Float64:
+def parse_float(text: StringSpan) -> Float64:
     """Read the number at the start of text, as JavaScript `parseFloat`.
 
     Args:
@@ -175,8 +175,8 @@ def parse_float(text: StringSlice) -> Float64:
     var index = start
     if index < len(bytes) and (bytes[index] == 43 or bytes[index] == 45):
         index += 1
-    if StringSlice(unsafe_from_utf8=bytes[index:]).startswith("Infinity"):
-        var infinity = Float64.MAX * 2.0
+    if StringSpan(unsafe_from_utf8=bytes[index:]).startswith("Infinity"):
+        var infinity = Float64.max * 2.0
         return -infinity if bytes[start] == 45 else infinity
     # The prefix becomes JSON number text: a sign, digits without leading
     # zeros, a fraction and an exponent.
@@ -239,13 +239,13 @@ struct _Range(Copyable, Movable):
 
 
 def _format(var parsed: _Parsed, i: Int) -> Optional[_Range]:
-    var slash = parsed.type.find("/")
+    var slash = parsed.type.find("/").or_else(-1)
     if slash < 0:
         return None
     return _Range(parsed^, i, slash)
 
 
-def _parse_accept(header: StringSlice) -> List[_Range]:
+def _parse_accept(header: StringSpan) -> List[_Range]:
     """Port of negotiator `parseAccept` and `lib/accept.js`."""
     var bytes = header.as_bytes()
     var out = List[_Range]()
@@ -293,11 +293,11 @@ def _same_ignore_case(a: String, b: String) -> Bool:
     return index == len(x)
 
 
-def _available(type: StringSlice) -> _Range:
+def _available(type: StringSpan) -> _Range:
     """An available type, parsed as negotiator `specify` parses it. It has
     a `/`."""
     var parsed = _parse(type.as_bytes(), False, 0)
-    var slash = parsed.type.find("/")
+    var slash = parsed.type.find("/").or_else(-1)
     return _Range(parsed^, 0, slash)
 
 
@@ -410,7 +410,7 @@ def _is_token(text: Span[UInt8, _]) -> Bool:
     return True
 
 
-def mime_essence(text: StringSlice) -> Optional[String]:
+def mime_essence(text: StringSpan) -> Optional[String]:
     """Parse a MIME type and return its essence: whatwg-mimetype
     `MIMEType.parse(text)?.essence`.
 
@@ -448,7 +448,7 @@ def mime_essence(text: StringSlice) -> Optional[String]:
 
 
 def media_type_parameter(
-    text: StringSlice, name: StringSlice
+    text: StringSpan, name: StringSpan
 ) -> Optional[String]:
     """Return a parameter of a media type, as `content-type` 2.1.0 `parse`
     reads it.
