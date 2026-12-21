@@ -66,6 +66,10 @@ because one source cannot serve two minor versions. These things moved in
   address that C code gives.
 - `text = "[" + text` is a compile error in 1.3, because the result and the
   right operand are the same variable. Use a temporary variable.
+- In `__init__`, give every field a value before the first nested loop. Mojo
+  1.3.0 has a compiler bug: when a nested loop uses a field of `self`, a field
+  that is first set after the loop is destroyed before it has a value. The
+  code compiles with no warning, and the program corrupts its memory.
 - `StringSlice` is `StringSpan`, `Int.MAX` is `Int.max`, and
   `Layout[T](count=n)` is `Layout[T](length=n)` in 1.3.
 - `FileHandle.handle` is gone in 1.3, and no public name replaces it. The

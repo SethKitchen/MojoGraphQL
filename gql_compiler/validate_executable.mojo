@@ -1751,6 +1751,10 @@ struct _FieldsInSetCanMerge(Movable):
         self.groups = List[Int]()
         self.current = 0
         self.high = 0
+        # Mojo 1.3.0 destroys a field that is first set after a nested loop
+        # that uses `self`, so each field must have a value before the loops.
+        self.slot = List[Int]()
+        self.seen_fragment = List[Bool]()
         var set = 0
         while set < len(document.selection_sets):
             ref model = document.selection_sets[set]
