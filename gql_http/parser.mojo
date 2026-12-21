@@ -559,7 +559,8 @@ struct Request(Movable):
         self.chunked = False
         self.keep_alive = True
         self.expect_continue = False
-        self._base = _untracked(0)
+        # No byte is read through it: every range of an empty request is empty.
+        self._base = Pointer[UInt8, ImmUntrackedOrigin].unsafe_dangling()
         self._method_start = 0
         self._method_end = 0
         self._target_start = 0

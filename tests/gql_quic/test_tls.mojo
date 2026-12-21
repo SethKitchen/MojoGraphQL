@@ -23,6 +23,7 @@ from gql_quic.tls import (
     TlsSession,
     _crypto_recv_rcd,
     _crypto_release_rcd,
+    _crypto_send,
 )
 
 
@@ -224,6 +225,22 @@ def test_failures() raises:
         QuicTls(faulty^), cctx.ctx, False, "x", False, params(1)
     )
     assert_false(session.advance())
+    _ = cctx.ctx
+
+
+def test_send_of_no_bytes_takes_a_null_address() raises:
+    var cctx = client_context(False)
+    var session = TlsSession(
+        QuicTls(OpenSsl()), cctx.ctx, False, "x", False, params(1)
+    )
+    var arg = Int(Pointer(to=session._bridge[]))
+    var level = session._bridge[].write_level
+    var before = len(session._bridge[].send[level])
+    var consumed = List[Int](length=1, fill=7)
+    var at = Int(consumed.unsafe_ptr())
+    assert_equal(_crypto_send(0, 0, 0, at, arg), 1)
+    assert_equal(consumed[0], 0)
+    assert_equal(len(session._bridge[].send[level]), before)
     _ = cctx.ctx
 
 

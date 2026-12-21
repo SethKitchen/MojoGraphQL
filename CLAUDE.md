@@ -61,6 +61,9 @@ because one source cannot serve two minor versions. These things moved in
   1.3: write `origin_of(self.data[0])`, not `origin_of(self.data)`. A call that
   can change the list ends the pointer's life, so get the pointer again after
   the call.
+- A `Pointer` made from address 0 aborts the program at run time in 1.3. Use
+  `Pointer[T, origin].unsafe_dangling()` for a placeholder, and check an
+  address that C code gives.
 - `text = "[" + text` is a compile error in 1.3, because the result and the
   right operand are the same variable. Use a temporary variable.
 - `StringSlice` is `StringSpan`, `Int.MAX` is `Int.max`, and
