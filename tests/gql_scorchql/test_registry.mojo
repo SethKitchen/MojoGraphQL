@@ -280,7 +280,7 @@ def _try_lock(directory: String) raises -> Bool:
     var file = open(directory, "r")
     # LOCK_EX | LOCK_NB. The close keeps the file open until flock ran.
     var rc = external_call["flock", Int32](file._get_raw_fd()._raw(), Int32(6))
-    file.close()
+    file^.close()
     return rc == 0
 
 

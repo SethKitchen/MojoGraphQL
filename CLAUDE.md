@@ -72,6 +72,7 @@ because one source cannot serve two minor versions. These things moved in
   code compiles with no warning, and the program corrupts its memory.
 - `StringSlice` is `StringSpan`, `Int.MAX` is `Int.max`, and
   `Layout[T](count=n)` is `Layout[T](length=n)` in 1.3.
+- `FileHandle.close` consumes the file in 1.3: write `file^.close()`.
 - `FileHandle.handle` is gone in 1.3, and no public name replaces it. The
   registry locks use `file._get_raw_fd()._raw()`.
 - `TestSuite` prints `pass`, `fail` and `skip` in lower case in 1.3.

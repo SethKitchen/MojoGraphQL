@@ -106,7 +106,7 @@ def _try_lock(directory: String) raises -> Bool:
     # LOCK_EX | LOCK_NB. Closing the file gives the lock back. The close
     # also keeps the file open until flock has run.
     var rc = external_call["flock", Int32](file._get_raw_fd()._raw(), Int32(6))
-    file.close()
+    file^.close()
     return rc == 0
 
 
