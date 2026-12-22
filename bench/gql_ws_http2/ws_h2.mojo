@@ -12,7 +12,7 @@
 `ws-h2/echo-roundtrip`: one server process echoes each text message, over
 16 h2c connections with one WebSocket stream each (RFC 8441 extended
 `CONNECT`); nanoseconds per round trip. The baseline in
-`bench/baselines/rust-ws_http2` (h2 0.4.20 and tungstenite 0.30.0) runs
+`bench/baselines/rust-ws_http2` (h2 0.4.21 and tungstenite 0.30.0) runs
 its server with one thread under the same load generator.
 """
 

@@ -16,7 +16,7 @@ A stream error sends `RST_STREAM`. A connection error sends `GOAWAY` and
 ends the connection; `error` holds it. The connection keeps each message
 whole, so it gives each `DATA` frame back to the peer's window at once.
 
-This module ports h2 v0.4.20 `src/proto/connection.rs`,
+This module ports h2 v0.4.21 `src/proto/connection.rs`,
 `src/proto/settings.rs`, `src/proto/ping_pong.rs`, `src/proto/go_away.rs`,
 `src/proto/streams` (`state.rs`, `flow_control.rs`, `recv.rs`,
 `send.rs`, `counts.rs` and `store.rs`), and the message checks of
@@ -41,6 +41,13 @@ Differences from upstream:
   application accepts them. Here a reset of a stream that has no response
   yet counts, and a response sets the count to 0. More than
   `max_remote_resets` gives `GOAWAY` with `ENHANCE_YOUR_CALM`.
+- **Reset streams.** h2 remembers the streams that it reset, for
+  `reset_stream_duration`, up to `max_concurrent_reset_streams`, and ignores
+  the frames that arrive on them. Here a reset frees the slot, and a late
+  frame gets `RST_STREAM` with `STREAM_CLOSED`, so there is no limit to set.
+- **The connection error.** An h2 connection is a future with a result of its
+  own, which gives the reason of the peer's `GOAWAY` when no stream is left.
+  Here each request gives the result of its own stream.
 - **Self-dependency.** h2 resets a `HEADERS` stream that depends on itself
   before it decodes the block. Here the block is decoded first, so that the
   HPACK state stays in step.
@@ -261,7 +268,8 @@ struct Config(Copyable, Movable):
     var max_remote_resets: Int
     """The most streams that the peer can reset before their response."""
     var max_empty_data_frames: Int
-    """The most empty `DATA` frames without `END_STREAM`."""
+    """The most empty `DATA` frames without `END_STREAM` on the connection.
+    One for each stream, and one after each frame with content, are free."""
     var enable_connect_protocol: Bool
     """Whether a server allows the extended `CONNECT` of RFC 8441."""
 
@@ -320,6 +328,10 @@ struct Stream(Movable):
     """Whether the stream is the tunnel of an extended `CONNECT` (RFC
     8441). Its head and each `DATA` frame are events, and the driver takes
     the content from `body`."""
+    var allow_empty_data: Bool
+    """Whether one empty `DATA` frame without `END_STREAM` can arrive and not
+    count against `max_empty_data_frames`. A frame with content allows the
+    next one."""
 
     def __init__(out self):
         """Make a free slot."""
@@ -340,6 +352,7 @@ struct Stream(Movable):
         self.head_request = False
         self.released = False
         self.tunnel = False
+        self.allow_empty_data = True
 
     def reset(mut self, id: Int, send_window: Int, recv_window: Int):
         """Make the slot a new stream, and keep the capacity of its buffers.
@@ -366,6 +379,7 @@ struct Stream(Movable):
         self.head_request = False
         self.released = False
         self.tunnel = False
+        self.allow_empty_data = True
 
     def pending(self) -> Int:
         """Return the content that waits for a window.
@@ -932,12 +946,17 @@ struct Connection(Movable):
         self.streams[index].recv_window -= head.length
         var size = bounds[1] - bounds[0]
         var end = head.has(END_STREAM)
-        if size == 0 and not end:
-            self._empty_frames += 1
-            if self._empty_frames > self.config.max_empty_data_frames:
-                raise H2Error.connection(
-                    Reason.ENHANCE_YOUR_CALM, "too many empty DATA frames"
-                )
+        if size > 0:
+            self.streams[index].allow_empty_data = True
+        elif not end:
+            if self.streams[index].allow_empty_data:
+                self.streams[index].allow_empty_data = False
+            else:
+                self._empty_frames += 1
+                if self._empty_frames > self.config.max_empty_data_frames:
+                    raise H2Error.connection(
+                        Reason.ENHANCE_YOUR_CALM, "too many empty DATA frames"
+                    )
         if len(self.streams[index].body) + size > self.config.max_body_bytes:
             if self.role == Role.SERVER and not self.streams[index].tunnel:
                 self._reject(index, 413, Reason.CANCEL)

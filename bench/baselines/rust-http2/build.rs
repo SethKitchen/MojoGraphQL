@@ -10,7 +10,7 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-const H2: &str = "h2-0.4.20";
+const H2: &str = "h2-0.4.21";
 
 fn main() {
     let home = env::var("CARGO_HOME")
@@ -24,7 +24,7 @@ fn main() {
             source = Some(candidate.join("src"));
         }
     }
-    let source = source.expect("h2 0.4.20 is not in the cargo registry");
+    let source = source.expect("h2 0.4.21 is not in the cargo registry");
     let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("h2_src.rs");
     let text = format!(
         "#[path = {:?}]\npub mod hpack;\n#[path = {:?}]\npub mod ext;\n",

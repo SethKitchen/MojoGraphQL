@@ -17,7 +17,7 @@ RFC 9113 deprecates the upgrade, so it is off by default.
 One `Handler` serves both protocols. For TLS, a TLS layer chooses the
 protocol with ALPN and calls `serve_transport` of `gql_http2.session`.
 
-This module ports the accept and handshake parts of h2 v0.4.20
+This module ports the accept and handshake parts of h2 v0.4.21
 `src/server.rs` (`handshake`, `Builder`, `Connection::graceful_shutdown`),
 and the worker model of gql_http.
 

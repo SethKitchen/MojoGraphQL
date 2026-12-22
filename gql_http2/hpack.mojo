@@ -28,7 +28,7 @@ decoder appends to it. When the fields pass the limit on the list size
 keep its table in step, but adds no more fields, and sets `too_large`.
 
 Ports `src/hpack/decoder.rs`, `src/hpack/encoder.rs` and
-`src/hpack/header.rs` of hyperium/h2 v0.4.20 (MIT).
+`src/hpack/header.rs` of hyperium/h2 v0.4.21 (MIT).
 
 Differences from upstream: the decoder takes a whole block, so a block
 that ends inside a field is a `NEED_MORE` error, and h2's resumable
@@ -891,9 +891,13 @@ struct Encoder(Movable):
             return
         var found = self.table.find(name, value, hash)
         if found.value_index >= 0:
-            encode_integer(
-                found.value_index + STATIC_TABLE_LENGTH + 1, 7, 0x80, out
-            )
+            var full_match = found.value_index + STATIC_TABLE_LENGTH + 1
+            if sensitive:
+                # An index would tell that the value was sent before (RFC
+                # 7541 section 7.1), so only the name is an index.
+                _encode_not_indexed(full_match, value, True, out)
+                return
+            encode_integer(full_match, 7, 0x80, out)
             return
         if found.name_index >= 0:
             var dynamic = found.name_index + STATIC_TABLE_LENGTH + 1

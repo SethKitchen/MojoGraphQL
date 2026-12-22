@@ -20,7 +20,7 @@ of 8 bits or more, and padding that is not all ones.
 
 Ports `src/hpack/huffman/mod.rs`, `src/hpack/huffman/encode.rs`,
 `src/hpack/huffman/decode.rs` and `src/hpack/huffman/table.rs` of
-hyperium/h2 v0.4.20 (MIT). The code tables are those of `table.rs`.
+hyperium/h2 v0.4.21 (MIT). The code tables are those of `table.rs`.
 
 Differences from upstream: the decoder uses an 11-bit primary table of
 one symbol and a canonical search for the long codes, in place of the

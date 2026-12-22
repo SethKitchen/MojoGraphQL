@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Seth Kitchen, PE
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-// A WebSocket echo server over HTTP/2 (RFC 8441): h2 0.4.20 with the
+// A WebSocket echo server over HTTP/2 (RFC 8441): h2 0.4.21 with the
 // extended CONNECT, h2c with prior knowledge, one tokio thread. Each
 // `:protocol websocket` stream gets 200; tungstenite 0.30.0 reads the
 // frames of its DATA, and each text message goes back on the stream.

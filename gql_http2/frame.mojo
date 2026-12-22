@@ -11,7 +11,7 @@ A reader checks the rules of the payload alone, such as its length, and
 raises an `H2Error` with the code that RFC 9113 gives. The connection
 checks the rules of the stream states.
 
-This module ports h2 v0.4.20 `src/frame`: `head.rs`, `data.rs`,
+This module ports h2 v0.4.21 `src/frame`: `head.rs`, `data.rs`,
 `headers.rs` (the framing part), `settings.rs`, `ping.rs`, `go_away.rs`,
 `reset.rs`, `window_update.rs`, `priority.rs`, `stream_id.rs` and
 `util.rs`.

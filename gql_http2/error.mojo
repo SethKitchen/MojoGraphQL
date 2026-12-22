@@ -6,7 +6,7 @@
 """The error codes of HTTP/2 (RFC 9113 section 7) and the error that the
 package raises.
 
-This module ports h2 v0.4.20 `src/frame/reason.rs` and the error kinds of
+This module ports h2 v0.4.21 `src/frame/reason.rs` and the error kinds of
 `src/proto/error.rs` and `src/error.rs`.
 
 Differences from upstream: `H2Error` is one struct with a kind, a reason, a

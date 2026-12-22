@@ -20,7 +20,7 @@ chain needs no removal: a walk stops at the first entry that is gone.
 
 Ports the static table of `src/hpack/decoder.rs` (`get_static`) and of
 `src/hpack/table.rs` (`index_static`), and the size rules of both tables,
-of hyperium/h2 v0.4.20 (MIT).
+of hyperium/h2 v0.4.21 (MIT).
 
 Differences from upstream: h2 indexes the encoder table with a Robin Hood
 hash map of name chains, and keeps the decoder table as a deque of

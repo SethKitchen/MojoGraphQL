@@ -3,7 +3,7 @@
 
 # The Rust HTTP/2 baselines. `hyper-h2-server` is a hyper 1 server that
 # speaks HTTP/2 only, with h2c prior knowledge, on a tokio runtime with one
-# thread. `h2-hpack` times the HPACK encoder and decoder of h2 0.4.20.
+# thread. `h2-hpack` times the HPACK encoder and decoder of h2 0.4.21.
 # h2 keeps its `hpack` module private, so build.rs compiles h2's own
 # `src/hpack` and `src/ext.rs` from the cargo registry copy of the pinned
 # h2 crate. hyper, hyper-util, h2, tokio, http, http-body-util, bytes, fnv
@@ -23,7 +23,7 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 bytes = "1"
 tokio = { version = "1", features = ["rt", "net", "macros"] }
-h2 = "=0.4.20"
+h2 = "=0.4.21"
 http = "1"
 fnv = "1"
 tracing = { version = "0.1", default-features = false, features = ["std"] }
