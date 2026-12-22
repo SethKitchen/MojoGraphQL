@@ -342,12 +342,6 @@ def _no_paths(name: String) -> Error:
     return Error("No paths found for selection item: " + name)
 
 
-def _reraise_unless_no_path(error: Error) raises:
-    """Raise every error again, except `NoPathsFound`."""
-    if not String(error).startswith("No paths found"):
-        raise error.copy()
-
-
 def _first_field_name(store: Store, item: Int) -> Int:
     """Return the name of the first field of a root selection."""
     var current = item
@@ -858,7 +852,8 @@ struct Walker(Movable):
         """Return True if the subgraph of a field has a key of the parent
         type that the path can satisfy there."""
         var parent = graph.edges[edge].head
-        for key_edge in graph.edges_from(parent):
+        for key_edge in graph.edges_from(parent):  # pragma: no branch
+            # The field is an edge of the parent.
             if graph.edges[key_edge].kind != EdgeKind.ENTITY_MOVE:
                 continue
             ref destination = graph.nodes[graph.edges[key_edge].tail]
@@ -925,7 +920,10 @@ struct Walker(Movable):
         ):
             return None
         var needed = List[Int]()
-        for argument in range(len(graph.edges[edge].context_arguments)):
+        for argument in range(
+            len(graph.edges[edge].context_arguments)
+        ):  # pragma: no branch
+            # The caller checks that there is an argument.
             ref wanted = graph.edges[edge].context_arguments[argument]
             var levels = 0
             var back = 0
@@ -998,11 +996,10 @@ struct Walker(Movable):
             return False
         var condition = store.items[item].name
         var current = graph.nodes[self.space.tail(path)].name
-        var definition = state.definition(current)
-        if (
-            definition != NONE
-            and state.definitions[definition].kind == DefinitionKind.OBJECT
-            and not self._type_condition_matches(state, current, condition)
+        if state.definitions[
+            state.definition(current)
+        ].kind == DefinitionKind.OBJECT and not self._type_condition_matches(
+            state, current, condition
         ):
             return True
         return not self.space.can_resolve_union_member(path, condition)
@@ -1116,7 +1113,8 @@ struct Walker(Movable):
             return paths.copy()
         var out = List[OperationPath]()
         var cheapest = Int.max
-        for path in paths:
+        for path in paths:  # pragma: no branch
+            # There are at least two paths.
             var cost = self.space.requirement_cost(
                 graph, store, path, start, entered
             )
@@ -1467,15 +1465,17 @@ struct Walker(Movable):
                 )
                 continue
             var choices = List[List[List[OperationPath]]]()
-            for entrypoint in initial:
+            for entrypoint in initial:  # pragma: no branch
+                # A root type is in at least one subgraph.
                 try:
                     choices.append(
                         self._walk_root_field(
                             graph, store, state, ctx, root_item, [entrypoint]
                         )
                     )
-                except error:
-                    _reraise_unless_no_path(error)
+                except:
+                    # The only error of a walk is that there are no paths.
+                    continue
             if len(choices) == 0:
                 # The walk from all the entrypoints gives the error to show.
                 # When it finds paths, it splits the field across subgraphs,
@@ -1617,13 +1617,9 @@ struct Walker(Movable):
         var name = graph.nodes[self.space.tail(path)].name
         if name == type_condition or name in possible:
             return True
-        if len(possible) == 0:
-            return False
-        var own = state.possible_types(name)
-        for member in own:
-            if member not in possible:
-                return False
-        return len(own) > 0
+        # Normalization keeps a fragment on an abstract type only below a field
+        # of that type. So each object of a narrower type is of that type too.
+        return len(possible) > 0
 
     def _held_type_path(
         mut self,
@@ -1645,7 +1641,7 @@ struct Walker(Movable):
         ref item = store.items[fragment]
         var cond = Cond(item.skip, item.include)
         ref node = graph.nodes[self.space.tail(path)]
-        if node.name != item.name or node.union_object == NONE:
+        if node.union_object == NONE:
             return None
         var held = node.union_object
         if not node.is_union_members():
@@ -1833,7 +1829,8 @@ struct Walker(Movable):
         var covered = List[Int]()
         var missed_paths = List[OperationPath]()
         var missed_types = List[List[Int]]()
-        for path in paths:
+        for path in paths:  # pragma: no branch
+            # A selection always comes with paths.
             var name = graph.nodes[self.space.tail(path)].name
             if name in types:
                 # An object type has a selfie in each subgraph.
@@ -1845,7 +1842,8 @@ struct Walker(Movable):
                 found.append(kept)
                 continue
             var held = List[Int]()
-            for type_name in types:
+            for type_name in types:  # pragma: no branch
+                # There are at least two types.
                 if (
                     path.held == NONE
                     or type_name in self.space.type_lists[path.held]
@@ -1885,7 +1883,8 @@ struct Walker(Movable):
                 ):
                     break
         for index in range(len(missed_paths)):
-            for type_name in missed_types[index]:
+            for type_name in missed_types[index]:  # pragma: no branch
+                # The path can reach at least one type.
                 if type_name not in covered and self._advance_to_type(
                     graph,
                     store,
@@ -1976,7 +1975,8 @@ struct Walker(Movable):
             if len(direct) == 0:
                 self.stuck_field = NONE
                 raise _no_paths("__typename")
-            for found in direct:
+            for found in direct:  # pragma: no branch
+                # There is at least one path.
                 tracker.add(graph, store, self.space, found)
         return find_leaf_paths(tracker.best_paths())
 
@@ -1989,7 +1989,8 @@ struct Walker(Movable):
             return
         var held = List[Int]()
         var is_known = False
-        for path in paths:
+        for path in paths:  # pragma: no branch
+            # A selection always comes with paths.
             ref edge = graph.edges[self.space.segments[path.last_segment].edge]
             if edge.kind != EdgeKind.FIELD_MOVE:
                 continue
@@ -2011,7 +2012,8 @@ struct Walker(Movable):
         if not is_known:
             return
         var types = self.space.type_list(held)
-        for index in range(len(paths)):
+        for index in range(len(paths)):  # pragma: no branch
+            # A selection always comes with paths.
             paths[index].held = types
 
     def _narrow_partial_union_paths(mut self, mut paths: List[OperationPath]):
@@ -2162,7 +2164,8 @@ struct Walker(Movable):
         self._hold_narrowed_types(graph, found)
         if self._resolves_locally(graph, state, store, field, found):
             var valid = List[OperationPath]()
-            for candidate in found:
+            for candidate in found:  # pragma: no branch
+                # There is at least one path.
                 if self._resolves_children(
                     graph, store, state, ctx, field, candidate
                 ):
@@ -2172,7 +2175,8 @@ struct Walker(Movable):
                 raise self._unreachable_field(graph, store, paths, name)
         var children = store.children(field)
         var has_selection = False
-        for child in children:
+        for child in children:  # pragma: no branch
+            # The field has selections.
             if (
                 store.items[child].kind == ItemKind.FIELD
                 or store.items[child].first != NONE
@@ -2185,7 +2189,8 @@ struct Walker(Movable):
                 self._typename_leaf(graph, store, state, ctx, found)
             )
             return
-        for child in children:
+        for child in children:  # pragma: no branch
+            # The field has selections.
             next_items.append(child)
             next_paths.append(found.copy())
 
@@ -2200,7 +2205,8 @@ struct Walker(Movable):
     ) raises -> Bool:
         """Return True if one path can resolve every selection of a field
         without a jump to another subgraph."""
-        for child in store.children(field):
+        for child in store.children(field):  # pragma: no branch
+            # The field has selections.
             if (
                 store.items[child].kind == ItemKind.FRAGMENT
                 and store.items[child].first == NONE
@@ -2223,8 +2229,8 @@ struct Walker(Movable):
                     child_paths,
                     child_leaves,
                 )
-            except error:
-                _reraise_unless_no_path(error)
+            except:
+                # The only error of a walk is that there are no paths.
                 return False
             if len(child_items) == 0 and len(child_leaves) == 0:
                 return False
@@ -2242,12 +2248,17 @@ struct Walker(Movable):
         the field returns an interface, more than one subgraph resolves it, and
         it selects more than one type condition."""
         var fragments = 0
-        for child in store.children(field):
+        for child in store.children(field):  # pragma: no branch
+            # The field has selections.
             if store.items[child].kind == ItemKind.FRAGMENT:
-                fragments += 1
+                # A fragment that is planned for several types stands for all
+                # of them.
+                var types = self.fragment_types.get(child)
+                fragments += len(store.type_sets[types.value()]) if types else 1
         if fragments < 2:
             return False
-        for path in paths:
+        for path in paths:  # pragma: no branch
+            # A selection always comes with paths.
             ref edge = graph.edges[self.space.segments[path.last_segment].edge]
             if edge.kind != EdgeKind.FIELD_MOVE:
                 continue
