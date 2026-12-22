@@ -8,6 +8,7 @@ Router `0.6.2` `query_planner/ast/normalization/mutation_fields.rs`."""
 
 from gql_router.ast import NONE, Cond, ItemKind
 from gql_router.mutation_fields import order_root_fields
+from gql_router.selection_set import set_text
 from gql_router.store import Store
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -153,6 +154,21 @@ def test_every_order_in_conditional_fragments_runs_as_written() raises:
     assert_equal(_check_all(2, 3, True), 219660)
 
 
+def test_a_fragment_with_no_field_has_no_place() raises:
+    # Normalization can take every field out of a fragment.
+    var store = Store()
+    var mutation = store.sym("Mutation")
+    var set = store.new_set()
+    store.append(set, store.add_item(ItemKind.FRAGMENT, mutation))
+    var outer = store.add_item(ItemKind.FRAGMENT, mutation)
+    store.append(outer, store.add_item(ItemKind.FRAGMENT, mutation))
+    for name in ["a", "b"]:
+        store.append(outer, store.add_item(ItemKind.FIELD, store.sym(name)))
+    store.append(set, outer)
+    order_root_fields(store, set, mutation)
+    assert_equal(set_text(store, set), "{...on Mutation{a} ...on Mutation{b}}")
+
+
 def _error_of(copies: Int, leaves: Int) -> String:
     """Return the error for a field under many variables, with another field
     between the selections."""
@@ -183,6 +199,65 @@ def test_too_many_conditions_or_copies_raise() raises:
     assert_equal(_error_of(3, 1), "")
     assert_equal(_error_of(60, 1), MESSAGE)
     assert_equal(_error_of(3, 4000), MESSAGE)
+
+
+def _error_of_pairs(pairs: Int) -> String:
+    """Return the error for some fields that are each selected under `$a` and
+    again without it, with another field between."""
+    var store = Store()
+    var mutation = store.sym("Mutation")
+    var a = store.sym("a")
+    var set = store.new_set()
+    for index in range(pairs):
+        var name = store.sym("create" + String(index))
+        var first = store.add_item(ItemKind.FIELD, name)
+        store.items[first].include = a
+        store.append(set, first)
+        store.append(set, store.add_item(ItemKind.FIELD, store.sym("count")))
+        var second = store.add_item(ItemKind.FIELD, name)
+        store.items[second].skip = a
+        store.append(set, second)
+    try:
+        order_root_fields(store, set, mutation)
+    except error:
+        return String(error)
+    return String()
+
+
+def test_the_conditions_of_all_fields_count_together() raises:
+    # `count` is always on, so it has one spot. Each pair needs 2 of the 1024
+    # conditions.
+    assert_equal(_error_of_pairs(512), "")
+    assert_equal(
+        _error_of_pairs(513),
+        (
+            "Mutation field 'create512' is selected under too many different"
+            " @skip/@include conditions to know where it runs."
+        ),
+    )
+
+
+def test_a_fragment_in_a_fragment_is_split() raises:
+    var store = Store()
+    var mutation = store.sym("Mutation")
+    var set = store.new_set()
+    var outer = store.add_item(ItemKind.FRAGMENT, mutation)
+    store.items[outer].include = store.sym("a")
+    var inner = store.add_item(ItemKind.FRAGMENT, mutation)
+    store.items[inner].skip = store.sym("b")
+    store.append(inner, store.add_item(ItemKind.FIELD, store.sym("create")))
+    store.append(inner, store.add_item(ItemKind.FIELD, store.sym("count")))
+    store.append(outer, inner)
+    store.append(set, outer)
+    order_root_fields(store, set, mutation)
+    assert_equal(
+        set_text(store, set),
+        (
+            "{...on Mutation @include(if: $a){...on Mutation @skip(if:"
+            " $b){create}} ...on Mutation @include(if: $a){...on Mutation"
+            " @skip(if: $b){count}}}"
+        ),
+    )
 
 
 def main() raises:

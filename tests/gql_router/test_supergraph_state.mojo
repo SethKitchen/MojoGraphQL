@@ -215,6 +215,42 @@ def test_root_types_by_name_and_lookups() raises:
     assert_false(state.subgraph_exists_by_name(store, "never-seen"))
 
 
+def test_contexts_of_a_type() raises:
+    var store = Store()
+    var state = new_supergraph_state(
+        store,
+        parse(
+            'type A @context(name: "s__c") @context(name: "s__c") @context'
+            ' @context(name: 1) { a: Int } type B @context(name: "s__c") {'
+            " a: Int }"
+        ),
+    )
+    var a = store.sym("A")
+    assert_equal(state.contexts[store.sym("s__c")], [a, store.sym("B")])
+    assert_equal(state.contexts[store.sym("")], [a])
+
+
+def test_labels_do_not_make_a_field_shared() raises:
+    var store = Store()
+    var state = new_supergraph_state(
+        store,
+        parse(
+            'enum join__Graph { A @join__graph(name: "a", url: "") B'
+            ' @join__graph(name: "b", url: "") }'
+            " type User @join__type(graph: A) @join__type(graph: B) {"
+            ' x: Int @join__field(graph: A, override: "b", overrideLabel:'
+            ' "f") @join__field(graph: B)'
+            " y: Int @join__field(graph: A, external: true, override:"
+            ' "b", overrideLabel: "f") @join__field(graph: B)'
+            ' z: Int @join__field(override: "b", overrideLabel: "f")'
+            " @join__field(graph: B) }"
+        ),
+    )
+    assert_equal(_resolvable_in(store, state, "x"), "ab")
+    assert_equal(_resolvable_in(store, state, "y"), "b")
+    assert_equal(_resolvable_in(store, state, "z"), "b")
+
+
 def test_join_directive_orders() raises:
     var store = Store()
     var state = new_supergraph_state(

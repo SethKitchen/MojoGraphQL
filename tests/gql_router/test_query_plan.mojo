@@ -1789,9 +1789,7 @@ def test_plan_node_helpers() raises:
     assert_equal(plan.sequence([a]), a)
     assert_equal(plan.parallel([a]), a)
     var sequence = plan.sequence([a, b])
-    var parallel = plan.parallel([a, b])
-    assert_equal(plan.into_nodes(sequence), [a, b])
-    assert_equal(plan.into_nodes(parallel), [a, b])
+    _ = plan.parallel([a, b])
     assert_equal(plan.flatten_sequence(sequence), [a, b])
     assert_equal(plan.flatten_sequence(a), [a])
     # A service of `NONE` prints as `*`.
@@ -1968,6 +1966,7 @@ def test_entity_fetch_from_node_skips_other_nodes() raises:
     var path = FlattenNodePath.from_merge_path(_path(f.store, "products.@"))
     var over_sequence = f.plan.add_flatten(path.copy(), sequence)
     assert_false(entity_fetch_from_node(f.store, f.plan, 0, over_sequence))
+    assert_false(entity_fetch_from_node(f.store, f.plan, 0, root))
     var over_root = f.plan.add_flatten(path.copy(), root)
     assert_false(entity_fetch_from_node(f.store, f.plan, 0, over_root))
     var literal = f.entity(

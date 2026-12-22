@@ -19,12 +19,16 @@ from gql_router.selection_set import (
     fields_of_same_type,
     fields_through_fragments,
     find_by_path,
+    find_each_by_segments,
     items_are_subset_of,
     items_equal,
+    merge_mutation_root,
     merge_selection_set,
+    path_through_condition,
     response_keys_conflict,
     segment_selects,
     semantic_eq,
+    set_text,
     sets_equal,
 )
 from gql_router.store import Store
@@ -282,6 +286,108 @@ def test_entities_field_and_fields_of_same_type() raises:
     assert_equal(len(fields), 3)
     assert_equal(store.name(store.items[fields[1]].name), "c")
     assert_true(store.items[fields[2]].kind == ItemKind.FIELD)
+
+
+def test_find_each_type_of_a_type_condition() raises:
+    var store = Store()
+    var a = Segment.field(store.sym("a"), NONE, NONE, Cond.none())
+    var both = Segment.type_condition(
+        store.type_set([store.sym("T"), store.sym("U")]), Cond.none()
+    )
+    var queries: List[String] = [
+        "{ ... on T { a { b } } ... on U { a { b } } }",
+        # The second fragment for `T` is not asked for again.
+        (
+            "{ ... on T { a { b } } ... on T @include(if: $x) { a { c } }"
+            " ... on U { a { b } } }"
+        ),
+        # The object is not there for `T`, or there is no `U`.
+        "{ ... on T { b } ... on U { a { b } } }",
+        "{ ... on T { a { b } } }",
+    ]
+    for index in range(len(queries)):
+        var set = _set(store, queries[index])
+        var found = List[Int]()
+        assert_equal(
+            find_each_by_segments(store, set, [both, a], 0, found), index < 2
+        )
+        if index < 2:
+            assert_equal(len(found), 2)
+            assert_equal(set_text(store, found[0]), "{b}")
+
+
+def _through(query: String, names: List[String]) raises -> String:
+    """Return the path that `path_through_condition` finds with the condition
+    `@include(if: $x)`, or `none`. The name `@` is a list, and `|T` a type
+    condition."""
+    var store = Store()
+    var cond = Cond(NONE, store.sym("x"))
+    var segments = List[Segment]()
+    for name in names:
+        if name == "@":
+            segments.append(Segment.list())
+        elif name == "|T":
+            segments.append(
+                Segment.type_condition(
+                    store.single_type_set(store.sym("T")), Cond.none()
+                )
+            )
+        else:
+            segments.append(
+                Segment.field(store.sym(name), NONE, NONE, Cond.none())
+            )
+    var found = path_through_condition(
+        store, _set(store, query), segments, 0, cond
+    )
+    if not found:
+        return "none"
+    return MergePath(found.take()).text(store)
+
+
+def test_path_through_a_condition() raises:
+    var direct = String("{ a { b } }")
+    assert_equal(_through(direct, ["a", "@"]), "a.@")
+    assert_equal(_through(direct, ["@", "c"]), "none")
+    assert_equal(_through(direct, ["|T"]), "none")
+    assert_equal(_through("{ b }", ["a"]), "none")
+    # The path goes on below the fragment with the condition, not below one
+    # with another condition or one without the field.
+    assert_equal(
+        _through(
+            (
+                "{ a { b } ... on T @include(if: $y) { a { c } }"
+                " ... on U @include(if: $x) { d }"
+                " ... on T @include(if: $x) { a { c } } }"
+            ),
+            ["a", "c"],
+        ),
+        "|[T] @include(if: $x).a.c",
+    )
+
+
+def test_merge_mutation_root_keeps_the_order() raises:
+    # A fragment merges only into an equal fragment right before it.
+    var sources: List[String] = [
+        "{ ... on M @include(if: $x) { b } }",
+        "{ ... on N @include(if: $x) { b } }",
+        "{ ... on M @include(if: $y) { b } }",
+        "{ ... on M @include(if: $x) @skip(if: $y) { b } }",
+    ]
+    for index in range(len(sources)):
+        var store = Store()
+        var target = _set(store, "{ ... on M @include(if: $x) { a } }")
+        merge_mutation_root(store, target, _set(store, sources[index]))
+        assert_equal(len(store.children(target)), 1 if index == 0 else 2)
+    var store = Store()
+    var target = _set(store, "{ a }")
+    merge_mutation_root(store, target, _set(store, sources[0]))
+    assert_equal(len(store.children(target)), 2)
+    var empty = store.new_set()
+    merge_mutation_root(store, empty, _set(store, sources[0]))
+    assert_equal(len(store.children(empty)), 1)
+    # A set with no item adds nothing.
+    merge_mutation_root(store, empty, store.new_set())
+    assert_equal(len(store.children(empty)), 1)
 
 
 def main() raises:

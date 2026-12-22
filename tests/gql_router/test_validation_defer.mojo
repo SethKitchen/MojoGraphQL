@@ -67,12 +67,33 @@ def test_defer_on_a_root_field() raises:
     )
 
 
+def test_other_directives_are_not_defers() raises:
+    assert_equal(
+        _errors(
+            "mutation { ... @include(if: true) @defer { a @skip(if: true) } }"
+        ),
+        [_root(35, 'mutation type "Mutation"')],
+    )
+
+
 def test_a_schema_without_the_root_type() raises:
     var document = parse(
         "mutation { ... @defer { a } } subscription { ... @defer { a } }"
         " fragment F on T { a }"
     )
     assert_equal(len(defer_errors(document, "", "")), 0)
+
+
+def test_documents_with_missing_parts() raises:
+    var texts: List[String] = [
+        # No operation, no `@defer`, and a spread of a fragment that is not
+        # there: other rules report that one.
+        "fragment F on T { a }",
+        "{ a }",
+        '{ ...Gone @defer(label: "x") }',
+    ]
+    for text in texts:
+        assert_equal(len(defer_errors(parse(text), "Mutation", "")), 0)
 
 
 def test_defer_in_a_subscription() raises:

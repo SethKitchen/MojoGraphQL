@@ -14,17 +14,19 @@ by hand.
 """
 
 from _fetch_steps import entity_step, noop_root, path, root_step, selections
-from gql_router.ast import NONE
+from gql_router.ast import NONE, Cond
 from gql_router.federation_spec import OperationKind
 from gql_router.fetch_optimize_merge import (
     can_merge_passthrough_child,
     deduplicate_and_prune_fetch_steps,
+    drop_passthrough_steps,
     merge_children_with_parents,
     merge_siblings,
     perform_passthrough_child_merge,
     turn_mutations_into_sequence,
 )
-from gql_router.fetch_step import FetchGraph
+from gql_router.fetch_step import FetchGraph, FetchStepFlags
+from gql_router.selection_set import set_text
 from gql_router.store import Store
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -56,6 +58,108 @@ def test_passthrough_child_needs_this_one_parent() raises:
     perform_passthrough_child_merge(store, parent, child, graph)
     assert_false(graph.contains_step(child))
     assert_true(graph.find_edge(other, parent) != NONE)
+
+
+def test_a_conditional_passthrough_child_of_several_types() raises:
+    var store = Store()
+    var graph = FetchGraph(OperationKind.QUERY)
+    var root = noop_root(graph)
+    var steps = List[Int]()
+    for condition in [Cond.none(), Cond(store.sym("x"), NONE)]:
+        var keys: List[String] = ["{ __typename id }", "{ __typename id }"]
+        steps.append(
+            graph.add_step(
+                entity_step(
+                    store,
+                    "s",
+                    path(store, ["a"]),
+                    selections(store, ["Book", "Movie"], keys),
+                    selections(store, ["Book", "Movie"], keys),
+                    condition,
+                )
+            )
+        )
+    _ = graph.connect(root, steps[0])
+    _ = graph.connect(steps[0], steps[1])
+    perform_passthrough_child_merge(store, steps[0], steps[1], graph)
+    assert_false(graph.contains_step(steps[1]))
+    ref output = graph.steps[steps[0]].output
+    assert_equal(len(output.types), 2)
+    for set in output.sets:
+        assert_equal(set_text(store, set), "{__typename id}")
+
+
+def _drops_passthrough(change: Int) raises -> Bool:
+    """Return whether a step with two parents, which only returns its input,
+    goes. A change from 1 on gives it another use."""
+    var store = Store()
+    var graph = FetchGraph(OperationKind.QUERY)
+    var root = noop_root(graph)
+    var left = graph.add_step(root_step(store, "a"))
+    var right = graph.add_step(root_step(store, "b"))
+    var key = selections(store, ["Book"], ["{ __typename id }"])
+    var middle = entity_step(
+        store, "s", path(store, ["a"]), key.copy(), key.copy()
+    )
+    middle.id = 7
+    var last = entity_step(store, "t", path(store, ["a"]), key.copy(), key^)
+    if change == 1:
+        middle.has_input_rewrites = True
+    elif change == 2:
+        middle.has_output_rewrites = True
+    elif change == 3:
+        middle.has_context_rewrites = True
+    elif change == 4:
+        middle.context_producers = [3]
+    elif change == 5:
+        middle.flags = FetchStepFlags.USED_FOR_TYPE_CONDITION
+    elif change == 6:
+        last.context_producers = [7]
+    var middle_index = graph.add_step(middle^)
+    var last_index = graph.add_step(last^)
+    _ = graph.connect(root, left)
+    _ = graph.connect(root, right)
+    _ = graph.connect(left, middle_index)
+    _ = graph.connect(right, middle_index)
+    _ = graph.connect(middle_index, last_index)
+    drop_passthrough_steps(store, graph)
+    var is_gone = not graph.contains_step(middle_index)
+    assert_equal(graph.find_edge(left, last_index) != NONE, is_gone)
+    assert_equal(graph.find_edge(right, last_index) != NONE, is_gone)
+    return is_gone
+
+
+def test_only_a_plain_passthrough_step_is_dropped() raises:
+    assert_true(_drops_passthrough(0))
+    for change in range(1, 7):
+        assert_false(_drops_passthrough(change), String(change))
+
+
+def test_siblings_merge_in_mutation_order() raises:
+    # The children come in the order 2, 1, 0. The fields of position 1 and 2
+    # go to the same subgraph, so the later one goes into the earlier one.
+    var store = Store()
+    var graph = FetchGraph(OperationKind.MUTATION)
+    var root = noop_root(graph)
+    var steps = List[Int]()
+    for position in range(3):
+        steps.append(
+            graph.add_step(
+                root_step(
+                    store,
+                    "a" if position == 0 else "b",
+                    "{ f" + String(position) + " }",
+                    position=position,
+                )
+            )
+        )
+        _ = graph.connect(root, steps[position])
+    assert_equal(graph.child_steps(root)[0], steps[2])
+    merge_siblings(store, graph)
+    assert_true(graph.contains_step(steps[0]))
+    assert_true(graph.contains_step(steps[1]))
+    assert_false(graph.contains_step(steps[2]))
+    assert_equal(graph.steps[steps[1]].output.text(store), "{f1 f2}")
 
 
 def test_children_merge_checks_each_pair_again() raises:

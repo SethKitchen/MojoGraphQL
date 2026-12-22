@@ -17,13 +17,15 @@ from gql_router.federation_spec import OperationKind
 from gql_router.fetch_optimize_utils import (
     can_absorb_nested_entity_call,
     can_merge,
+    can_merge_context,
     check_pair,
     is_reachable_via_alternative_upstream_path,
+    merge_context_producers,
     perform_fetch_step_merge,
     require_step,
     root_index_of,
 )
-from gql_router.fetch_step import FetchGraph
+from gql_router.fetch_step import FetchGraph, FetchStepData
 from gql_router.store import Store
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -208,6 +210,130 @@ def test_can_merge_checks() raises:
     assert_true(can_merge(store, graph, book, author))
     # It does not hold the input of this one.
     assert_false(can_merge(store, graph, book, editor))
+
+
+def test_a_step_does_not_merge_with_its_context_producer() raises:
+    var store = Store()
+    var step = root_step(store, "a")
+    step.id = 1
+    var other = root_step(store, "a")
+    other.id = 2
+    assert_true(can_merge_context(step, other))
+    step.context_producers = [2]
+    assert_false(can_merge_context(step, other))
+    assert_false(can_merge_context(other, step))
+
+
+def test_a_call_at_the_root_keeps_its_context() raises:
+    var store = Store()
+    var steps = List[FetchStepData]()
+    for _ in range(2):
+        steps.append(
+            entity_step(
+                store,
+                "a",
+                path(store, []),
+                selections(store, ["Query"], ["{ __typename }"]),
+                selections(store, ["Query"], ["{ a }"]),
+            )
+        )
+        steps[-1].has_context_rewrites = True
+    steps[1].id = 1
+    assert_true(can_merge_context(steps[0], steps[1]))
+
+
+def _context_child(
+    mut store: Store, input: String, output: String
+) raises -> FetchStepData:
+    return entity_step(
+        store,
+        "s",
+        path(store, ["a", "@", "author"]),
+        selections(store, ["Author"], [input]),
+        selections(store, ["Author"], [output]),
+    )
+
+
+def test_a_context_step_merges_when_the_other_parents_run_first() raises:
+    for runs_first in [False, True]:
+        var store = Store()
+        var graph = FetchGraph(OperationKind.QUERY)
+        var root = noop_root(graph)
+        var book = graph.add_step(
+            entity_step(
+                store,
+                "s",
+                path(store, ["a", "@"]),
+                selections(store, ["Book"], ["{ __typename id }"]),
+                selections(store, ["Book"], ["{ author { __typename id } }"]),
+            )
+        )
+        var producer = graph.add_step(root_step(store, "p"))
+        var child = _context_child(store, "{ __typename id }", "{ name }")
+        child.has_context_rewrites = True
+        var child_index = graph.add_step(child^)
+        _ = graph.connect(root, producer)
+        _ = graph.connect(producer if runs_first else root, book)
+        _ = graph.connect(book, child_index)
+        _ = graph.connect(producer, child_index)
+        assert_equal(can_merge(store, graph, book, child_index), runs_first)
+
+
+def test_context_producers_merge_into_an_ancestor() raises:
+    # The changes from 1 on make the merge wrong.
+    for change in range(4):
+        var store = Store()
+        var graph = FetchGraph(OperationKind.QUERY)
+        graph.uses_context = True
+        var root = noop_root(graph)
+        var top = entity_step(
+            store,
+            "s",
+            path(store, ["a", "@"]),
+            selections(store, ["Book"], ["{ __typename id f(a: 1) }"]),
+            selections(store, ["Book"], ["{ author { __typename id } }"]),
+        )
+        var producer = _context_child(store, "{ __typename id }", "{ name }")
+        producer.id = 7
+        if change == 1:
+            producer.has_input_rewrites = True
+        elif change == 2:
+            producer.has_context_rewrites = True
+        elif change == 3:
+            top.input = selections(
+                store, ["Author"], ["{ __typename id: f(a: 1) }"]
+            )
+        var top_index = graph.add_step(top^)
+        var producer_index = graph.add_step(producer^)
+        var user = _context_child(store, "{ __typename id }", "{ price }")
+        user.context_producers = [7]
+        user.service_name = store.sym("t")
+        var user_index = graph.add_step(user^)
+        _ = graph.connect(root, top_index)
+        _ = graph.connect(top_index, producer_index)
+        _ = graph.connect(producer_index, user_index)
+        merge_context_producers(store, graph)
+        assert_equal(graph.contains_step(producer_index), change > 0)
+
+
+def test_a_root_source_merges_into_an_entity_call() raises:
+    var store = Store()
+    var graph = FetchGraph(OperationKind.QUERY)
+    var root = noop_root(graph)
+    var target = graph.add_step(
+        entity_step(
+            store,
+            "s",
+            path(store, []),
+            selections(store, ["Query"], ["{ __typename }"]),
+            selections(store, ["Query"], ["{ a }"]),
+        )
+    )
+    var source = graph.add_step(root_step(store, "s", "{ b }"))
+    _ = graph.connect(root, target)
+    _ = graph.connect(root, source)
+    perform_fetch_step_merge(store, target, source, graph, False)
+    assert_equal(graph.steps[target].output.text(store), "{a b}")
 
 
 def test_alternative_upstream_path_visits_each_step_once() raises:

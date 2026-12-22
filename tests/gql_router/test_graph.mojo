@@ -11,6 +11,7 @@ upstream `FoundEdges`, `find_node` and `follow`.
 """
 
 from _fixtures import (
+    context_basic,
     bench_supergraph,
     nested_provides,
     provides_copies,
@@ -50,6 +51,7 @@ from gql_router.graph import (
     _prune_provided,
     _provided_node,
     _root_of,
+    _type_condition_can_match,
     build_graph,
     field_availability,
 )
@@ -933,6 +935,53 @@ def test_provides_fold_the_own_type_and_keep_other_types() raises:
         if graph.edges[edge].kind == EdgeKind.ABSTRACT_MOVE:
             abstract_moves += 1
     assert_equal(abstract_moves, 1)
+
+
+def test_a_provided_tree_folds_a_condition_on_the_same_type() raises:
+    # As `provides: "... on Book { id ... on Book { name } }"` on a field that
+    # returns `Book` in the subgraph.
+    var store = Store()
+    var pool = ProvidedPool()
+    var book = store.sym("Book")
+    var just_name = pool.with_entry(store, 0, store.sym("name"), 0, False)
+    var just_id = pool.with_entry(store, 0, store.sym("id"), 0, False)
+    var both = pool.with_entry(store, just_id, book, just_name, True)
+    assert_equal(
+        pool.text(store, pool.on_type(store, both, book)),
+        "{...on Book{id name}}",
+    )
+    assert_equal(
+        pool.text(store, pool.on_type(store, just_id, book)),
+        "{...on Book{id}}",
+    )
+
+
+def test_which_fragments_a_context_selection_keeps() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(union_list.sdl()))
+    var other = store.sym("Query")
+    var kinds = 0
+    for definition in state.definitions:
+        var name = definition.name
+        assert_true(_type_condition_can_match(state, name, name))
+        assert_false(
+            name != other and _type_condition_can_match(state, name, other)
+        )
+        for member in definition.union_types:
+            assert_true(_type_condition_can_match(state, name, member))
+            assert_false(_type_condition_can_match(state, member, name))
+            kinds += 1
+        for member in state.interface_members(name):
+            assert_true(_type_condition_can_match(state, name, member))
+            kinds += 1
+    assert_true(kinds > 0)
+
+
+def test_a_context_selection_with_a_missing_brace() raises:
+    var store = Store()
+    var sdl = context_basic.sdl()
+    with assert_raises(contains="context selection must end with '}'"):
+        _ = _graph(store, sdl.replace("currency }", "currency "))
 
 
 def test_provides_drop_a_type_condition_its_members_resolve() raises:

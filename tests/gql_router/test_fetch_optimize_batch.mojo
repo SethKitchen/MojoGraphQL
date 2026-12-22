@@ -41,6 +41,11 @@ def test_possible_types_at() raises:
     assert_equal(len(possible_types_at(store, state, query, nested, 5)), 0)
     # There is no such slot.
     assert_equal(len(possible_types_at(store, state, query, nested, 9)), 0)
+    var root = path(store, [])
+    assert_equal(len(possible_types_at(store, state, query, root, 1)), 0)
+    # The types of a condition do not agree on the type of the field.
+    var split = path(store, ["|Query|Book", "media"])
+    assert_equal(len(possible_types_at(store, state, query, split, 1)), 0)
     var scalar = path(store, ["kind"])
     assert_equal(len(possible_types_at(store, state, query, scalar, 1)), 0)
 
@@ -129,6 +134,24 @@ def test_can_be_batched_with() raises:
             _entity(store, "s", ["a", "|Film", "|Film"]),
         )
     )
+
+
+def test_steps_that_ask_a_shared_type_for_other_fields_are_not_batched() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(fetch_shapes.sdl()))
+    var left = _entity(store, "s", ["a", "@", "|Book"])
+    var types: List[List[String]] = [["Book", "Movie"], ["Media"], ["Media"]]
+    var fields: List[List[String]] = [
+        ["{ title }", "{ length }"],
+        ["{ id }"],
+        ["{ title }"],
+    ]
+    for index in range(len(types)):
+        var right = _entity(store, "s", ["a", "@", "|Movie"])
+        right.output = selections(store, types[index], fields[index])
+        # A book is a `Media` too, and would get the `id` that only the other
+        # side asks for.
+        assert_equal(can_be_batched_with(store, state, left, right), index != 1)
 
 
 def test_batch_multi_type_needs_the_root_type() raises:

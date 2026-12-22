@@ -43,6 +43,13 @@ def _run_if_text(
     return display_run_if(store, found.value())
 
 
+def test_nothing_asks_for_no_sets() raises:
+    var store = Store()
+    var found = run_if(store, ConditionGroup(), List[Int]())
+    assert_true(Bool(found))
+    assert_equal(len(found.value()), 0)
+
+
 def test_a_smaller_group_covers_a_bigger_one() raises:
     var store = Store()
     var a = _group(store, ["a"], [])

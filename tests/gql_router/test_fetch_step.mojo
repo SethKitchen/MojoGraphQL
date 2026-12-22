@@ -21,6 +21,7 @@ from gql_router.fetch_step import (
     FetchStepFlags,
     FetchStepKind,
     FetchStepSelections,
+    type_condition_types,
 )
 from gql_router.merge_path import MergePath, Segment
 from gql_router.normalize import selection_set_from_text
@@ -193,6 +194,94 @@ def test_selections_of_a_missing_type() raises:
     )
 
 
+def test_type_condition_types_and_remove_definition() raises:
+    var store = Store()
+    var book = store.sym("Book")
+    var author = Segment.field(store.sym("author"), NONE, NONE, Cond.none())
+    var condition = Segment.type_condition(
+        store.single_type_set(book), Cond.none()
+    )
+    assert_equal(len(type_condition_types(store, MergePath())), 0)
+    var after = MergePath([condition, author])
+    assert_equal(len(type_condition_types(store, after)), 0)
+    var at_end = MergePath([author, condition])
+    assert_equal(type_condition_types(store, at_end), [book])
+    var selections = _single(store, "Book", "{ id }")
+    selections.remove_definition(store.sym("Film"))
+    assert_equal(len(selections.types), 1)
+    selections.remove_definition(book)
+    assert_equal(len(selections.types), 0)
+
+
+def test_several_types_move_under_their_type_conditions() raises:
+    var store = Store()
+    var other = FetchStepSelections.new_empty()
+    for name in ["Book", "Film"]:
+        other.declare_known_type(store, store.sym(name))
+        other.add_to(
+            store,
+            store.sym(name),
+            selection_set_from_text(store, "{ title }"),
+        )
+    var field = Segment.field(store.sym("media"), NONE, NONE, Cond.none())
+    var both = Segment.type_condition(
+        store.type_set([store.sym("Book"), store.sym("Film")]), Cond.none()
+    )
+    var paths: List[List[Segment]] = [[field], [field, both]]
+    for segments in paths:
+        var target = _single(
+            store,
+            "Query",
+            "{ media { ... on Book { id } ... on Film { id } } }",
+        )
+        target.migrate(store, other, MergePath(segments.copy()))
+        assert_equal(
+            target.text(store),
+            "{media{...on Book{id title} ...on Film{id title}}}",
+        )
+
+
+def test_the_output_of_several_types_needs_the_type() raises:
+    var store = Store()
+    var graph = FetchGraph(OperationKind.QUERY)
+    var step = _step(store, graph, "a")
+    step.output = FetchStepSelections.new_empty()
+    for name in ["Book", "Film"]:
+        step.output.declare_known_type(store, store.sym(name))
+    var set = selection_set_from_text(store, "{ title }")
+    var field = Segment.field(store.sym("media"), NONE, NONE, Cond.none())
+    for path in [MergePath(), MergePath([field])]:
+        var message = String()
+        try:
+            step.add_output_at(store, path, MergePath(), set)
+        except e:
+            message = String(e)
+        assert_equal(
+            message,
+            "Unexpected missing definition: no type at "
+            + path.text(store)
+            + " in a step at ",
+        )
+
+
+def test_path_under_condition() raises:
+    var store = Store()
+    var selections = _single(
+        store, "Query", "{ ... on Query @include(if: $x) { media { id } } }"
+    )
+    var path = MergePath(
+        [Segment.field(store.sym("media"), NONE, NONE, Cond.none())]
+    )
+    var cond = Cond(NONE, store.sym("x"))
+    assert_equal(
+        selections.path_under_condition(store, path, cond).text(store),
+        "|[Query] @include(if: $x).media",
+    )
+    # With another condition the path stays.
+    cond = Cond(store.sym("x"), NONE)
+    assert_true(selections.path_under_condition(store, path, cond) == path)
+
+
 def test_empty_selections() raises:
     var store = Store()
     var empty = FetchStepSelections.new_empty()
@@ -204,6 +293,8 @@ def test_empty_selections() raises:
     assert_equal(len(copy.sets), 0)
     var target = _single(store, "Book", "{ id }")
     target.migrate(store, empty, MergePath())
+    target.migrate_mutation_root(store, empty)
+    assert_false(empty.response_keys_conflict_with(store, target))
     target.wrap_with_condition_for_types(
         store, Cond(store.sym("x"), NONE), List[Int]()
     )

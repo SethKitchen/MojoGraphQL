@@ -26,6 +26,7 @@ from _fixtures import (
     testing,
     union_intersection,
 )
+from _fetch_steps import path
 from _fixtures import fetch_lists
 from _plan_harness import _plan
 from gql_language.parser import parse
@@ -36,6 +37,10 @@ from gql_router.fetch_graph import (
     Conditions,
     FetchGraphBuilder,
     TypeAwareSelection,
+    _ancestor_path,
+    _only_asked_types,
+    _planned_with,
+    _takes_another_fetch,
     add_variables_to_fetch_steps,
     build_fetch_graph,
     requirements_resolve_in_place,
@@ -55,7 +60,7 @@ from gql_router.graph import (
 from gql_router.merge_path import MergePath
 from gql_router.normalize import normalize_operation, selection_set_from_text
 from gql_router.operation import VariableDefinition
-from gql_router.query_tree import PlanSpace, TreeNode
+from gql_router.query_tree import NodeContext, PlanSpace, TreeNode
 from gql_router.store import Store
 from gql_router.supergraph_state import new_supergraph_state
 from gql_router.walker import Walker, requirement_ids
@@ -369,6 +374,9 @@ def test_add_variables_skips_unknown_usages() raises:
         ),
     ]
     var fetch_graph = builder^.into_fetch_graph()
+    # An operation with no definitions gives none.
+    add_variables_to_fetch_steps(fetch_graph, List[VariableDefinition](), False)
+    assert_false(fetch_graph.steps[used].has_variable_definitions)
     add_variables_to_fetch_steps(fetch_graph, variables, True)
     assert_false(fetch_graph.steps[root].has_variable_definitions)
     assert_equal(len(fetch_graph.steps[used].variable_definitions), 1)
@@ -426,6 +434,169 @@ def test_requirements_resolve_in_place() raises:
     space.trees.append(_tree(NONE, [0]))
     space.trees.append(_tree(NONE, [1]))
     assert_false(requirements_resolve_in_place(graph, space, 2))
+
+
+def test_what_takes_another_fetch() raises:
+    var store = Store()
+    var state = new_supergraph_state(
+        store, parse(simple_interface_object.sdl())
+    )
+    var graph = build_graph(store, state)
+    for index in range(len(graph.edges)):
+        var space = PlanSpace()
+        space.trees.append(_tree(index, List[Int]()))
+        # The answer is the same for a node above it.
+        space.trees.append(_tree(NONE, List[Int]()))
+        space.trees[1].children = [0]
+        var kind = graph.edges[index].kind
+        assert_equal(
+            _takes_another_fetch(graph, space, [1]),
+            kind != EdgeKind.FIELD_MOVE
+            and kind != EdgeKind.ABSTRACT_MOVE
+            and kind != EdgeKind.SELFIE,
+        )
+        # A requirement and a context value are other fetches.
+        space.trees.append(_tree(NONE, [0]))
+        assert_true(_takes_another_fetch(graph, space, [2]))
+        space.trees[2].requirements.clear()
+        assert_false(_takes_another_fetch(graph, space, [2]))
+        space.trees[2].context = 0
+        assert_true(_takes_another_fetch(graph, space, [2]))
+    assert_true(_edge_of(graph, EdgeKind.INTERFACE_OBJECT_TYPE_MOVE) != NONE)
+
+
+def test_a_requirement_with_a_context_argument_leaves_the_fetch() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(abstract_types.sdl()))
+    var graph = build_graph(store, state)
+    var space = PlanSpace()
+    space.trees.append(_tree(NONE, List[Int]()))
+    space.trees.append(_tree(NONE, [0]))
+    space.trees[0].context = 0
+    # The node gives a value to a field below it.
+    space.node_contexts.append(NodeContext([], NONE, NONE, []))
+    assert_true(requirements_resolve_in_place(graph, space, 1))
+    # The node reads a value.
+    space.node_contexts[0].resolved = [0]
+    assert_false(requirements_resolve_in_place(graph, space, 1))
+
+
+def test_the_path_of_an_ancestor() raises:
+    var store = Store()
+    var at = path(store, ["user", "|User", "cards", "@", "owner"])
+    var texts: List[String] = ["user.|[User].cards.@", "user.|[User]", ""]
+    for index in range(len(texts)):
+        assert_equal(
+            _ancestor_path(at, index + 1).value().text(store), texts[index]
+        )
+    # A selection of its own sees only the objects below its root.
+    assert_false(_ancestor_path(at, 4))
+
+
+def test_the_keys_of_the_calls_a_requirement_starts_with() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(abstract_types.sdl()))
+    var graph = build_graph(store, state)
+    var call = _edge_of(graph, EdgeKind.ENTITY_MOVE)
+    ref edge = graph.edges[call]
+    var space = PlanSpace()
+    space.trees.append(_tree(call, List[Int]()))
+    space.trees.append(_tree(NONE, List[Int]()))
+    space.trees[1].node_index = edge.head
+    space.trees[1].children = [0]
+    var builder = FetchGraphBuilder(OperationKind.QUERY)
+    var same = TypeAwareSelection(edge.requirement_type, edge.requirements)
+    assert_equal(len(builder._jump_keys_in(store, graph, space, 1, same)), 1)
+    # The key of another type, as an interface, is not in the response.
+    var other = TypeAwareSelection(store.sym("Other"), edge.requirements)
+    assert_equal(len(builder._jump_keys_in(store, graph, space, 1, other)), 0)
+    var less = TypeAwareSelection(
+        edge.requirement_type, selection_set_from_text(store, "{ gone }")
+    )
+    assert_equal(len(builder._jump_keys_in(store, graph, space, 1, less)), 0)
+
+
+def test_what_an_entity_call_is_asked_for() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(abstract_types.sdl()))
+    var graph = build_graph(store, state)
+    var to_type = _edge_of(graph, EdgeKind.ABSTRACT_MOVE)
+    var to_typename = NONE
+    var to_field = NONE
+    for index in range(len(graph.edges)):
+        if graph.edges[index].kind == EdgeKind.FIELD_MOVE:
+            if store.name(graph.edges[index].name) == "__typename":
+                to_typename = index
+            else:
+                to_field = index
+    var edges: List[Int] = [
+        to_type,
+        to_typename,
+        to_field,
+        _edge_of(graph, EdgeKind.SELFIE),
+    ]
+    # Every object has `__typename`, so only another field asks for all types.
+    var expected: List[Int] = [1, 1, 0, 0]
+    for index in range(len(edges)):
+        var space = PlanSpace()
+        space.trees.append(_tree(to_type, List[Int]()))
+        space.trees.append(_tree(edges[index], List[Int]()))
+        space.trees.append(_tree(NONE, List[Int]()))
+        space.trees[2].children = [0, 1]
+        var types = _only_asked_types(store, graph, space, 2)
+        assert_equal(len(types), expected[index])
+
+
+def test_types_that_are_planned_with_a_type() raises:
+    var store = Store()
+    var both = path(store, ["media", "|Book|Movie"])
+    assert_equal(len(_planned_with(store, both, store.sym("Book"))), 2)
+    assert_equal(len(_planned_with(store, both, store.sym("Media"))), 0)
+    var one = path(store, ["media", "|Book"])
+    assert_equal(len(_planned_with(store, one, store.sym("Book"))), 0)
+    var none = path(store, ["media"])
+    assert_equal(len(_planned_with(store, none, store.sym("Book"))), 0)
+
+
+def test_a_batched_call_with_another_key() raises:
+    # The first choice is a call that has the type and the key, then one that
+    # has the type and takes the key, then one without the type.
+    var store = Store()
+    var builder = FetchGraphBuilder(OperationKind.QUERY)
+    var root = builder.create_noop_fetch_step(True)
+    var service = store.sym("s")
+    var always = Conditions(NONE, Cond.none())
+    var keys: List[String] = [
+        "{ id: a }",
+        "{ id: b }",
+        "{ isbn }",
+        "{ isbn }",
+        "{ id: c }",
+    ]
+    var types: List[String] = ["Book", "Book", "Book", "Movie", "Movie"]
+    var steps = List[Int]()
+    for index in range(len(keys)):
+        var type_name = store.sym(types[index])
+        var step = builder._ensure_batched_fetch_step(
+            store,
+            root,
+            service,
+            type_name,
+            path(store, ["media", "|" + types[index]]),
+            TypeAwareSelection(
+                type_name, selection_set_from_text(store, keys[index])
+            ),
+            always,
+            False,
+        )
+        _ = builder.fetch_graph.connect(root, step)
+        steps.append(step)
+    # `id` would have two values.
+    assert_true(steps[1] != steps[0])
+    # The newest call that takes the key.
+    assert_equal(steps[2], steps[1])
+    assert_equal(steps[3], steps[1])
+    assert_equal(steps[4], steps[3])
 
 
 def test_builder_reuses_a_step_for_the_same_key() raises:
