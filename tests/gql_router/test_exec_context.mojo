@@ -415,6 +415,25 @@ def test_a_rewrite_only_sets_its_own_variable() raises:
     assert_equal(String(unsafe_from_utf8=Span(groups.values[0][1])), "2")
 
 
+def test_an_alias_without_a_context_has_one_group() raises:
+    # The other alias of the batch has the context.
+    var store = Store()
+    var groups = ContextGroups(FetchContext())
+    var arena = parse_json('{"a":{"id":1},"b":{"id":2}}')
+    for name in ["a", "b"]:
+        assert_equal(
+            groups.resolve(
+                store,
+                PossibleTypes(),
+                arena,
+                arena.find(arena.root, name),
+                List[Int](),
+            ),
+            0,
+        )
+    assert_equal(len(groups.values), 1)
+
+
 def test_many_representations_use_a_dictionary() raises:
     var reps = Representations()
     for index in range(40):

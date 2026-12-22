@@ -15,6 +15,7 @@ with the upstream fetch graph as `fetch_graph.optimize` gets it: after
 
 from _fixtures import (
     abstract_types,
+    context_basic,
     mutations,
     parent_entity_call_complex,
     requires_alias_entity_interface,
@@ -60,11 +61,22 @@ from gql_router.graph import (
 from gql_router.merge_path import MergePath
 from gql_router.normalize import normalize_operation, selection_set_from_text
 from gql_router.operation import VariableDefinition
-from gql_router.query_tree import NodeContext, PlanSpace, TreeNode
+from gql_router.query_tree import (
+    ContextRequirement,
+    NodeContext,
+    PlanSpace,
+    TreeNode,
+)
 from gql_router.store import Store
 from gql_router.supergraph_state import new_supergraph_state
 from gql_router.walker import Walker, requirement_ids
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.testing import (
+    TestSuite,
+    assert_equal,
+    assert_false,
+    assert_raises,
+    assert_true,
+)
 
 
 def _build(mut store: Store, sdl: String, query: String) raises -> FetchGraph:
@@ -479,6 +491,26 @@ def test_a_requirement_with_a_context_argument_leaves_the_fetch() raises:
     # The node reads a value.
     space.node_contexts[0].resolved = [0]
     assert_false(requirements_resolve_in_place(graph, space, 1))
+
+
+def test_a_context_value_above_its_selection_is_not_there() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(context_basic.sdl()))
+    var graph = build_graph(store, state)
+    var edge = 0
+    while len(graph.edges[edge].context_arguments) == 0:
+        edge += 1
+    var space = PlanSpace()
+    space.trees.append(_tree(edge, List[Int]()))
+    space.trees[0].context = 0
+    space.node_contexts.append(NodeContext([], NONE, NONE, [0]))
+    space.context_requirements.append(ContextRequirement(0, 0, 4, 4, 0, NONE))
+    var builder = FetchGraphBuilder(OperationKind.QUERY)
+    # The value of an object that is four fields up, in a path of one field.
+    with assert_raises(contains="@fromContext on a field selected by"):
+        _ = builder._add_context_arguments(
+            store, graph, space, 0, edge, path(store, ["user"]), 0
+        )
 
 
 def test_the_path_of_an_ancestor() raises:

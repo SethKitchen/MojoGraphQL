@@ -262,17 +262,17 @@ def test_a_call_that_waits_for_one_step_in_two_ways() raises:
     var calls = _Calls(
         """
         a1
-        c1 after a1
         b1 after a1
+        c1 after a1
         """,
         OperationKind.QUERY,
     )
     for call in calls.calls:
         if call.name == "b1":
-            _ = calls.graph.connect(call.step, calls.calls[1].step)
+            _ = calls.graph.connect(call.step, calls.calls[2].step)
     assert_equal(
         _topological_order(calls.graph),
-        [calls.calls[0].step, calls.calls[2].step, calls.calls[1].step],
+        [calls.calls[0].step, calls.calls[1].step, calls.calls[2].step],
     )
 
 

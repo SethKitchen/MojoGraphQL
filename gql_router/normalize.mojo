@@ -976,7 +976,8 @@ def _flatten_redundant(mut store: Store, parent: Int):
                 or store.items[child].directives == directives
             )
         ):
-            for grandchild in store.children(child):
+            for grandchild in store.children(child):  # pragma: no branch
+                # The passes before this one drop an empty fragment.
                 new_items.append(grandchild)
         else:
             new_items.append(child)

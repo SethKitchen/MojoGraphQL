@@ -232,6 +232,26 @@ def test_a_conditional_fragment_with_only_denied_fields() raises:
     )
 
 
+def test_a_conditional_root_fragment_with_only_denied_fields() raises:
+    var router = _router(CannedTransport(record=True))
+    var variables = parse_json('{"a":true}')
+    var root = variables.root
+    var response = router.execute(
+        "query($a: Boolean!) { ... on Query @include(if: $a) { secret } }",
+        None,
+        variables^,
+        root,
+        False,
+        True,
+        anonymous(),
+    )
+    assert_equal(
+        String(unsafe_from_utf8=response^.take_body()),
+        '{"data":{"secret":null},"errors":[' + DENIED + 'secret"}}]}',
+    )
+    assert_equal(_sent(router), "")
+
+
 def test_a_request_with_only_denied_fields_sends_nothing() raises:
     var router = _router(CannedTransport(record=True))
     assert_equal(

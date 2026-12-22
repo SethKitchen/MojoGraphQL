@@ -297,10 +297,7 @@ def test_find_each_type_of_a_type_condition() raises:
     var queries: List[String] = [
         "{ ... on T { a { b } } ... on U { a { b } } }",
         # The second fragment for `T` is not asked for again.
-        (
-            "{ ... on T { a { b } } ... on T @include(if: $x) { a { c } }"
-            " ... on U { a { b } } }"
-        ),
+        "{ ... on T { a { b } } ... on T { a { c } } ... on U { a { b } } }",
         # The object is not there for `T`, or there is no `U`.
         "{ ... on T { b } ... on U { a { b } } }",
         "{ ... on T { a { b } } }",

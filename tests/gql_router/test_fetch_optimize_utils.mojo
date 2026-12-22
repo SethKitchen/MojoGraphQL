@@ -25,9 +25,15 @@ from gql_router.fetch_optimize_utils import (
     require_step,
     root_index_of,
 )
-from gql_router.fetch_step import FetchGraph, FetchStepData
+from gql_router.fetch_step import FetchGraph, FetchStepData, FetchStepFlags
 from gql_router.store import Store
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.testing import (
+    TestSuite,
+    assert_equal,
+    assert_false,
+    assert_raises,
+    assert_true,
+)
 
 
 def _error_of_pair(graph: FetchGraph, a: Int, b: Int) -> String:
@@ -314,6 +320,38 @@ def test_context_producers_merge_into_an_ancestor() raises:
         _ = graph.connect(producer_index, user_index)
         merge_context_producers(store, graph)
         assert_equal(graph.contains_step(producer_index), change > 0)
+
+
+def test_the_input_of_two_conditional_calls_is_conditional() raises:
+    for same_place in [True, False]:
+        var store = Store()
+        var graph = FetchGraph(OperationKind.QUERY)
+        var steps = List[Int]()
+        for name in ["x", "y"]:
+            var place = "a" if same_place else name
+            steps.append(
+                graph.add_step(
+                    entity_step(
+                        store,
+                        "s",
+                        path(store, [String(place)]),
+                        selections(store, ["Book"], ["{ __typename id }"]),
+                        selections(store, ["Book"], ["{ title }"]),
+                        Cond(NONE, store.sym(name)),
+                    )
+                )
+            )
+        if same_place:
+            perform_fetch_step_merge(store, steps[0], steps[1], graph, False)
+            assert_true(
+                graph.steps[steps[0]].flags.contains(
+                    FetchStepFlags.CONDITIONAL_INPUT
+                )
+            )
+            continue
+        # Calls at two places only merge as a batch.
+        with assert_raises():
+            perform_fetch_step_merge(store, steps[0], steps[1], graph, False)
 
 
 def test_a_root_source_merges_into_an_entity_call() raises:

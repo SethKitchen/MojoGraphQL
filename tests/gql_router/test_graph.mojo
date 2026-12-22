@@ -44,6 +44,7 @@ from gql_router.graph import (
     EdgeKind,
     Graph,
     NarrowedField,
+    Node,
     NodeKind,
     PlannerOverrideContext,
     ProvidedPool,
@@ -1090,6 +1091,23 @@ def test_a_narrowed_field_that_no_subgraph_lists() raises:
     )
     assert_equal(len(graph.narrowed_types(1, 2, 3)), 0)
     assert_equal(len(graph.narrowed_types(1, 4, 3)), 0)
+
+
+def test_a_field_of_a_member_resolves_with_a_reentry() raises:
+    var store = Store()
+    var ctx = PlannerOverrideContext.default()
+    var graph = Graph()
+    var book = store.sym("Book")
+    var title = store.sym("title")
+    for name in ["Media", "Book", "String"]:
+        _ = graph.add_node(
+            Node.subgraph_type(store.sym(name), store.sym("a"), False)
+        )
+    _ = graph.add_edge(0, 1, Edge(EdgeKind.ABSTRACT_MOVE, book))
+    # The type is there, and the field is not.
+    assert_false(graph.field_resolvable_for(store, 0, book, title, ctx))
+    _ = graph.add_edge(1, 2, Edge(EdgeKind.REENTRY_MOVE, title))
+    assert_true(graph.field_resolvable_for(store, 0, book, title, ctx))
 
 
 def main() raises:
