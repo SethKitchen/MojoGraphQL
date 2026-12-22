@@ -6,7 +6,7 @@
 """The cache writes of a client: each payload of an incremental request
 and each result of a subscription.
 
-Port of the parts of Apollo Client 4.3.3 `src/core/QueryInfo.ts` that the
+Port of the parts of Apollo Client 4.3.12 `src/core/QueryInfo.ts` that the
 cache needs: `markQueryResult`, `markSubscriptionResult` and
 `shouldWriteResult`, and of the result mapping of
 `QueryManager.startGraphQLSubscription` in `src/core/QueryManager.ts`.
@@ -25,8 +25,8 @@ Differences from upstream:
   `ErrorPolicy`.
 - The incremental reads of Apollo Client 4.3 are not ported:
   `cache.diff` does not prune the pending `@defer` boundaries
-  (`deferInfo`, `prunePendingDeferFragments`) or cut the pending
-  `@stream` arrays (`StreamArrayState.truncate`). A result whose
+  (`isDeferPending`, `prunePendingDeferFragments`) or cut the pending
+  `@stream` arrays (`markStreamedPendingForTruncation`). A result whose
   deferred data is pending has the data state `STREAMING` and the data of
   the read with partial data.
 - `CombinedGraphQLErrors` and the protocol errors are not error objects:
@@ -440,7 +440,7 @@ def mark_result[
     var state = DataState.COMPLETE
     if result.kind(data) == JsonKind.NULL:
         state = DataState.EMPTY
-    if request.is_streaming(query):
+    if request.is_defer_pending():
         state = DataState.STREAMING
     if skip or not should_write_result(result, error_policy):
         return MarkQueryResult(result^, state)

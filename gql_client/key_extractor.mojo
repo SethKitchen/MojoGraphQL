@@ -5,7 +5,7 @@
 
 """Key specifiers: the `keyFields` and `keyArgs` arrays of a policy.
 
-Port of Apollo Client 4.3.3 `src/cache/inmemory/key-extractor.ts`.
+Port of Apollo Client 4.3.12 `src/cache/inmemory/key-extractor.ts`.
 
 A key specifier is an array of names, in which an array after a name holds
 the names inside that name. `["title", "author", ["name"]]` names the paths

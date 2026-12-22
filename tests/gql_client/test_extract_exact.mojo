@@ -3,10 +3,10 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Byte-exact `extract` and read results, against Apollo Client 4.3.3.
+"""Byte-exact `extract` and read results, against Apollo Client 4.3.12.
 
 No upstream test file holds these scenarios. Each expected text is the
-`JSON.stringify` output of Node.js Apollo Client 4.3.3 (with graphql
+`JSON.stringify` output of Node.js Apollo Client 4.3.12 (with graphql
 16.14.2) for the same operations: the key order of every object, the
 order of the entities, the number forms and the string escapes must all
 be the same.
@@ -53,7 +53,7 @@ def test_normalizes_nested_entities() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Human:1000":{"__typename":"Human","id":"1000","name":"Luke"},"Human:1002":{"__typename":"Human","id":"1002","name":"Han"},"Droid:2001":{"__typename":"Droid","id":"2001","name":"R2-D2","friends":[{"__ref":"Human:1000"},{"__ref":"Human:1002"}]},"ROOT_QUERY":{"__typename":"Query","hero":{"__ref":"Droid:2001"}}}',
+        '{"Human:1000":{"id":"1000","__typename":"Human","name":"Luke"},"Human:1002":{"id":"1002","__typename":"Human","name":"Han"},"Droid:2001":{"id":"2001","__typename":"Droid","name":"R2-D2","friends":[{"__ref":"Human:1000"},{"__ref":"Human:1002"}]},"ROOT_QUERY":{"__typename":"Query","hero":{"__ref":"Droid:2001"}}}',
     )
     assert_read_exact(
         cache,
@@ -75,7 +75,7 @@ def test_arguments_variables_and_default_values() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Human:1000":{"__typename":"Human","id":"1000","name":"Luke"},"ROOT_QUERY":{"__typename":"Query","hero({\\"episode\\":\\"EMPIRE\\",\\"filter\\":{\\"a\\":\\"x\\",\\"b\\":[2,1]},\\"first\\":3})":{"__ref":"Human:1000"}}}',
+        '{"Human:1000":{"id":"1000","__typename":"Human","name":"Luke"},"ROOT_QUERY":{"__typename":"Query","hero({\\"episode\\":\\"EMPIRE\\",\\"filter\\":{\\"a\\":\\"x\\",\\"b\\":[2,1]},\\"first\\":3})":{"__ref":"Human:1000"}}}',
     )
 
 
@@ -94,7 +94,7 @@ def test_aliases() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Item:1":{"__typename":"Item","id":1,"name":"one"},"Item:2":{"__typename":"Item","id":2,"name":"two"},"ROOT_QUERY":{"__typename":"Query","item({\\"id\\":1})":{"__ref":"Item:1"},"item({\\"id\\":2})":{"__ref":"Item:2"}}}',
+        '{"Item:1":{"id":1,"__typename":"Item","name":"one"},"Item:2":{"id":2,"__typename":"Item","name":"two"},"ROOT_QUERY":{"__typename":"Query","item({\\"id\\":1})":{"__ref":"Item:1"},"item({\\"id\\":2})":{"__ref":"Item:2"}}}',
     )
     assert_read_exact(
         cache,
@@ -137,7 +137,7 @@ def test_arrays_with_nulls_and_nested_arrays() raises:
     )
     assert_extract_exact(
         cache,
-        '{"C:9":{"__typename":"C","id":9,"v":1.5},"N:1":{"__typename":"N","id":1,"children":[null,{"__ref":"C:9"}]},"N:2":{"__typename":"N","id":2,"children":[]},"G:x":{"__typename":"G","id":"x"},"ROOT_QUERY":{"__typename":"Query","list":[{"__ref":"N:1"},null,{"__ref":"N:2"}],"grid":[[{"__ref":"G:x"},null],[]]}}',
+        '{"C:9":{"id":9,"__typename":"C","v":1.5},"N:1":{"id":1,"__typename":"N","children":[null,{"__ref":"C:9"}]},"N:2":{"id":2,"__typename":"N","children":[]},"G:x":{"id":"x","__typename":"G"},"ROOT_QUERY":{"__typename":"Query","list":[{"__ref":"N:1"},null,{"__ref":"N:2"}],"grid":[[{"__ref":"G:x"},null],[]]}}',
     )
     assert_read_exact(
         cache,
@@ -162,7 +162,7 @@ def test_nested_key_fields() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Book:{\\"title\\":\\"B\\",\\"author\\":{\\"name\\":\\"N\\",\\"birth\\":1950}}":{"__typename":"Book","title":"B","year":1999,"author":{"__typename":"Person","name":"N","birth":1950}},"ROOT_QUERY":{"__typename":"Query","book":{"__ref":"Book:{\\"title\\":\\"B\\",\\"author\\":{\\"name\\":\\"N\\",\\"birth\\":1950}}"}}}',
+        '{"Book:{\\"title\\":\\"B\\",\\"author\\":{\\"name\\":\\"N\\",\\"birth\\":1950}}":{"title":"B","author":{"name":"N","birth":1950,"__typename":"Person"},"__typename":"Book","year":1999},"ROOT_QUERY":{"__typename":"Query","book":{"__ref":"Book:{\\"title\\":\\"B\\",\\"author\\":{\\"name\\":\\"N\\",\\"birth\\":1950}}"}}}',
     )
     var id = cache.identify(
         json(
@@ -231,7 +231,7 @@ def test_write_fragment_ids_are_extra_root_ids() raises:
     assert_equal(id, "Item:a")
     assert_extract_exact(
         cache,
-        '{"Item:2":{"__typename":"Item","name":"two"},"Item:10":{"__typename":"Item","name":"ten"},"Item:a":{"__typename":"Item","id":"a","name":"A"},"__META":{"extraRootIds":["Item:10","Item:2","Item:a"]}}',
+        '{"Item:2":{"__typename":"Item","name":"two"},"Item:10":{"__typename":"Item","name":"ten"},"Item:a":{"id":"a","__typename":"Item","name":"A"},"__META":{"extraRootIds":["Item:10","Item:2","Item:a"]}}',
     )
 
 
@@ -295,7 +295,7 @@ def test_gc_removes_unreachable_entities() raises:
     assert_equal(removed[1], "A:1")
     assert_extract_exact(
         cache,
-        '{"ROOT_QUERY":{"__typename":"Query","a":{"__ref":"A:2"}},"A:2":{"__typename":"A","id":2},"K:1":{"__typename":"K","v":1},"__META":{"extraRootIds":["K:1"]}}',
+        '{"ROOT_QUERY":{"__typename":"Query","a":{"__ref":"A:2"}},"A:2":{"id":2,"__typename":"A"},"K:1":{"__typename":"K","v":1},"__META":{"extraRootIds":["K:1"]}}',
     )
 
 
@@ -336,7 +336,7 @@ def test_modify() raises:
     assert_true(cache.modify(fields))
     assert_extract_exact(
         cache,
-        '{"I:1":{"__typename":"I","id":1},"I:2":{"__typename":"I","id":2},"ROOT_QUERY":{"__typename":"Query","count":2,"list":[{"__ref":"I:2"}]}}',
+        '{"I:1":{"id":1,"__typename":"I"},"I:2":{"id":2,"__typename":"I"},"ROOT_QUERY":{"__typename":"Query","count":2,"list":[{"__ref":"I:2"}]}}',
     )
 
 
@@ -374,7 +374,7 @@ def test_underscore_ids_and_object_ids() raises:
     )
     assert_extract_exact(
         cache,
-        '{"X:u":{"__typename":"X","_id":"u","v":true},"Y:{\\"a\\":1}":{"__typename":"Y","id":{"a":1},"_id":3},"ROOT_QUERY":{"__typename":"Query","x":{"__ref":"X:u"},"y":{"__ref":"Y:{\\"a\\":1}"}}}',
+        '{"X:u":{"_id":"u","__typename":"X","v":true},"Y:{\\"a\\":1}":{"id":{"a":1},"__typename":"Y","_id":3},"ROOT_QUERY":{"__typename":"Query","x":{"__ref":"X:u"},"y":{"__ref":"Y:{\\"a\\":1}"}}}',
     )
 
 

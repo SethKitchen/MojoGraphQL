@@ -5,7 +5,7 @@
 
 """Type policies and field policies of the normalized cache.
 
-Port of Apollo Client 4.3.3 `src/cache/inmemory/policies.ts`: the
+Port of Apollo Client 4.3.12 `src/cache/inmemory/policies.ts`: the
 `TypePolicy` and `FieldPolicy` options, `possibleTypes`, the root type
 names, the inheritance of policies from supertypes, and `fragmentMatches`.
 The parts that read the store, such as `identify`, `readField` and

@@ -3,12 +3,12 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""The InMemoryCache workloads, against Apollo Client 4.3.3.
+"""The InMemoryCache workloads, against Apollo Client 4.3.12.
 
 The workloads are the ones of `bench/baselines/js-client/bench.mjs`, on
 the fixture `client-items-1000.json`: 1000 `Item` entities, each with an
 `Author` entity and an embedded `Stats` object. Apollo Client publishes no
-runtime benchmark of its cache at 4.3.3, so these workloads are the
+runtime benchmark of its cache at 4.3.12, so these workloads are the
 project's own.
 
 - `client/write-new-items-1000`: a new cache, then `writeQuery`.

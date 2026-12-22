@@ -5,7 +5,7 @@
 
 """Reading a query from the store.
 
-Port of Apollo Client 4.3.3 `src/cache/inmemory/readFromStore.ts`
+Port of Apollo Client 4.3.12 `src/cache/inmemory/readFromStore.ts`
 (`StoreReader`): `diffQueryAgainstStore`, `execSelectionSetImpl`,
 `execSubSelectedArrayImpl`, `firstMissing`, `mergeDataState` and
 `assertSelectionSetForIdValue`, and of `MissingFieldError` of

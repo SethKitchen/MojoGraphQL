@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Smoke tests of `InMemoryCache`, against Apollo Client 4.3.3 output."""
+"""Smoke tests of `InMemoryCache`, against Apollo Client 4.3.12 output."""
 
 from gql_client.cache import InMemoryCache
 from gql_json.parser import parse as parse_json
@@ -25,7 +25,7 @@ def test_write_extract_read() raises:
     _ = cache.write_query(query, data)
     assert_equal(
         cache.extract(),
-        '{"T:1":{"__typename":"T","id":1,"name":"n"},"U:2":{"__typename":"U","id":2,"value":1.5e+21},"ROOT_QUERY":{"__typename":"Query","a({\\"b\\":{\\"y\\":[1,2],\\"z\\":2},\\"x\\":1})":{"__ref":"T:1"},"list":[{"__ref":"U:2"}],"plain":{"k":"x"}}}',
+        '{"T:1":{"id":1,"__typename":"T","name":"n"},"U:2":{"id":2,"__typename":"U","value":1.5e+21},"ROOT_QUERY":{"__typename":"Query","a({\\"b\\":{\\"y\\":[1,2],\\"z\\":2},\\"x\\":1})":{"__ref":"T:1"},"list":[{"__ref":"U:2"}],"plain":{"k":"x"}}}',
     )
     var result = cache.read_query(query)
     assert_true(Bool(result))

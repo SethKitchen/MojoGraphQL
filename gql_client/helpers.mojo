@@ -5,7 +5,7 @@
 
 """Document and store-name helpers of the normalized cache.
 
-Port of Apollo Client 4.3.3 `src/cache/inmemory/helpers.ts` and of the
+Port of Apollo Client 4.3.12 `src/cache/inmemory/helpers.ts` and of the
 pieces of `src/utilities` that the cache uses:
 
 | Function | Upstream |

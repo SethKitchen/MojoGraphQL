@@ -6,7 +6,7 @@
 """The response parsing of the HTTP link: the results of a `multipart/mixed`
 response, and the check of a JSON response.
 
-Port of Apollo Client 4.3.3 `src/link/http/parseAndCheckHttpResponse.ts`:
+Port of Apollo Client 4.3.12 `src/link/http/parseAndCheckHttpResponse.ts`:
 `readMultipartBody`, the boundary and the part checks of
 `consumeMultipartBody`, `parseJsonEncoding`, `parseResponse` and
 `parseAndCheckHttpResponse`.

@@ -6,7 +6,7 @@
 """The entity store: the normalized objects of the cache, by id, and its
 optimistic layers.
 
-Port of the data and layer parts of Apollo Client 4.3.3
+Port of the data and layer parts of Apollo Client 4.3.12
 `src/cache/inmemory/entityStore.ts`: `EntityStore`, its `Root` subclass,
 and `Layer`. An entity is a `StoreObject`: a list of `Member`s, each a
 store field name and a value of the `Values` arena.

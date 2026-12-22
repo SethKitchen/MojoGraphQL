@@ -5,7 +5,7 @@
 
 """The values of the normalized cache, kept in one arena.
 
-Apollo Client 4.3.3 keeps a `StoreValue` as a plain JavaScript value: a
+Apollo Client 4.3.12 keeps a `StoreValue` as a plain JavaScript value: a
 scalar, an array, an object, or a `Reference` object `{ __ref: id }`. This
 module keeps them as `ValueNode`s in one `Values` arena. A value is an
 `Int` index into it. `NO_VALUE` (`-1`) is the JavaScript `undefined`.
@@ -768,7 +768,9 @@ struct Values(Copyable, Movable):
         """
         return self.add_reference_to(self.ids.intern(id))
 
-    def add_reference_with(mut self, id: Int, extras: Int) -> Int:
+    def add_reference_with(
+        mut self, id: Int, extras: Int, ref_last: Bool = False
+    ) -> Int:
         """Add a `Reference` that has members besides `__ref`.
 
         Upstream `isReference` only looks at `__ref`, so an object such as
@@ -778,12 +780,18 @@ struct Values(Copyable, Movable):
         Args:
             id: The id's index in `ids`.
             extras: An `OBJECT` of the other members, or `NO_VALUE`.
+            ref_last: Whether `__ref` comes after the other members in
+                the JSON text.
 
         Returns:
             The new value.
         """
+        # The sign keeps the place of `__ref`.
+        var count = extras + 1
+        if ref_last:
+            count = -count
         self.nodes.append(
-            ValueNode(ValueKind.REFERENCE, Int32(id), Int32(extras + 1))
+            ValueNode(ValueKind.REFERENCE, Int32(id), Int32(count))
         )
         return len(self.nodes) - 1
 
@@ -797,7 +805,18 @@ struct Values(Copyable, Movable):
         Returns:
             An `OBJECT`, or `NO_VALUE` when it has none.
         """
-        return Int(self.node(value).count) - 1
+        return abs(Int(self.node(value).count)) - 1
+
+    def ref_is_last(self, value: Int) -> Bool:
+        """Tell if `__ref` comes after the other members of a `Reference`.
+
+        Args:
+            value: A `REFERENCE`.
+
+        Returns:
+            True when the JSON text ends with `__ref`.
+        """
+        return self.node(value).count < 0
 
     def add_array(mut self, items: List[Int]) -> Int:
         """Add an array.
@@ -953,7 +972,7 @@ struct Values(Copyable, Movable):
             var extras = NO_VALUE
             if len(members) > 0:
                 extras = self.add_object(members)
-            return self.add_reference_with(id, extras)
+            return self.add_reference_with(id, extras, position > 0)
         return self.add_object(members)
 
     def to_json(self, mut document: JsonDocument, value: Int) -> Int:
@@ -996,7 +1015,9 @@ struct Values(Copyable, Movable):
                 FLAG_DECODED,
                 self.ref_text(value).as_bytes(),
             )
-            document.add_member(object, "__ref", id)
+            var ref_last = self.ref_is_last(value)
+            if not ref_last:
+                document.add_member(object, "__ref", id)
             var extras = self.ref_extras(value)
             var count = self.length(extras)
             var index = 0
@@ -1007,6 +1028,8 @@ struct Values(Copyable, Movable):
                     self.to_json(document, self.member_value(extras, index)),
                 )
                 index += 1
+            if ref_last:
+                document.add_member(object, "__ref", id)
             return object
         if kind == ValueKind.ARRAY:
             var array = document.add_array()
@@ -1095,8 +1118,10 @@ struct Values(Copyable, Movable):
             writer.bool(False)
         elif kind == ValueKind.REFERENCE:
             writer.begin_object()
-            writer.key("__ref")
-            writer.string(self.ref_text(value))
+            var ref_last = self.ref_is_last(value)
+            if not ref_last:
+                writer.key("__ref")
+                writer.string(self.ref_text(value))
             var extras = self.ref_extras(value)
             var count = self.length(extras)
             var index = 0
@@ -1104,6 +1129,9 @@ struct Values(Copyable, Movable):
                 writer.key(self.names.text(self.member_name(extras, index)))
                 self.write(writer, self.member_value(extras, index), display)
                 index += 1
+            if ref_last:
+                writer.key("__ref")
+                writer.string(self.ref_text(value))
             writer.end_object()
         elif kind == ValueKind.ARRAY:
             writer.begin_array()
@@ -1321,6 +1349,13 @@ struct Values(Copyable, Movable):
             kind == ValueKind.OBJECT or kind == ValueKind.REFERENCE
         ):
             return self._merge_reference(target, source)
+        if target_kind == ValueKind.OBJECT and kind == ValueKind.REFERENCE:
+            var extras = self.ref_extras(source)
+            if extras != NO_VALUE:
+                extras = self.merge(target, extras)
+            else:
+                extras = target
+            return self.add_reference_with(self.ref_id(source), extras, True)
         if target_kind == ValueKind.ARRAY and kind == ValueKind.OBJECT:
             # `DeepMerger` adds the object's members to the array as
             # properties that are not items: no array operation and no
@@ -1395,7 +1430,7 @@ struct Values(Copyable, Movable):
             merged = self.merge(extras, incoming)
         if id == self.ref_id(target) and merged == extras:
             return target
-        return self.add_reference_with(id, merged)
+        return self.add_reference_with(id, merged, self.ref_is_last(target))
 
     def truthy(self, value: Int) -> Bool:
         """Return the JavaScript truth of a value.
@@ -1461,7 +1496,9 @@ struct Values(Copyable, Movable):
             copy = target.add_object(members)
         elif found.kind == ValueKind.REFERENCE:
             var extras = self.copy_into(target, self.ref_extras(value), moved)
-            copy = target.add_reference_with(Int(found.start), extras)
+            copy = target.add_reference_with(
+                Int(found.start), extras, self.ref_is_last(value)
+            )
         else:
             copy = target.add_text(found.kind, self.text(value).as_bytes())
         moved[value] = Int32(copy)
