@@ -5,7 +5,7 @@
 
 """Split a document into one document for each operation.
 
-Port of graphql-js 16.14.2 `utilities/separateOperations.ts`. Each new
+Port of graphql-js 16.15.0 `utilities/separateOperations.ts`. Each new
 document has one operation and the fragment definitions that it uses, also
 through other fragments, in the order of the original document.
 

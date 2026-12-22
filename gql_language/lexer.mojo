@@ -5,7 +5,7 @@
 
 """The GraphQL lexer: source bytes in, tokens out.
 
-Port of graphql-js 16.14.2 `language/lexer.ts` and
+Port of graphql-js 16.15.0 `language/lexer.ts` and
 `language/characterClasses.ts`. The error messages are the same.
 
 **Differences from graphql-js.**
@@ -679,6 +679,9 @@ struct Lexer(Movable):
     """The token before the current one."""
     var coordinates: Bool
     """Read schema coordinate tokens: no ignored characters, and `.`."""
+    var max_comments: Int
+    """The most comments the source can have; `Int.max` at first."""
+    var _comment_count: Int
     var _next: Token
     var _has_next: Bool
 
@@ -692,6 +695,8 @@ struct Lexer(Movable):
         self.token = Token(TokenKind.SOF, 0, 0)
         self.last_token = self.token
         self.coordinates = False
+        self.max_comments = Int.max
+        self._comment_count = 0
         self._next = self.token
         self._has_next = False
 
@@ -736,7 +741,7 @@ struct Lexer(Movable):
             self._has_next = True
         return self._next
 
-    def _read(self, start: Int) raises GraphQLError -> Token:
+    def _read(mut self, start: Int) raises GraphQLError -> Token:
         """Read the token that starts at or after `start`."""
         if self.coordinates:
             return self._read_coordinate(start)
@@ -763,6 +768,15 @@ struct Lexer(Movable):
                     position += 3
                     continue
             elif code == 0x23:  # #
+                self._comment_count += 1
+                if self._comment_count > self.max_comments:
+                    raise syntax_error(
+                        self.source,
+                        position,
+                        "Document contains more than "
+                        + String(self.max_comments)
+                        + " comments. Parsing aborted.",
+                    )
                 position = find_byte2(
                     Span(self.source.bytes), position + 1, length, 0x0A, 0x0D
                 )

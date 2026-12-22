@@ -928,5 +928,39 @@ def test_nodes_printed_on_their_own() raises:
     assert_equal(print_string("a\x7f"), '"a\\u007F"')
 
 
+def test_max_indent_depth() raises:
+    # Expected text from graphql-js 16.15.0 `print(ast, { maxIndentDepth })`.
+    var query = parse(
+        '{ a { b(x: 1, y: """ab\n  cd""") { c } } }\nfragment F on T { d e }'
+    )
+    assert_equal(
+        print_ast(query, 0),
+        '{ a { b(x: 1, y: """\nab\ncd\n""") { c } } }  fragment F on T { d e }',
+    )
+    assert_equal(
+        print_ast(query, 1),
+        (
+            '{\n  a { b(x: 1, y: """\n  ab\n  cd\n  """) { c } }\n}\n\n'
+            "fragment F on T {\n  d e\n}"
+        ),
+    )
+    assert_equal(print_ast(query, 3), print_ast(query))
+    # Arguments that do not fit on one line, and that have a line break.
+    var long = String("x") * 80
+    assert_equal(
+        print_ast(parse("{ a { f(a: " + long + ", b: 1) } }"), 2),
+        "{\n  a {\n    f( a: " + long + " b: 1 )\n  }\n}",
+    )
+    var sdl = parse('type T { a("d" x: Int, y: Int): Int b: Int }')
+    assert_equal(
+        print_ast(sdl, 1),
+        'type T {\n  a( "d" x: Int y: Int ): Int b: Int\n}',
+    )
+    assert_equal(
+        print_node(sdl, sdl.definitions()[0], 0),
+        'type T { a( "d" x: Int y: Int ): Int b: Int }',
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

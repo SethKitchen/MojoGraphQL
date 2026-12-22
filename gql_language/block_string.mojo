@@ -5,7 +5,7 @@
 
 """Block strings and quoted strings, as the printer writes them.
 
-Port of graphql-js 16.14.2 `language/blockString.ts` (the printing half;
+Port of graphql-js 16.15.0 `language/blockString.ts` (the printing half;
 `dedent_block_string_lines` is in `lexer`) and `language/printString.ts`.
 Lengths are UTF-16 code units, as in graphql-js.
 
