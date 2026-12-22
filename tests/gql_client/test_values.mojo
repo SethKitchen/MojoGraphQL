@@ -261,6 +261,19 @@ def test_merge_into_a_reference_keeps_the_extra_members() raises:
     var keyed = values.merge(plain, reference)
     assert_true(values.is_reference(keyed))
     assert_equal(values.stringify(keyed), '{"a":1,"__ref":"Gene:1"}')
+    var both_keyed = values.merge(
+        plain, _value(values, '{"b": 2, "__ref": "Gene:1"}')
+    )
+    assert_equal(values.stringify(both_keyed), '{"a":1,"b":2,"__ref":"Gene:1"}')
+
+
+def test_merge_an_object_into_an_array_keeps_the_array() raises:
+    # Upstream adds `name` as a property of the array, and `JSON.stringify`
+    # does not show it.
+    var values = Values()
+    var array = _value(values, '[{"name": "a"}]')
+    var merged = values.merge(array, _value(values, '{"name": ["a"]}'))
+    assert_equal(values.stringify(merged), '[{"name":"a"}]')
 
 
 def test_references_with_extra_members_round_trip() raises:

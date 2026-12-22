@@ -1098,7 +1098,8 @@ def process_selection_set(
             if identity.key_object != NO_VALUE:
                 # The key fields come first, and the incoming values win.
                 var members = cache.values.members(identity.key_object)
-                for ref member in incoming:
+                # `incoming` has `__typename`, which the id needs.
+                for ref member in incoming:  # pragma: no branch
                     _merge_member(
                         cache, members, Int(member.name), Int(member.value)
                     )
