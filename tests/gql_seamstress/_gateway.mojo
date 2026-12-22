@@ -16,6 +16,7 @@ It keeps a registry in memory, and answers as `gql_scorchql` does:
 - the publish of the name `odd` answers `200` with text that is not JSON;
 - the publish of the name `hangup` closes the connection with no answer.
 
+`/unpublished/scorchql/state` answers a subgraph with no `publishedAt`,
 `/broken/scorchql/state` answers `500`, and `/other/scorchql/state`
 answers a JSON object that is not a gateway state.
 """
@@ -86,6 +87,13 @@ struct Gateway(Handler):
     def handle(mut self, request: Request, mut response: ResponseWriter) raises:
         """Answer one request."""
         var path = String(request.path())
+        if path == "/unpublished/scorchql/state":
+            response.send(
+                Status.OK,
+                "application/json",
+                '{"subgraphs":[{"name":"a","url":"http://a/"}]}',
+            )
+            return
         if path == "/broken/scorchql/state":
             response.send(Status(500), "text/plain", "boom")
             return

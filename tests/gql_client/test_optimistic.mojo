@@ -10,14 +10,22 @@
 """
 
 from std.collections import Dict
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.testing import (
+    TestSuite,
+    assert_equal,
+    assert_false,
+    assert_raises,
+    assert_true,
+)
 from gql_client.cache import (
     DELETE,
     InMemoryCache,
     InMemoryCacheConfig,
+    KeyArgsContext,
     Modifier,
     ModifierDetails,
 )
+from gql_client.policies import FieldPolicy, KeyArgs, TypePolicy
 from gql_json.writer import stringify
 from _helpers import (
     assert_extract_exact,
@@ -237,6 +245,140 @@ def test_optimistic_evict_and_modify() raises:
             ' Berwald"}}}'
         ),
     )
+
+
+def _fails(mut cache: InMemoryCache) raises:
+    raise Error("the transaction failed")
+
+
+def _write_fragment(mut cache: InMemoryCache) raises:
+    _ = cache.write_fragment(
+        gql("fragment B on Book { title }"),
+        json('{"__typename": "Book", "title": "In a transaction"}'),
+        "Book:1",
+    )
+
+
+def _title(mut cache: InMemoryCache, optimistic: Bool) raises -> String:
+    var found = cache.read_fragment(
+        gql("fragment B on Book { title }"), "Book:1", optimistic=optimistic
+    )
+    if not found:
+        return "none"
+    ref document = found.value()
+    return document.string_value(document.find(document.root, "title"))
+
+
+def test_transactions_without_a_layer() raises:
+    var cache = InMemoryCache()
+    cache.perform_transaction(_write_fragment)
+    assert_equal(_title(cache, False), "In a transaction")
+    with assert_raises(contains="the transaction failed"):
+        cache.perform_transaction(_fails)
+    with assert_raises(contains="the transaction failed"):
+        cache.perform_transaction(_fails, String("layer"))
+    # A failed transaction does not change where the next write goes.
+    assert_equal(cache.store._in_optimistic, 0)
+    assert_false(cache.store.write_to_root)
+
+
+def test_writes_to_the_layer_outside_a_transaction() raises:
+    var cache = InMemoryCache()
+    cache.record_optimistic_transaction(_write_fragment, "a")
+    assert_equal(_title(cache, True), "In a transaction")
+    assert_equal(_title(cache, False), "none")
+    _ = cache.write_fragment(
+        gql("fragment B on Book { title }"),
+        json('{"__typename": "Book", "title": "Outside"}'),
+        "Book:1",
+        optimistic=True,
+    )
+    assert_equal(_title(cache, True), "Outside")
+    _ = cache.write_query(
+        gql("{ greeting }"), json('{"greeting": "hi"}'), optimistic=True
+    )
+    assert_true(Bool(cache.read_query(gql("{ greeting }"))))
+    assert_false(Bool(cache.read_query(gql("{ greeting }"), optimistic=False)))
+
+
+def _raises_modifier(value: Int, mut details: ModifierDetails) raises -> Int:
+    raise Error("the modifier failed")
+
+
+def _raises_key(args: Int, mut context: KeyArgsContext) raises -> String:
+    raise Error("the key function failed")
+
+
+def test_modify_and_evict_of_the_root_store() raises:
+    var config = InMemoryCacheConfig()
+    var field = FieldPolicy()
+    field.key_args = KeyArgs(_raises_key)
+    var policy = TypePolicy()
+    policy.fields["broken"] = field^
+    config.type_policies["Query"] = policy^
+    var cache = InMemoryCache(config)
+    _ = write(cache, "{ a b }", '{"a": 1, "b": 2}')
+    var mods = Dict[String, Modifier]()
+    mods["a"] = _delete_field
+    assert_true(cache.modify(mods, optimistic=False))
+    var failing = Dict[String, Modifier]()
+    failing["b"] = _raises_modifier
+    with assert_raises(contains="the modifier failed"):
+        _ = cache.modify(failing, optimistic=False)
+    with assert_raises(contains="the key function failed"):
+        _ = cache.evict(
+            field_name="broken", args=json('{"x": 1}'), optimistic=False
+        )
+    assert_false(cache.store.write_to_root)
+    assert_true(cache.evict(field_name="b", optimistic=False))
+    assert_extract_exact(cache, '{"ROOT_QUERY":{"__typename":"Query"}}')
+
+
+def _evict_root_book(mut cache: InMemoryCache) raises:
+    assert_true(cache.evict(String("Book:1")))
+    # An entity of the layer without fields, and a field that the layer
+    # removes.
+    var empty = cache.values.ids.intern("Empty:1")
+    cache.store.add(empty, [])
+    var mods = Dict[String, Modifier]()
+    mods["gone"] = _delete_field
+    assert_true(cache.modify(mods))
+
+
+def _empty_transaction(mut cache: InMemoryCache) raises:
+    pass
+
+
+def test_gc_with_entities_that_only_one_store_has() raises:
+    var cache = InMemoryCache()
+    _ = write(
+        cache,
+        "{ book { id } gone }",
+        '{"book": {"__typename": "Book", "id": 1}, "gone": 3}',
+    )
+    cache.record_optimistic_transaction(_empty_transaction, "empty")
+    cache.record_optimistic_transaction(_evict_root_book, "evict")
+    _ = cache.retain("Empty:1")
+    # The layer hides the book, and the root store still refers to it.
+    assert_equal(gc_text(cache), "[]")
+    cache.remove_optimistic("evict")
+    cache.remove_optimistic("empty")
+    assert_read(
+        cache,
+        gql("{ book { id } gone }"),
+        '{"book":{"__typename":"Book","id":1},"gone":3}',
+    )
+
+
+def test_gc_of_an_entity_that_the_root_store_lost() raises:
+    var cache = InMemoryCache()
+    cache.perform_transaction(_write_fragment)
+    cache.record_optimistic_transaction(_write_fragment, "layer")
+    assert_true(cache.evict(String("Book:1"), optimistic=False))
+    _ = cache.retain("Book:1", optimistic=True)
+    assert_equal(gc_text(cache), "[]")
+    assert_equal(_title(cache, True), "In a transaction")
+    assert_equal(_title(cache, False), "none")
 
 
 def main() raises:

@@ -733,5 +733,18 @@ def test_abort_completes_what_is_pending() raises:
     assert_equal(len(out), 0)
 
 
+def test_streams_that_complete_in_another_order() raises:
+    # The second stream has fewer items left, so it completes first. Some
+    # payloads complete nothing.
+    var server = _server(_options(), _Aborts(""))
+    var response = _with_signal(
+        server,
+        "{ a: testStrings @stream b: testStrings @stream(initialCount: 2) }",
+    )
+    var body = body_of(server, response)
+    var second = body.find('"completed":[{"id":"1"').value()
+    assert_true(second < body.find('"completed":[{"id":"0"').value(), body)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

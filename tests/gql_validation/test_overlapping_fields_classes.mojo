@@ -874,5 +874,20 @@ def test_equal_fields_with_an_unknown_parent() raises:
     )
 
 
+def test_selections_of_a_scalar() raises:
+    # The parent type of `b` is `String` when the `a` fields are compared,
+    # and no type when the rule visits a selection set of `a`.
+    expect_valid_with_schema(
+        schema_of(SDL),
+        ValidationRule.OVERLAPPING_FIELDS_CAN_BE_MERGED,
+        "{"
+        + " a: hello {" * 1
+        + " b { c }" * 20
+        + " }"
+        + " a: hello { b { c } }" * 20
+        + " }",
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

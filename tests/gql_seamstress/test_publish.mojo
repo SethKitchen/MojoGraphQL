@@ -19,7 +19,7 @@ from gql_seamstress.cli import run_seamstress
 from gql_seamstress.publish import PublishedEntry, _messages, _refused
 from gql_seamstress.publish import gateway_base, read_schema
 from gql_seamstress.publish import read_state, registry_token, subgraph_table
-from gql_seamstress.publish import utc_time
+from gql_seamstress.publish import subgraph_list, utc_time
 from std.testing import TestSuite, assert_equal, assert_false, assert_raises
 from std.testing import assert_true
 
@@ -280,6 +280,11 @@ def test_other_answers() raises:
     # A second name does not match the subgraph that the gateway has.
     publish[4] = "second"
     assert_true("'second' was created" in _run(publish)[1])
+    # A subgraph from the configuration file has no time.
+    assert_equal(
+        subgraph_list(gateway + "/unpublished").members,
+        '"subgraphs":[{"name":"a","url":"http://a/","updated_at":null}]',
+    )
     # An answer that is not JSON has no change and no revision.
     publish[4] = "odd"
     assert_true("'odd' subgraph was NOT updated" in _run(publish)[1])

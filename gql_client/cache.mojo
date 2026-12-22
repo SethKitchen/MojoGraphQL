@@ -1732,13 +1732,14 @@ struct InMemoryCache(Movable):
             return False
         var store_name = field_name
         var exact = False
-        if field_name.byte_length() > 0 and args:
-            exact = True
-            ref arguments = args.value()
-            var value = self.values.from_json(arguments, arguments.root)
-            var empty = Document()
-            var reference = self.values.add_reference_to(slot)
-            try:
+        var evicted: Bool
+        try:
+            if field_name.byte_length() > 0 and args:
+                exact = True
+                ref arguments = args.value()
+                var value = self.values.from_json(arguments, arguments.root)
+                var empty = Document()
+                var reference = self.values.add_reference_to(slot)
                 store_name = self.store_field_name(
                     self.typename_of(reference),
                     field_name,
@@ -1748,11 +1749,6 @@ struct InMemoryCache(Movable):
                     value,
                     True,
                 )
-            except e:
-                self.store.write_to_root = saved
-                raise e^
-        var evicted: Bool
-        try:
             evicted = self._modify(
                 target,
                 Dict[String, Modifier](),

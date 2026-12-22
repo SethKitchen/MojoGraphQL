@@ -82,6 +82,7 @@ def test_accepts_media_type() raises:
     assert_true(accepts_media_type("a/b, Multipart/Mixed; x=1", MIXED))
     assert_false(accepts_media_type("multipart/mixed; q=0", MIXED))
     assert_false(accepts_media_type("*/*, multipart/*", MIXED))
+    assert_false(accepts_media_type("", MIXED))
 
 
 def test_search_from_request_url() raises:
@@ -108,6 +109,7 @@ def test_search_from_request_url() raises:
         "http://a[b]/",
         "http://[::1/",
         "http://[::1]x/",
+        "http://[::1]./",
         "http://[::1]:x/",
         "http://[::1/x]?y",
         "http://[:80/",

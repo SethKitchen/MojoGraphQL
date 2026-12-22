@@ -235,6 +235,7 @@ def test_client_diagnostics_keeps_each_message_on_one_line() raises:
     var errors = List[GraphQLError]()
     errors.append(GraphQLError("a\nb\rc"))
     assert_equal(client_diagnostics(errors), "a b c")
+    assert_equal(client_diagnostics([GraphQLError("")]), "")
 
 
 def _execute(

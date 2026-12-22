@@ -136,6 +136,28 @@ def test_primitive_variable_gets_flat_annotated_schema() raises:
     )
 
 
+def test_no_annotations() raises:
+    var headers = _headers([])
+    assert_equal(len(headers.variables()), 0)
+    # An operation in the map with no annotation is as one that is not in it.
+    var raw = RawOperation("query GetWorkflow { workflow }", None)
+    var by_operation = Dict[String, ParamHeaders]()
+    by_operation["GetWorkflow"] = headers^
+    var operation = Operation.from_raw(
+        raw^,
+        build_schema(_SCHEMA),
+        CustomScalarMap.parse(_SCALARS),
+        MutationMode.NONE,
+        False,
+        False,
+        False,
+        Dict[String, AnnotationOverrides](),
+        Dict[String, String](),
+        by_operation,
+    )
+    assert_true(Bool(operation))
+
+
 def test_nullable_variable_stays_optional() raises:
     var operation = _operation("$v: String, $id: ID!")
     ref input = operation.tool.input_schema

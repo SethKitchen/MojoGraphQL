@@ -12,10 +12,12 @@ and checks the `Error:` lines.
 """
 
 from gql_compiler.validate_common import (
+    describe_value,
     VariablePositionKind,
     float_is_finite,
     int_fits_i32,
 )
+from gql_language.ast import Kind
 from gql_compiler.validation import parse_mixed_validate
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -186,6 +188,11 @@ def test_object_values() raises:
         _errors("{ a(e: {b: 1}) }"),
         "Error: expected value of type E, found an input object\n",
     )
+
+
+def test_describe_a_variable() raises:
+    # The callers check a variable before they describe a value.
+    assert_equal(String(describe_value(Kind.VARIABLE)), "a variable")
 
 
 def test_number_helpers() raises:
