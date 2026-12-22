@@ -94,7 +94,7 @@ upstream = ["Apollo Client 4.3.3 (ae0dfce) src/link/http/parseAndCheckHttpRespon
 [packages.gql_composition]
 summary = "Apollo Federation composition: validation of subgraphs"
 depends = ["gql_language"]
-upstream = ["Hive Federation Composition v0.27.0 6272ad8 (MIT); federation v2.10 to v2.15 checks from the public Apollo GraphOS page Federation versions"]
+upstream = ["Hive Federation Composition v0.30.0 (npm @theguild/federation-composition 0.30.0, MIT); @cacheTag composition and the federation v2.15 checks from the public Apollo GraphOS page Federation versions"]
 
 [packages.gql_mcp]
 summary = "Model Context Protocol server: GraphQL operations as tools, introspect, search, execute and validate"
@@ -105,7 +105,7 @@ upstream = ["Apollo MCP Server 2.0.0 (04e4e6e) crates/apollo-mcp-server/src: ope
 summary = "Apollo Federation subgraphs: buildSubgraphSchema, printSubgraphSchema and entity resolution"
 depends = ["gql_language", "gql_schema", "gql_execution", "gql_json"]
 test_depends = ["gql_server", "gql_stream"]
-upstream = ["@apollo/subgraph 2.14.4 (b95c124) subgraph-js/src: buildSubgraphSchema.ts, printSubgraphSchema.ts, types.ts, schema-helper/buildSchemaFromSDL.ts (MIT); the Apollo Federation subgraph specification and federation/v2.x specifications; Hive Federation Composition v0.27.0 (MIT) as the reference for the federation-internals behavior"]
+upstream = ["@apollo/subgraph 2.17.1 (npm package, apollographql/subgraph-js) src: buildSubgraphSchema.ts, printSubgraphSchema.ts, resolvers.ts, link.ts, specs.ts, errors.ts, types.ts (MIT); @graphql-tools/utils 12.1.0 (npm package) src: print-schema-with-directives.ts, get-directives.ts, getDirectiveExtensions.ts, astFromValue.ts, astFromValueUntyped.ts (MIT)"]
 
 [packages.gql_router]
 summary = "Hive Router: the query planner, the executor, the request pipeline and an HTTP server"

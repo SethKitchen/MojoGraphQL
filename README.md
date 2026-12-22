@@ -182,8 +182,8 @@ The command writes one precompiled `dist/<package>.mojoc` file for the package a
 | `gql_http3` | Done | `gql_quic`, `gql_https2`; OpenSSL 3.5 at run time | hyperium/h3; RFC 9114, RFC 9204 |
 | `gql_server` | Done | `gql_validation`, `gql_execution`, `gql_http`, `gql_stream` | Apollo Server 5.5.1 |
 | `gql_server_ws` | Done | `gql_server`, `gql_ws_execution` | Apollo Server 5.5.1 subscriptions with graphql-ws |
-| `gql_subgraph` | Done | `gql_execution` | `@apollo/subgraph` 2.14.4 |
-| `gql_composition` | Done | `gql_language` | Hive Federation Composition v0.27.0 |
+| `gql_subgraph` | Done | `gql_execution` | `@apollo/subgraph` 2.17.1 |
+| `gql_composition` | Done | `gql_language` | Hive Federation Composition v0.30.0 |
 | `gql_router` | Done | `gql_language`, `gql_json`, `gql_http`, `gql_validation` | Hive Router `1a29df9` query planner, executor and pipeline |
 | `gql_router_stream` | Done | `gql_router`, `gql_ws`, `gql_stream` | Hive Router `1a29df9` subscriptions; streamed `@defer` |
 | `gql_client` | Done | `gql_language`, `gql_json` | Apollo Client 4.3.3 `src/cache`, `src/incremental` |
