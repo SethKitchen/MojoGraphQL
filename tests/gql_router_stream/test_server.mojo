@@ -258,14 +258,15 @@ def test_a_quiet_stream_gets_heartbeats_until_the_client_leaves() raises:
     var text = _receive(server, sys, fd, ":\n\n\r\n")
     assert_true(text.endswith("\r\n\r\n3\r\n:\n\n\r\n"), text)
     assert_equal(server.handler.streams(), 1)
-    # Incremental delivery has no heartbeat: a quiet stream sends nothing.
+    # Incremental delivery has no heartbeat: a quiet stream sends only its
+    # open delimiter.
     var quiet = _connect(sys, server.port)
     _send(sys, quiet, _post(SUBSCRIBE, "multipart/mixed"))
     var head = _receive(server, sys, quiet, "\r\n\r\n")
     for _ in range(50):
         _ = server.poll(2)
         _recv_some(sys, quiet, head)
-    assert_true(head.endswith("\r\n\r\n"), head)
+    assert_true(head.endswith("\r\n\r\n3\r\n---\r\n"), head)
     assert_equal(server.handler.streams(), 2)
     sys.close(quiet)
     # The client goes away: the server closes the held response.

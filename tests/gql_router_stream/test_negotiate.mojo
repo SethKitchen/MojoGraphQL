@@ -386,7 +386,8 @@ def test_response_mode() raises:
     assert_true(SingleContentType.JSON.is_valid())
     assert_false(SingleContentType(2).is_valid())
     assert_true(StreamContentType.SSE.is_valid())
-    assert_false(StreamContentType(3).is_valid())
+    assert_true(StreamContentType.INCREMENTAL_DELIVERY_LEGACY.is_valid())
+    assert_false(StreamContentType(5).is_valid())
 
 
 def main() raises:
