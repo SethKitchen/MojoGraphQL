@@ -5,7 +5,7 @@
 
 """Variable values, argument values and directive values of an operation.
 
-Port of graphql-js 16.14.2 `execution/values.ts`: `getVariableValues`,
+Port of graphql-js 16.15.0 `execution/values.ts`: `getVariableValues`,
 `getArgumentValues` and `getDirectiveValues`, with the same messages,
 locations and order of errors.
 
@@ -62,6 +62,7 @@ def get_variable_values(
     mut values: Values,
     inputs: Int,
     max_errors: Int = DEFAULT_MAX_ERRORS,
+    hide_suggestions: Bool = False,
 ) raises -> CoercedVariables:
     """Coerce the variable values of an operation, as graphql-js
     `getVariableValues`.
@@ -73,6 +74,7 @@ def get_variable_values(
         values: The arena of the inputs, where the result goes too.
         inputs: An object of raw variable values, or `UNDEFINED` for none.
         max_errors: How many errors to keep before coercion stops.
+        hide_suggestions: Whether the messages leave out `Did you mean`.
 
     Returns:
         The coerced values, in the order of the variable definitions; or
@@ -86,7 +88,14 @@ def get_variable_values(
     var definition = document.child(operation, Role.VARIABLE_DEFINITION)
     while definition != NO_NODE:
         _coerce_variable(
-            schema, document, definition, values, inputs, coerced, errors
+            schema,
+            document,
+            definition,
+            values,
+            inputs,
+            coerced,
+            errors,
+            hide_suggestions,
         )
         definition = document.next_with_role(definition)
     if len(errors) == 0:
@@ -110,6 +119,7 @@ def _coerce_variable(
     inputs: Int,
     coerced: Int,
     mut errors: List[GraphQLError],
+    hide_suggestions: Bool,
 ) raises:
     """Coerce one variable, as the loop body of graphql-js
     `coerceVariableValues`."""
@@ -172,7 +182,9 @@ def _coerce_variable(
         )
         return
     var problems = List[CoercionError]()
-    var value = coerce_input_value_with(schema, values, member, type, problems)
+    var value = coerce_input_value_with(
+        schema, values, member, type, problems, hide_suggestions
+    )
     for ref problem in problems:
         var prefix = (
             'Variable "$'

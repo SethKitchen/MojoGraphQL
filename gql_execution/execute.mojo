@@ -5,7 +5,7 @@
 
 """Execute a GraphQL operation against a schema, with resolvers.
 
-Port of graphql-js 16.14.2 `execution/execute.ts`: `execute`,
+Port of graphql-js 16.15.0 `execution/execute.ts`: `execute`,
 `executeSync`, `buildExecutionContext`, `executeOperation`,
 `executeFields`, `executeField`, `completeValue` and its list, leaf,
 abstract and object cases, `defaultFieldResolver`, `defaultTypeResolver`
@@ -63,7 +63,7 @@ the same order, and the same errors with their locations and paths.
 - A meta field and an introspection field always use their own resolver.
   An introspection type used by a schema field, with a source that is not
   an introspection handle, uses the default field resolver.
-- Incremental delivery adds graphql-js v17.0.2: with
+- Incremental delivery adds graphql-js v17.1.0: with
   `IncrementalState.enabled`, the executor runs `incremental_fields`, the
   port of `executeCollectedRootFields` and `executeCollectedSubfields`,
   and completes a list with `@stream` as 17 `completeIterableValue` does.
@@ -458,15 +458,18 @@ struct ExecutionArgs(Movable):
     """The graphql-js `options.maxCoercionErrors`."""
     var assume_valid_schema: Bool
     """Skip `assertValidSchema`, for a schema that is known to be valid."""
+    var hide_suggestions: Bool
+    """Leave `Did you mean` out of the errors of the variable values: the
+    graphql-js `hideSuggestions`."""
     var field_timing: Bool
     """Record a `FieldTiming` for each resolved field, for the Apollo
     Server `willResolveField` hook."""
     var abort_signal: Optional[AbortSignal]
-    """The graphql-js v17.0.2 `abortSignal`, for
+    """The graphql-js v17.1.0 `abortSignal`, for
     `experimental_execute_incrementally`. `execute` does not read it, as
     graphql-js 16 has none."""
     var enable_early_execution: Bool
-    """The graphql-js v17.0.2 `enableEarlyExecution`, for
+    """The graphql-js v17.1.0 `enableEarlyExecution`, for
     `experimental_execute_incrementally`: execute the deferred fragments of
     the initial result before the initial result returns."""
 
@@ -482,6 +485,7 @@ struct ExecutionArgs(Movable):
         self.resolvers = Resolvers()
         self.max_coercion_errors = DEFAULT_MAX_ERRORS
         self.assume_valid_schema = False
+        self.hide_suggestions = False
         self.field_timing = False
 
 
@@ -711,6 +715,7 @@ struct _Executor[
     var field_timing: Bool
     var field_timings: List[FieldTiming]
     var sync_only: Bool
+    var hide_suggestions: Bool
     var saw_async: Bool
     # The records of incremental delivery; `inc.enabled` is False for
     # `execute`.
@@ -752,6 +757,7 @@ struct _Executor[
         self.field_timing = False
         self.field_timings = List[FieldTiming]()
         self.sync_only = False
+        self.hide_suggestions = False
         self.saw_async = False
         self.inc = IncrementalState()
         self._bind(schema, resolvers)
@@ -2373,6 +2379,7 @@ struct _Executor[
             self.values,
             inputs,
             max_errors,
+            self.hide_suggestions,
         )
         if len(coerced.errors) > 0:
             var data = JsonDocument()
@@ -2571,6 +2578,7 @@ def _execute_with_resolvers(
     var executor = _Executor(schema, document, resolvers, values^)
     executor.custom_default = resolvers.has_default_field
     executor.field_timing = args.field_timing
+    executor.hide_suggestions = args.hide_suggestions
     executor.sync_only = sync_only
     var result: ExecutionResult
     try:
@@ -2643,6 +2651,7 @@ def resolve_source_event(
     var values = Values(capacity=0)
     swap(values, args.values)
     var executor = _Executor(schema, document, resolvers, values^)
+    executor.hide_suggestions = args.hide_suggestions
     var value = UNDEFINED
     var early: Optional[ExecutionResult]
     try:

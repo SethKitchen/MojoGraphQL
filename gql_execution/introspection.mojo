@@ -5,7 +5,7 @@
 
 """The introspection query, and the introspection result of a schema.
 
-Port of graphql-js 16.14.2 `utilities/getIntrospectionQuery.ts` and
+Port of graphql-js 16.15.0 `utilities/getIntrospectionQuery.ts` and
 `utilities/introspectionFromSchema.ts`. `get_introspection_query` is
 re-exported from `gql_schema.introspection`, and
 `introspection_from_schema` executes the query with `gql_execution.execute`.

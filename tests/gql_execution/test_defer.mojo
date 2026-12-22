@@ -1049,5 +1049,165 @@ def test_filters_deferred_payloads_when_a_list_item_returned_by_an_async_iterab(
     )
 
 
+# --- the changes of graphql-js v17.1.0 ----------------------------------------
+
+comptime _SHARED_SDL = """
+type T { id: ID s: String n: String! o: T p: T! l: [T] x: String! }
+type Query { t: T u: T! }
+"""
+
+
+def test_a_fragment_under_two_defers_is_in_both() raises:
+    """A fragment that two `@defer` directives spread is in both groups."""
+    expect(
+        build_schema(_SHARED_SDL),
+        (
+            '{ t { ...F @defer(label: "a") ...F @defer(label: "b") } } fragment'
+            " F on T { id s }"
+        ),
+        '{"t":{"id":1,"s":"s"}}',
+        [
+            '{"data":{"t":{}},"pending":[{"id":"0","path":["t"],"label":"a"},{"id":"1","path":["t"],"label":"b"}],"hasNext":true}',
+            '{"hasNext":false,"incremental":[{"id":"0","data":{"id":"1","s":"s"}}],"completed":[{"id":"0"},{"id":"1"}]}',
+        ],
+    )
+
+
+def test_a_fragment_under_one_defer_is_collected_once() raises:
+    """A second visit of a fragment under the same `@defer` adds nothing."""
+    expect(
+        build_schema(_SHARED_SDL),
+        (
+            "{ t { ...G ...H } } fragment G on T { ...F @defer } fragment H on"
+            " T { ...G id } fragment F on T { s }"
+        ),
+        '{"t":{"id":1,"s":"s"}}',
+        [
+            '{"data":{"t":{"id":"1"}},"pending":[{"id":"0","path":["t"]}],"hasNext":true}',
+            '{"hasNext":false,"incremental":[{"id":"0","data":{"s":"s"}}],"completed":[{"id":"0"}]}',
+        ],
+    )
+
+
+def test_a_spread_with_no_defer_after_a_deferred_spread() raises:
+    """A spread with no `@defer` removes the deferred group."""
+    expect(
+        build_schema(_SHARED_SDL),
+        "{ t { ...F @defer ...F } } fragment F on T { id }",
+        '{"t":{"id":1}}',
+        [
+            '{"data":{"t":{"id":"1"}}}',
+        ],
+    )
+
+
+def test_a_spread_with_no_defer_before_a_deferred_spread() raises:
+    """A deferred spread after a spread with no `@defer` adds nothing."""
+    expect(
+        build_schema(_SHARED_SDL),
+        "{ t { ...F ...F @defer } } fragment F on T { id }",
+        '{"t":{"id":1}}',
+        [
+            '{"data":{"t":{"id":"1"}}}',
+        ],
+    )
+
+
+def test_a_failed_task_completes_each_released_group() raises:
+    """A failed task that two released groups share fails both."""
+    expect(
+        build_schema(_SHARED_SDL),
+        (
+            '{ t { ... @defer(label: "a") { s n } ... @defer(label: "b") { s n'
+            " id } } }"
+        ),
+        '{"t":{"id":1,"s":"s","n":null}}',
+        [
+            '{"data":{"t":{}},"pending":[{"id":"0","path":["t"],"label":"a"},{"id":"1","path":["t"],"label":"b"}],"hasNext":true}',
+            (
+                '{"hasNext":false,"completed":[{"id":"0","errors":[{"message":"Cannot'
+                " return null for non-nullable field"
+                ' T.n.","locations":[{"line":1,"column":34},{"line":1,"column":65}],"path":["t","n"]}]},{"id":"1","errors":[{"message":"Cannot'
+                " return null for non-nullable field"
+                ' T.n.","locations":[{"line":1,"column":34},{"line":1,"column":65}],"path":["t","n"]}]}]}'
+            ),
+        ],
+    )
+
+
+def test_a_child_group_shares_a_failed_field() raises:
+    """A nullable field that fails in a parent group is not in its child."""
+    expect(
+        build_schema(_SHARED_SDL),
+        (
+            '{ t { ... @defer(label: "a") { o { n } ... @defer(label: "b") { o'
+            " { n } id } } } }"
+        ),
+        '{"t":{"id":1,"o":{"n":null}}}',
+        [
+            '{"data":{"t":{}},"pending":[{"id":"0","path":["t"],"label":"a"}],"hasNext":true}',
+            (
+                '{"hasNext":false,"pending":[{"id":"1","path":["t"],"label":"b"}],"incremental":[{"id":"0","data":{"o":null},"errors":[{"message":"Cannot'
+                " return null for non-nullable field"
+                ' T.n.","locations":[{"line":1,"column":36},{"line":1,"column":69}],"path":["t","o","n"]}]},{"id":"1","data":{"id":"1"}}],"completed":[{"id":"0"},{"id":"1"}]}'
+            ),
+        ],
+    )
+
+
+def test_a_failed_task_fails_a_later_group_when_it_starts() raises:
+    """A child group fails after its parent releases it, not before."""
+    expect(
+        build_schema(_SHARED_SDL),
+        (
+            '{ t { ... @defer(label: "a") { n } ... @defer(label: "b") { s ...'
+            ' @defer(label: "c") { n } } } }'
+        ),
+        '{"t":{"s":"s","n":null}}',
+        [
+            '{"data":{"t":{}},"pending":[{"id":"0","path":["t"],"label":"a"},{"id":"1","path":["t"],"label":"b"}],"hasNext":true}',
+            (
+                '{"hasNext":false,"pending":[{"id":"2","path":["t"],"label":"c"}],"incremental":[{"id":"1","data":{"s":"s"}}],"completed":[{"id":"0","errors":[{"message":"Cannot'
+                " return null for non-nullable field"
+                ' T.n.","locations":[{"line":1,"column":32},{"line":1,"column":88}],"path":["t","n"]}]},{"id":"1"},{"id":"2","errors":[{"message":"Cannot'
+                " return null for non-nullable field"
+                ' T.n.","locations":[{"line":1,"column":32},{"line":1,"column":88}],"path":["t","n"]}]}]}'
+            ),
+        ],
+    )
+
+
+def test_an_empty_group_gives_its_child() raises:
+    """A group with no field of its own is not announced; its child is."""
+    expect(
+        build_schema(_SHARED_SDL),
+        (
+            '{ t { ... @defer(label: "a") { s ... @defer(label: "b") { s ...'
+            ' @defer(label: "c") { id } } } } }'
+        ),
+        '{"t":{"id":1,"s":"s"}}',
+        [
+            '{"data":{"t":{}},"pending":[{"id":"0","path":["t"],"label":"a"}],"hasNext":true}',
+            '{"hasNext":false,"pending":[{"id":"1","path":["t"],"label":"c"}],"incremental":[{"id":"0","data":{"s":"s"}},{"id":"1","data":{"id":"1"}}],"completed":[{"id":"0"},{"id":"1"}]}',
+        ],
+    )
+
+
+def test_a_child_whose_fields_are_in_another_group() raises:
+    """A child group with only fields of a released group is not announced."""
+    expect(
+        build_schema(_SHARED_SDL),
+        (
+            '{ t { ... @defer(label: "a") { s } ... @defer(label: "b") { id ...'
+            ' @defer(label: "c") { s } } } }'
+        ),
+        '{"t":{"id":1,"s":"s"}}',
+        [
+            '{"data":{"t":{}},"pending":[{"id":"0","path":["t"],"label":"a"},{"id":"1","path":["t"],"label":"b"}],"hasNext":true}',
+            '{"hasNext":false,"incremental":[{"id":"0","data":{"s":"s"}},{"id":"1","data":{"id":"1"}}],"completed":[{"id":"0"},{"id":"1"}]}',
+        ],
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

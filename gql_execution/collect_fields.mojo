@@ -5,7 +5,7 @@
 
 """The fields of a selection set, grouped by response key.
 
-Port of graphql-js 16.14.2 `execution/collectFields.ts`: `collectFields`
+Port of graphql-js 16.15.0 `execution/collectFields.ts`: `collectFields`
 and `collectSubfields`, with `@skip` and `@include`, fragment spreads and
 inline fragments, and the type conditions.
 
@@ -17,11 +17,11 @@ collector, so the executor can memoize `collectSubfields` on a type and a
 group, as graphql-js memoizes it on a type and a field node array.
 
 **Incremental delivery.** With `defer_enabled`, the collector also ports
-the `@defer` part of graphql-js v17.0.2 `collectFields.ts`: each
+the `@defer` part of graphql-js v17.1.0 `collectFields.ts`: each
 field node has a `DeferUsage`, or none, in `node_defers`; each plan has
 the new defer usages of its selection set in `plan_defers`; and a
-fragment spread that was visited as deferred is visited again when it is
-not deferred. `collect_subfields` starts each field node's selection set
+fragment is visited once for each `@defer` that it is under, until it is
+visited with no `@defer`. `collect_subfields` starts each field node's selection set
 with the node's defer usage, as upstream passes `fieldDetail.deferUsage`.
 The `@defer` arguments are read with the upstream definition,
 `@defer(if: Boolean! = true, label: String)`, so a schema does not need
@@ -55,6 +55,8 @@ struct DeferUsage(Copyable, Movable):
     """The `label` argument, when it is a string."""
     var parent: Int32
     """The defer usage that holds this fragment, or `NO_DEFER`."""
+    var directive_node: Int32
+    """The `@defer` node."""
 
 
 def directive_argument(
@@ -178,7 +180,7 @@ struct FieldCollector(Movable):
     var _links: List[Int32]
     var _link_defers: List[Int32]
     var _visited: List[String]
-    var _visited_deferred: List[Bool]
+    var _visited_directives: List[Int32]
     var _defer: Int32
     var _new_defers_start: Int
 
@@ -208,7 +210,7 @@ struct FieldCollector(Movable):
         self._links = List[Int32](capacity=32)
         self._link_defers = List[Int32]()
         self._visited = List[String]()
-        self._visited_deferred = List[Bool]()
+        self._visited_directives = List[Int32]()
         self._defer = NO_DEFER
         self._new_defers_start = 0
         var definition = document.child(document.root, Role.DEFINITION)
@@ -386,7 +388,7 @@ struct FieldCollector(Movable):
         self._links.clear()
         self._link_defers.clear()
         self._visited.clear()
-        self._visited_deferred.clear()
+        self._visited_directives.clear()
         self._new_defers_start = len(self.defer_list)
 
     def _finish(mut self) -> Int:
@@ -557,7 +559,9 @@ struct FieldCollector(Movable):
         var label: Optional[String] = None
         if values.kind(label_value) == ValueKind.STRING:
             label = String(values.string(label_value))
-        self.defer_usages.append(DeferUsage(label, self._defer))
+        self.defer_usages.append(
+            DeferUsage(label, self._defer, Int32(directive))
+        )
         return Int32(len(self.defer_usages) - 1)
 
     def _spread_deferred(
@@ -570,8 +574,9 @@ struct FieldCollector(Movable):
         spread: Int,
     ) raises GraphQLError:
         """Collect the fields of a fragment spread as graphql-js 17 does:
-        a deferred spread is visited once; a spread that is not deferred
-        is visited again after a deferred visit."""
+        once for each `@defer` directive that applies, its own or the one
+        around it, and not after a visit with no `@defer`. `_visited` and
+        `_visited_directives` hold the pairs that were visited."""
         var name = String(document.name(spread))
         var fragment = self.fragments.get(name, NO_NODE)
         if fragment == NO_NODE or not _condition_matches(
@@ -581,28 +586,22 @@ struct FieldCollector(Movable):
         var usage = self._defer_usage(
             schema, document, values, variables, spread
         )
-        var seen = -1
-        var index = 0
-        while index < len(self._visited):
-            if self._visited[index] == name:
-                seen = index
-            index += 1
         var outer = self._defer
-        if usage == NO_DEFER:
-            if seen >= 0 and not self._visited_deferred[seen]:
+        var current = outer if usage == NO_DEFER else usage
+        var directive = Int32(NO_NODE)
+        if current != NO_DEFER:
+            directive = self.defer_usages[Int(current)].directive_node
+        for index in range(len(self._visited)):
+            var seen = self._visited_directives[index]
+            if self._visited[index] == name and (
+                seen == Int32(NO_NODE) or seen == directive
+            ):
                 return
-            if seen >= 0:
-                self._visited_deferred[seen] = False
-            else:
-                self._visited.append(name)
-                self._visited_deferred.append(False)
-        else:
-            if seen >= 0:
-                return
-            self._visited.append(name)
-            self._visited_deferred.append(True)
+        self._visited.append(name)
+        self._visited_directives.append(directive)
+        if usage != NO_DEFER:
             self.defer_list.append(usage)
-            self._defer = usage
+        self._defer = current
         self._collect_more(
             schema,
             document,

@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Execution
 
-`gql_execution` runs a GraphQL operation against a schema and gives the result as JSON. It is a port of graphql-js 16.14.2 `src/execution`, `subscribe` included, `src/type/introspection.ts`, `getIntrospectionQuery`, `introspectionFromSchema` and `buildClientSchema`. Incremental delivery, `@defer` and `@stream`, is a port of graphql-js 17.0.2 (`71606d73`). It needs `gql_language`, `gql_schema`, `gql_json` and `gql_stream`.
+`gql_execution` runs a GraphQL operation against a schema and gives the result as JSON. It is a port of graphql-js 16.15.0 `src/execution`, `subscribe` included, `src/type/introspection.ts`, `getIntrospectionQuery`, `introspectionFromSchema` and `buildClientSchema`. Incremental delivery, `@defer` and `@stream`, is a port of graphql-js 17.0.2 (`71606d73`). It needs `gql_language`, `gql_schema`, `gql_json` and `gql_stream`.
 
 ```mojo
 from gql_execution.execute import ExecutionArgs, ResolveInfo, execute
@@ -38,7 +38,7 @@ Execution does not validate the document. Validate it first with `gql_validation
 | `execute(schema, document)` | `executeSync({ schema, document })` | `ExecutionResult` |
 | `execute_sync(schema, document, args)` | `executeSync(args)` | `ExecutionResult` |
 | `subscribe(schema, document, args)` | `subscribe(args)` | `Subscription` |
-| `experimental_execute_incrementally(schema, document, args)` | `experimentalExecuteIncrementally(args)` (17.0.2) | `ExperimentalIncrementalExecutionResults` |
+| `experimental_execute_incrementally(schema, document, args)` | `experimentalExecuteIncrementally(args)` (17.1.0) | `ExperimentalIncrementalExecutionResults` |
 | `create_source_event_stream(schema, document, args)` | `createSourceEventStream(args)` | `SourceEventStream` |
 | `get_variable_values(schema, document, operation, values, inputs, max_errors)` | `getVariableValues` | `CoercedVariables` |
 | `get_argument_values(schema, owner, definition, document, node, values, variables)` | `getArgumentValues` | An object of `Values` |
@@ -106,6 +106,7 @@ A type resolver returns the name of the object type as a string value. A resolve
 | `resolvers` | `resolve`, `resolveType`, `isTypeOf`, `fieldResolver`, `typeResolver` | No resolvers |
 | `max_coercion_errors` | `options.maxCoercionErrors` | 50 |
 | `assume_valid_schema` | A schema built with `assumeValid` | False |
+| `hide_suggestions` | `hideSuggestions`: leave `Did you mean` out of the errors of the variable values | False |
 | `field_timing` | The Apollo Server `willResolveField` hook | False |
 
 The arena stays in `args.values` after execution. A resolver can change values there, as a mutation resolver changes its data.
@@ -165,7 +166,7 @@ The execution of an event uses the arena of the subscription. The values of the 
 
 ## Incremental delivery
 
-`gql_execution.incremental` executes an operation with `@defer` and `@stream`. It is a port of graphql-js 17.0.2 `experimentalExecuteIncrementally`, with its `IncrementalExecutor`, `IncrementalPublisher`, `WorkQueue` and `buildExecutionPlan`. The payloads have the JSON of graphql-js 17 and of the incremental delivery RFC: `pending`, `incremental`, `completed` and `hasNext`.
+`gql_execution.incremental` executes an operation with `@defer` and `@stream`. It is a port of graphql-js 17.1.0 `experimentalExecuteIncrementally`, with its `IncrementalExecutor`, `IncrementalPublisher`, `WorkQueue` and `buildExecutionPlan`. The payloads have the JSON of graphql-js 17 and of the incremental delivery RFC: `pending`, `incremental`, `completed` and `hasNext`.
 
 ```mojo
 from gql_execution.execute import ExecutionArgs
@@ -228,7 +229,7 @@ graphql-js gives the work of one turn of its event loop as one payload. Executio
 - An item that fails a stream ends the batch of the stream. The failure comes in the next tick, after the items before it.
 - A tick with no event gives no payload. A poll returns `PENDING` when only event streams remain and no item is ready. Each event stream keeps the waker.
 
-With resolvers that do not return promises, graphql-js 17 gives the same payloads. The tests compare each payload with graphql-js 17.0.2.
+With resolvers that do not return promises, graphql-js 17 gives the same payloads. The tests compare each payload with graphql-js 17.1.0.
 
 ### Abort and early execution
 
@@ -296,7 +297,7 @@ These things differ from graphql-js `buildClientSchema`:
 - graphql-js `CollectedErrors` drops an error under a response path that is already `null`. Only a promise that settles late can cause that, so this port has no such step.
 - An error of execution has no source excerpt, so `String(error)` gives only the message. The JSON of a response has no excerpt in graphql-js either.
 - A default value that is not valid for its type gives a field error when execution uses it. graphql-js `buildSchema` coerces each default value when it builds the schema, and it can raise there.
-- Incremental delivery is a port of graphql-js 17.0.2, not of 16.14.2, because graphql-js 16 has no `@defer` and no `@stream`. `execute` ignores both directives, as graphql-js 16 does.
+- Incremental delivery is a port of graphql-js 17.1.0, not of 16.15.0, because graphql-js 16 has no `@defer` and no `@stream`. `execute` ignores both directives, as graphql-js 16 does.
 - `experimental_execute_incrementally` returns at once, and the subsequent results are a pull-based `EventStream`, not an `AsyncGenerator`. `close()` is `return()`. There is no `throw()`.
 - A deferred fragment executes when it is released, or before the initial result returns with `enable_early_execution`. A nested fragment executes in the tick that releases it, with or without the flag.
 - Execution reads the abort signal before the root fields and at each poll, not during a tick. An abort cannot stop a resolver, because the resolvers are synchronous. The reason is a message, not any value.
@@ -304,17 +305,18 @@ These things differ from graphql-js `buildClientSchema`:
 - A list item of `@stream` that comes from an event stream, and is not ready before `initialCount`, starts the stream early. graphql-js waits for it.
 - The arena of an incremental execution stays with the `SubsequentResultStream` until the stream is dropped, because the deferred fields read it.
 - `field_timing` records no timing in an incremental execution.
+- A stream can be inside another stream or a deferred group. Then the events of one tick can have another order than in graphql-js, or be in the next payload. The data, the errors and the ids are the same.
 - `field_timing` is an addition for the inline trace plugin of `gql_server`. When it is set, execution records a `FieldTiming` for each resolved field in `ExecutionResult.field_timings`. A timing has the path, the field name, the type, the parent type and the times of the resolver. The fields are those that Apollo Server wraps: the fields of the object types whose names do not start with `__`. Meta fields and introspection fields have no timing. When `field_timing` is False, execution does not record anything.
 
 ## Tests
 
 The tests are in `tests/gql_execution/`. They port the graphql-js tests of `src/execution/__tests__`, `subscribe-test.ts` included, `src/type/__tests__/introspection-test.ts`, `getIntrospectionQuery-test.ts`, `introspectionFromSchema-test.ts`, `buildClientSchema-test.ts`, `coerceInputValue-test.ts`, `valueFromAST-test.ts` and `valueFromASTUntyped-test.ts`. Each module docstring lists the upstream cases that are not ported, and why.
 
-`test_defer.mojo` and `test_stream.mojo` port graphql-js 17.0.2 `src/execution/incremental/__tests__/defer-test.ts` and `stream-test.ts`. `test_incremental_streams.mojo` tests the rules of `IncrementalPublisher.ts` and `WorkQueue.ts`, the event streams and the API. Each case uses a synchronous root value. A promise becomes its value, and an async iterable becomes an event stream. A resolver that throws becomes a property that `throwing_resolver` raises.
+`test_defer.mojo` and `test_stream.mojo` port graphql-js 17.0.2 `src/execution/incremental/__tests__/defer-test.ts` and `stream-test.ts`. The last cases of `test_defer.mojo` check what 17.1.0 changed. `test_incremental_streams.mojo` tests the rules of `IncrementalPublisher.ts` and `WorkQueue.ts`, the event streams and the API. Each case uses a synchronous root value. A promise becomes its value, and an async iterable becomes an event stream. A resolver that throws becomes a property that `throwing_resolver` raises.
 
 `test_incremental_cancel.mojo` ports the upstream cases of the abort signal, `return()` and early execution. Its `ProbeStream` counts the polls and the closes, as the upstream spies on `next()` and `return()`.
 
-The expected payloads are the output of graphql-js 17.0.2, run in Node.js on the same root value. The module docstrings list the upstream cases that are not ported, and why.
+The expected payloads are the output of graphql-js 17.1.0, run in Node.js on the same root value. The module docstrings list the upstream cases that are not ported, and why.
 
 Many expected results come from graphql-js 16.14.2 itself, run in Node.js with the same SDL, document and values. That includes each upstream execution of `variables-test.ts` and `introspection-test.ts`, and the serialization of more than 400 values.
 
@@ -328,7 +330,7 @@ Many expected results come from graphql-js 16.14.2 itself, run in Node.js with t
 
 `bench/gql_execution/subscribe.mojo` runs `stream/subscribe-publish-100`. It subscribes to an operation, then publishes 100 events to a `PubSub` and reads the 100 responses. The baseline in `bench/baselines/js-stream` runs graphql-js `subscribe` with a graphql-subscriptions `PubSub` in Node.js.
 
-`bench/gql_execution/incremental.mojo` runs two workloads of incremental delivery. The baseline in `bench/baselines/js-incremental` runs graphql-js 17.0.2 `experimentalExecuteIncrementally` in Node.js with the same workload:
+`bench/gql_execution/incremental.mojo` runs two workloads of incremental delivery. The baseline in `bench/baselines/js-incremental` runs graphql-js 17.1.0 `experimentalExecuteIncrementally` in Node.js with the same workload:
 
 - `incremental/defer-100` executes `{ friends { id ... @defer { name } } }` on a list of 100 objects, and reads each payload.
 - `incremental/stream-1000` executes `{ friends @stream(initialCount: 10) { id name } }` on a list of 1000 objects, and reads each payload.
