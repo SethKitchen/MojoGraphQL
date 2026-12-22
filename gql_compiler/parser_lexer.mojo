@@ -803,7 +803,8 @@ struct Cursor(Movable):
         if self.pending:
             self.pending = False
             self.pos = self.offset
-        if self.pos == self.index and self.pos < self.length:
+        # Each token ends where the next one starts: `pos` is `index` here.
+        if self.pos < self.length:
             var fast = self.fast(data)
             if fast.kind.is_valid():
                 return fast

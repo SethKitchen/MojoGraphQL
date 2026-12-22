@@ -370,5 +370,16 @@ def test_gc_with_entities_that_only_one_store_has() raises:
     )
 
 
+def test_gc_of_an_entity_that_the_root_store_lost() raises:
+    var cache = InMemoryCache()
+    cache.perform_transaction(_write_fragment)
+    cache.record_optimistic_transaction(_write_fragment, "layer")
+    assert_true(cache.evict(String("Book:1"), optimistic=False))
+    _ = cache.retain("Book:1", optimistic=True)
+    assert_equal(gc_text(cache), "[]")
+    assert_equal(_title(cache, True), "In a transaction")
+    assert_equal(_title(cache, False), "none")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
