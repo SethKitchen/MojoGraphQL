@@ -49,6 +49,8 @@ The fastest round is the time with the least noise from the machine. Each progra
 
 `tools/bench.mojo` builds each `bench/<package>/*.mojo` in release mode, and runs it from the repository root. Then it builds and runs each baseline, one at a time, from its own directory. No two programs run at the same time.
 
+The tool does all of this three times, and keeps the fastest time of each program. The passes are far apart. So a slow minute of the machine does not decide a comparison. The rule is the same for Mojo and for each baseline.
+
 ## Fixtures
 
 All implementations read the same bytes. The fixtures are in `bench/fixtures/`, and its `README.md` gives the origin of each file.
