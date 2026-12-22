@@ -413,7 +413,8 @@ def runs(
     """
     if len(run_if) == 0:
         return True
-    for group in run_if:
+    for group in run_if:  # pragma: no branch
+        # The list is not empty.
         var holds = True
         for name in group.include_if:
             holds = holds and variables.variable_equals_true(store.name(name))
@@ -439,7 +440,8 @@ def _root_response_keys(
         elif kind == ItemKind.FRAGMENT:
             _root_response_keys(store, document, item, keys)
         else:
-            for fragment in document.fragments:
+            for fragment in document.fragments:  # pragma: no branch
+                # A spread is of one of the fragments.
                 if fragment.name == store.items[item].name:
                     _root_response_keys(
                         store, document, fragment.selection_set, keys
@@ -451,7 +453,8 @@ def _mutation_fetch(plan: QueryPlan, node: Int) -> Int:
     """Return the fetch of a wave that runs mutation fields, or `NONE`."""
     ref found = plan.nodes[node]
     if found.kind == PlanNodeKind.PARALLEL:
-        for child in found.nodes:
+        for child in found.nodes:  # pragma: no branch
+            # A parallel node has children.
             var fetch = _mutation_fetch(plan, child)
             if fetch != NONE:
                 return fetch
@@ -1047,8 +1050,10 @@ def _group_body(
     and `values` hold the variables of each group."""
     var raw_names = List[String]()
     var raw_values = List[List[UInt8]]()
-    for group in range(len(names)):
-        for index in range(len(names[group])):
+    for group in range(len(names)):  # pragma: no branch
+        # A request has at least one group.
+        for index in range(len(names[group])):  # pragma: no branch
+            # Each group has its representations.
             var name = names[group][index]
             if len(names) == 1:
                 raw_names.append(store.name(name))
@@ -1099,7 +1104,8 @@ def _prepare_flatten_groups(
         var names = List[List[Int]]()
         var values = List[List[List[UInt8]]]()
         var counts = List[Int]()
-        for group in chunk:
+        for group in chunk:  # pragma: no branch
+            # A chunk has at least one group.
             var own = fetch.context.variables.copy()
             var own_values = entities.groups.values[group].copy()
             own.append(store.find_sym("representations"))
@@ -1141,10 +1147,12 @@ def _prepare_batch_groups(
     ref template = batch.operation.context_template
     var waves = List[Int]()
     var last = 0
-    for entities in prepared:
+    for entities in prepared:  # pragma: no branch
+        # A batch has at least one alias.
         last = max(last, len(entities.groups.values))
     for wave in range(last):
-        for entities in prepared:
+        for entities in prepared:  # pragma: no branch
+            # A batch has at least one alias.
             if entities.count(wave) > 0:
                 waves.append(wave)
                 break
@@ -1161,7 +1169,8 @@ def _prepare_batch_groups(
         )
         var names = List[List[Int]]()
         var values = List[List[List[UInt8]]]()
-        for wave in chunk:
+        for wave in chunk:  # pragma: no branch
+            # A chunk has at least one group.
             var own = List[Int]()
             var own_values = List[List[UInt8]]()
             _batch_wave_variables(store, batch, prepared, wave, own, own_values)
@@ -1178,10 +1187,12 @@ def _prepare_batch_groups(
             values,
             job,
         )
-        for at in range(len(prepared)):
+        for at in range(len(prepared)):  # pragma: no branch
+            # A batch has at least one alias.
             var state = AliasState(at)
             var counts = List[Int]()
-            for wave in chunk:
+            for wave in chunk:  # pragma: no branch
+                # A chunk has at least one group.
                 counts.append(prepared[at].count(wave))
                 state.count += prepared[at].count(wave)
             for path in range(len(prepared[at].path_groups)):
@@ -1208,7 +1219,8 @@ def _batch_wave_variables(
     """Collect the variables of one wave of a batch. An alias with fewer
     groups sends no representations, but the operation still declares its
     context variables: they get the values of its first group, or null."""
-    for at in range(len(prepared)):
+    for at in range(len(prepared)):  # pragma: no branch
+        # A batch has at least one alias.
         ref alias = batch.aliases[at]
         ref groups = prepared[at].groups
         for index in range(len(alias.context.variables)):
@@ -1221,8 +1233,6 @@ def _batch_wave_variables(
             else:
                 var group = wave if wave < len(groups.values) else 0
                 values.append(groups.values[group][index].copy())
-        if alias.representations_variable_name in names:
-            continue
         names.append(alias.representations_variable_name)
         if wave < len(groups.values):
             values.append(groups.representations[wave].array())
@@ -1247,7 +1257,8 @@ def _prepare_batch(
     var key_index = keys.index_of(subgraph)
     if has_context(batch):
         var prepared = List[ContextEntities]()
-        for alias in batch.aliases:
+        for alias in batch.aliases:  # pragma: no branch
+            # A batch has at least one alias.
             var entities = ContextEntities(alias.context)
             # An alias that is off has no entity.
             var paths = alias.merge_paths.copy()

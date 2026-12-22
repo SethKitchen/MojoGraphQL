@@ -169,6 +169,38 @@ def test_several_top_level_fields_and_aliases() raises:
     )
 
 
+def test_a_directive_on_a_top_level_field() raises:
+    _check(
+        (
+            "query($r:[_Any!]!, $c:Int, $c_x:Int){_entities("
+            "representations: $r) @include(if: $c) {...on T{x}}}"
+        ),
+        ["r"],
+        (
+            "query($c:Int, $c_x:Int, $r_0:[_Any!]!, $r_1:[_Any!]!)"
+            "{_entities_0:_entities(representations: $r_0) @include(if: $c)"
+            " {...on T{x}} _entities_1:_entities(representations: $r_1)"
+            " @include(if: $c) {...on T{x}}}"
+        ),
+    )
+
+
+def test_names_that_only_start_like_a_copy() raises:
+    var store = Store()
+    # `$cat` and `$c_x` are not copies of `$c`.
+    var template = _compile(
+        store,
+        "query($c:Int, $cat:Int, $c_x:Int){_entities(a: $c, b: $cat){x}}",
+        ["c"],
+    )
+    assert_equal(template.max_groups, 100)
+    assert_equal(template.response_key("_entities_7")[1], 7)
+    # A character that sorts before the digits.
+    assert_equal(template.response_key("_entities_-7")[1], NONE)
+    # The empty template has no fields.
+    assert_equal(ContextAliasTemplate().response_key("_entities_7")[0], NONE)
+
+
 def _rewrite(name: String, mut store: Store) -> FetchRewrite:
     """Make a rewrite that copies a field to a variable."""
     return FetchRewrite(

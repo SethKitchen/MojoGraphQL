@@ -72,7 +72,8 @@ def _groups(document: Document, value: Int) -> List[List[String]]:
     if document.count(value, Role.LIST_ITEM) == 0:
         out.append(List[String]())
         return out^
-    for item in document.children(value, Role.LIST_ITEM):
+    for item in document.children(value, Role.LIST_ITEM):  # pragma: no branch
+        # The list has at least one item.
         var group = List[String]()
         var valid = True
         if document.kind(item) == Kind.LIST:
@@ -175,7 +176,8 @@ struct AuthRules(Copyable, Movable):
             The rules.
         """
         var out = AuthRules()
-        for definition in document.definitions():
+        for definition in document.definitions():  # pragma: no branch
+            # A document always has a definition.
             var kind = document.kind(definition)
             if not (kind.is_type_definition() or kind.is_type_extension()):
                 continue

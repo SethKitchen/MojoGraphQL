@@ -97,7 +97,8 @@ def _has_complete_key(
     """Return True if the representation got every field of one key from the
     entity. A key field can be below an internal alias, with a field of the
     client below its name, so the fields of the entity do not count."""
-    for key in type_keys:
+    for key in type_keys:  # pragma: no branch
+        # An entity type has a key.
         var complete = True
         for field in key:
             var is_found = False
@@ -109,15 +110,6 @@ def _has_complete_key(
                 complete = False
                 break
         if complete:
-            return True
-    return False
-
-
-def _has_empty_key(type_keys: List[List[String]]) -> Bool:
-    """Return True if one key is `__typename` alone, so that `__typename` is
-    enough for the subgraph to find the entity."""
-    for key in type_keys:
-        if len(key) == 0:
             return True
     return False
 
@@ -365,16 +357,8 @@ struct _Requires[
             object_first
             and not applied.missing_field
             and type_node != NO_NODE
-            and (
-                nested
-                or (
-                    applied.typename
-                    and (
-                        not keys_known
-                        or _has_empty_key(self.keys[].keys[key_index])
-                    )
-                )
-            )
+            # With a known key and no field, the key is `__typename` alone.
+            and (nested or applied.typename)
         ):
             _write_response_key(parent_first, response_key, has_key, buffer)
             buffer.append(UInt8(ord("{")))

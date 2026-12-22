@@ -211,7 +211,8 @@ struct ContextAliasTemplate(Copyable, Movable):
         if max_groups < 2:
             return out^
         var names = List[String]()
-        for variable in group_variables:
+        for variable in group_variables:  # pragma: no branch
+            # The representations are one of them.
             names.append(store.name(variable))
         var tokens = _tokens(document)
         var at = _cut_variables(out, document, tokens, names)
@@ -233,17 +234,20 @@ struct ContextAliasTemplate(Copyable, Movable):
             The operation text.
         """
         var out = self.head.copy()
-        for group in range(groups):
+        for group in range(groups):  # pragma: no branch
+            # A request has at least one group.
             if group > 0:
                 out += ", "
             self.variables.write(out, "_" + String(group))
         out += "){"
-        for group in range(groups):
+        for group in range(groups):  # pragma: no branch
+            # A request has at least one group.
             if group > 0:
                 out += " "
             self.fields.write(out, "_" + String(group))
         out += "}"
-        for group in range(groups):
+        for group in range(groups):  # pragma: no branch
+            # A request has at least one group.
             self.fragments.write(out, "_" + String(group))
         return out^
 
@@ -294,7 +298,8 @@ def _group_number(name: StringSpan, start: Int) -> Int:
     ):
         return NONE
     var number = 0
-    for at in range(start + 1, len(bytes)):
+    for at in range(start + 1, len(bytes)):  # pragma: no branch
+        # There are at least two bytes.
         if bytes[at] < UInt8(ord("0")) or bytes[at] > UInt8(ord("9")):
             return NONE
         number = number * 10 + Int(bytes[at] - UInt8(ord("0")))
@@ -346,7 +351,8 @@ def _cut_variables(
             out.variables.mark()
             out.variables.text += document[byte=name_end:end]
             continue
-        for group_name in names:
+        for group_name in names:  # pragma: no branch
+            # The representations are one of them.
             if (
                 name.startswith(group_name)
                 and _group_number(name, group_name.byte_length()) != NONE
@@ -413,7 +419,8 @@ def _cut_fragments(
         return
     var copied = tokens[start - 1].end
     var depth = 0
-    for at in range(start, len(tokens)):
+    for at in range(start, len(tokens)):  # pragma: no branch
+        # There is a token after the operation.
         ref token = tokens[at]
         if _is(document, token, "{"):
             depth += 1
@@ -451,9 +458,7 @@ def _mark_reference(
     var is_reference = False
     if _is(document, tokens[at - 1], "$"):
         is_reference = String(name) in names
-    elif _is(document, tokens[at - 1], ".") and _is(
-        document, tokens[at - 2], "."
-    ):
+    elif _is(document, tokens[at - 1], "."):
         is_reference = name != "on"
     if not is_reference:
         return copied

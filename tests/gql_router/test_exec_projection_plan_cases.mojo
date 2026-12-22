@@ -180,12 +180,14 @@ type ItemB implements Item
 
 interface Lonely @join__type(graph: LOCAL) {
   id: ID!
+  next: Lonely
 }
 
 interface Sub implements Lonely
   @join__type(graph: LOCAL)
   @join__implements(graph: LOCAL, interface: "Lonely") {
   id: ID!
+  next: Sub
 }
 
 interface Empty @join__type(graph: LOCAL) {
@@ -500,6 +502,33 @@ def test_interface_without_object_types_drops_ambiguous_fields() raises:
         """lonely: {
   conditions: FieldType(OneOf(Lonely, Sub))
   selections:
+}""",
+    )
+
+
+def test_two_scopes_without_object_types() raises:
+    assert_equal(
+        _plan(
+            _VARIABLES
+            + "{ lonely { ... on Lonely @include(if: $y) { id }"
+            + " ... on Lonely @include(if: $z) { next { ... on Lonely"
+            + " @include(if: $y) { id } } } } }"
+        ),
+        """lonely: {
+  conditions: FieldType(OneOf(Lonely, Sub))
+  selections:
+    id: {
+      type guard: OneOf(Lonely, Sub)
+      conditions: Include(if: $y)
+    }
+    next: {
+      type guard: OneOf(Lonely, Sub)
+      conditions: (Include(if: $z) AND FieldType(OneOf(Lonely, Sub)))
+      selections:
+        id: {
+          conditions: (Include(if: $z) AND Include(if: $y))
+        }
+    }
 }""",
     )
 

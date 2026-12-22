@@ -667,6 +667,19 @@ def test_hand_built_operations() raises:
     )
 
 
+def test_an_interface_that_is_not_there_is_left_out() raises:
+    var schema = parse("type Query implements Gone { x: Int }")
+    var store = Store()
+    var root = store.new_set()
+    var schema_field = _field(store, root, "__schema")
+    var query_type = _field(store, schema_field, "queryType")
+    _ = _field(store, _field(store, query_type, "interfaces"), "name")
+    assert_equal(
+        _resolve(store, schema, OperationKind.QUERY, root),
+        '{"__schema":{"queryType":{"interfaces":[]}}}',
+    )
+
+
 def test_missing_query_type_is_null() raises:
     var schema = parse("type M { x: Int }")
     var store = Store()

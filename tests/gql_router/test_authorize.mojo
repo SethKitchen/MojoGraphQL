@@ -8,6 +8,7 @@ pipeline. Hive Router has no ported suite for the pipeline step; the cases
 follow `apply_authorization_to_operation`."""
 
 from _auth_supergraph import auth_sdl
+from gql_json.parser import parse as parse_json
 from gql_json.value import NO_NODE, JsonDocument
 from gql_language.parser import parse
 from gql_router.authorization import UserAuth
@@ -135,6 +136,17 @@ def test_what_a_request_cannot_see() raises:
     var policy_only = denied_elements(rules, anonymous(), False)
     assert_equal(policy_only.signature, "Query.audited")
     assert_true(DeniedElements().is_empty())
+    # Rules on types only, and on fields only.
+    var types = AuthRules.from_supergraph(
+        parse("type Query { a: T } type T @authenticated { id: ID }")
+    )
+    assert_equal(denied_elements(types, anonymous(), True).signature, "type T")
+    var fields = AuthRules.from_supergraph(
+        parse("type Query { a: Int @authenticated }")
+    )
+    assert_equal(
+        denied_elements(fields, anonymous(), True).signature, "Query.a"
+    )
 
 
 def test_an_anonymous_request_gets_null_and_an_error() raises:
@@ -192,6 +204,34 @@ def test_a_denied_type_and_an_empty_selection_set() raises:
     )
 
 
+def test_a_conditional_fragment_with_only_denied_fields() raises:
+    var transport = CannedTransport(record=True)
+    transport.add(
+        "accounts",
+        "query($a:Boolean!){me{...on User @include(if: $a){__typename}}}",
+        '{"data":{"me":{"__typename":"User"}}}',
+    )
+    var router = _router(transport^)
+    var variables = parse_json('{"a":true}')
+    var root = variables.root
+    var response = router.execute(
+        (
+            "query($a: Boolean!) { me { ... on User @include(if: $a) {"
+            " card { number } } } }"
+        ),
+        None,
+        variables^,
+        root,
+        False,
+        True,
+        anonymous(),
+    )
+    assert_equal(
+        String(unsafe_from_utf8=response^.take_body()),
+        '{"data":{"me":{"card":null}},"errors":[' + DENIED + 'me.card"}}]}',
+    )
+
+
 def test_a_request_with_only_denied_fields_sends_nothing() raises:
     var router = _router(CannedTransport(record=True))
     assert_equal(
@@ -202,6 +242,12 @@ def test_a_request_with_only_denied_fields_sends_nothing() raises:
         + DENIED
         + 'admin"}}]}',
     )
+    assert_equal(_sent(router), "")
+
+
+def test_a_request_that_selects_nothing() raises:
+    var router = _router(CannedTransport(record=True))
+    assert_equal(_run(router, "{ secret @skip(if: true) }"), '{"data":{}}')
     assert_equal(_sent(router), "")
 
 

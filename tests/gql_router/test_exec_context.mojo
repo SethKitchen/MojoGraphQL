@@ -29,7 +29,9 @@ from gql_router.fetch_step import (
     FetchRewrite,
     QueryPlannerOptions,
 )
-from gql_router.graphql_error import ErrorSegmentKind
+from gql_router.exec_variables import CoerceVariablesPayload
+from gql_router.graphql_error import ErrorSegmentKind, GraphQLError
+from gql_router.plan_conditions import ConditionGroup
 from gql_router.pipeline import Router, RouterSchema
 from gql_router.schema_metadata import PossibleTypes
 from gql_router.store import Store
@@ -239,6 +241,82 @@ def test_a_batch_with_an_alias_that_has_no_entity() raises:
     )
 
 
+def test_a_batch_with_no_entity_sends_no_request() raises:
+    var run = _run(TWO, [_two(List[String](), List[String]())])
+    assert_equal(len(run.asked), 1)
+    assert_equal(run.body, '{"data":{"users":[],"secondUsers":[]}}')
+
+
+def test_a_transaction_without_its_key_has_no_entity() raises:
+    # The currency makes a group, but nothing goes in it.
+    var run = _run(
+        QUERY,
+        [
+            '{"data":{"users":[{"__typename":"User","currency":"USD","txs":['
+            + '{"__typename":"Transaction"}]}]}}'
+        ],
+    )
+    assert_equal(len(run.asked), 1)
+    assert_equal(run.body, '{"data":{"users":[{"txs":[{"amount":null}]}]}}')
+
+
+def _run_changed(shared: Bool) raises -> Run:
+    """Run `TWO` with a changed plan. The first alias has the context variable
+    of the second one, or it has no context and `$on` is not true."""
+    var router = Router(
+        RouterSchema(context_basic.sdl()),
+        Script(
+            [
+                _two(["EUR"], ["USD"]),
+                '{"data":{"_e0":[{"amount":3}],"_e1":[{"amount":1}]}}',
+            ]
+        ),
+    )
+    _ = router.execute(TWO, None, JsonDocument(), NO_NODE, False, True)
+    router.executor.transport.asked.clear()
+    router.executor.transport.at = 0
+    ref plan = router.slots[0].plan
+    ref batch = plan.batches[plan.nodes[plan.nodes[plan.node].nodes[1]].fetch]
+    if shared:
+        batch.aliases[0].context = batch.aliases[1].context.copy()
+    else:
+        batch.aliases[0].context = FetchContext()
+        var group = ConditionGroup()
+        _ = group.add(
+            router.schema.planner.store,
+            NONE,
+            router.schema.planner.store.sym("on"),
+        )
+        batch.aliases[0].run_if = [group^]
+    var output = router.executor.execute(
+        router.schema.planner.store,
+        plan,
+        router.schema.metadata,
+        router.schema.keys,
+        CoerceVariablesPayload(),
+        router.slots[0].projection,
+        router.slots[0].root_type_name,
+        JsonDocument(),
+        NO_NODE,
+        List[GraphQLError](),
+    )
+    return Run(
+        router.executor.transport.asked.copy(),
+        String(unsafe_from_utf8=output^.take_body()),
+    )
+
+
+def test_aliases_with_one_variable_or_none() raises:
+    var shared = _run_changed(True)
+    assert_equal(_variables(shared.asked[1]).count('"__context_0"'), 1)
+    var alone = _run_changed(False)
+    assert_equal(
+        _variables(alone.asked[1]),
+        '"variables":{"__batch_reps_0":[],"__context_0":"EUR",'
+        + '"__batch_reps_1":[{"__typename":"Transaction","id":"1"}]}}',
+    )
+
+
 def _key(mut store: Store, name: String) -> FetchNodePathSegment:
     return FetchNodePathSegment(True, store.sym(name), NONE)
 
@@ -277,6 +355,64 @@ def test_the_value_of_a_context() raises:
         String(unsafe_from_utf8=Span(groups.values[0][0])), "[1,null,null]"
     )
     assert_equal(String(unsafe_from_utf8=Span(groups.values[1][0])), "null")
+
+
+def _context(
+    store: Store, var path: List[FetchNodePathSegment]
+) -> FetchContext:
+    """Return a context with one variable and one path."""
+    var context = FetchContext()
+    context.variables.append(0)
+    context.rewrites.append(FetchRewrite(False, path^, 0))
+    return context^
+
+
+def test_a_context_path_can_have_a_type_or_only_parents() raises:
+    var store = Store()
+    var user = store.type_set([store.sym("User")])
+    var arena = parse_json(
+        '{"a":{"__typename":"User","x":1},"b":{"__typename":"Org","x":2},'
+        + '"c":{"x":3}}'
+    )
+    var types = PossibleTypes()
+    # The path starts at the entity itself.
+    var typed = ContextGroups(
+        _context(
+            store, [FetchNodePathSegment(False, NONE, user), _key(store, "x")]
+        )
+    )
+    var none = List[Int]()
+    for name in ["a", "b", "c"]:
+        _ = typed.resolve(
+            store, types, arena, arena.find(arena.root, name), none
+        )
+    assert_equal(len(typed.values), 2)
+    assert_equal(String(unsafe_from_utf8=Span(typed.values[0][0])), "1")
+    assert_equal(String(unsafe_from_utf8=Span(typed.values[1][0])), "null")
+    # The parent itself.
+    var whole = ContextGroups(_context(store, [FetchNodePathSegment.parent()]))
+    _ = whole.resolve(
+        store, types, arena, arena.root, [arena.find(arena.root, "c")]
+    )
+    assert_equal(String(unsafe_from_utf8=Span(whole.values[0][0])), '{"x":3}')
+
+
+def test_a_rewrite_only_sets_its_own_variable() raises:
+    var store = Store()
+    var context = FetchContext()
+    for name in ["x", "y"]:
+        context.variables.append(store.sym("v_" + name))
+        context.rewrites.append(
+            FetchRewrite(False, [_key(store, name)], store.sym("v_" + name))
+        )
+    var arena = parse_json('{"x":1,"y":2}')
+    var groups = ContextGroups(context)
+    var none = List[Int]()
+    assert_equal(
+        groups.resolve(store, PossibleTypes(), arena, arena.root, none), 0
+    )
+    assert_equal(String(unsafe_from_utf8=Span(groups.values[0][0])), "1")
+    assert_equal(String(unsafe_from_utf8=Span(groups.values[0][1])), "2")
 
 
 def test_many_representations_use_a_dictionary() raises:
@@ -328,6 +464,12 @@ def test_the_groups_of_a_response_are_joined() raises:
         ),
         '{"_entities":[{"a":1},null,{"a":2},null]}',
     )
+    # A group with no list has null entities, and other data stays.
+    assert_equal(
+        _unalias('{"data":{"_entities_1":[{"a":2}]}}', [[1, 1]]),
+        '{"_entities":[null,{"a":2}]}',
+    )
+    assert_equal(_unalias('{"data":3}', [[1]]), "3")
 
 
 def _error_paths(paths: String) raises -> String:

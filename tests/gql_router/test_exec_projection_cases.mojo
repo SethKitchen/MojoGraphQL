@@ -371,7 +371,8 @@ def test_error_paths_stop_at_keys_the_client_asked_for() raises:
     # `_internal_qp_alias_0` of `orders` is a field that the router fetched
     # for itself. The client uses the same name for a field of `user`.
     var sdl = String(
-        "type Query { user: User } type User { orders: [Order] }"
+        "type Query { user: User color: String }"
+        " type User { orders: [Order] }"
         " type Order { id: ID }"
     )
     var planner = Planner(sdl)
@@ -433,6 +434,21 @@ def test_error_paths_stop_at_keys_the_client_asked_for() raises:
     )
     trim_error_paths(kept, empty_plan[1])
     assert_equal(len(kept[2].path.segments), 1)
+    # A path goes on below a leaf only by a list index, and there can be no
+    # error.
+    var leaf = graphql_error("leaf")
+    leaf.has_path = True
+    for name in ["color", "gone"]:
+        leaf.path.segments.append(ErrorSegment(ErrorSegmentKind.FIELD, name, 0))
+    var others: List[GraphQLError] = [leaf^]
+    var plan = ProjectionPlan.from_operation(
+        planner.store, planner.normalize("{ color }"), metadata
+    )
+    trim_error_paths(others, plan[1])
+    assert_equal(len(others[0].path.segments), 1)
+    others.clear()
+    trim_error_paths(others, plan[1])
+    assert_equal(len(others), 0)
 
 
 def main() raises:

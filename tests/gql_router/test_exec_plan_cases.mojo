@@ -168,6 +168,15 @@ def test_failure_errors() raises:
     assert_false(JobKind(4).is_valid())
 
 
+comptime MUTATIONS = """schema @link(url: "https://specs.apollo.dev/link/v1.0")
+  @link(url: "https://specs.apollo.dev/join/v0.3", for: EXECUTION) {
+  query: Query mutation: Mutation }
+enum join__Graph { S @join__graph(name: "s", url: "http://s") }
+type Query @join__type(graph: S) { a: Int }
+type Mutation @join__type(graph: S) { a: Int! b: Int }"""
+"""A supergraph with one subgraph and a non-null mutation field."""
+
+
 def _run_plan(
     mut router: Router[CannedTransport], variables: String
 ) raises -> String:
@@ -227,6 +236,44 @@ def test_conditions_and_other_nodes_in_a_parallel_node() raises:
     assert_equal(
         _run_plan(router, '{"yes":false}'), '{"data":{"products":null}}'
     )
+
+
+def test_a_sequence_in_a_sequence_runs_in_order() raises:
+    var router = Router(
+        RouterSchema(simple_requires.sdl()),
+        _products(
+            '{"data":{"_entities":[{"shippingEstimate":5},{"shippingEstimate":6}]}}'
+        ),
+    )
+    _ = router.execute(QUERY, None, JsonDocument(), NO_NODE, False, True)
+    ref plan = router.slots[0].plan
+    plan.node = plan.add_list(PlanNodeKind.SEQUENCE, [plan.node])
+    assert_equal(
+        _run_plan(router, ""),
+        '{"data":{"products":[{"upc":"1","name":"T","shippingEstimate":5},'
+        + '{"upc":"2","name":"U","shippingEstimate":6}]}}',
+    )
+
+
+def test_a_mutation_in_a_parallel_node() raises:
+    # The second wave does not run: `a` failed, and it is not null.
+    var transport = CannedTransport(record=True)
+    transport.add("s", "mutation{a}", '{"errors":[{"message":"no"}]}')
+    transport.add("s", "mutation{b}", '{"data":{"b":1}}')
+    var router = Router(RouterSchema(MUTATIONS), transport^)
+    _ = router.execute(
+        "mutation { a }", None, JsonDocument(), NO_NODE, False, True
+    )
+    ref plan = router.slots[0].plan
+    var first = plan.add_list(PlanNodeKind.PARALLEL, [plan.node])
+    plan.node = plan.add_list(PlanNodeKind.SEQUENCE, [first, first])
+    router.executor.transport.requests.clear()
+    assert_equal(
+        _run_plan(router, ""),
+        '{"data":null,"errors":[{"message":"no","extensions":{"code":'
+        + '"DOWNSTREAM_SERVICE_ERROR","service":"s"}}]}',
+    )
+    assert_equal(len(router.executor.transport.requests), 1)
 
 
 def test_a_subscription_node_raises() raises:

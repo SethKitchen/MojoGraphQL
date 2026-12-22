@@ -514,7 +514,8 @@ struct ContextEntities(Copyable, Movable):
         """
         var offsets = List[Int](length=len(self.groups.values), fill=-1)
         var offset = 0
-        for wave in waves:
+        for wave in waves:  # pragma: no branch
+            # A request has at least one group.
             if wave < len(offsets):
                 offsets[wave] = offset
                 offset += self.count(wave)
@@ -553,10 +554,12 @@ def unalias_response(
         response.data != NO_NODE
         and arena.kind(response.data) == JsonKind.OBJECT
     ):
-        for field in range(len(template.response_keys)):
+        for field in range(len(template.response_keys)):  # pragma: no branch
+            # An entity call has at least one `_entities` field.
             ref key = template.response_keys[field]
             var joined = arena.add_array()
-            for group in range(len(counts[field])):
+            for group in range(len(counts[field])):  # pragma: no branch
+                # The request has several groups.
                 var member = take_member(
                     arena, response.data, key + "_" + String(group)
                 )
