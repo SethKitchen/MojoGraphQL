@@ -18,11 +18,8 @@ map. The directives of an element are in groups by name. `@deprecated`,
 `@specifiedBy` and `@oneOf` are last. An application that repeats another
 one with the same arguments prints once.
 
-**Differences from upstream.**
-
-- A `Schema` has no `extensions`, so directives come only from the SDL.
-- An enum value or an input object that has the wrong JavaScript type
-  prints as a value with no type.
+**Differences from upstream.** A `Schema` has no `extensions`, so directives
+come only from the SDL.
 """
 
 from gql_language.ast import NO_NODE, Role
@@ -95,7 +92,9 @@ def _typed(
             index += 1
         return out + "]"
     ref named = schema.types[Int(nullable.named)]
-    if named.kind == TypeKind.INPUT_OBJECT and kind == JsKind.OBJECT:
+    # A default value is coerced: an input object is an object, and an enum
+    # value is a string.
+    if named.kind == TypeKind.INPUT_OBJECT:
         var out = String("{")
         var field = Int(named.input_fields.start)
         while field < named.input_fields.end():
@@ -110,7 +109,7 @@ def _typed(
                     out += _typed(schema, values, node.items[index], input.type)
                 index += 1
         return out + "}"
-    if named.kind == TypeKind.ENUM and kind == JsKind.STRING:
+    if named.kind == TypeKind.ENUM:
         return node.text
     if named.is_builtin:
         return print_ast_from_value(schema, values, value, nullable).value()

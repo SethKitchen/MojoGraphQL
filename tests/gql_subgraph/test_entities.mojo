@@ -378,8 +378,8 @@ def test_an_interface_entity_with_a_bad_runtime_type() raises:
         _entities(resolvers^, PRODUCT),
         _item_error(
             'Abstract type \\"Product\\" `__resolveReference` method must'
-            ' resolve to an Object type at runtime with value {\\"id\\":\\"1\\"},'
-            ' received \\"5\\".'
+            " resolve to an Object type at runtime with value"
+            ' {\\"id\\":\\"1\\"}, received \\"5\\".'
         ),
     )
     # The values are JSON text, as upstream `inspect` writes them.

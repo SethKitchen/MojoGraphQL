@@ -14,13 +14,17 @@ in Node.js with the same SDL.
 
 from std.testing import TestSuite, assert_equal
 from _helpers import assert_service_sdl, subgraph
-from gql_subgraph.print_subgraph_schema import print_subgraph_schema
+from gql_schema.build import BuildOptions, build_schema
+from gql_subgraph.print_subgraph_schema import (
+    print_schema_with_directives,
+    print_subgraph_schema,
+)
 
 
 def test_adds_tag_for_fed1_schema() raises:
     assert_service_sdl(
         subgraph(
-            '''type User @key(fields: "email") @tag(name: "tagOnType") {
+            """type User @key(fields: "email") @tag(name: "tagOnType") {
   email: String @tag(name: "tagOnField")
 }
 
@@ -34,9 +38,9 @@ scalar CustomScalar @tag(name: "tagOnCustomScalar")
 
 enum Enum @tag(name: "tagOnEnum") {
   ENUM_VALUE @tag(name: "tagOnEnumValue")
-}'''
+}"""
         ),
-        '''type User @key(fields: "email") @tag(name: "tagOnType") {
+        """type User @key(fields: "email") @tag(name: "tagOnType") {
   email: String @tag(name: "tagOnField")
 }
 
@@ -50,12 +54,12 @@ scalar CustomScalar @tag(name: "tagOnCustomScalar")
 
 enum Enum @tag(name: "tagOnEnum") {
   ENUM_VALUE @tag(name: "tagOnEnumValue")
-}''',
+}""",
     )
     assert_equal(
         print_subgraph_schema(
             subgraph(
-                '''type User @key(fields: "email") @tag(name: "tagOnType") {
+                """type User @key(fields: "email") @tag(name: "tagOnType") {
   email: String @tag(name: "tagOnField")
 }
 
@@ -69,10 +73,10 @@ scalar CustomScalar @tag(name: "tagOnCustomScalar")
 
 enum Enum @tag(name: "tagOnEnum") {
   ENUM_VALUE @tag(name: "tagOnEnumValue")
-}'''
+}"""
             )
         ),
-        '''schema {
+        """schema {
   query: Query
 }
 
@@ -117,14 +121,14 @@ union _Entity = User
 type Query {
   _entities(representations: [_Any!]!): [_Entity]!
   _service: _Service!
-}''',
+}""",
     )
 
 
 def test_adds_tag_for_fed2_schema() raises:
     assert_service_sdl(
         subgraph(
-            '''extend schema
+            """extend schema
   @link(url: "https://specs.apollo.dev/link/v1.0")
   @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key", "@tag"])
 type User @key(fields: "email") @tag(name: "tagOnType") {
@@ -141,7 +145,7 @@ scalar CustomScalar @tag(name: "tagOnCustomScalar")
 
 enum Enum @tag(name: "tagOnEnum") {
   ENUM_VALUE @tag(name: "tagOnEnumValue")
-}'''
+}"""
         ),
         '''extend schema @link(url: "https://specs.apollo.dev/link/v1.0") @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key", "@tag"])
 
@@ -212,7 +216,7 @@ type Query {
     assert_equal(
         print_subgraph_schema(
             subgraph(
-                '''extend schema
+                """extend schema
   @link(url: "https://specs.apollo.dev/link/v1.0")
   @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key", "@tag"])
 type User @key(fields: "email") @tag(name: "tagOnType") {
@@ -229,7 +233,7 @@ scalar CustomScalar @tag(name: "tagOnCustomScalar")
 
 enum Enum @tag(name: "tagOnEnum") {
   ENUM_VALUE @tag(name: "tagOnEnumValue")
-}'''
+}"""
             )
         ),
         '''schema @link(url: "https://specs.apollo.dev/link/v1.0") @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key", "@tag"]) {
@@ -304,11 +308,7 @@ type Query {
 
 def test_prints_a_scalar_without_a_directive_correctly() raises:
     assert_equal(
-        print_subgraph_schema(
-            subgraph(
-                """scalar JSON"""
-            )
-        ),
+        print_subgraph_schema(subgraph("""scalar JSON""")),
         """schema {
   query: Query
 }
@@ -343,10 +343,10 @@ def test_prints_types_in_schema_order() raises:
     assert_equal(
         print_subgraph_schema(
             subgraph(
-                '''type Review { id: ID } extend type Review { title: String } extend type Product @key(fields: "upc") { upc: String @external reviews: [Review] } extend type Query { a: Int }'''
+                """type Review { id: ID } extend type Review { title: String } extend type Product @key(fields: "upc") { upc: String @external reviews: [Review] } extend type Query { a: Int }"""
             )
         ),
-        '''schema {
+        """schema {
   query: Query
 }
 
@@ -386,7 +386,7 @@ type _Service {
 
 scalar _Any
 
-union _Entity = Product''',
+union _Entity = Product""",
     )
 
 
@@ -394,7 +394,7 @@ def test_prints_a_subgraph_correctly() raises:
     assert_equal(
         print_subgraph_schema(
             subgraph(
-                '''schema {
+                """schema {
   query: RootQuery
   mutation: Mutation
 }
@@ -477,7 +477,7 @@ type Library
   userAccount(id: ID! = 1): User @requires(fields: "name")
   description: String @override(from: "books")
 }
-'''
+"""
             )
         ),
         '''schema @link(url: "https://specs.apollo.dev/federation/v2.14", import: ["@key", "@requires", "@provides", "@external", "@tag", "@extends", "@shareable", "@inaccessible", "@override", "@composeDirective", "@interfaceObject"]) {
@@ -622,7 +622,7 @@ def test_prints_reviews_subgraph_correctly() raises:
     assert_equal(
         print_subgraph_schema(
             subgraph(
-                '''extend schema
+                """extend schema
   @link(url: "https://specs.apollo.dev/federation/v2.14", import: ["@key", "@requires", "@provides", "@external", "@tag", "@extends", "@shareable", "@inaccessible", "@override", "@composeDirective", "@interfaceObject"])
 
 directive @stream on FIELD
@@ -736,7 +736,7 @@ type Error
 }
 
 union MetadataOrError = KeyValue | Error
-'''
+"""
             )
         ),
         '''schema @link(url: "https://specs.apollo.dev/federation/v2.14", import: ["@key", "@requires", "@provides", "@external", "@tag", "@extends", "@shareable", "@inaccessible", "@override", "@composeDirective", "@interfaceObject"]) {
@@ -904,6 +904,34 @@ type _Service {
 scalar _Any
 
 union _Entity = Book | Car | Furniture | Review | User | Van''',
+    )
+
+
+def _print(sdl: String) raises -> String:
+    """Print a schema that is not checked, as `buildASTSchema` with
+    `assumeValid` and `assumeValidSDL` gives it."""
+    var options = BuildOptions()
+    options.assume_valid_sdl = True
+    return print_schema_with_directives(build_schema(sdl, options))
+
+
+def test_types_with_no_elements_and_no_root_type() raises:
+    assert_equal(
+        _print("type T { a: Int }\nenum E\ninterface I"),
+        "type T {\n  a: Int\n}\n\nenum E\n\ninterface I",
+    )
+
+
+def test_schema_with_directives_and_no_root_type() raises:
+    assert_equal(
+        _print(
+            "directive @d repeatable on SCHEMA\nextend schema @d\ntype T {"
+            " a: Int }"
+        ),
+        (
+            "extend schema @d\n\ndirective @d repeatable on SCHEMA\n\ntype"
+            " T {\n  a: Int\n}"
+        ),
     )
 
 

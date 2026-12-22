@@ -12,6 +12,7 @@ the imports give.
 
 from std.testing import TestSuite, assert_equal
 from _helpers import assert_service_sdl, subgraph
+from gql_subgraph.link import LinkImports
 from gql_subgraph.print_subgraph_schema import print_subgraph_schema
 
 
@@ -727,6 +728,19 @@ input connect__ConnectHTTP {
 type _Service {
   sdl: String
 }''',
+    )
+
+
+def test_the_directive_name_drops_the_first_character() raises:
+    # Upstream `linkedDirectiveName` calls `slice(1)`.
+    var imports = LinkImports()
+    imports.set("@key", "@primary")
+    imports.set("@tag", "\u00e9")
+    assert_equal(imports.linked_directive_name("federation", "key"), "primary")
+    assert_equal(imports.linked_directive_name("federation", "tag"), "")
+    assert_equal(
+        imports.linked_directive_name("federation", "requires"),
+        "federation__requires",
     )
 
 

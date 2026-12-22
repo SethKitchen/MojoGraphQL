@@ -197,9 +197,8 @@ def test_include_hides_enums_and_inputs() raises:
                 "shop",
                 _link(_KEY_TAG)
                 + 'type Query { a: String @tag(name: "public") b(size: Size'
-                ' @tag(name: "team")):'
-                ' String @tag(name: "public") c(f: F @tag(name: "team")): String @tag(name:'
-                ' "public") }\n'
+                ' @tag(name: "team")): String @tag(name: "public") c(f: F'
+                ' @tag(name: "team")): String @tag(name: "public") }\n'
                 + "enum Size { S M }\n"
                 + "input F { x: String }\n",
             )

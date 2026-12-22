@@ -181,9 +181,9 @@ type Query''',
 def test_keeps_extension_types_when_owner_type_is_not_present() raises:
     assert_service_sdl(
         subgraph(
-            '''type Review { id: ID } extend type Review { title: String } extend type Product @key(fields: "upc") { upc: String @external reviews: [Review] }'''
+            """type Review { id: ID } extend type Review { title: String } extend type Product @key(fields: "upc") { upc: String @external reviews: [Review] }"""
         ),
-        '''type Review {
+        """type Review {
   id: ID
 }
 
@@ -196,16 +196,16 @@ extend type Product @key(fields: "upc") {
   reviews: [Review]
 }
 
-type Product''',
+type Product""",
     )
 
 
 def test_keeps_extension_interface_when_owner_interface_is_not_present() raises:
     assert_service_sdl(
         subgraph(
-            '''type Review { id: ID } extend type Review { title: String } interface Node @key(fields: "id") { id: ID! } extend interface Product @key(fields: "upc") { upc: String @external reviews: [Review] }'''
+            """type Review { id: ID } extend type Review { title: String } interface Node @key(fields: "id") { id: ID! } extend interface Product @key(fields: "upc") { upc: String @external reviews: [Review] }"""
         ),
-        '''type Review {
+        """type Review {
   id: ID
 }
 
@@ -222,29 +222,29 @@ extend interface Product @key(fields: "upc") {
   reviews: [Review]
 }
 
-interface Product''',
+interface Product""",
     )
 
 
 def test_returns_valid_sdl_for_multiple_key_directives() raises:
     assert_service_sdl(
         subgraph(
-            '''type Product @key(fields: "upc") @key(fields: "name") { upc: String! name: String price: Int }'''
+            """type Product @key(fields: "upc") @key(fields: "name") { upc: String! name: String price: Int }"""
         ),
-        '''type Product @key(fields: "upc") @key(fields: "name") {
+        """type Product @key(fields: "upc") @key(fields: "name") {
   upc: String!
   name: String
   price: Int
-}''',
+}""",
     )
 
 
 def test_supports_all_federation_directives() raises:
     assert_service_sdl(
         subgraph(
-            '''type Review @key(fields: "id") { id: ID! body: String author: User @provides(fields: "email") product: Product @provides(fields: "upc") } extend type User @key(fields: "email") { email: String @external reviews: [Review] } extend type Product @key(fields: "upc") { upc: String @external reviews: [Review] }'''
+            """type Review @key(fields: "id") { id: ID! body: String author: User @provides(fields: "email") product: Product @provides(fields: "upc") } extend type User @key(fields: "email") { email: String @external reviews: [Review] } extend type Product @key(fields: "upc") { upc: String @external reviews: [Review] }"""
         ),
-        '''type Review @key(fields: "id") {
+        """type Review @key(fields: "id") {
   id: ID!
   body: String
   author: User @provides(fields: "email")
@@ -263,22 +263,22 @@ extend type Product @key(fields: "upc") {
 
 type User
 
-type Product''',
+type Product""",
     )
 
 
 def test_keeps_custom_directives() raises:
     assert_service_sdl(
         subgraph(
-            '''directive @custom on FIELD extend type User @key(fields: "email") { email: String @external }'''
+            """directive @custom on FIELD extend type User @key(fields: "email") { email: String @external }"""
         ),
-        '''directive @custom on FIELD
+        """directive @custom on FIELD
 
 extend type User @key(fields: "email") {
   email: String @external
 }
 
-type User''',
+type User""",
     )
 
 
