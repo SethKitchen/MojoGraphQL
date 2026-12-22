@@ -323,5 +323,84 @@ def test_jwt_rules_can_be_turned_off() raises:
     )
 
 
+def _run_with(
+    mut router: Router[CannedTransport], query: String, text: String
+) raises -> String:
+    var variables = parse_json(text)
+    var root = variables.root
+    var response = router.execute(
+        query, None, variables^, root, False, True, anonymous()
+    )
+    return String(unsafe_from_utf8=response^.take_body())
+
+
+def test_a_selection_that_is_turned_off_has_no_error() raises:
+    # Upstream `is_ignored` of `executor/operation_filter.rs`. One cached
+    # plan serves each set of variables.
+    var router = _router(CannedTransport(record=True))
+    var query = String(
+        "query($a: Boolean!, $b: Boolean!) { secret @include(if: $a) admin"
+        " @skip(if: $b) ... on Query @include(if: $a) @skip(if: $b) { audited"
+        " } }"
+    )
+    var secret = DENIED + 'secret"}}'
+    var admin = DENIED + 'admin"}}'
+    var audited = DENIED + 'audited"}}'
+    assert_equal(
+        _run_with(router, query, '{"a":true,"b":false}'),
+        '{"data":{"secret":null,"admin":null,"audited":null},"errors":['
+        + secret
+        + ","
+        + admin
+        + ","
+        + audited
+        + "]}",
+    )
+    assert_equal(
+        _run_with(router, query, '{"a":false,"b":true}'), '{"data":{}}'
+    )
+    assert_equal(
+        _run_with(router, query, '{"a":true,"b":true}'),
+        '{"data":{"secret":null},"errors":[' + secret + "]}",
+    )
+    assert_equal(
+        _run_with(router, query, '{"a":false,"b":false}'),
+        '{"data":{"admin":null},"errors":[' + admin + "]}",
+    )
+
+
+def test_a_fragment_on_a_denied_type_has_one_error() raises:
+    # Upstream `union_members_are_authorized_independently_of_each_other`.
+    var sdl = auth_sdl().replace(
+        "  me: User @join__field(graph: ACCOUNTS)",
+        (
+            "  me: User @join__field(graph: ACCOUNTS)\n  thing: Thing"
+            " @join__field(graph: ACCOUNTS)"
+        ),
+    )
+    sdl += (
+        "union Thing @join__type(graph: ACCOUNTS)"
+        ' @join__unionMember(graph: ACCOUNTS, member: "User")'
+        ' @join__unionMember(graph: ACCOUNTS, member: "Card") = User | Card'
+    )
+    var transport = CannedTransport(record=True)
+    transport.add(
+        "accounts",
+        "{thing{__typename ...on User{name}}}",
+        '{"data":{"thing":{"__typename":"User","name":"ada"}}}',
+    )
+    var router = Router(RouterSchema(sdl), transport^)
+    assert_equal(
+        _run(
+            router,
+            (
+                "{ thing { ... on User { name } ... on Card { number id: number"
+                " } } }"
+            ),
+        ),
+        '{"data":{"thing":{"name":"ada"}},"errors":[' + DENIED + 'thing"}}]}',
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

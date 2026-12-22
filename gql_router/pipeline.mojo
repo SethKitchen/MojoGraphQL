@@ -45,9 +45,11 @@ from gql_language.parser import parse
 from gql_router.ast import NONE
 from gql_router.authorization import UserAuth
 from gql_router.authorize import (
+    AuthorizationError,
     AuthRules,
     DeniedElements,
     anonymous,
+    authorization_errors,
     denied_elements,
     filter_operation,
 )
@@ -327,8 +329,8 @@ struct CachedOperation(Movable):
     var planned: Bool
     """Whether `plan` is built; it is built after the first coercion of
     the variables, as upstream plans after coercion."""
-    var auth_errors: List[GraphQLError]
-    """One error for each field that authorization removed."""
+    var auth_errors: List[AuthorizationError]
+    """One error for each selection that authorization removed."""
 
     def __init__(
         out self,
@@ -354,7 +356,7 @@ struct CachedOperation(Movable):
         self.projection = projection^
         self.plan = QueryPlan()
         self.planned = False
-        self.auth_errors = List[GraphQLError]()
+        self.auth_errors = List[AuthorizationError]()
 
 
 struct RouterResponse(Movable):
@@ -729,7 +731,7 @@ struct Router[T: SubgraphTransport](Movable):
             self.schema.planner.store, operation, self.schema.metadata, denied
         )
         var downstream = operation.copy()
-        var auth_errors = List[GraphQLError]()
+        var auth_errors = List[AuthorizationError]()
         if not denied.is_empty():
             var filtered = filter_operation(
                 self.schema.planner.store,
@@ -973,7 +975,11 @@ struct Router[T: SubgraphTransport](Movable):
                 self.slots[slot].root_type_name,
                 arena^,
                 data,
-                self.slots[slot].auth_errors.copy(),
+                authorization_errors(
+                    self.slots[slot].auth_errors,
+                    self.schema.planner.store,
+                    prepared.variables,
+                ),
             )
             var status = output.status_code
             return RouterResponse(status, output^.take_body())
