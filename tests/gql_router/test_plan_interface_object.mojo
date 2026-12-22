@@ -763,5 +763,69 @@ def test_interface_object_type_condition_on_root_field() raises:
     )
 
 
+def test_conditional_same_type_fragment_under_a_type_condition_on_an_interface_object() raises:
+    assert_equal(
+        _plan(
+            simple_interface_object.sdl(),
+            """
+        query($v: Boolean!) {
+          users {
+            ... on User {
+              ... @skip(if: $v) {
+                age
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    query ($v:Boolean!) {
+      users {
+        __typename
+        ... on User {
+          ... on User @skip(if: $v) {
+            age
+          }
+        }
+      }
+    }
+  },
+},""",
+    )
+
+
+def test_included_same_type_fragment_under_a_type_condition_on_an_interface_object() raises:
+    assert_equal(
+        _plan(
+            simple_interface_object.sdl(),
+            """
+        query($v: Boolean!) {
+          users {
+            ... on User {
+              ... on User @include(if: $v) {
+                age
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    query ($v:Boolean!) {
+      users {
+        __typename
+        ... on User {
+          ... on User @include(if: $v) {
+            age
+          }
+        }
+      }
+    }
+  },
+},""",
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

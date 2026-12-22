@@ -10,6 +10,7 @@ Ports the tests of Hive Router `1a29df9`
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import provides_typename_union
 from _fixtures import simple_provides
 from _fixtures import nested_provides
 from _fixtures import provides_on_union
@@ -430,6 +431,39 @@ def test_provides_on_interface_2_test() raises:
         }
       },
     },
+  },
+},""",
+    )
+
+
+def test_provides_external_union_field_with_typename() raises:
+    assert_equal(
+        _plan(
+            provides_typename_union.sdl(),
+            """
+        query {
+          holder {
+            media {
+              __typename
+              ... on Book {
+                title
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"provider\") {
+    {
+      holder {
+        media {
+          __typename
+          ... on Book {
+            title
+          }
+        }
+      }
+    }
   },
 },""",
     )

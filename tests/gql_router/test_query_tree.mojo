@@ -26,7 +26,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 def _segment(prev: Int, edge: Int, tail: Int, cost: Int) -> PathSegment:
     return PathSegment(
-        prev, edge, tail, cost, NONE, False, NONE, NONE, Cond.none()
+        prev, edge, tail, cost, NONE, NONE, False, NONE, NONE, Cond.none()
     )
 
 
@@ -90,7 +90,7 @@ def test_path_text_of_an_empty_and_a_longer_path() raises:
     var path = space.new_entrypoint(planner.graph, planner.store, entry)
     var one = space.path_text(planner.graph, planner.store, path)
     var longer = space.advance(
-        planner.graph, planner.store, path, field, NONE, NONE, Cond.none()
+        planner.graph, planner.store, path, field, NONE, NONE, NONE, Cond.none()
     )
     var two = space.path_text(planner.graph, planner.store, longer)
     assert_true(two.startswith(one + " "))

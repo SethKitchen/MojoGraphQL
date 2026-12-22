@@ -337,5 +337,69 @@ def test_interface_field_from_remote_graph_with_requires_and_inline_fragment() r
     )
 
 
+def test_conditional_same_type_fragment_under_a_type_condition() raises:
+    assert_equal(
+        _plan(
+            interface_object_with_requires.sdl(),
+            """
+        query($v: Boolean!) {
+          users {
+            ... on User {
+              ... on User @skip(if: $v) {
+                id
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    query ($v:Boolean!) {
+      users {
+        __typename
+        ... on User {
+          ... on User @skip(if: $v) {
+            id
+          }
+        }
+      }
+    }
+  },
+},""",
+    )
+
+
+def test_conditional_type_condition_inside_a_conditional_fragment() raises:
+    assert_equal(
+        _plan(
+            interface_object_with_requires.sdl(),
+            """
+        query($a: Boolean!, $b: Boolean!) {
+          users {
+            ... @skip(if: $a) {
+              ... on User @skip(if: $b) {
+                id
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    query ($a:Boolean!,$b:Boolean!) {
+      users {
+        __typename
+        ... on User @skip(if: $a) {
+          ... on User @skip(if: $b) {
+            id
+          }
+        }
+      }
+    }
+  },
+},""",
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

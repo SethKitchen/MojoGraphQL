@@ -117,7 +117,6 @@ def test_provides_fieldset_with_typename_and_requires() raises:
             }
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -156,8 +155,8 @@ def test_provides_fieldset_with_typename_and_requires() raises:
         {
           ... on Review {
             author {
-              username
               __typename
+              username
             }
           }
         }
@@ -650,9 +649,7 @@ def test_requires_partly_provided_after_entity_hop() raises:
               name @include(if: $x)
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -683,40 +680,36 @@ def test_requires_partly_provided_after_entity_hop() raises:
         }
       },
     },
-    Include(if: $x) {
-      Sequence {
-        Flatten(path: \"user.orders.@\") {
-          Fetch(service: \"catalog\") {
-            {
-              ... on Order {
-                __typename
-                id
-              }
-            } =>
-            {
-              ... on Order {
-                weight
-              }
-            }
-          },
-        },
-        Flatten(path: \"user.orders.@\") {
-          Fetch(service: \"orders\") {
-            {
-              ... on Order {
-                __typename
-                sku
-                weight
-                id
-              }
-            } =>
-            {
-              ... on Order {
-                name
-              }
-            }
-          },
-        },
+    Flatten(path: \"user.orders.@\") {
+      Fetch(service: \"catalog\", if: $x) {
+        {
+          ... on Order {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Order {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"user.orders.@\") {
+      Fetch(service: \"orders\", if: $x) {
+        {
+          ... on Order {
+            __typename
+            sku
+            weight
+            id
+          }
+        } =>
+        {
+          ... on Order {
+            name
+          }
+        }
       },
     },
   },

@@ -32,6 +32,7 @@ def _tree(mut space: PlanSpace, cost: Int) -> Int:
             NONE,
             Cond.none(),
             NONE,
+            NONE,
             cost,
         )
     )

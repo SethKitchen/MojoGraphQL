@@ -26,10 +26,14 @@ from gql_router.federation_spec import OperationKind
 from gql_router.fetch_optimize_utils import (
     MergedSteps,
     can_merge,
+    can_merge_context,
     check_pair,
     has_arguments_conflicts_with,
+    inputs_hold_when_merged,
     is_reachable_via_alternative_upstream_path,
+    merge_context_metadata,
     perform_fetch_step_merge,
+    replace_context_producer,
     require_step,
     root_index_of,
 )
@@ -63,6 +67,8 @@ def can_merge_passthrough_child(
     if self_index == other_index:
         return False
     ref other = fetch_graph.step(other_index)
+    if not can_merge_context(fetch_graph.step(self_index), other):
+        return False
     if other.flags.contains(FetchStepFlags.USED_FOR_TYPE_CONDITION):
         return False
     var parents = fetch_graph.parent_steps(other_index)
@@ -122,9 +128,11 @@ def perform_passthrough_child_merge(
     """
     check_pair(fetch_graph, self_index, other_index)
     var me = fetch_graph.steps[self_index].copy()
-    ref other = fetch_graph.steps[other_index]
+    var other = fetch_graph.steps[other_index].copy()
     var path = other.response_path.slice_from(len(me.response_path))
     me.output.migrate_from_another(store, other.output, path)
+    merge_context_metadata(me, other)
+    replace_context_producer(fetch_graph, other.id, me.id)
     fetch_graph.steps[self_index] = me^
     _move_edges_and_remove(fetch_graph, self_index, other_index)
 
@@ -170,6 +178,64 @@ def merge_passthrough_child(
             require_step(fetch_graph, child)
             perform_passthrough_child_merge(store, parent, child, fetch_graph)
             merged_steps.record(child, parent)
+
+
+def drop_passthrough_steps(
+    mut store: Store, mut fetch_graph: FetchGraph
+) raises:
+    """Remove the steps with more than one parent that only return their
+    input, as upstream `drop_passthrough_steps`.
+
+    The parents put that input in the response, so the children can wait for
+    the parents. `merge_passthrough_child` handles a step with one parent, and
+    the other passes handle a step with no child.
+
+    Args:
+        store: The store.
+        fetch_graph: The fetch graph.
+
+    Raises:
+        Error: When a step is missing.
+    """
+    var passthrough = List[Int]()
+    for index in fetch_graph.step_indices():
+        var in_edge = fetch_graph.first_in[index]
+        if (
+            in_edge == NONE
+            or fetch_graph.edges[in_edge].next_in == NONE
+            or fetch_graph.first_out[index] == NONE
+        ):
+            continue
+        ref step = fetch_graph.steps[index]
+        if (
+            step.has_input_rewrites
+            or step.has_output_rewrites
+            or step.has_context_rewrites
+            or len(step.context_producers) > 0
+            or step.flags.contains(FetchStepFlags.USED_FOR_TYPE_CONDITION)
+        ):
+            continue
+        var only_returns_input = True
+        for at in range(len(step.output.types)):
+            if not step.input.contains(
+                store, step.output.types[at], step.output.sets[at]
+            ):
+                only_returns_input = False
+        if only_returns_input:
+            passthrough.append(index)
+    for index in passthrough:
+        var id = fetch_graph.steps[index].id
+        var is_producer = False
+        for other in fetch_graph.step_indices():
+            if id in fetch_graph.steps[other].context_producers:
+                is_producer = True
+        if is_producer:
+            continue
+        var children = fetch_graph.child_steps(index)
+        for parent in fetch_graph.parent_steps(index):
+            for child in children:
+                _ = fetch_graph.connect(parent, child)
+        _ = fetch_graph.remove_step(index)
 
 
 # --- merge_children_with_parents --------------------------------------------
@@ -262,33 +328,72 @@ def merge_siblings(mut store: Store, mut fetch_graph: FetchGraph) raises:
     while head < len(queue):
         var parent_index = merged_steps.resolve(queue[head])
         head += 1
-        var merges = List[Tuple[Int, Int]]()
-        var siblings = fetch_graph.child_steps(parent_index)
-        for i in range(len(siblings)):
-            var sibling_index = siblings[i]
-            queue.append(sibling_index)
-            require_step(fetch_graph, sibling_index)
-            for j in range(i + 1, len(siblings)):
-                var other_index = siblings[j]
-                require_step(fetch_graph, other_index)
-                if can_merge_siblings(
-                    store, fetch_graph, sibling_index, other_index
+        # The siblings go in mutation order, and keep their order for ties.
+        # A step can merge only into a step of the same subgraph and path.
+        var targets = List[Int]()
+        for source_index in _by_mutation_position(
+            fetch_graph, fetch_graph.child_steps(parent_index)
+        ):
+            queue.append(source_index)
+            var merged = False
+            for target_index in targets:
+                if not _same_sibling_group(
+                    fetch_graph, target_index, source_index
+                ) or not can_merge_siblings(
+                    store, fetch_graph, target_index, source_index
                 ):
-                    merges.append((sibling_index, other_index))
-                    break
-        # Each sibling starts one pair, with a later sibling, so a pair never
-        # resolves to one step, as upstream checks; `check_pair` would raise.
-        for pair in merges:
-            var child = merged_steps.resolve(pair[0])
-            var other_child = merged_steps.resolve(pair[1])
-            require_step(fetch_graph, child)
-            require_step(fetch_graph, other_child)
-            if not can_merge_siblings(store, fetch_graph, child, other_child):
-                continue
-            perform_fetch_step_merge(
-                store, child, other_child, fetch_graph, False
-            )
-            merged_steps.record(other_child, child)
+                    continue
+                perform_fetch_step_merge(
+                    store, target_index, source_index, fetch_graph, False
+                )
+                merged_steps.record(source_index, target_index)
+                merged = True
+                break
+            if not merged:
+                targets.append(source_index)
+
+
+def _by_mutation_position(
+    fetch_graph: FetchGraph, var steps: List[Int]
+) raises -> List[Int]:
+    """Sort steps by their mutation position, and keep the order of steps
+    with the same one."""
+    for index in range(1, len(steps)):
+        var step = steps[index]
+        var position = fetch_graph.step(step).mutation_field_position
+        var at = index
+        while (
+            at > 0
+            and fetch_graph.step(steps[at - 1]).mutation_field_position
+            > position
+        ):
+            steps[at] = steps[at - 1]
+            at -= 1
+        steps[at] = step
+    return steps^
+
+
+def _same_sibling_group(fetch_graph: FetchGraph, a: Int, b: Int) -> Bool:
+    """Return True if two steps have one subgraph, and one response path
+    without its arguments, as the keys of upstream `merge_siblings`."""
+    ref left = fetch_graph.steps[a]
+    ref right = fetch_graph.steps[b]
+    if left.service_name != right.service_name:
+        return False
+    ref x = left.response_path.segments
+    ref y = right.response_path.segments
+    if len(x) != len(y):
+        return False
+    for index in range(len(x)):
+        if (
+            x[index].kind != y[index].kind
+            or x[index].name != y[index].name
+            or x[index].alias != y[index].alias
+            or x[index].types != y[index].types
+            or x[index].cond != y[index].cond
+        ):
+            return False
+    return True
 
 
 # --- merge_leafs ------------------------------------------------------------
@@ -317,6 +422,8 @@ def can_merge_leafs(
         return False
     ref step = fetch_graph.step(self_index)
     ref other = fetch_graph.step(other_index)
+    if not can_merge_context(step, other):
+        return False
     if step.service_name != other.service_name:
         return False
     if step.response_path != other.response_path:
@@ -325,6 +432,8 @@ def can_merge_leafs(
         return False
     if step.condition != other.condition:
         return False
+    if not inputs_hold_when_merged(store, step, other):
+        return False
     if fetch_graph.first_out[other_index] != NONE:
         return False
     if fetch_graph.is_descendant_of(other_index, self_index):
@@ -332,30 +441,6 @@ def can_merge_leafs(
     if has_arguments_conflicts_with(store, step, other):
         return False
     return True
-
-
-def _find_merge_candidate(
-    store: Store, fetch_graph: FetchGraph
-) raises -> Tuple[Int, Int]:
-    """Return the first (target, leaf) pair that can merge, or `NONE`s."""
-    var all_nodes = List[Int]()
-    var indices = fetch_graph.step_indices()
-    var at = 0
-    while at < len(indices):
-        if fetch_graph.root_index != indices[at]:
-            all_nodes.append(indices[at])
-        at += 1
-    var target = 0
-    while target < len(all_nodes):
-        var leaf = 0
-        while leaf < len(all_nodes):
-            if can_merge_leafs(
-                store, fetch_graph, all_nodes[target], all_nodes[leaf]
-            ):
-                return (all_nodes[target], all_nodes[leaf])
-            leaf += 1
-        target += 1
-    return (NONE, NONE)
 
 
 def merge_leafs(mut store: Store, mut fetch_graph: FetchGraph) raises:
@@ -369,11 +454,28 @@ def merge_leafs(mut store: Store, mut fetch_graph: FetchGraph) raises:
     Raises:
         Error: When a step is missing, or a merge fails.
     """
-    while True:
-        var pair = _find_merge_candidate(store, fetch_graph)
-        if pair[0] == NONE:
-            return
-        perform_fetch_step_merge(store, pair[0], pair[1], fetch_graph, False)
+    var steps = List[Int]()
+    var is_leaf = List[Bool]()
+    var indices = fetch_graph.step_indices()
+    var at = 0
+    while at < len(indices):
+        if fetch_graph.root_index != indices[at]:
+            steps.append(indices[at])
+            is_leaf.append(fetch_graph.first_out[indices[at]] == NONE)
+        at += 1
+    # Upstream takes one group of steps after the other. Only steps of one
+    # group can merge, so the order of the groups changes nothing.
+    for target in steps:
+        for index in range(len(steps)):
+            if (
+                is_leaf[index]
+                and fetch_graph.contains_step(target)
+                and fetch_graph.contains_step(steps[index])
+                and can_merge_leafs(store, fetch_graph, target, steps[index])
+            ):
+                perform_fetch_step_merge(
+                    store, target, steps[index], fetch_graph, False
+                )
 
 
 # --- deduplicate_and_prune_fetch_steps --------------------------------------
@@ -524,6 +626,7 @@ def turn_mutations_into_sequence(mut fetch_graph: FetchGraph) raises:
 
     var groups = List[List[List[Int]]]()
     var group_subgraph = _NO_SUBGRAPH
+    var group_has_context = False
     var field = 0
     while field < len(fields):
         ref steps = fields[field]
@@ -533,6 +636,7 @@ def turn_mutations_into_sequence(mut fetch_graph: FetchGraph) raises:
             len(groups) > 0
             and subgraph != _NO_SUBGRAPH
             and subgraph == group_subgraph
+            and not group_has_context
         ):
             groups[len(groups) - 1].append(steps.copy())
         else:
@@ -540,6 +644,13 @@ def turn_mutations_into_sequence(mut fetch_graph: FetchGraph) raises:
             var group = List[List[Int]]()
             group.append(steps.copy())
             groups.append(group^)
+        # The fetches that need a context value finish before the next root
+        # field runs, so such a field ends its group.
+        group_has_context = False
+        var reached = _reachable_from(fetch_graph, steps)
+        for index in range(len(reached)):
+            if reached[index] and fetch_graph.steps[index].has_context_rewrites:
+                group_has_context = True
 
     var at_group = 0
     while at_group < len(groups):

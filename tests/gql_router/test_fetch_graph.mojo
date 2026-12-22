@@ -570,7 +570,7 @@ def test_no_satisfiable_key_raises() raises:
     var message = String()
     try:
         _ = builder.find_satisfiable_key(
-            store, graph, state, PlannerOverrideContext.default(), space, 0
+            store, graph, state, PlannerOverrideContext.default(), 0, False
         )
     except e:
         message = String(e)

@@ -283,7 +283,7 @@ def test_a_type_condition_requirement_nothing_reaches_fails() raises:
         List[Int](),
         False,
     )
-    assert_false(satisfied)
+    assert_false(Bool(satisfied))
 
 
 def test_requirement_dependencies_follow_type_conditions() raises:

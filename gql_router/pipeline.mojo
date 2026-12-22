@@ -66,6 +66,7 @@ from gql_router.exec_plan import (
 from gql_router.exec_projection_plan import ProjectionPlan
 from gql_router.exec_variables import CoerceVariablesPayload, collect_variables
 from gql_router.federation_spec import OperationKind
+from gql_router.fetch_step import QueryPlannerOptions
 from gql_router.graphql_error import GraphQLError, error_json, error_with_code
 from gql_router.normalize import normalize_operation
 from gql_router.operation import OperationDefinition
@@ -262,16 +263,21 @@ struct RouterSchema(Movable):
     var subgraph_urls: List[String]
     """The URL of each subgraph, parallel to `subgraph_names`."""
 
-    def __init__(out self, sdl: String) raises:
+    def __init__(
+        out self,
+        sdl: String,
+        options: QueryPlannerOptions = QueryPlannerOptions.default(),
+    ) raises:
         """Read a supergraph SDL.
 
         Args:
             sdl: The supergraph SDL.
+            options: The planner options.
 
         Raises:
             Error: When the SDL does not parse or plan.
         """
-        self.planner = Planner(sdl)
+        self.planner = Planner(sdl, options)
         var supergraph = parse(sdl)
         self.auth_rules = AuthRules.from_supergraph(supergraph)
         self.consumer = ConsumerSchema.new_from_supergraph(supergraph)

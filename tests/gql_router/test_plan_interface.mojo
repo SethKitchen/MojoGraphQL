@@ -425,17 +425,15 @@ def test_type_expand_interface_field() raises:
             }
           }
         }
-      ,
-      """,
-            PlannerOverrideContext.default(),
+      ,""",
         ),
         """QueryPlan {
   Sequence {
     Fetch(service: \"products\") {
       {
         products {
-          id
           __typename
+          id
         }
       }
     },
@@ -496,9 +494,7 @@ def test_requires_on_field_with_args_test() raises:
             }
           }
         }
-      ,
-      """,
-            PlannerOverrideContext.default(),
+      ,""",
         ),
         """QueryPlan {
   Sequence {
@@ -512,8 +508,8 @@ def test_requires_on_field_with_args_test() raises:
         }
       }
       fragment a on Product {
-        id
         __typename
+        id
         sku
         dimensions {
           weight
@@ -595,17 +591,15 @@ def test_nested_interface_field_with_inline_fragments() raises:
             }
           }
         }
-      ,
-      """,
-            PlannerOverrideContext.default(),
+      ,""",
         ),
         """QueryPlan {
   Sequence {
     Fetch(service: \"products\") {
       {
         products {
-          id
           __typename
+          id
         }
       }
     },
@@ -635,28 +629,26 @@ def test_nested_interface_field_with_inline_fragments() raises:
         }
         fragment a on Review {
           product {
-            id
             __typename
+            id
           }
         }
       },
     },
     Parallel {
-      Include(if: $title) {
-        Flatten(path: \"products.@.reviews.@.product|[Book]\") {
-          Fetch(service: \"books\") {
-            {
-              ... on Book {
-                __typename
-                id
-              }
-            } =>
-            {
-              ... on Book {
-                title
-              }
+      Flatten(path: \"products.@.reviews.@.product|[Book]\") {
+        Fetch(service: \"books\", if: $title) {
+          {
+            ... on Book {
+              __typename
+              id
             }
-          },
+          } =>
+          {
+            ... on Book {
+              title
+            }
+          }
         },
       },
       Flatten(path: \"products.@.reviews.@.product|[Magazine]\") {
@@ -704,17 +696,15 @@ def test_nested_interface_field_with_redundant_inline_fragments() raises:
             }
           }
         }
-      ,
-      """,
-            PlannerOverrideContext.default(),
+      ,""",
         ),
         """QueryPlan {
   Sequence {
     Fetch(service: \"products\") {
       {
         products {
-          id
           __typename
+          id
         }
       }
     },
@@ -744,51 +734,192 @@ def test_nested_interface_field_with_redundant_inline_fragments() raises:
         }
         fragment a on Review {
           product {
-            id
             __typename
+            id
           }
         }
       },
     },
     Parallel {
-      Include(if: $title) {
-        Flatten(path: \"products.@.reviews.@.product|[Book]\") {
-          Fetch(service: \"books\") {
-            {
-              ... on Book {
-                __typename
-                id
-              }
-            } =>
-            {
-              ... on Book {
-                title
-              }
-            }
-          },
-        },
-      },
-      Flatten(path: \"products.@.reviews.@.product\") {
-        Fetch(service: \"products\") {
+      Flatten(path: \"products.@.reviews.@.product|[Book]\") {
+        Fetch(service: \"books\", if: $title) {
           {
             ... on Book {
               __typename
               id
             }
-            ... on Magazine {
-              __typename
-              id
-            }
           } =>
-          ($title:Boolean=true) {
-            ... on Book @include(if: $title) {
+          {
+            ... on Book {
+              title
+            }
+          }
+        },
+      },
+      BatchFetch(service: \"products\") {
+        {
+          _e0(if: $title) {
+            paths: [
+              \"products.@.reviews.@.product|[Book]\"
+            ]
+            {
+              ... on Book {
+                __typename
+                id
+              }
+            }
+          }
+          _e1 {
+            paths: [
+              \"products.@.reviews.@.product|[Magazine]\"
+            ]
+            {
+              ... on Magazine {
+                __typename
+                id
+              }
+            }
+          }
+        }
+        {
+          _e0: _entities(representations: $__batch_reps_0) {
+            ... on Book {
               sku
             }
+          }
+          _e1: _entities(representations: $__batch_reps_1) {
             ... on Magazine {
               sku
             }
           }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_nested_interface_field_with_redundant_inline_fragments_other_type_order() raises:
+    assert_equal(
+        _plan(
+            abstract_types.sdl().replace("Book", "Tome"),
+            """
+        query ($title: Boolean = true) {
+          products {
+            id
+            reviews {
+              product {
+                id
+                ... on Tome @include(if: $title) {
+                  title
+                  ... on Tome {
+                    sku
+                  }
+                }
+                ... on Magazine {
+                  sku
+                }
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        products {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"products.@\") {
+      Fetch(service: \"reviews\") {
+        {
+          ... on Magazine {
+            __typename
+            id
+          }
+          ... on Tome {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Magazine {
+            reviews {
+              ...a
+            }
+          }
+          ... on Tome {
+            reviews {
+              ...a
+            }
+          }
+        }
+        fragment a on Review {
+          product {
+            __typename
+            id
+          }
+        }
+      },
+    },
+    Parallel {
+      Flatten(path: \"products.@.reviews.@.product|[Tome]\") {
+        Fetch(service: \"books\", if: $title) {
+          {
+            ... on Tome {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Tome {
+              title
+            }
+          }
         },
+      },
+      BatchFetch(service: \"products\") {
+        {
+          _e0(if: $title) {
+            paths: [
+              \"products.@.reviews.@.product|[Tome]\"
+            ]
+            {
+              ... on Tome {
+                __typename
+                id
+              }
+            }
+          }
+          _e1 {
+            paths: [
+              \"products.@.reviews.@.product|[Magazine]\"
+            ]
+            {
+              ... on Magazine {
+                __typename
+                id
+              }
+            }
+          }
+        }
+        {
+          _e0: _entities(representations: $__batch_reps_0) {
+            ... on Tome {
+              sku
+            }
+          }
+          _e1: _entities(representations: $__batch_reps_1) {
+            ... on Magazine {
+              sku
+            }
+          }
+        }
       },
     },
   },

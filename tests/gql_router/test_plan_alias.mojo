@@ -59,17 +59,15 @@ def test_client_alias_named_internal_requires() raises:
             price(currency: \"GBP\")
             ... on Cat { eur }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
     Fetch(service: \"shop\") {
       {
         things {
-          _internal_qp_alias_0: id
           __typename
+          _internal_qp_alias_0: id
           ... on Cat {
             __typename
             price(currency: \"GBP\")
@@ -145,7 +143,6 @@ def test_client_alias_named_like_a_key_field_under_a_condition() raises:
         _plan(
             override_requires.sdl(),
             """query ($x: Boolean!) { userInA { id: name aName @include(if: $x) } }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -179,22 +176,20 @@ def test_client_alias_named_like_a_key_field_under_a_condition() raises:
         }
       },
     },
-    Include(if: $x) {
-      Flatten(path: \"userInA\") {
-        Fetch(service: \"a\") {
-          {
-            ... on User {
-              __typename
-              name
-              id: _internal_qp_alias_0
-            }
-          } =>
-          {
-            ... on User {
-              aName
-            }
+    Flatten(path: \"userInA\") {
+      Fetch(service: \"a\", if: $x) {
+        {
+          ... on User {
+            __typename
+            name
+            id: _internal_qp_alias_0
           }
-        },
+        } =>
+        {
+          ... on User {
+            aName
+          }
+        }
       },
     },
   },
@@ -953,14 +948,13 @@ def test_multi_enum_mismatch_across_fragments() raises:
                         typeDField: field # maps to EnumD
                     }
                 }
-            }
-        """,
-            PlannerOverrideContext.default(),
+            }""",
         ),
         """QueryPlan {
   Fetch(service: \"service\") {
     {
       getTypes {
+        __typename
         id
         identifier
         code
@@ -968,7 +962,6 @@ def test_multi_enum_mismatch_across_fragments() raises:
           value
           unit
         }
-        __typename
         ... on TypeA {
           field
         }
@@ -1015,14 +1008,13 @@ def test_multi_scalar_mismatch_across_fragments() raises:
                         scalarD: isScalar # is a Int
                     }
                 }
-            }
-        """,
-            PlannerOverrideContext.default(),
+            }""",
         ),
         """QueryPlan {
   Fetch(service: \"service\") {
     {
       getTypes {
+        __typename
         id
         identifier
         code
@@ -1030,7 +1022,6 @@ def test_multi_scalar_mismatch_across_fragments() raises:
           value
           unit
         }
-        __typename
         ... on TypeA {
           isScalar
         }

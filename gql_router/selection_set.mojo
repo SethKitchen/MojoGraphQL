@@ -11,9 +11,10 @@ pretty printer of `utils/pretty_display.rs`.
 
 Every function takes the `Store` and the index of a set: a field, an
 inline fragment or a `ROOT` item. Upstream has three equalities, and so
-does this port: `items_equal` is `SelectionItem` `PartialEq` (names and
-nested selections only), `fields_equal` is `FieldSelection` `PartialEq`
-(name, alias and arguments), and `semantic_eq` compares everything.
+does this port: `items_equal` is `SelectionItem` `PartialEq` (everything,
+in order), `fields_equal` is `FieldSelection` `PartialEq`
+(name, alias and arguments), and `semantic_eq` compares
+everything, in any order.
 """
 
 from gql_router.ast import NONE, Cond, ItemKind
@@ -292,8 +293,9 @@ def fields_equal(store: Store, a: Int, b: Int) -> Bool:
 def items_equal(store: Store, a: Int, b: Int) -> Bool:
     """Return upstream `SelectionItem` `PartialEq`.
 
-    A field compares its name and nested selections, an inline fragment its
-    type condition and nested selections. A spread is never equal.
+    A field compares its name, alias, arguments, conditions and nested
+    selections. An inline fragment compares its type condition, conditions
+    and nested selections. A spread compares its name.
 
     Args:
         store: The store.
@@ -305,9 +307,14 @@ def items_equal(store: Store, a: Int, b: Int) -> Bool:
     """
     var x = store.items[a]
     var y = store.items[b]
-    if x.kind != y.kind or x.kind == ItemKind.SPREAD:
-        return False
-    if x.name != y.name:
+    if (
+        x.kind != y.kind
+        or x.name != y.name
+        or x.alias != y.alias
+        or x.args != y.args
+        or x.skip != y.skip
+        or x.include != y.include
+    ):
         return False
     return sets_equal(store, a, b)
 
@@ -570,41 +577,6 @@ def find_by_path(store: Store, root: Int, path: MergePath) -> Int:
             return NONE
         current = next
     return current
-
-
-def find_arguments_conflicts(
-    store: Store, source: Int, other: Int
-) -> List[Tuple[Int, Int]]:
-    """Return upstream `find_arguments_conflicts`.
-
-    Args:
-        store: The store.
-        source: A set.
-        other: Another set.
-
-    Returns:
-        Pairs of (index in `source`, index in `other`) of fields with one
-        response key and other arguments.
-    """
-    var out = List[Tuple[Int, Int]]()
-    var other_items = store.children(other)
-    var source_items = store.children(source)
-    for index in range(len(other_items)):
-        var other_item = other_items[index]
-        if not is_field(store, other_item):
-            continue
-        var key = store.response_key(other_item)
-        var args = store.items[other_item].args
-        for self_index in range(len(source_items)):
-            var self_item = source_items[self_index]
-            if (
-                is_field(store, self_item)
-                and store.response_key(self_item) == key
-                and store.items[self_item].args != args
-            ):
-                out.append((self_index, index))
-                break
-    return out^
 
 
 def fields_through_fragments(store: Store, set: Int, mut out: List[Int]):

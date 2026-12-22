@@ -538,7 +538,7 @@ def _flatten_fragment(
                 return _expand_abstract(
                     store, state, possible, parent, fragment
                 )
-        return [fragment]
+        return _with_conditions_pushed_down(store, fragment)
     var condition_definition = _definition(store, state, condition)
     if _is_abstract(state, condition_definition):
         return _expand_abstract(store, state, possible, parent, fragment)
@@ -548,6 +548,49 @@ def _flatten_fragment(
         return List[Int]()
     _flatten_set(store, state, possible, condition_definition, fragment)
     return [fragment]
+
+
+def _with_conditions_pushed_down(mut store: Store, fragment: Int) -> List[Int]:
+    """Return the children of a fragment on the type of its parent, each with
+    the conditions of the fragment, as upstream `with_conditions_pushed_down`.
+
+    `... on Animal @include(if: $x) { ... on Dog { tricks } }` on an `Animal`
+    is `... on Dog @include(if: $x) { tricks }`. The dogs are then at the same
+    path as a `... on Dog` next to it, and one call fetches both. The result
+    is the fragment itself when a child is not a fragment, or has the same
+    directive with other arguments."""
+    var conditions = store.directive_items(store.items[fragment].directives)
+    for id in conditions:
+        ref name = store.name(store.directives[id].name)
+        if name != "include" and name != "skip":
+            return [fragment]
+    var children = store.children(fragment)
+    var lists = List[List[Int]]()
+    for child in children:
+        if store.items[child].kind != ItemKind.FRAGMENT:
+            return [fragment]
+        var own = store.directive_items(store.items[child].directives)
+        for id in conditions:
+            var same_named = _same_named(store, own, id)
+            if same_named == NONE:
+                own.append(id)
+            elif same_named != id:
+                return [fragment]
+        lists.append(own^)
+    for index in range(len(children)):
+        store.items[children[index]].directives = store.directive_list(
+            lists[index]
+        )
+    return children^
+
+
+def _same_named(store: Store, own: List[Int], directive: Int) -> Int:
+    """Return the directive of a list with the name of another directive, or
+    `NONE`."""
+    for id in own:
+        if store.directives[id].name == store.directives[directive].name:
+            return id
+    return NONE
 
 
 def _applies_to(
@@ -621,14 +664,7 @@ def _expand_abstract(
                 for parent_directive in store.directive_items(
                     fragment_directives
                 ):
-                    var same_named = NONE
-                    for directive in own:
-                        if (
-                            store.directives[directive].name
-                            == store.directives[parent_directive].name
-                        ):
-                            same_named = directive
-                            break
+                    var same_named = _same_named(store, own, parent_directive)
                     if same_named == NONE:
                         to_merge.append(parent_directive)
                     elif same_named != parent_directive:

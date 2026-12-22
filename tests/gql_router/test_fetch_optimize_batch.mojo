@@ -113,20 +113,24 @@ def _entity(
 
 def test_can_be_batched_with() raises:
     var store = Store()
+    var state = new_supergraph_state(store, parse(fetch_shapes.sdl()))
     var book = _entity(store, "s", ["a", "@", "|Book"])
     assert_true(
         can_be_batched_with(
-            store, book, _entity(store, "s", ["a", "@", "|Film"])
+            store, state, book, _entity(store, "s", ["a", "@", "|Film"])
         )
     )
-    assert_false(can_be_batched_with(store, book, root_step(store, "s")))
+    assert_false(can_be_batched_with(store, state, book, root_step(store, "s")))
     assert_false(
-        can_be_batched_with(store, root_step(store, "s"), root_step(store, "s"))
+        can_be_batched_with(
+            store, state, root_step(store, "s"), root_step(store, "s")
+        )
     )
     # The type conditions are at other places.
     assert_false(
         can_be_batched_with(
             store,
+            state,
             _entity(store, "s", ["a", "|Book", "@"]),
             _entity(store, "s", ["|Book", "a", "@"]),
         )
@@ -135,6 +139,7 @@ def test_can_be_batched_with() raises:
     assert_false(
         can_be_batched_with(
             store,
+            state,
             _entity(store, "s", ["a", "|Book", "|Book"]),
             _entity(store, "s", ["a", "|Film", "|Film"]),
         )

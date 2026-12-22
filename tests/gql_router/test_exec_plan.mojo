@@ -15,7 +15,7 @@ paths, and each kind of failed subgraph request. The supergraph is the
 The tests after those are the ports of the `#[cfg(test)]` tests of the
 same upstream file: `select_fetch_variables`, `normalize_entity_errors_correctly`,
 `prepare_batch_fetch_job_state_deduplicates_shared_variable_payloads`
-and `runs_parallel_jobs_in_parallel`, and tests of `condition_target`.
+and `runs_parallel_jobs_in_parallel`, and tests of `runs`.
 
 **Differences from upstream.** Upstream `select_fetch_variables` returns
 `Option<HashMap>`. This port returns False for `None`, and fills two
@@ -37,7 +37,7 @@ from gql_router.exec_http import CannedTransport
 from gql_router.exec_plan import (
     ExecutionContext,
     _prepare_batch,
-    condition_target,
+    runs,
     select_fetch_variables,
 )
 from gql_router.exec_variables import CoerceVariablesPayload
@@ -60,6 +60,7 @@ from gql_router.merge_path import MergePath, Segment
 from gql_router.normalize import selection_set_from_text
 from gql_router.operation import OperationDefinition, VariableDefinition
 from gql_router.pipeline import Router, RouterSchema
+from gql_router.plan_conditions import ConditionGroup
 from gql_router.plan_nodes import (
     FetchNode,
     FlattenNodePath,
@@ -520,35 +521,22 @@ def test_runs_parallel_jobs_in_parallel() raises:
     assert_equal(requests[1], '{"query":"{from_a}"}')
 
 
-def test_condition_target_picks_a_branch() raises:
+def test_a_fetch_runs_when_one_group_holds() raises:
     var store = Store()
-    var plan = QueryPlan()
-    var flag = store.sym("flag")
-    var node = plan.add_condition(flag, 10, 20)
-    assert_equal(
-        condition_target(plan, store, node, CoerceVariablesPayload()), NONE
-    )
-    assert_equal(
-        condition_target(plan, store, node, _variables('{"other":true}')), NONE
-    )
-    assert_equal(
-        condition_target(plan, store, node, _variables('{"flag":true}')), 10
-    )
-    assert_equal(
-        condition_target(plan, store, node, _variables('{"flag":false}')), 20
-    )
-    # Only the boolean `true` meets the condition, as upstream.
-    assert_equal(
-        condition_target(plan, store, node, _variables('{"flag":"true"}')), 20
-    )
-    assert_equal(
-        condition_target(plan, store, node, _variables('{"flag":null}')), 20
-    )
-    var no_else = plan.add_condition(flag, 10, NONE)
-    assert_equal(
-        condition_target(plan, store, no_else, _variables('{"flag":false}')),
-        NONE,
-    )
+    var include = ConditionGroup()
+    assert_true(include.add(store, NONE, store.sym("a")))
+    var skip = ConditionGroup()
+    assert_true(skip.add(store, store.sym("b"), store.sym("c")))
+    var groups: List[ConditionGroup] = [include^, skip^]
+    assert_true(runs(store, List[ConditionGroup](), CoerceVariablesPayload()))
+    assert_false(runs(store, groups, CoerceVariablesPayload()))
+    assert_true(runs(store, groups, _variables('{"a":true}')))
+    # Only the boolean `true` counts, as upstream.
+    assert_false(runs(store, groups, _variables('{"a":"true"}')))
+    assert_true(runs(store, groups, _variables('{"c":true}')))
+    assert_true(runs(store, groups, _variables('{"c":true,"b":false}')))
+    assert_false(runs(store, groups, _variables('{"c":true,"b":true}')))
+    assert_false(runs(store, groups, _variables('{"a":false,"b":false}')))
 
 
 def main() raises:

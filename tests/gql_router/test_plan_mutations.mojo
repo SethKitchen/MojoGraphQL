@@ -248,9 +248,7 @@ def test_next_field_waits_for_conditional_entity_fetch_of_previous_one() raises:
             }
           }
           count: add(num: 1)
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -265,22 +263,20 @@ def test_next_field_waits_for_conditional_entity_fetch_of_previous_one() raises:
         }
       }
     },
-    Include(if: $includeRemote) {
-      Flatten(path: \"create|[Product]\") {
-        Fetch(service: \"b\") {
-          {
-            ... on Product {
-              __typename
-              price
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              isExpensive
-            }
+    Flatten(path: \"create|[Product]\") {
+      Fetch(service: \"b\", if: $includeRemote) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
           }
-        },
+        } =>
+        {
+          ... on Product {
+            isExpensive
+          }
+        }
       },
     },
     Fetch(service: \"c\") {

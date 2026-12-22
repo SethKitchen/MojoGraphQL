@@ -114,17 +114,15 @@ def test_override_object_field_but_interface_is_requested() raises:
             id
             createdAt
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
     Fetch(service: \"a\") {
       {
         feed {
-          id
           __typename
+          id
           ... on ImagePost {
             __typename
             id

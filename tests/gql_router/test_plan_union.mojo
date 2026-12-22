@@ -10,6 +10,7 @@ Ports the tests of Hive Router `1a29df9`
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import union_member_entity_fields
 from _fixtures import union_intersection
 from _fixtures import partial_union
 from _fixtures import partial_union_complex
@@ -881,6 +882,301 @@ def test_union_list_test() raises:
           }
         }
       },
+    },
+  },
+},""",
+    )
+
+
+def test_union_members_ask_only_for_their_own_entity_fields() raises:
+    assert_equal(
+        _plan(
+            union_member_entity_fields.sdl(),
+            """
+        {
+          card {
+            components {
+              __typename
+              ... on ComponentA { product { id a } }
+              ... on ComponentB { product { id b } }
+              ... on ComponentC { product { id c } }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"card\") {
+      {
+        card {
+          components {
+            __typename
+            ... on ComponentA {
+              product {
+                ...a
+              }
+            }
+            ... on ComponentB {
+              product {
+                ...a
+              }
+            }
+            ... on ComponentC {
+              product {
+                ...a
+              }
+            }
+          }
+        }
+      }
+      fragment a on Product {
+        __typename
+        id
+      }
+    },
+    BatchFetch(service: \"product\") {
+      {
+        _e0 {
+          paths: [
+            \"card.components.@|[ComponentC].product\"
+          ]
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          }
+        }
+        _e1 {
+          paths: [
+            \"card.components.@|[ComponentB].product\"
+          ]
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          }
+        }
+        _e2 {
+          paths: [
+            \"card.components.@|[ComponentA].product\"
+          ]
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on Product {
+            c
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_1) {
+          ... on Product {
+            b
+          }
+        }
+        _e2: _entities(representations: $__batch_reps_2) {
+          ... on Product {
+            a
+          }
+        }
+      }
+    },
+  },
+},""",
+    )
+
+
+def test_conditional_member_inside_a_conditional_union_type_condition() raises:
+    assert_equal(
+        _plan(
+            union_member_entity_fields.sdl(),
+            """
+        query($a: Boolean!, $b: Boolean!) {
+          card {
+            components {
+              ... on Component @skip(if: $a) {
+                ... on ComponentC @skip(if: $b) {
+                  product { b }
+                }
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"card\") {
+      query ($a:Boolean!,$b:Boolean!) {
+        card {
+          components {
+            ... on Component @skip(if: $a) {
+              __typename
+              ... on ComponentC {
+                product @skip(if: $b) {
+                  __typename
+                  id
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    Flatten(path: \"card.components.@|[Component]|[ComponentC].product\") {
+      Fetch(service: \"product\", if: !$a && !$b) {
+        {
+          ... on Product {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            b
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_conditional_union_type_condition_keeps_only_common_members() raises:
+    assert_equal(
+        _plan(
+            partial_union_complex.sdl(),
+            """
+        query($v: Boolean!) {
+          rootA {
+            wrapper {
+              actions {
+                ... on Action @skip(if: $v) {
+                  __typename
+                  ... on Common {
+                    label
+                  }
+                  ... on OnlyA {
+                    a
+                  }
+                  ... on OnlyB {
+                    b
+                  }
+                }
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    query ($v:Boolean!) {
+      rootA {
+        wrapper {
+          actions {
+            ... on Action @skip(if: $v) {
+              __typename
+              ... on Common {
+                label
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+},""",
+    )
+
+
+def test_conditional_union_type_condition_on_its_own_field_include_mixed_members() raises:
+    assert_equal(
+        _plan(
+            union_member_entity_fields.sdl(),
+            """
+        query($v: Boolean!) {
+          card {
+            components {
+              ... on Component @include(if: $v) {
+                __typename
+                ... on ComponentA { product { id a } }
+                ... on ComponentC { product { id c } }
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"card\") {
+      query ($v:Boolean!) {
+        card {
+          components {
+            ... on Component @include(if: $v) {
+              __typename
+              ... on ComponentA {
+                product {
+                  ...a
+                }
+              }
+              ... on ComponentC {
+                product {
+                  ...a
+                }
+              }
+            }
+          }
+        }
+      }
+      fragment a on Product {
+        __typename
+        id
+      }
+    },
+    BatchFetch(service: \"product\") {
+      {
+        _e0(if: $v) {
+          paths: [
+            \"card.components.@|[Component]|[ComponentC].product\"
+          ]
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          }
+        }
+        _e1(if: $v) {
+          paths: [
+            \"card.components.@|[Component]|[ComponentA].product\"
+          ]
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on Product {
+            c
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_1) {
+          ... on Product {
+            a
+          }
+        }
+      }
     },
   },
 },""",

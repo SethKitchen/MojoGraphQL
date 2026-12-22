@@ -28,7 +28,11 @@ from gql_router.graph import (
     PlannerOverrideContext,
     satisfies_override_rules,
 )
-from gql_router.query_tree import OperationPath, PlanSpace
+from gql_router.query_tree import (
+    ContextRequirement,
+    OperationPath,
+    PlanSpace,
+)
 from gql_router.selection_set import set_text
 from gql_router.store import Store
 from gql_router.supergraph_state import DefinitionKind, SupergraphState
@@ -271,6 +275,17 @@ def requirement_ids(graph: Graph, store: Store) -> List[Int]:
 
 
 @fieldwise_init
+struct EdgeRequirements(Movable):
+    """What an edge needs, as upstream `EdgeRequirements`."""
+
+    var paths: List[OperationPath]
+    """The paths to the required fields; empty for none."""
+    var context: Int
+    """The context values, an index into `PlanSpace.context_lists`, or
+    `NONE`."""
+
+
+@fieldwise_init
 struct _MoveRequirement(Copyable, Movable):
     """A requirement selection and the paths it starts from."""
 
@@ -326,13 +341,17 @@ struct Walker(Movable):
     def _type_condition_matches(
         self, state: SupergraphState, current: Int, condition: Int
     ) -> Bool:
-        """Return True if a type is the condition, or implements it."""
+        """Return True if a type is the condition, implements it, or is one
+        of its union members."""
         if current == condition:
             return True
         var found = state.interface_to_object_types.get(condition)
-        if not found:
-            return False
-        return _contains(found.value(), current)
+        if found:
+            return _contains(found.value(), current)
+        var definition = state.definition(condition)
+        return definition != NONE and _contains(
+            state.definitions[definition].union_types, current
+        )
 
     def _advance(
         mut self,
@@ -341,11 +360,19 @@ struct Walker(Movable):
         path: OperationPath,
         edge: Int,
         requirement: Int,
+        context: Int,
         target: Target,
     ) -> OperationPath:
         """Advance a path toward a target."""
         return self.space.advance(
-            graph, store, path, edge, requirement, target.field, target.cond
+            graph,
+            store,
+            path,
+            edge,
+            requirement,
+            context,
+            target.field,
+            target.cond,
         )
 
     # --- direct paths ---------------------------------------------------
@@ -431,8 +458,11 @@ struct Walker(Movable):
         )
         if not satisfied:
             return None
-        var tree = self.space.tree_from_paths(graph, satisfied.value(), NONE)
-        return self._advance(graph, store, path, edge, tree, target)
+        ref needed = satisfied.value()
+        var tree = self.space.tree_from_paths(graph, needed.paths, NONE)
+        return self._advance(
+            graph, store, path, edge, tree, needed.context, target
+        )
 
     def find_self_referencing_direct_path(
         mut self,
@@ -596,11 +626,10 @@ struct Walker(Movable):
                 if not satisfied:
                     edge = next_edge
                     continue
-                var tree = self.space.tree_from_paths(
-                    graph, satisfied.value(), NONE
-                )
+                ref needed = satisfied.value()
+                var tree = self.space.tree_from_paths(graph, needed.paths, NONE)
                 var next_path = self._advance(
-                    graph, store, current, edge, tree, target
+                    graph, store, current, edge, tree, needed.context, target
                 )
                 var direct = self.find_direct_paths(
                     graph, store, state, ctx, next_path, target
@@ -631,7 +660,7 @@ struct Walker(Movable):
         excluded_graphs: List[Int],
         excluded_requirements: List[Int],
         use_only_direct_edges: Bool,
-    ) raises -> Optional[List[OperationPath]]:
+    ) raises -> Optional[EdgeRequirements]:
         """Return the paths that satisfy an edge's requirements, as upstream
         `can_satisfy_edge`.
 
@@ -686,7 +715,7 @@ struct Walker(Movable):
         excluded_graphs: List[Int],
         excluded_requirements: List[Int],
         use_only_direct_edges: Bool,
-    ) raises -> Optional[List[OperationPath]]:
+    ) raises -> Optional[EdgeRequirements]:
         """Check the requirements of an edge, as upstream
         `check_edge_requirements`."""
         ref found = graph.edges[edge]
@@ -694,13 +723,225 @@ struct Walker(Movable):
             store, found, ctx
         ):
             return None
-        if found.requirements == NONE:
-            return List[OperationPath]()
+        var paths = List[OperationPath]()
+        if found.requirements != NONE:
+            var resolved = self._resolve_requirements(
+                graph,
+                store,
+                state,
+                ctx,
+                path,
+                found.requirements,
+                excluded_graphs,
+                excluded_requirements,
+                use_only_direct_edges,
+                False,
+            )
+            if not resolved:
+                return None
+            paths = resolved.take()
+        var context = NONE
+        if len(found.context_arguments) > 0:
+            var resolved = self._resolve_context(
+                graph,
+                store,
+                state,
+                ctx,
+                edge,
+                path,
+                excluded_graphs,
+                excluded_requirements,
+                use_only_direct_edges,
+            )
+            if not resolved:
+                return None
+            context = resolved.value()
+        return EdgeRequirements(paths^, context)
+
+    def _has_own_key(
+        mut self,
+        graph: Graph,
+        store: Store,
+        state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        edge: Int,
+        path: OperationPath,
+        excluded_graphs: List[Int],
+        excluded_requirements: List[Int],
+    ) raises -> Bool:
+        """Return True if the subgraph of a field has a key of the parent
+        type that the path can satisfy there."""
+        var parent = graph.edges[edge].head
+        for key_edge in graph.edges_from(parent):
+            if graph.edges[key_edge].kind != EdgeKind.ENTITY_MOVE:
+                continue
+            ref destination = graph.nodes[graph.edges[key_edge].tail]
+            if (
+                destination.name != graph.nodes[parent].name
+                or destination.subgraph != graph.nodes[parent].subgraph
+            ):
+                continue
+            var satisfied = self.can_satisfy_edge(
+                graph,
+                store,
+                state,
+                ctx,
+                key_edge,
+                path,
+                excluded_graphs,
+                excluded_requirements,
+                True,
+            )
+            if satisfied:
+                return True
+        return False
+
+    def _tree_cost(self, graph: Graph, store: Store, tree: Int) -> Int:
+        """Return the cost of the edges of a context requirement tree."""
+        ref node = self.space.trees[tree]
+        var cost = 0
+        if node.edge_from_parent != NONE:
+            cost += graph.edges[node.edge_from_parent].cost(store)
+        if node.context != NONE:
+            for needed in self.space.node_contexts[node.context].resolved:
+                cost += self.space.context_requirements[needed].cost
+        for child in node.children:
+            cost += self._tree_cost(graph, store, child)
+        return cost
+
+    def _resolve_context(
+        mut self,
+        graph: Graph,
+        store: Store,
+        state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        edge: Int,
+        path: OperationPath,
+        excluded_graphs: List[Int],
+        excluded_requirements: List[Int],
+        use_only_direct_edges: Bool,
+    ) raises -> Optional[Int]:
+        """Find the value of each `@fromContext` argument of a field at the
+        nearest ancestor that sets the context, as the context part of
+        upstream `check_edge_requirements`.
+
+        The result is an index into `PlanSpace.context_lists`, or `None`
+        when an argument has no value."""
+        if not self._has_own_key(
+            graph,
+            store,
+            state,
+            ctx,
+            edge,
+            path,
+            excluded_graphs,
+            excluded_requirements,
+        ):
+            return None
+        var needed = List[Int]()
+        for argument in range(len(graph.edges[edge].context_arguments)):
+            ref wanted = graph.edges[edge].context_arguments[argument]
+            var levels = 0
+            var back = 0
+            var chosen = NONE
+            var segment = path.last_segment
+            while segment != NONE:
+                back += 1
+                ref move = graph.edges[self.space.segments[segment].edge]
+                if (
+                    move.kind == EdgeKind.FIELD_MOVE
+                    or move.kind == EdgeKind.REENTRY_MOVE
+                ):
+                    levels += 1
+                    var head = graph.nodes[move.head].name
+                    for index in range(len(wanted.types)):
+                        if self._type_condition_matches(
+                            state, head, wanted.types[index]
+                        ):
+                            chosen = index
+                            break
+                    if chosen != NONE:
+                        break
+                segment = self.space.segments[segment].prev
+            if chosen == NONE:
+                return None
+            var ancestor = self.space.before_segment(graph, path, segment)
+            var paths = self._resolve_requirements(
+                graph,
+                store,
+                state,
+                ctx,
+                ancestor,
+                wanted.selections[chosen],
+                excluded_graphs,
+                excluded_requirements,
+                use_only_direct_edges,
+                True,
+            )
+            if not paths:
+                return None
+            var tree = self.space.tree_from_paths(graph, paths.value(), NONE)
+            if tree == NONE:
+                tree = self.space.tree_from_path(
+                    graph,
+                    OperationPath(self.space.tail(ancestor), NONE, 0, NONE),
+                    NONE,
+                )
+            var cost = self._tree_cost(graph, store, tree)
+            tree = self.space.with_coordinate(graph, tree, edge, argument)
+            self.space.context_requirements.append(
+                ContextRequirement(argument, chosen, levels, back, cost, tree)
+            )
+            needed.append(len(self.space.context_requirements) - 1)
+        self.space.context_lists.append(needed^)
+        return len(self.space.context_lists) - 1
+
+    def _skips_fragment(
+        self,
+        graph: Graph,
+        store: Store,
+        state: SupergraphState,
+        path: OperationPath,
+        item: Int,
+    ) -> Bool:
+        """Return True if a fragment of a context selection is for another
+        ancestor type."""
+        if store.items[item].kind != ItemKind.FRAGMENT:
+            return False
+        var condition = store.items[item].name
+        var current = graph.nodes[self.space.tail(path)].name
+        var definition = state.definition(current)
+        if (
+            definition != NONE
+            and state.definitions[definition].kind == DefinitionKind.OBJECT
+            and not self._type_condition_matches(state, current, condition)
+        ):
+            return True
+        return not self.space.can_resolve_union_member(path, condition)
+
+    def _resolve_requirements(
+        mut self,
+        graph: Graph,
+        store: Store,
+        state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        path: OperationPath,
+        set: Int,
+        excluded_graphs: List[Int],
+        excluded_requirements: List[Int],
+        use_only_direct_edges: Bool,
+        skip_inapplicable_fragments: Bool,
+    ) raises -> Optional[List[OperationPath]]:
+        """Find the paths to every leaf of a required selection, as upstream
+        `resolve_requirements`."""
         var path_lists: List[List[OperationPath]] = [[path]]
         var queue = List[_MoveRequirement]()
-        var child = store.items[found.requirements].first
+        var child = store.items[set].first
         while child != NONE:
-            queue.append(_MoveRequirement(0, child))
+            if not skip_inapplicable_fragments or not self._skips_fragment(
+                graph, store, state, path, child
+            ):
+                queue.append(_MoveRequirement(0, child))
             child = store.items[child].next
         var tied = List[List[OperationPath]]()
         var head = 0
@@ -737,6 +978,7 @@ struct Walker(Movable):
                     store.items[selection].name,
                     excluded_graphs,
                     excluded_requirements,
+                    use_only_direct_edges,
                 )
                 if len(next_paths) == 0:
                     return None
@@ -820,6 +1062,7 @@ struct Walker(Movable):
         type_name: Int,
         excluded_graphs: List[Int],
         excluded_requirements: List[Int],
+        use_only_direct_edges: Bool,
     ) raises -> List[OperationPath]:
         """Return the paths to a required type condition, as upstream
         `validate_fragment_requirement`."""
@@ -842,6 +1085,8 @@ struct Walker(Movable):
                     Target.for_type(type_name, Cond.none()),
                 ):
                     out.append(item)
+        if use_only_direct_edges:
+            return out^
         at = 0
         while at < len(paths):
             for item in self.find_indirect_paths(
@@ -1149,7 +1394,6 @@ struct Walker(Movable):
                 ctx,
                 item,
                 paths,
-                locally,
                 next_items,
                 next_paths,
                 per_leaf,
@@ -1226,19 +1470,35 @@ struct Walker(Movable):
                 return
             var selfie_paths = List[OperationPath]()
             var at = 0
+            # Only the tail of the first path is known to be the type. The path
+            # of an interface object that got to the type by a type condition
+            # has no selfie: its tail is the interface object, so it takes the
+            # type condition again.
             while at < len(paths):
-                selfie_paths.append(
-                    self.find_self_referencing_direct_path(
-                        graph,
-                        store,
-                        state,
-                        ctx,
-                        paths[at],
-                        type_condition,
-                        cond,
-                    )
-                )
+                var path = paths[at]
                 at += 1
+                if graph.nodes[self.space.tail(path)].name == type_condition:
+                    selfie_paths.append(
+                        self.find_self_referencing_direct_path(
+                            graph, store, state, ctx, path, type_condition, cond
+                        )
+                    )
+                    continue
+                var direct = self.find_direct_paths(
+                    graph,
+                    store,
+                    state,
+                    ctx,
+                    path,
+                    Target.for_type(type_condition, cond),
+                )
+                if len(direct) > 0:
+                    selfie_paths.append(direct[0])
+            if len(selfie_paths) == 0:
+                raise Error(
+                    "No paths found for selection item: "
+                    + store.name(type_condition)
+                )
             self._process_selection_set(
                 graph,
                 store,
@@ -1367,12 +1627,27 @@ struct Walker(Movable):
             var context = self.space.unions[path.union_context].copy()
             if not _contains(shared, context.member_name):
                 continue
-            context.possible_members = shared.copy()
+            # The path is already for one member, so it keeps only that one.
+            context.possible_members = [context.member_name]
             self.space.unions.append(context^)
             var narrowed = path
             narrowed.union_context = len(self.space.unions) - 1
             out.append(narrowed)
         paths = out^
+
+    def _can_leave(self, graph: Graph, path: OperationPath) -> Bool:
+        """Return True if an edge leads from the tail of a path to another
+        subgraph."""
+        var edge = graph.first_out[self.space.tail(path)]
+        while edge != NONE:
+            var kind = graph.edges[edge].kind
+            if (
+                kind == EdgeKind.ENTITY_MOVE
+                or kind == EdgeKind.INTERFACE_OBJECT_TYPE_MOVE
+            ):
+                return True
+            edge = graph.edges[edge].next_out
+        return False
 
     def _process_field(
         mut self,
@@ -1382,7 +1657,6 @@ struct Walker(Movable):
         ctx: PlannerOverrideContext,
         field: Int,
         paths: List[OperationPath],
-        locally: List[Int],
         mut next_items: List[Int],
         mut next_paths: List[List[OperationPath]],
         mut per_leaf: List[List[OperationPath]],
@@ -1391,13 +1665,9 @@ struct Walker(Movable):
         var tracker = BestPathTracker()
         var name = store.items[field].name
         var is_leaf = store.items[field].first == NONE
-        var resolve_locally = _contains(locally, name)
         # A field always comes with paths to its parent.
         var target_ids = Optional[List[Int]](None)
-        if not resolve_locally:
-            target_ids = self.field_target_subgraph_ids(
-                graph, store, state, field, paths
-            )
+        var has_target_ids = False
         var at = 0
         while at < len(paths):
             var path = paths[at]
@@ -1408,7 +1678,12 @@ struct Walker(Movable):
             var found_leaf = len(direct) > 0 and is_leaf
             for direct_path in direct:
                 tracker.add(graph, store, self.space, direct_path)
-            if not resolve_locally and not found_leaf:
+            if not found_leaf and self._can_leave(graph, path):
+                if not has_target_ids:
+                    has_target_ids = True
+                    target_ids = self.field_target_subgraph_ids(
+                        graph, store, state, field, paths
+                    )
                 var target = Target.for_field(field)
                 if target_ids:
                     target.subgraph_ids = target_ids.value().copy()

@@ -37,9 +37,7 @@ def test_include_basic_test() raises:
             price
             neverCalledInclude @include(if: $bool)
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -50,47 +48,43 @@ def test_include_basic_test() raises:
           price
           id
           ... on Product @include(if: $bool) {
-            price
             __typename
+            price
             id
           }
         }
       }
     },
-    Include(if: $bool) {
-      Sequence {
-        Flatten(path: \"product\") {
-          Fetch(service: \"b\") {
-            {
-              ... on Product {
-                __typename
-                price
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                isExpensive
-              }
-            }
-          },
-        },
-        Flatten(path: \"product\") {
-          Fetch(service: \"c\") {
-            {
-              ... on Product {
-                __typename
-                isExpensive
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                neverCalledInclude
-              }
-            }
-          },
-        },
+    Flatten(path: \"product\") {
+      Fetch(service: \"b\", if: $bool) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            isExpensive
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"c\", if: $bool) {
+        {
+          ... on Product {
+            __typename
+            isExpensive
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            neverCalledInclude
+          }
+        }
       },
     },
   },
@@ -110,9 +104,7 @@ def test_include_fragment_test() raises:
               neverCalledInclude
             }
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -128,40 +120,36 @@ def test_include_fragment_test() raises:
         }
       }
     },
-    Include(if: $bool) {
-      Sequence {
-        Flatten(path: \"product|[Product]\") {
-          Fetch(service: \"b\") {
-            {
-              ... on Product {
-                __typename
-                price
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                isExpensive
-              }
-            }
-          },
-        },
-        Flatten(path: \"product|[Product]\") {
-          Fetch(service: \"c\") {
-            {
-              ... on Product {
-                __typename
-                isExpensive
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                neverCalledInclude
-              }
-            }
-          },
-        },
+    Flatten(path: \"product|[Product]\") {
+      Fetch(service: \"b\", if: $bool) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            isExpensive
+          }
+        }
+      },
+    },
+    Flatten(path: \"product|[Product]\") {
+      Fetch(service: \"c\", if: $bool) {
+        {
+          ... on Product {
+            __typename
+            isExpensive
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            neverCalledInclude
+          }
+        }
       },
     },
   },
@@ -179,9 +167,7 @@ def test_skip_basic_test() raises:
             price
             skip @skip(if: $bool)
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -192,47 +178,43 @@ def test_skip_basic_test() raises:
           price
           id
           ... on Product @skip(if: $bool) {
-            price
             __typename
+            price
             id
           }
         }
       }
     },
-    Skip(if: $bool) {
-      Sequence {
-        Flatten(path: \"product\") {
-          Fetch(service: \"b\") {
-            {
-              ... on Product {
-                __typename
-                price
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                isExpensive
-              }
-            }
-          },
-        },
-        Flatten(path: \"product\") {
-          Fetch(service: \"c\") {
-            {
-              ... on Product {
-                __typename
-                isExpensive
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                skip
-              }
-            }
-          },
-        },
+    Flatten(path: \"product\") {
+      Fetch(service: \"b\", if: !$bool) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            isExpensive
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"c\", if: !$bool) {
+        {
+          ... on Product {
+            __typename
+            isExpensive
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            skip
+          }
+        }
       },
     },
   },
@@ -250,9 +232,7 @@ def test_skip_and_include_field_condition_test() raises:
             price
             neverCalledInclude @skip(if: $skip) @include(if: $include)
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -263,49 +243,43 @@ def test_skip_and_include_field_condition_test() raises:
           price
           id
           ... on Product @skip(if: $skip) @include(if: $include) {
-            price
             __typename
+            price
             id
           }
         }
       }
     },
-    Skip(if: $skip) {
-      Include(if: $include) {
-        Sequence {
-          Flatten(path: \"product\") {
-            Fetch(service: \"b\") {
-              {
-                ... on Product {
-                  __typename
-                  price
-                  id
-                }
-              } =>
-              {
-                ... on Product {
-                  isExpensive
-                }
-              }
-            },
-          },
-          Flatten(path: \"product\") {
-            Fetch(service: \"c\") {
-              {
-                ... on Product {
-                  __typename
-                  isExpensive
-                  id
-                }
-              } =>
-              {
-                ... on Product {
-                  neverCalledInclude
-                }
-              }
-            },
-          },
-        },
+    Flatten(path: \"product\") {
+      Fetch(service: \"b\", if: $include && !$skip) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            isExpensive
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"c\", if: $include && !$skip) {
+        {
+          ... on Product {
+            __typename
+            isExpensive
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            neverCalledInclude
+          }
+        }
       },
     },
   },
@@ -325,9 +299,7 @@ def test_skip_and_include_fragment_condition_test() raises:
               neverCalledInclude
             }
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -343,42 +315,36 @@ def test_skip_and_include_fragment_condition_test() raises:
         }
       }
     },
-    Skip(if: $skip) {
-      Include(if: $include) {
-        Sequence {
-          Flatten(path: \"product|[Product]\") {
-            Fetch(service: \"b\") {
-              {
-                ... on Product {
-                  __typename
-                  price
-                  id
-                }
-              } =>
-              {
-                ... on Product {
-                  isExpensive
-                }
-              }
-            },
-          },
-          Flatten(path: \"product|[Product]\") {
-            Fetch(service: \"c\") {
-              {
-                ... on Product {
-                  __typename
-                  isExpensive
-                  id
-                }
-              } =>
-              {
-                ... on Product {
-                  neverCalledInclude
-                }
-              }
-            },
-          },
-        },
+    Flatten(path: \"product|[Product]\") {
+      Fetch(service: \"b\", if: $include && !$skip) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            isExpensive
+          }
+        }
+      },
+    },
+    Flatten(path: \"product|[Product]\") {
+      Fetch(service: \"c\", if: $include && !$skip) {
+        {
+          ... on Product {
+            __typename
+            isExpensive
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            neverCalledInclude
+          }
+        }
       },
     },
   },
@@ -704,9 +670,7 @@ def test_qp_include_field_level() raises:
             name @include(if: $bool) # graph B
             isCheap # graph B
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -717,8 +681,8 @@ def test_qp_include_field_level() raises:
           price
           id
           ... on Product @include(if: $bool) {
-            price
             __typename
+            price
             id
           }
         }
@@ -759,9 +723,7 @@ def test_qp_include_field_level_unconditional_before_conditional() raises:
             isCheap # graph B - requires `price`
             name @include(if: $bool) # graph B - requires `price`
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -772,8 +734,8 @@ def test_qp_include_field_level_unconditional_before_conditional() raises:
           price
           id
           ... on Product @include(if: $bool) {
-            price
             __typename
+            price
             id
           }
         }
@@ -814,9 +776,7 @@ def test_qp_include_field_level_all_merged_fields_conditional() raises:
             name @include(if: $bool) # graph B - requires `price`
             isCheap @include(if: $bool) # graph B - requires `price`
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -827,30 +787,28 @@ def test_qp_include_field_level_all_merged_fields_conditional() raises:
           price
           id
           ... on Product @include(if: $bool) {
-            price
             __typename
+            price
             id
           }
         }
       }
     },
-    Include(if: $bool) {
-      Flatten(path: \"product\") {
-        Fetch(service: \"b\") {
-          {
-            ... on Product {
-              __typename
-              price
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              isCheap
-              name
-            }
+    Flatten(path: \"product\") {
+      Fetch(service: \"b\", if: $bool) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
           }
-        },
+        } =>
+        {
+          ... on Product {
+            isCheap
+            name
+          }
+        }
       },
     },
   },
@@ -869,9 +827,7 @@ def test_qp_skip_field_level() raises:
             name @skip(if: $bool) # graph B - requires `price`
             isCheap # graph B - requires `price`
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -882,8 +838,8 @@ def test_qp_skip_field_level() raises:
           price
           id
           ... on Product @skip(if: $bool) {
-            price
             __typename
+            price
             id
           }
         }
@@ -924,9 +880,7 @@ def test_qp_skip_field_level_unconditional_before_conditional() raises:
             isCheap # graph B - requires `price`
             name @skip(if: $bool) # graph B - requires `price`
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -937,8 +891,8 @@ def test_qp_skip_field_level_unconditional_before_conditional() raises:
           price
           id
           ... on Product @skip(if: $bool) {
-            price
             __typename
+            price
             id
           }
         }
@@ -979,9 +933,7 @@ def test_qp_skip_field_level_all_merged_fields_conditional() raises:
             name @skip(if: $bool) # graph B - requires `price`
             isCheap @skip(if: $bool) # graph B - requires `price`
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -992,30 +944,28 @@ def test_qp_skip_field_level_all_merged_fields_conditional() raises:
           price
           id
           ... on Product @skip(if: $bool) {
-            price
             __typename
+            price
             id
           }
         }
       }
     },
-    Skip(if: $bool) {
-      Flatten(path: \"product\") {
-        Fetch(service: \"b\") {
-          {
-            ... on Product {
-              __typename
-              price
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              isCheap
-              name
-            }
+    Flatten(path: \"product\") {
+      Fetch(service: \"b\", if: !$bool) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
           }
-        },
+        } =>
+        {
+          ... on Product {
+            isCheap
+            name
+          }
+        }
       },
     },
   },
@@ -1034,9 +984,7 @@ def test_qp_skip_and_include_field_level_all_merged_fields_conditional() raises:
             name @skip(if: $skip) @include(if: $include) # graph B - requires `price`
             isCheap @skip(if: $skip) @include(if: $include) # graph B - requires `price`
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -1047,32 +995,28 @@ def test_qp_skip_and_include_field_level_all_merged_fields_conditional() raises:
           price
           id
           ... on Product @skip(if: $skip) @include(if: $include) {
-            price
             __typename
+            price
             id
           }
         }
       }
     },
-    Skip(if: $skip) {
-      Include(if: $include) {
-        Flatten(path: \"product\") {
-          Fetch(service: \"b\") {
-            {
-              ... on Product {
-                __typename
-                price
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                isCheap
-                name
-              }
-            }
-          },
-        },
+    Flatten(path: \"product\") {
+      Fetch(service: \"b\", if: $include && !$skip) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            isCheap
+            name
+          }
+        }
       },
     },
   },
@@ -1091,9 +1035,7 @@ def test_qp_mixed_include_skip_field_level_keeps_conditions_scoped() raises:
             name @include(if: $include) # graph B - requires `price`
             isCheap @skip(if: $skip) # graph B - requires `price`
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -1112,13 +1054,13 @@ def test_qp_mixed_include_skip_field_level_keeps_conditions_scoped() raises:
         }
       }
       fragment a on Product {
-        price
         __typename
+        price
         id
       }
     },
     Flatten(path: \"product\") {
-      Fetch(service: \"b\") {
+      Fetch(service: \"b\", if: !$skip || $include) {
         {
           ... on Product {
             __typename
@@ -1165,9 +1107,7 @@ def test_qp_nested_include_skip_conditions_in_complex_products_query() raises:
               }
             }
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -1180,99 +1120,83 @@ def test_qp_nested_include_skip_conditions_in_complex_products_query() raises:
         }
       }
     },
-    Include(if: $reviews) {
-      Flatten(path: \"topProducts.@\") {
-        Fetch(service: \"reviews\") {
+    Flatten(path: \"topProducts.@\") {
+      Fetch(service: \"reviews\", if: $reviews) {
+        {
+          ... on Product {
+            __typename
+            upc
+          }
+        } =>
+        ($nestedReviews:Boolean,$product:Boolean,$skipAuthor:Boolean) {
+          ... on Product {
+            reviews {
+              body
+              author @skip(if: $skipAuthor) {
+                __typename
+                id
+                reviews @include(if: $nestedReviews) {
+                  body
+                  product @include(if: $product) {
+                    __typename
+                    upc
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+    },
+    Parallel {
+      Flatten(path: \"topProducts.@.reviews.@.author.reviews.@.product\") {
+        Fetch(service: \"products\", if: $nestedReviews && $product && $reviews && !$skipAuthor) {
           {
             ... on Product {
               __typename
               upc
             }
           } =>
-          ($nestedReviews:Boolean,$product:Boolean,$skipAuthor:Boolean) {
+          {
             ... on Product {
-              reviews {
-                body
-                author @skip(if: $skipAuthor) {
-                  __typename
-                  id
-                  reviews @include(if: $nestedReviews) {
-                    body
-                    product @include(if: $product) {
-                      __typename
-                      upc
-                    }
-                  }
-                }
-              }
+              price
+              weight
+              name
+            }
+          }
+        },
+      },
+      Flatten(path: \"topProducts.@.reviews.@.author\") {
+        Fetch(service: \"accounts\", if: $reviews && !$skipAuthor) {
+          {
+            ... on User {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on User {
+              name
             }
           }
         },
       },
     },
-    Parallel {
-      Skip(if: $skipAuthor) {
-        Include(if: $nestedReviews) {
-          Include(if: $product) {
-            Flatten(path: \"topProducts.@.reviews.@.author.reviews.@.product\") {
-              Fetch(service: \"products\") {
-                {
-                  ... on Product {
-                    __typename
-                    upc
-                  }
-                } =>
-                {
-                  ... on Product {
-                    price
-                    weight
-                    name
-                  }
-                }
-              },
-            },
-          },
-        },
-      },
-      Skip(if: $skipAuthor) {
-        Flatten(path: \"topProducts.@.reviews.@.author\") {
-          Fetch(service: \"accounts\") {
-            {
-              ... on User {
-                __typename
-                id
-              }
-            } =>
-            {
-              ... on User {
-                name
-              }
-            }
-          },
-        },
-      },
-    },
-    Skip(if: $skipAuthor) {
-      Include(if: $nestedReviews) {
-        Include(if: $product) {
-          Flatten(path: \"topProducts.@.reviews.@.author.reviews.@.product\") {
-            Fetch(service: \"inventory\") {
-              {
-                ... on Product {
-                  __typename
-                  price
-                  weight
-                  upc
-                }
-              } =>
-              {
-                ... on Product {
-                  shippingEstimate
-                }
-              }
-            },
-          },
-        },
+    Flatten(path: \"topProducts.@.reviews.@.author.reviews.@.product\") {
+      Fetch(service: \"inventory\", if: $nestedReviews && $product && $reviews && !$skipAuthor) {
+        {
+          ... on Product {
+            __typename
+            price
+            weight
+            upc
+          }
+        } =>
+        {
+          ... on Product {
+            shippingEstimate
+          }
+        }
       },
     },
   },
@@ -1297,78 +1221,70 @@ def test_qp_abstract_interface_mixed_conditions_stay_scoped() raises:
               title
             }
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
     Fetch(service: \"products\") {
       query ($hideSku:Boolean) {
         products {
-          id
           __typename
+          id
           sku @skip(if: $hideSku)
         }
       }
     },
     Parallel {
-      Include(if: $showReviews) {
-        Flatten(path: \"products.@\") {
-          Fetch(service: \"reviews\") {
-            {
-              ... on Book {
-                __typename
-                id
-              }
-              ... on Magazine {
-                __typename
-                id
-              }
-            } =>
-            {
-              ... on Book {
-                reviewsCount
-              }
-              ... on Magazine {
-                reviewsCount
-              }
+      Flatten(path: \"products.@\") {
+        Fetch(service: \"reviews\", if: $showReviews) {
+          {
+            ... on Book {
+              __typename
+              id
             }
-          },
+            ... on Magazine {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Book {
+              reviewsCount
+            }
+            ... on Magazine {
+              reviewsCount
+            }
+          }
         },
       },
-      Include(if: $showReviews) {
-        Flatten(path: \"products.@|[Book]\") {
-          Fetch(service: \"books\") {
-            {
-              ... on Book {
-                __typename
-                id
-              }
-            } =>
-            {
-              ... on Book {
-                title
-              }
+      Flatten(path: \"products.@|[Book]\") {
+        Fetch(service: \"books\", if: $showReviews) {
+          {
+            ... on Book {
+              __typename
+              id
             }
-          },
+          } =>
+          {
+            ... on Book {
+              title
+            }
+          }
         },
       },
-      Skip(if: $hideSku) {
-        Flatten(path: \"products.@|[Magazine]\") {
-          Fetch(service: \"magazines\") {
-            {
-              ... on Magazine {
-                __typename
-                id
-              }
-            } =>
-            {
-              ... on Magazine {
-                title
-              }
+      Flatten(path: \"products.@|[Magazine]\") {
+        Fetch(service: \"magazines\", if: !$hideSku) {
+          {
+            ... on Magazine {
+              __typename
+              id
             }
-          },
+          } =>
+          {
+            ... on Magazine {
+              title
+            }
+          }
         },
       },
     },
@@ -1388,44 +1304,40 @@ def test_qp_abstract_interface_shared_condition_can_skip_remote_fetch() raises:
             reviewsCount @include(if: $showReviews)
             reviewsScore @include(if: $showReviews)
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
     Fetch(service: \"products\") {
       {
         products {
-          id
           __typename
+          id
         }
       }
     },
-    Include(if: $showReviews) {
-      Flatten(path: \"products.@\") {
-        Fetch(service: \"reviews\") {
-          {
-            ... on Book {
-              __typename
-              id
-            }
-            ... on Magazine {
-              __typename
-              id
-            }
-          } =>
-          {
-            ... on Book {
-              reviewsCount
-              reviewsScore
-            }
-            ... on Magazine {
-              reviewsCount
-              reviewsScore
-            }
+    Flatten(path: \"products.@\") {
+      Fetch(service: \"reviews\", if: $showReviews) {
+        {
+          ... on Book {
+            __typename
+            id
           }
-        },
+          ... on Magazine {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Book {
+            reviewsCount
+            reviewsScore
+          }
+          ... on Magazine {
+            reviewsCount
+            reviewsScore
+          }
+        }
       },
     },
   },
@@ -1451,9 +1363,7 @@ def test_qp_abstract_union_member_conditions_stay_scoped() raises:
               }
             }
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -1479,38 +1389,34 @@ def test_qp_abstract_union_member_conditions_stay_scoped() raises:
       }
     },
     Parallel {
-      Skip(if: $hideAnonymousReview) {
-        Flatten(path: \"review|[AnonymousReview].product\") {
-          Fetch(service: \"c\") {
-            {
-              ... on Product {
-                __typename
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                c
-              }
+      Flatten(path: \"review|[AnonymousReview].product\") {
+        Fetch(service: \"c\", if: !$hideAnonymousReview) {
+          {
+            ... on Product {
+              __typename
+              id
             }
-          },
+          } =>
+          {
+            ... on Product {
+              c
+            }
+          }
         },
       },
-      Include(if: $showUserReview) {
-        Flatten(path: \"review|[UserReview].product\") {
-          Fetch(service: \"b\") {
-            {
-              ... on Product {
-                __typename
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                b
-              }
+      Flatten(path: \"review|[UserReview].product\") {
+        Fetch(service: \"b\", if: $showUserReview) {
+          {
+            ... on Product {
+              __typename
+              id
             }
-          },
+          } =>
+          {
+            ... on Product {
+              b
+            }
+          }
         },
       },
     },
@@ -1531,21 +1437,19 @@ def test_conditional_root_fragment_survives_merges() raises:
               cName
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
-    Fetch(service: \"b\") {
+    Fetch(service: \"b\", if: $x) {
       query ($x:Boolean!) {
         ... on Query @include(if: $x) {
           userInB {
             __typename
             id
             ... on User @include(if: $x) {
-              name
               __typename
+              name
               id
             }
           }
@@ -1553,40 +1457,36 @@ def test_conditional_root_fragment_survives_merges() raises:
       }
     },
     Parallel {
-      Include(if: $x) {
-        Flatten(path: \"|[Query].userInB\") {
-          Fetch(service: \"c\") {
-            {
-              ... on User {
-                __typename
-                name
-                id
-              }
-            } =>
-            {
-              ... on User {
-                cName
-              }
+      Flatten(path: \"|[Query].userInB\") {
+        Fetch(service: \"c\", if: $x) {
+          {
+            ... on User {
+              __typename
+              name
+              id
             }
-          },
+          } =>
+          {
+            ... on User {
+              cName
+            }
+          }
         },
       },
-      Include(if: $x) {
-        Flatten(path: \"|[Query].userInB\") {
-          Fetch(service: \"a\") {
-            {
-              ... on User {
-                __typename
-                name
-                id
-              }
-            } =>
-            {
-              ... on User {
-                aName
-              }
+      Flatten(path: \"|[Query].userInB\") {
+        Fetch(service: \"a\", if: $x) {
+          {
+            ... on User {
+              __typename
+              name
+              id
             }
-          },
+          } =>
+          {
+            ... on User {
+              aName
+            }
+          }
         },
       },
     },
@@ -1609,9 +1509,7 @@ def test_entity_call_under_nested_conditional_fragments() raises:
               }
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -1628,23 +1526,19 @@ def test_entity_call_under_nested_conditional_fragments() raises:
         }
       }
     },
-    Include(if: $a) {
-      Include(if: $b) {
-        Flatten(path: \"userInA|[User]|[User]\") {
-          Fetch(service: \"b\") {
-            {
-              ... on User {
-                __typename
-                id
-              }
-            } =>
-            {
-              ... on User {
-                name
-              }
-            }
-          },
-        },
+    Flatten(path: \"userInA|[User]|[User]\") {
+      Fetch(service: \"b\", if: $a && $b) {
+        {
+          ... on User {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on User {
+            name
+          }
+        }
       },
     },
   },

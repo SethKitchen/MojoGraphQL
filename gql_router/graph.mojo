@@ -29,6 +29,7 @@ from gql_router.federation_spec import (
     JoinFieldDirective,
     OperationKind,
     OverrideLabel,
+    TypeNode,
     PERCENTAGE_SCALE_FACTOR,
 )
 from gql_router.normalize import normalize_field_set
@@ -240,6 +241,22 @@ struct EdgeKind(Equatable, ImplicitlyCopyable, Movable):
         return self.value <= 6
 
 
+@fieldwise_init
+struct ContextArgument(Copyable, Movable):
+    """An argument that `@fromContext` sets, as upstream
+    `ContextArgument`."""
+
+    var name: Int
+    """The argument name, as a symbol."""
+    var type_in_graph: TypeNode
+    """The argument type in the subgraph."""
+    var types: List[Int]
+    """The types that declare the context, as symbols."""
+    var selections: List[Int]
+    """For each of `types`, the selection to read from it, a `ROOT`
+    item."""
+
+
 struct Edge(Copyable, Movable):
     """One edge of the graph, as upstream `Edge`."""
 
@@ -265,9 +282,11 @@ struct Edge(Copyable, Movable):
     var requirements: Int
     """The requirements: a key, a `@requires`, or `__typename`; a `ROOT`
     item, or `NONE`."""
+    var context_arguments: List[ContextArgument]
+    """The `@fromContext` arguments of a field move."""
     var is_leaf: Bool
     """Whether a field move returns a scalar."""
-    var is_list: Bool
+    var list_depth: Int
     """Whether a field or reentry move returns a list."""
     var is_interface: Bool
     """Whether an entity move is to an interface entity."""
@@ -301,8 +320,9 @@ struct Edge(Copyable, Movable):
         self.key = String()
         self.requirement_type = NONE
         self.requirements = NONE
+        self.context_arguments = List[ContextArgument]()
         self.is_leaf = False
-        self.is_list = False
+        self.list_depth = 0
         self.is_interface = False
         self.operation_kind = OperationKind.QUERY
         self.join_field = None
@@ -353,7 +373,7 @@ struct Edge(Copyable, Movable):
                 self.name == other.name
                 and self.type_name == other.type_name
                 and self.is_leaf == other.is_leaf
-                and self.is_list == other.is_list
+                and self.list_depth == other.list_depth
                 and self.override_from == other.override_from
                 and self.overridden_by == other.overridden_by
                 and (self.requirements == NONE) == (other.requirements == NONE)
@@ -362,7 +382,7 @@ struct Edge(Copyable, Movable):
             return (
                 self.name == other.name
                 and self.type_name == other.type_name
-                and self.is_list == other.is_list
+                and self.list_depth == other.list_depth
             )
         return self.name == other.name
 
@@ -1196,13 +1216,13 @@ def _field_move(
     name: Int,
     type_name: Int,
     is_leaf: Bool,
-    is_list: Bool,
+    list_depth: Int,
 ) -> Edge:
     """Return a field move with no `@join__field`."""
     var edge = Edge(EdgeKind.FIELD_MOVE, name)
     edge.type_name = type_name
     edge.is_leaf = is_leaf
-    edge.is_list = is_list
+    edge.list_depth = list_depth
     return edge^
 
 
@@ -1316,20 +1336,118 @@ def _build_interface_implementation_edges(
             )
 
 
+def _type_condition_can_match(
+    state: SupergraphState, type_name: Int, condition: Int
+) -> Bool:
+    """Return True if a context selection on a type can use a fragment, as
+    the `retain` of upstream `parse_context_selection`."""
+    if condition == type_name:
+        return True
+    var definition = state.definition(type_name)
+    var kind = state.definitions[definition].kind
+    if kind == DefinitionKind.INTERFACE:
+        return condition in state.interface_members(type_name)
+    if kind == DefinitionKind.UNION:
+        return condition in state.definitions[definition].union_types
+    return False
+
+
+def _parse_context_selection(
+    mut store: Store,
+    state: SupergraphState,
+    mut field_sets: _FieldSets,
+    graph_id: Int,
+    type_name: Int,
+    selection: String,
+) raises -> Int:
+    """Return the selection of a context argument on one type, as upstream
+    `FederationRules::parse_context_selection`."""
+    var fields = String(selection.strip())
+    if fields.startswith("{"):
+        if not fields.endswith("}"):
+            raise Error("context selection must end with '}'")
+        var inner = String(fields[byte = 1 : fields.byte_length() - 1])
+        fields = inner^
+    var parsed = field_sets.parse(store, state, graph_id, type_name, fields)
+    var set = store.copy_set(parsed)
+    var kept = List[Int]()
+    for item in store.children(set):
+        if store.items[
+            item
+        ].kind != ItemKind.FRAGMENT or _type_condition_can_match(
+            state, type_name, store.items[item].name
+        ):
+            kept.append(item)
+    store.set_children(set, kept)
+    return set
+
+
+def _context_arguments(
+    mut store: Store,
+    state: SupergraphState,
+    mut field_sets: _FieldSets,
+    join_field: JoinFieldDirective,
+) raises -> List[ContextArgument]:
+    """Return the `@fromContext` arguments of a field, with the selection
+    parsed for each type that declares the context."""
+    var out = List[ContextArgument]()
+    for argument in join_field.context_arguments:
+        var types = state.contexts.get(argument.context).or_else(List[Int]())
+        var selections = List[Int]()
+        for type_name in types:
+            selections.append(
+                _parse_context_selection(
+                    store,
+                    state,
+                    field_sets,
+                    join_field.graph_id,
+                    type_name,
+                    argument.selection,
+                )
+            )
+        # A path can stay on an interface when only its implementations
+        # declare the context, so the interface gets a selection too: each
+        # implementation behind its type condition.
+        for entry in state.interface_to_object_types.items():
+            if entry.key in types:
+                continue
+            var set = store.new_set()
+            for index in range(len(types)):
+                if types[index] not in entry.value:
+                    continue
+                var fragment = store.add_item(ItemKind.FRAGMENT, types[index])
+                var copy = store.copy_set(selections[index])
+                store.set_children(fragment, store.children(copy))
+                store.append(set, fragment)
+            if not store.is_empty(set):
+                types.append(entry.key)
+                selections.append(set)
+        out.append(
+            ContextArgument(
+                store.sym(argument.name),
+                argument.type_in_graph.copy(),
+                types^,
+                selections^,
+            )
+        )
+    return out^
+
+
 def _create_field_move(
     mut store: Store,
     name: Int,
     type_name: Int,
     is_leaf: Bool,
-    is_list: Bool,
+    list_depth: Int,
     join_field: Optional[JoinFieldDirective],
     requirement_type: Int,
     requirements: Int,
+    context_arguments: List[ContextArgument],
     overridden_by: Int,
     overridden_label: Optional[OverrideLabel],
 ) -> Edge:
     """Return a field move, as upstream `Edge::create_field_move`."""
-    var edge = _field_move(store, name, type_name, is_leaf, is_list)
+    var edge = _field_move(store, name, type_name, is_leaf, list_depth)
     if join_field:
         ref found = join_field.value()
         if found.override_value:
@@ -1339,6 +1457,7 @@ def _create_field_move(
     edge.join_field = join_field.copy()
     edge.requirement_type = requirement_type
     edge.requirements = requirements
+    edge.context_arguments = context_arguments.copy()
     edge.overridden_by = overridden_by
     edge.overridden_label = overridden_label.copy()
     return edge^
@@ -1427,7 +1546,7 @@ def _build_field_edges(
                     store,
                     typename_head,
                     typename_tail,
-                    _field_move(store, typename, definition.name, True, False),
+                    _field_move(store, typename, definition.name, True, 0),
                 )
             var head = _plain(graph, store, state, definition.name, graph_id)
             _ = graph.upsert_edge(
@@ -1486,6 +1605,7 @@ def _add_field_edges(
         join_field = field.join_field[available].copy()
     var requirement_type = NONE
     var requirements = NONE
+    var context_arguments = List[ContextArgument]()
     var provided = NONE
     if join_field:
         ref found = join_field.value()
@@ -1502,6 +1622,7 @@ def _add_field_edges(
             )
         # `available` is the `@join__field` of this subgraph, so its graph
         # is set.
+        context_arguments = _context_arguments(store, state, field_sets, found)
         if found.provides:
             provided = pool.from_set(
                 store,
@@ -1510,7 +1631,7 @@ def _add_field_edges(
                 ),
             )
     var is_leaf = state.is_scalar_type(target)
-    var is_list = field.field_type.is_list()
+    var list_depth = field.field_type.list_depth()
     var target_definition = state.definition(target)
     if (
         target_definition != NONE
@@ -1543,9 +1664,7 @@ def _add_field_edges(
                 store,
                 tail,
                 typename_tail,
-                _field_move(
-                    store, store.sym("__typename"), target, True, False
-                ),
+                _field_move(store, store.sym("__typename"), target, True, 0),
             )
             var edge = graph.upsert_edge(
                 store,
@@ -1556,10 +1675,11 @@ def _add_field_edges(
                     field.name,
                     definition.name,
                     is_leaf,
-                    is_list,
+                    list_depth,
                     join_field,
                     requirement_type,
                     requirements,
+                    context_arguments,
                     overridden_by,
                     overridden_label,
                 ),
@@ -1568,6 +1688,11 @@ def _add_field_edges(
                 provides[edge] = provided
             _ = graph.upsert_edge(
                 store, tail, abstract_tail, Edge(EdgeKind.ABSTRACT_MOVE, member)
+            )
+            # A conditional `... on Union` keeps its fragment through a
+            # selfie, and the path stays on the node of this member.
+            _ = graph.upsert_edge(
+                store, tail, tail, Edge(EdgeKind.SELFIE, target)
             )
         return
     var head = _plain(graph, store, state, definition.name, graph_id)
@@ -1581,10 +1706,11 @@ def _add_field_edges(
             field.name,
             definition.name,
             is_leaf,
-            is_list,
+            list_depth,
             join_field,
             requirement_type,
             requirements,
+            context_arguments,
             overridden_by,
             overridden_label,
         ),
@@ -1605,7 +1731,7 @@ def _add_field_edges(
             continue
         var reentry = Edge(EdgeKind.REENTRY_MOVE, field.name)
         reentry.type_name = definition.name
-        reentry.is_list = is_list
+        reentry.list_depth = list_depth
         _ = graph.upsert_edge(store, head, target_node, reentry^)
 
 
@@ -1967,7 +2093,7 @@ def _provided_node(
                 field_name,
                 type_name,
                 state.is_scalar_type(return_type),
-                field.field_type.is_list(),
+                field.field_type.list_depth(),
             ),
         )
     for index in range(len(node.type_names)):

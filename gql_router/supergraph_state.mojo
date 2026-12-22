@@ -29,6 +29,7 @@ from gql_router.federation_spec import (
     JoinUnionMemberDirective,
     OperationKind,
     TypeNode,
+    directive_arg,
     parse_join_enum_value,
     parse_join_field,
     parse_join_graph,
@@ -232,6 +233,9 @@ struct SupergraphState(Movable):
     """The graph ids that hold each interface as an `@interfaceObject`."""
     var interface_to_object_types: Dict[Int, List[Int]]
     """The object types that implement each interface, sorted by name."""
+    var contexts: Dict[Int, List[Int]]
+    """For each context name, the object, interface and union types that
+    declare it with `@context`, in document order."""
     var override_flags: List[Int]
     """Every custom `@override` label."""
     var override_percentages: List[UInt64]
@@ -252,6 +256,7 @@ struct SupergraphState(Movable):
         self.subscription_type = NONE
         self.interface_object_graphs = Dict[Int, List[Int]]()
         self.interface_to_object_types = Dict[Int, List[Int]]()
+        self.contexts = Dict[Int, List[Int]]()
         self.override_flags = List[Int]()
         self.override_percentages = List[UInt64]()
 
@@ -687,6 +692,12 @@ def _read_definitions(
         if (
             kind == DefinitionKind.OBJECT
             or kind == DefinitionKind.INTERFACE
+            or kind == DefinitionKind.UNION
+        ):
+            _read_contexts(store, document, state, definition, name)
+        if (
+            kind == DefinitionKind.OBJECT
+            or kind == DefinitionKind.INTERFACE
             or kind == DefinitionKind.INPUT_OBJECT
         ):
             parsed.fields = _fields(store, document, definition)
@@ -772,6 +783,26 @@ def _read_definitions(
         at += 1
         if not state.is_scalar_type(symbol):
             state.known_scalars.append(symbol)
+
+
+def _read_contexts(
+    mut store: Store,
+    document: Document,
+    mut state: SupergraphState,
+    definition: Int,
+    name: Int,
+):
+    """Record each `@context` of a type, as upstream `extract_contexts`."""
+    for directive in _directives(document, definition, "context"):
+        var text = String()
+        var value = directive_arg(document, directive, "name")
+        if value != NO_NODE and document.kind(value) == Kind.STRING:
+            text = document.string_value(value)
+        var context = store.sym(text)
+        var types = state.contexts.get(context).or_else(List[Int]())
+        if name not in types:
+            types.append(name)
+            state.contexts[context] = types^
 
 
 def _fill_resolvable_in(store: Store, mut state: SupergraphState):

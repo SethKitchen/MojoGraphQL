@@ -109,7 +109,9 @@ def test_does_not_lift_when_top_level_fragments_have_different_types() raises:
     )
 
 
-def _step(mut store: Store, graph: FetchGraph, name: String) -> FetchStepData:
+def _step(
+    mut store: Store, mut graph: FetchGraph, name: String
+) -> FetchStepData:
     return FetchStepData(
         graph.create_fetch_id(),
         store.sym(name),

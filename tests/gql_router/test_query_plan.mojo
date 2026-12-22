@@ -850,58 +850,10 @@ def test_build_errors() raises:
     )
 
 
-def test_condition_node_text_errors() raises:
+def test_text_of_an_empty_plan() raises:
     var store = Store()
-    var plan = QueryPlan()
-    var flag = store.sym("flag")
-    var both = plan.add_condition(
-        flag,
-        plan.add_list(PlanNodeKind.SEQUENCE, []),
-        plan.add_list(PlanNodeKind.SEQUENCE, []),
-    )
-    var message = String()
-    try:
-        _ = plan.node_text(store, both)
-    except error:
-        message = String(error)
-    assert_equal(
-        message,
-        "not yet implemented: Implement pretty_fmt for ConditionNode with"
-        + " both if and else clauses",
-    )
-    plan.node = plan.add_condition(flag, NONE, NONE)
-    message = String()
-    try:
-        _ = plan.text(store)
-    except error:
-        message = String(error)
-    assert_equal(message, "Invalid condition node")
     var empty = QueryPlan()
     assert_equal(empty.text(store), "QueryPlan {\n  None,\n},\n")
-
-
-def test_merges_adjacent_skip_conditions() raises:
-    var store = Store()
-    var plan = QueryPlan()
-    var flag = store.sym("flag")
-    var a = plan.add_list(PlanNodeKind.PARALLEL, [])
-    var b = plan.add_list(PlanNodeKind.PARALLEL, [])
-    var first = plan.under_condition(a, Cond(flag, NONE))
-    var second = plan.under_condition(b, Cond(flag, NONE))
-    var other = plan.under_condition(b, Cond(NONE, flag))
-    assert_true(plan.can_merge_with(first, second))
-    assert_true(not plan.can_merge_with(first, other))
-    assert_true(
-        not plan.can_merge_with(
-            first, plan.add_condition(store.sym("x"), NONE, a)
-        )
-    )
-    plan.merge_condition(first, second)
-    assert_equal(plan.nodes[first].if_clause, NONE)
-    assert_equal(len(plan.nodes[plan.nodes[first].else_clause].nodes), 2)
-    assert_equal(plan.into_nodes(first), [first])
-    assert_equal(len(plan.into_nodes(a)), 0)
-    assert_equal(plan.nodes[a].kind.name(), "Parallel")
 
 
 def test_flatten_node_path_text() raises:
@@ -1655,12 +1607,6 @@ def test_plan_node_helpers() raises:
         )
     )
     assert_true(plan.is_fetching_node(batch))
-    # A condition with no clause adds nothing to a merge.
-    var variable = store.sym("v")
-    var with_if = plan.add_condition(variable, a, NONE)
-    var without = plan.add_condition(variable, NONE, NONE)
-    plan.merge_condition(with_if, without)
-    assert_equal(plan.nodes[with_if].if_clause, a)
     # A `Defer` node prints nothing.
     plan.node = plan.add(PlanNode.of(PlanNodeKind.DEFER))
     assert_equal(plan.text(store), "QueryPlan {\n},\n")
@@ -1957,11 +1903,9 @@ def test_optimize_plan_sequence_and_batch_nodes() raises:
     var c = f.non_entity(3, "c")
     var d = f.non_entity(4, "d")
     var nested = f.plan.add_list(PlanNodeKind.SEQUENCE, [a, b])
-    var first = f.plan.add_condition(f.store.sym("x"), c, NONE)
-    var second = f.plan.add_condition(f.store.sym("y"), d, NONE)
     assert_equal(
-        optimize_plan_sequence(f.plan, [nested, first, second]),
-        [a, b, first, second],
+        optimize_plan_sequence(f.plan, [nested, c, d]),
+        [a, b, c, d],
     )
     var batch = f.plan.add_batch_fetch(
         BatchFetchNode(

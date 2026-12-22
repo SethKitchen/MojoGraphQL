@@ -10,6 +10,7 @@ Ports the tests of Hive Router `1a29df9`
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import requires_nested_argument_conflict
 from _fixtures import requires_with_argument_conflict
 from _fixtures import audit_requires_arguments
 from _fixtures import simple_requires_args
@@ -1180,6 +1181,135 @@ def test_requires_with_argument_conflict_after_entity_hop() raises:
           }
         }
       }
+    },
+  },
+},""",
+    )
+
+
+def test_requires_with_nested_argument_conflict() raises:
+    assert_equal(
+        _plan(
+            requires_nested_argument_conflict.sdl(),
+            """
+        query {
+          products {
+            upc
+            usdAverage: category { averagePrice(currency: \"USD\") }
+            expensiveUsdCategory
+            expensiveEurCategory
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"b\") {
+      {
+        products {
+          __typename
+          upc
+          usdAverage: category {
+            averagePrice(currency: \"USD\")
+          }
+          category {
+            averagePrice(currency: \"USD\")
+            _internal_qp_alias_0: averagePrice(currency: \"EUR\")
+          }
+        }
+      }
+    },
+    BatchFetch(service: \"a\") {
+      {
+        _e0 {
+          paths: [
+            \"products.@\"
+          ]
+          {
+            ... on Product {
+              __typename
+              category {
+                averagePrice: _internal_qp_alias_0
+              }
+              upc
+            }
+          }
+        }
+        _e1 {
+          paths: [
+            \"products.@\"
+          ]
+          {
+            ... on Product {
+              __typename
+              category {
+                averagePrice
+              }
+              upc
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on Product {
+            expensiveEurCategory
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_1) {
+          ... on Product {
+            expensiveUsdCategory
+          }
+        }
+      }
+    },
+  },
+},""",
+    )
+
+
+def test_requires_with_same_nested_arguments_share_a_call() raises:
+    assert_equal(
+        _plan(
+            requires_nested_argument_conflict.sdl(),
+            """
+        query {
+          products {
+            expensiveUsdCategory
+            cheapUsdCategory
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"b\") {
+      {
+        products {
+          __typename
+          upc
+          category {
+            averagePrice(currency: \"USD\")
+          }
+        }
+      }
+    },
+    Flatten(path: \"products.@\") {
+      Fetch(service: \"a\") {
+        {
+          ... on Product {
+            __typename
+            category {
+              averagePrice
+            }
+            upc
+          }
+        } =>
+        {
+          ... on Product {
+            cheapUsdCategory
+            expensiveUsdCategory
+          }
+        }
+      },
     },
   },
 },""",

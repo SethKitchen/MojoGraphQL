@@ -12,12 +12,12 @@ representation. The port finds a hash by a scan for a short list, and by
 a dictionary for a long one; both give the same index.
 """
 
-from gql_router.exec_plan import _Representations
+from gql_router.exec_context import Representations
 from std.testing import TestSuite, assert_equal
 
 
 def test_short_and_long_lists_give_the_same_index() raises:
-    var reps = _Representations()
+    var reps = Representations()
     assert_equal(reps.find(UInt64(5)), -1)
     var hash = 0
     while hash < 40:

@@ -13,6 +13,15 @@ The tests whose upstream assertions are not snapshots are in
 `test_plan_issues_assertions.mojo`.
 """
 
+from _fixtures import requires_circular_keys
+from _fixtures import requires_jump_key_provided
+from _fixtures import requires_jump_key_not_held
+from _fixtures import requires_jump_key_overridden
+from _fixtures import requires_jump_to_other_subgraph
+from _fixtures import 1309
+from _fixtures import 190
+from _fixtures import 1647
+from _fixtures import 1308
 from _fixtures import simple_include_skip
 from _fixtures import issue_281
 from _fixtures import issue_190
@@ -45,12 +54,10 @@ def test_issue_1189_variable_skip_is_preserved_in_subgraph_operation() raises:
           product @skip(if: $v) {
             price
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
-  Fetch(service: \"a\") {
+  Fetch(service: \"a\", if: !$v) {
     query ($v:Boolean!) {
       product @skip(if: $v) {
         price
@@ -194,7 +201,7 @@ def test_issue_281_test() raises:
 def test_issue_190_test() raises:
     assert_equal(
         _plan(
-            issue_190.sdl(),
+            190.sdl(),
             """
         query(
           $included: Boolean!
@@ -211,14 +218,13 @@ def test_issue_190_test() raises:
 
         fragment Recommendable_Product on Product {
           id
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
-  Fetch(service: \"recommender\") {
+  Fetch(service: \"recommender\", if: $included) {
     query ($included:Boolean!) {
       recommender @include(if: $included) {
+        __typename
         id
         results {
           __typename
@@ -226,7 +232,6 @@ def test_issue_190_test() raises:
             id
           }
         }
-        __typename
       }
     }
   },
@@ -234,7 +239,7 @@ def test_issue_190_test() raises:
     )
     assert_equal(
         _plan(
-            issue_190.sdl(),
+            190.sdl(),
             """
         query(
           $included: Boolean!
@@ -249,12 +254,10 @@ def test_issue_190_test() raises:
 
         fragment Recommendable_Product on Product {
           id
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
-  Fetch(service: \"recommender\") {
+  Fetch(service: \"recommender\", if: $included) {
     query ($included:Boolean!) {
       recommender @include(if: $included) {
         id
@@ -271,7 +274,7 @@ def test_issue_190_test() raises:
     )
     assert_equal(
         _plan(
-            issue_190.sdl(),
+            190.sdl(),
             """
         query(
           $included: Boolean!
@@ -284,12 +287,10 @@ def test_issue_190_test() raises:
               }
             }
           }
-        }
-      """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
-  Fetch(service: \"recommender\") {
+  Fetch(service: \"recommender\", if: $included) {
     query ($included:Boolean!) {
       recommender @include(if: $included) {
         id
@@ -924,7 +925,7 @@ def test_issue_1539_requires_on_self_referential_entity() raises:
 def test_issue_1308_conditional_rank_keeps_concrete_requires_types() raises:
     assert_equal(
         _plan(
-            issue_1308.sdl(),
+            1308.sdl(),
             """
         query ($includeRank: Boolean!) {
           cage {
@@ -932,9 +933,7 @@ def test_issue_1308_conditional_rank_keeps_concrete_requires_types() raises:
               rank @include(if: $includeRank)
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -970,53 +969,54 @@ def test_issue_1308_conditional_rank_keeps_concrete_requires_types() raises:
         }
       },
     },
-    Include(if: $includeRank) {
-      Sequence {
-        Flatten(path: \"cage.listings.@.pet\") {
-          Fetch(service: \"catalog\") {
-            {
-              ... on Animal {
-                __typename
-                id
+    Flatten(path: \"cage.listings.@.pet\") {
+      Fetch(service: \"catalog\", if: $includeRank) {
+        {
+          ... on Animal {
+            __typename
+            ... on Cat {
+              id
+            }
+            ... on Dog {
+              id
+            }
+          }
+        } =>
+        {
+          ... on Animal {
+            __typename
+            ... on Cat {
+              whiskers
+            }
+            ... on Dog {
+              tricks
+            }
+          }
+        }
+      },
+    },
+    Flatten(path: \"cage.listings.@\") {
+      Fetch(service: \"ranking\", if: $includeRank) {
+        {
+          ... on Listing {
+            __typename
+            pet {
+              __typename
+              ... on Dog {
+                tricks
               }
-            } =>
-            {
-              ... on Animal {
-                __typename
-                ... on Cat {
-                  whiskers
-                }
-                ... on Dog {
-                  tricks
-                }
+              ... on Cat {
+                whiskers
               }
             }
-          },
-        },
-        Flatten(path: \"cage.listings.@\") {
-          Fetch(service: \"ranking\") {
-            {
-              ... on Listing {
-                __typename
-                pet {
-                  __typename
-                  ... on Dog {
-                    tricks
-                  }
-                  ... on Cat {
-                    whiskers
-                  }
-                }
-                id
-              }
-            } =>
-            {
-              ... on Listing {
-                rank
-              }
-            }
-          },
-        },
+            id
+          }
+        } =>
+        {
+          ... on Listing {
+            rank
+          }
+        }
       },
     },
   },
@@ -1027,15 +1027,13 @@ def test_issue_1308_conditional_rank_keeps_concrete_requires_types() raises:
 def test_issue_1309_requires_through_entity_interface() raises:
     assert_equal(
         _plan(
-            issue_1309.sdl(),
+            1309.sdl(),
             """
         query {
           listings {
             rank
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -1056,7 +1054,12 @@ def test_issue_1309_requires_through_entity_interface() raises:
         {
           ... on Animal {
             __typename
-            id
+            ... on Cat {
+              id
+            }
+            ... on Dog {
+              id
+            }
           }
         } =>
         {
@@ -1104,7 +1107,7 @@ def test_issue_1309_requires_through_entity_interface() raises:
 def test_issue_1647_include_on_field_after_conditional_entity_call() raises:
     assert_equal(
         _plan(
-            issue_1647.sdl(),
+            1647.sdl(),
             """
         query ($withDetails: Boolean!, $id: ID! = \"\", $term: String! = \"\") {
           record(id: $id) @include(if: $withDetails) {
@@ -1122,9 +1125,7 @@ def test_issue_1647_include_on_field_after_conditional_entity_call() raises:
               }
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -1149,21 +1150,19 @@ def test_issue_1647_include_on_field_after_conditional_entity_call() raises:
         }
       }
     },
-    Include(if: $withDetails) {
-      Flatten(path: \"record|[User]\") {
-        Fetch(service: \"billing\") {
-          {
-            ... on User {
-              __typename
-              id
-            }
-          } =>
-          {
-            ... on User {
-              invoices
-            }
+    Flatten(path: \"record|[User]\") {
+      Fetch(service: \"billing\", if: $withDetails) {
+        {
+          ... on User {
+            __typename
+            id
           }
-        },
+        } =>
+        {
+          ... on User {
+            invoices
+          }
+        }
       },
     },
   },
@@ -1174,7 +1173,7 @@ def test_issue_1647_include_on_field_after_conditional_entity_call() raises:
 def test_issue_1647_include_on_fragment_after_conditional_entity_call() raises:
     assert_equal(
         _plan(
-            issue_1647.sdl(),
+            1647.sdl(),
             """
         query ($withDetails: Boolean!, $id: ID! = \"\", $term: String! = \"\") {
           record(id: $id) @include(if: $withDetails) {
@@ -1194,13 +1193,11 @@ def test_issue_1647_include_on_fragment_after_conditional_entity_call() raises:
               }
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
-    Fetch(service: \"accounts\") {
+    Fetch(service: \"accounts\", if: $withDetails) {
       query ($id:ID!=\"\",$term:String!=\"\",$withDetails:Boolean!) {
         record(id: $id) @include(if: $withDetails) {
           __typename
@@ -1223,21 +1220,379 @@ def test_issue_1647_include_on_fragment_after_conditional_entity_call() raises:
         }
       }
     },
-    Include(if: $withDetails) {
-      Flatten(path: \"record|[User]\") {
-        Fetch(service: \"billing\") {
-          {
-            ... on User {
-              __typename
-              id
-            }
-          } =>
-          {
-            ... on User {
-              invoices
+    Flatten(path: \"record|[User]\") {
+      Fetch(service: \"billing\", if: $withDetails) {
+        {
+          ... on User {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on User {
+            invoices
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_jump_key_comes_from_the_subgraph_holding_the_objects() raises:
+    assert_equal(
+        _plan(
+            requires_jump_to_other_subgraph.sdl(),
+            """
+        {
+          items {
+            price
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"source\") {
+      {
+        items {
+          __typename
+          code
+          id
+        }
+      }
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"other\") {
+        {
+          ... on Item {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Item {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"head\") {
+        {
+          ... on Item {
+            __typename
+            weight
+            code
+          }
+        } =>
+        {
+          ... on Item {
+            price
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_jump_key_follows_progressive_override() raises:
+    assert_equal(
+        _plan(
+            requires_jump_key_overridden.sdl(),
+            """{ items { price } }""",
+            PlannerOverrideContext.from_flag("id_in_source"),
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"source\") {
+      {
+        items {
+          __typename
+          code
+          id
+        }
+      }
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"other\") {
+        {
+          ... on Item {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Item {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"head\") {
+        {
+          ... on Item {
+            __typename
+            weight
+            code
+          }
+        } =>
+        {
+          ... on Item {
+            price
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+    assert_equal(
+        _plan(
+            requires_jump_key_overridden.sdl(),
+            """{ items { price } }""",
+            PlannerOverrideContext.from_flag("different_flag"),
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"source\") {
+      {
+        items {
+          __typename
+          code
+        }
+      }
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"head\") {
+        {
+          ... on Item {
+            __typename
+            code
+          }
+        } =>
+        {
+          ... on Item {
+            __typename
+            id
+          }
+        }
+      },
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"other\") {
+        {
+          ... on Item {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Item {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"head\") {
+        {
+          ... on Item {
+            __typename
+            weight
+            code
+          }
+        } =>
+        {
+          ... on Item {
+            price
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_jump_key_only_in_the_requiring_subgraph() raises:
+    assert_equal(
+        _plan(
+            requires_jump_key_not_held.sdl(),
+            """
+        {
+          items {
+            price
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"source\") {
+      {
+        items {
+          __typename
+          code
+        }
+      }
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"head\") {
+        {
+          ... on Item {
+            __typename
+            code
+          }
+        } =>
+        {
+          ... on Item {
+            __typename
+            id
+          }
+        }
+      },
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"other\") {
+        {
+          ... on Item {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Item {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"head\") {
+        {
+          ... on Item {
+            __typename
+            weight
+            code
+          }
+        } =>
+        {
+          ... on Item {
+            price
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_jump_key_provided_to_the_subgraph_holding_the_objects() raises:
+    assert_equal(
+        _plan(
+            requires_jump_key_provided.sdl(),
+            """{ items { price } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"source\") {
+      {
+        items {
+          __typename
+          code
+          id
+        }
+      }
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"other\") {
+        {
+          ... on Item {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Item {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"items.@\") {
+      Fetch(service: \"head\") {
+        {
+          ... on Item {
+            __typename
+            weight
+            code
+          }
+        } =>
+        {
+          ... on Item {
+            price
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_sends_the_key_of_its_own_subgraph() raises:
+    assert_equal(
+        _plan(
+            requires_circular_keys.sdl(),
+            """
+        {
+          list {
+            items {
+              valueNestedField
             }
           }
-        },
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"source\") {
+      {
+        list {
+          items {
+            __typename
+            group {
+              tag
+              id
+            }
+            tag {
+              id
+            }
+          }
+        }
+      }
+    },
+    Flatten(path: \"list.items.@\") {
+      Fetch(service: \"nested-field-key\") {
+        {
+          ... on Item {
+            __typename
+            tag {
+              id
+            }
+            group {
+              tag
+            }
+          }
+        } =>
+        {
+          ... on Item {
+            valueNestedField
+          }
+        }
       },
     },
   },

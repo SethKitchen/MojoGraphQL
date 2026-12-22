@@ -200,6 +200,8 @@ def _is_stripped_directive(name: StringSpan) -> Bool:
         "policy",
         "cost",
         "listSize",
+        "context",
+        "context__fromContext",
     ]
     var index = 0
     while index < len(names):
@@ -220,6 +222,9 @@ def _is_stripped_definition(name: StringSpan) -> Bool:
         "core__Purpose",
         "requiresScopes__Scope",
         "policy__Policy",
+        "context__ContextFieldValue",
+        "join__ContextArgument",
+        "join__FieldValue",
     ]
     var index = 0
     while index < len(names):

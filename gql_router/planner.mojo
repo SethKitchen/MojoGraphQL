@@ -148,7 +148,7 @@ struct Planner(Movable):
             fetch_graph, operation.variables, operation.has_variables
         )
         return build_query_plan_from_fetch_graph(
-            self.store, fetch_graph, self.state
+            self.store, fetch_graph, self.state, self.options
         )
 
     def plan_text(

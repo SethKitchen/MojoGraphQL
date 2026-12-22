@@ -10,6 +10,9 @@ Ports the tests of Hive Router `1a29df9`
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import requires_reentry_key_from_elsewhere
+from _fixtures import requires_reentry_key_two_keys
+from _fixtures import requires_reentry_key_split
 from _fixtures import two_same_service_calls
 from _fixtures import simplest_requires
 from _fixtures import requires_local_sibling
@@ -576,7 +579,6 @@ def test_requires_reentry_selects_entity_typename() raises:
             }
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -585,8 +587,8 @@ def test_requires_reentry_selects_entity_typename() raises:
         productSearchResult(partialCriteria: \"partialCriteria\") {
           __typename
           searchCriteria {
-            partialCriteria
             __typename
+            partialCriteria
           }
         }
       }
@@ -869,6 +871,282 @@ def test_requires_after_two_entity_hops() raises:
         {
           ... on Order {
             name
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_reenters_with_a_key_from_more_than_one_subgraph() raises:
+    assert_equal(
+        _plan(
+            requires_reentry_key_split.sdl(),
+            """{ product { carrier shippingEstimate } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        product {
+          __typename
+          id
+        }
+      }
+    },
+    Parallel {
+      Flatten(path: \"product\") {
+        Fetch(service: \"regions\") {
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Product {
+              region
+            }
+          }
+        },
+      },
+      Flatten(path: \"product\") {
+        Fetch(service: \"catalog\") {
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Product {
+              sku
+            }
+          }
+        },
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"inventory\") {
+        {
+          ... on Product {
+            __typename
+            sku
+          }
+        } =>
+        {
+          ... on Product {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"shipping\") {
+        {
+          ... on Product {
+            __typename
+            id
+            sku
+            region
+            weight
+          }
+        } =>
+        {
+          ... on Product {
+            carrier
+            shippingEstimate
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_reenters_with_a_key_its_source_has() raises:
+    assert_equal(
+        _plan(
+            requires_reentry_key_two_keys.sdl(),
+            """{ product { shippingEstimate } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        product {
+          __typename
+          upc
+        }
+      }
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"inventory\") {
+        {
+          ... on Product {
+            __typename
+            upc
+          }
+        } =>
+        {
+          ... on Product {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"shipping\") {
+        {
+          ... on Product {
+            __typename
+            weight
+            upc
+          }
+        } =>
+        {
+          ... on Product {
+            shippingEstimate
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_reenters_with_a_key_its_source_lacks() raises:
+    assert_equal(
+        _plan(
+            requires_reentry_key_from_elsewhere.sdl(),
+            """{ product { shippingEstimate } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        product {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"catalog\") {
+        {
+          ... on Product {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            sku
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"inventory\") {
+        {
+          ... on Product {
+            __typename
+            sku
+          }
+        } =>
+        {
+          ... on Product {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"shipping\") {
+        {
+          ... on Product {
+            __typename
+            id
+            sku
+            weight
+          }
+        } =>
+        {
+          ... on Product {
+            shippingEstimate
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_reenters_with_a_key_its_source_lacks_from_a_call_of_its_own() raises:
+    assert_equal(
+        _plan(
+            requires_reentry_key_from_elsewhere.sdl(),
+            """{ product { carrier shippingEstimate } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        product {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"catalog\") {
+        {
+          ... on Product {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            sku
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"inventory\") {
+        {
+          ... on Product {
+            __typename
+            sku
+          }
+        } =>
+        {
+          ... on Product {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"shipping\") {
+        {
+          ... on Product {
+            __typename
+            id
+            sku
+            weight
+          }
+        } =>
+        {
+          ... on Product {
+            carrier
+            shippingEstimate
           }
         }
       },

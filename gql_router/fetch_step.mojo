@@ -27,18 +27,43 @@ from gql_router.selection_set import (
     find_by_path,
     items_are_subset_of,
     merge_selection_set,
+    response_keys_conflict,
     set_text,
     variable_usages,
 )
 from gql_router.store import Store
 
 
-@fieldwise_init
 struct QueryPlannerOptions(Copyable, Movable):
     """The planner options, as upstream `QueryPlannerOptions`."""
 
     var experimental_abstract_type_folding: Bool
     """Fold the selections of object types into their interface."""
+    var default_max_aliases: Int
+    """Upstream `max_aliases_per_request`: the most aliased `_entities`
+    fields that one entity request carries, or `NONE` for no limit."""
+    var subgraph_max_aliases: Dict[String, Int]
+    """Upstream `subgraph_max_aliases_per_request`: the limit of each
+    subgraph that has its own."""
+
+    def __init__(
+        out self,
+        experimental_abstract_type_folding: Bool = False,
+        max_aliases_per_request: Int = NONE,
+    ):
+        """Make options with no limit of one subgraph.
+
+        Args:
+            experimental_abstract_type_folding: Whether to fold the
+                selections of object types into their interface.
+            max_aliases_per_request: The most aliased `_entities` fields that
+                one entity request carries, or `NONE` for no limit.
+        """
+        self.experimental_abstract_type_folding = (
+            experimental_abstract_type_folding
+        )
+        self.default_max_aliases = max_aliases_per_request
+        self.subgraph_max_aliases = Dict[String, Int]()
 
     @staticmethod
     def default() -> QueryPlannerOptions:
@@ -47,7 +72,23 @@ struct QueryPlannerOptions(Copyable, Movable):
         Returns:
             Options with every experiment off.
         """
-        return QueryPlannerOptions(False)
+        return QueryPlannerOptions()
+
+    def max_aliases_per_request(self, subgraph_name: String) -> Int:
+        """Return the alias limit of a subgraph.
+
+        Args:
+            subgraph_name: The subgraph name.
+
+        Returns:
+            The limit, never less than 1, or `Int.max` for no limit.
+        """
+        var limit = self.subgraph_max_aliases.get(subgraph_name).or_else(
+            self.default_max_aliases
+        )
+        if limit == NONE:
+            return Int.max
+        return max(limit, 1)
 
 
 @fieldwise_init
@@ -84,14 +125,18 @@ struct FetchStepFlags(Equatable, ImplicitlyCopyable, Movable):
     """The fetch resolves a `@requires`."""
     comptime USED_FOR_TYPE_CONDITION = FetchStepFlags(2)
     """The fetch resolves a type condition on an interface."""
+    comptime CONDITIONAL_INPUT = FetchStepFlags(4)
+    """A part of the input is only fetched under an `@include` or `@skip`. A
+    merge of calls with different conditions sets it, because the condition of
+    the merged call does not show that."""
 
     def is_valid(self) -> Bool:
         """Return True if only known bits are set.
 
         Returns:
-            Whether the value is at most 3.
+            Whether the value is at most 7.
         """
-        return self.value <= 3
+        return self.value <= 7
 
     def contains(self, other: FetchStepFlags) -> Bool:
         """Return True if every bit of a flag is set.
@@ -121,11 +166,28 @@ struct FetchNodePathSegment(Copyable, Equatable, Movable):
     """One step of a rewrite path, as upstream `FetchNodePathSegment`."""
 
     var is_key: Bool
-    """True for `Key`, False for `TypenameEquals`."""
+    """True for `Key` and `Parent`, False for `TypenameEquals`."""
     var key: Int
-    """The key, as a symbol, for `Key`."""
+    """The key, as a symbol, for `Key`, or `NONE` for `Parent`."""
     var types: Int
     """The interned type set, for `TypenameEquals`."""
+
+    @staticmethod
+    def parent() -> FetchNodePathSegment:
+        """Return `Parent`: one field up, for a context rewrite.
+
+        Returns:
+            The step.
+        """
+        return FetchNodePathSegment(True, NONE, NONE)
+
+    def is_parent(self) -> Bool:
+        """Return True for `Parent`.
+
+        Returns:
+            Whether the step goes one field up.
+        """
+        return self.is_key and self.key == NONE
 
 
 @fieldwise_init
@@ -459,6 +521,25 @@ struct FetchStepSelections(Copyable, Movable):
                 at += 1
             index += 1
 
+    def response_keys_conflict_with(self, store: Store, other: Self) -> Bool:
+        """Return True if a type that both select would get a response key
+        with two values, as upstream `response_keys_conflict_with`.
+
+        Args:
+            store: The store.
+            other: The other selections.
+
+        Returns:
+            Whether the two sets of a type conflict.
+        """
+        for index in range(len(self.types)):
+            var set = other.selections_for_definition(self.types[index])
+            if set != NONE and response_keys_conflict(
+                store, self.sets[index], set
+            ):
+                return True
+        return False
+
     def take_shared_top_level_fragment_condition(
         mut self, mut store: Store
     ) -> Cond:
@@ -599,6 +680,10 @@ def _wrap_with_condition(
     mut store: Store, type_name: Int, set: Int, cond: Cond
 ):
     """Move a set's items into `... on Type` with a condition."""
+    # A type can be declared before it gets selections, and an empty
+    # fragment is not valid GraphQL.
+    if store.is_empty(set):
+        return
     var fragment = store.add_item(
         ItemKind.FRAGMENT, type_name, skip=cond.skip, include=cond.include
     )
@@ -650,39 +735,39 @@ def _liftable_condition(store: Store, type_name: Int, set: Int) -> Cond:
 
 
 def type_condition_types(store: Store, path: MergePath) -> List[Int]:
-    """Return the types of the type conditions of a response path, as
-    upstream `type_condition_types_from_response_path`.
+    """Return the types of the type condition that a response path ends with,
+    as upstream `type_condition_types_from_response_path`.
 
     Args:
         store: The store with the type sets.
         path: The response path.
 
     Returns:
-        The types, sorted by name, once each; empty when there are none.
+        The types, sorted by name. The list is empty when the path does not
+        end with a type condition: `similar|[Book].reviews` is about the
+        reviews.
     """
-    var out = List[Int]()
-    var index = 0
-    while index < len(path.segments):
-        ref segment = path.segments[index]
-        index += 1
-        if segment.kind != SegmentKind.TYPE_CONDITION:
-            continue
-        ref names = store.type_sets[segment.types]
-        var at_name = 0
-        while at_name < len(names):
-            var name = names[at_name]
-            at_name += 1
-            var seen = False
-            for known in out:
-                if known == name:
-                    seen = True
-            if seen:
-                continue
-            var at = len(out)
-            while at > 0 and store.less(name, out[at - 1]):
-                at -= 1
-            out.insert(at, name)
-    return out^
+    var length = len(path.segments)
+    if (
+        length == 0
+        or path.segments[length - 1].kind != SegmentKind.TYPE_CONDITION
+    ):
+        return List[Int]()
+    return store.type_sets[path.segments[length - 1].types].copy()
+
+
+def keep_common_conditions(mut conditions: List[Cond], others: List[Cond]):
+    """Drop the conditions that another list does not have.
+
+    Args:
+        conditions: The conditions to filter.
+        others: The other list.
+    """
+    var kept = List[Cond]()
+    for condition in conditions:
+        if condition in others:
+            kept.append(condition)
+    conditions = kept^
 
 
 struct FetchStepData(Copyable, Movable):
@@ -707,6 +792,11 @@ struct FetchStepData(Copyable, Movable):
     """The flags."""
     var condition: Cond
     """The condition of the whole fetch."""
+    var gated_by: List[Cond]
+    """The step only runs when all of these hold, outermost first. A step
+    under a conditional field of another step has only its own condition in
+    `condition`. A merge with a step of another branch keeps the conditions
+    that both have."""
     var variable_usages: List[Int]
     """The variables the output uses."""
     var has_variable_usages: Bool
@@ -725,6 +815,15 @@ struct FetchStepData(Copyable, Movable):
     """The output rewrites."""
     var has_output_rewrites: Bool
     """False when upstream `output_rewrites` is `None`."""
+    var context_rewrites: List[FetchRewrite]
+    """Where each context variable reads its value: key renamers whose path
+    starts with `Parent` steps."""
+    var has_context_rewrites: Bool
+    """False when upstream `context_rewrites` is `None`."""
+    var context_variable_definitions: List[VariableDefinition]
+    """The definitions of the `__context_{n}` variables."""
+    var context_producers: List[Int]
+    """The ids of the steps that fetch the context values."""
 
     def __init__(
         out self,
@@ -762,6 +861,7 @@ struct FetchStepData(Copyable, Movable):
         self.operation_kind = operation_kind
         self.flags = flags
         self.condition = condition
+        self.gated_by = List[Cond]()
         self.variable_usages = List[Int]()
         self.has_variable_usages = False
         self.variable_definitions = List[VariableDefinition]()
@@ -771,6 +871,10 @@ struct FetchStepData(Copyable, Movable):
         self.has_input_rewrites = False
         self.output_rewrites = List[FetchRewrite]()
         self.has_output_rewrites = False
+        self.context_rewrites = List[FetchRewrite]()
+        self.has_context_rewrites = False
+        self.context_variable_definitions = List[VariableDefinition]()
+        self.context_producers = List[Int]()
 
     def is_entity_call(self) -> Bool:
         """Return True for an entity call.
@@ -962,6 +1066,11 @@ struct FetchGraph(Movable):
     """The freed edge slots; the last one is reused first."""
     var step_count: Int
     """The number of steps."""
+    var last_fetch_id: Int
+    """The id of the newest step."""
+    var uses_context: Bool
+    """Whether a step has `context_producers`. A merge only looks for a renamed
+    producer when one has."""
     var root_index: Int
     """The root step, or `NONE`."""
     var operation_kind: OperationKind
@@ -981,16 +1090,20 @@ struct FetchGraph(Movable):
         self.edges = List[FetchEdge]()
         self.free_edges = List[Int]()
         self.step_count = 0
+        self.last_fetch_id = 0
+        self.uses_context = False
         self.root_index = NONE
         self.operation_kind = kind
 
-    def create_fetch_id(self) -> Int:
-        """Return the id for a new step: the step count plus one.
+    def create_fetch_id(mut self) -> Int:
+        """Return the id for a new step. The ids only go up, so a step that is
+        added after a removal does not get the id of another step.
 
         Returns:
             The id.
         """
-        return self.step_count + 1
+        self.last_fetch_id += 1
+        return self.last_fetch_id
 
     def add_step(mut self, var data: FetchStepData) -> Int:
         """Add a step, in the slot freed last when there is one.
@@ -1001,6 +1114,8 @@ struct FetchGraph(Movable):
         Returns:
             Its index.
         """
+        if len(data.context_producers) > 0:
+            self.uses_context = True
         self.step_count += 1
         if len(self.free_steps) > 0:
             var index = self.free_steps.pop()

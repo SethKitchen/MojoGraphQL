@@ -10,6 +10,7 @@ Ports the tests of Hive Router `1a29df9`
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import nested_entity_lists
 from _fixtures import testing
 from _fixtures import parent_entity_call
 from _fixtures import parent_entity_call_complex
@@ -293,6 +294,101 @@ def test_complex_entity_call() raises:
             price {
               price
             }
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_entities_inside_lists_of_lists() raises:
+    assert_equal(
+        _plan(
+            nested_entity_lists.sdl(),
+            """
+            query {
+              grid {
+                name
+                reviews {
+                  body
+                }
+              }
+              cube {
+                name
+              }
+            }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"catalog\") {
+      {
+        grid {
+          ...a
+        }
+        cube {
+          ...a
+        }
+      }
+      fragment a on Product {
+        __typename
+        id
+      }
+    },
+    BatchFetch(service: \"products\") {
+      {
+        _e0 {
+          paths: [
+            \"cube.@.@.@\"
+          ]
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          }
+        }
+        _e1 {
+          paths: [
+            \"grid.@.@\"
+          ]
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on Product {
+            name
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_1) {
+          ... on Product {
+            name
+            reviews {
+              __typename
+              id
+            }
+          }
+        }
+      }
+    },
+    Flatten(path: \"grid.@.@.reviews.@.@\") {
+      Fetch(service: \"reviews\") {
+        {
+          ... on Review {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Review {
+            body
           }
         }
       },

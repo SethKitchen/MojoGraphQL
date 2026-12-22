@@ -17,6 +17,7 @@ from gql_json.value import NO_NODE, JsonDocument
 from gql_router.ast import NONE
 from gql_router.graphql_error import GraphQLError
 from gql_router.pipeline import Router, RouterSchema
+from gql_router.plan_conditions import ConditionGroup
 from gql_router.plan_nodes import PlanNode, PlanNodeKind
 from _fixtures import simple_interface_object, simple_requires
 from gql_router.exec_http import (
@@ -199,12 +200,22 @@ def test_conditions_and_other_nodes_in_a_parallel_node() raises:
     var flatten = plan.nodes[plan.node].nodes[1]
     var yes = router.schema.planner.store.sym("yes")
     var no = router.schema.planner.store.sym("no")
-    var run = plan.add_condition(yes, flatten, NONE)
-    var skip = plan.add_condition(no, flatten, NONE)
+    var group = ConditionGroup()
+    _ = group.add(router.schema.planner.store, NONE, yes)
+    plan.fetches[plan.nodes[plan.nodes[flatten].node].fetch].run_if = [
+        group.copy()
+    ]
+    var off = plan.fetches[plan.nodes[plan.nodes[flatten].node].fetch].copy()
+    var off_group = ConditionGroup()
+    _ = off_group.add(router.schema.planner.store, NONE, no)
+    off.run_if = [off_group^]
+    var skip = plan.add_flatten(
+        plan.nodes[flatten].path.copy(), plan.add_fetch(off^)
+    )
     var nested = plan.add_list(PlanNodeKind.SEQUENCE, [flatten])
-    var parallel = plan.add_list(PlanNodeKind.PARALLEL, [run, skip, nested])
-    var root = plan.add_list(PlanNodeKind.SEQUENCE, [fetch, parallel])
-    plan.node = plan.add_condition(yes, root, NONE)
+    var parallel = plan.add_list(PlanNodeKind.PARALLEL, [flatten, skip, nested])
+    plan.fetches[plan.nodes[fetch].fetch].run_if = [group^]
+    plan.node = plan.add_list(PlanNodeKind.SEQUENCE, [fetch, parallel])
     # `skip` has no variable, and a sequence in a parallel node is not
     # prepared, as upstream `prepare_job_future`: one flatten runs.
     assert_equal(

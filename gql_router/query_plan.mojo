@@ -16,7 +16,7 @@ error; this port raises `Error` with the same text.
 """
 
 from gql_router.ast import NONE
-from gql_router.fetch_step import FetchGraph
+from gql_router.fetch_step import FetchGraph, QueryPlannerOptions
 from gql_router.plan_nodes import (
     PlanNodeKind,
     QueryPlan,
@@ -103,7 +103,10 @@ struct InDegree(Movable):
 
 
 def build_query_plan_from_fetch_graph(
-    mut store: Store, fetch_graph: FetchGraph, state: SupergraphState
+    mut store: Store,
+    fetch_graph: FetchGraph,
+    state: SupergraphState,
+    options: QueryPlannerOptions = QueryPlannerOptions.default(),
 ) raises -> QueryPlan:
     """Build the query plan of an optimized fetch graph, as upstream
     `build_query_plan_from_fetch_graph`.
@@ -112,6 +115,7 @@ def build_query_plan_from_fetch_graph(
         store: The store with the selections.
         fetch_graph: The fetch graph.
         state: The supergraph.
+        options: The planner options.
 
     Returns:
         The plan, after the sequence and batch rewrites.
@@ -147,11 +151,11 @@ def build_query_plan_from_fetch_graph(
         while head < wave_end:
             var step_index = queue[head]
             head += 1
-            current_wave_nodes.append(
-                plan_node_from_fetch_step(
-                    store, plan, fetch_graph.steps[step_index], state
-                )
+            var node = plan_node_from_fetch_step(
+                store, plan, fetch_graph.steps[step_index], state, options
             )
+            if node:
+                current_wave_nodes.append(node.value())
             planned_nodes_count += 1
             in_degrees.mark_as_processed(fetch_graph, step_index)
             for child_index in fetch_graph.child_steps(step_index):
@@ -162,12 +166,13 @@ def build_query_plan_from_fetch_graph(
                     )
                 if in_degrees.is_fulfilled(child_index):
                     queue.append(child_index)
-        if len(current_wave_nodes) == 1:
-            overall_plan_sequence.append(current_wave_nodes[0])
-        else:
+        # A wave is empty when none of its fetches would ever run.
+        if len(current_wave_nodes) > 1:
             overall_plan_sequence.append(
                 plan.add_list(PlanNodeKind.PARALLEL, current_wave_nodes^)
             )
+        else:
+            overall_plan_sequence.extend(current_wave_nodes^)
     var total_fetch_nodes = 0
     var indices = fetch_graph.step_indices()
     var at = 0
@@ -177,11 +182,11 @@ def build_query_plan_from_fetch_graph(
         at += 1
     if planned_nodes_count != total_fetch_nodes:
         raise Error("Internal Error: Cycle detected")
-    # An empty sequence means no step was planned, and the check above then
-    # proves there is none, so upstream's `Plan is empty, but graph
-    # reported task nodes` cannot happen here.
     if len(overall_plan_sequence) == 0:
-        raise Error("Failed to build a plan")
+        if total_fetch_nodes == 0:
+            raise Error("Failed to build a plan")
+        # None of the fetches would ever run, so there is nothing to send.
+        return plan^
     overall_plan_sequence = optimize_top_level_sequence(
         plan, overall_plan_sequence
     )
@@ -190,5 +195,5 @@ def build_query_plan_from_fetch_graph(
         root_node = overall_plan_sequence[0]
     else:
         root_node = plan.add_list(PlanNodeKind.SEQUENCE, overall_plan_sequence^)
-    plan.node = optimize_root_node(store, plan, root_node, state)
+    plan.node = optimize_root_node(store, plan, root_node, state, options)
     return plan^

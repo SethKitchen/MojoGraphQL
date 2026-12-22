@@ -27,16 +27,23 @@ and a batch fetch node in `QueryPlan.batches`.
   upstream prints nothing for it.
 """
 
-from gql_router.ast import NONE, Cond, ItemKind, ValueKind
+from gql_router.ast import NONE, ItemKind, ValueKind
+from gql_router.context_template import ContextAliasTemplate, FetchContext
 from gql_router.federation_spec import OperationKind, TypeNode
 from gql_router.fetch_operation import PlanningFetchOperation
 from gql_router.fetch_step import (
     FetchRewrite,
     FetchStepData,
+    QueryPlannerOptions,
 )
 from gql_router.merge_path import MergePath, SegmentKind
 from gql_router.minification import minify_operation
 from gql_router.operation import OperationDefinition, VariableDefinition
+from gql_router.plan_conditions import ConditionGroup, display_run_if, run_if
+from gql_router.plan_typename import (
+    add_typename_for_projection,
+    add_typename_for_projection_to_entities,
+)
 from gql_router.selection_set import (
     pretty_set,
     strip_for_plan_input,
@@ -234,20 +241,18 @@ struct PlanNodeKind(Equatable, ImplicitlyCopyable, Movable):
     """Nodes that run at the same time."""
     comptime FLATTEN = PlanNodeKind(4)
     """A fetch that writes at a response path."""
-    comptime CONDITION = PlanNodeKind(5)
-    """A node that runs when a variable is true or false."""
-    comptime SUBSCRIPTION = PlanNodeKind(6)
+    comptime SUBSCRIPTION = PlanNodeKind(5)
     """A subscription fetch."""
-    comptime DEFER = PlanNodeKind(7)
+    comptime DEFER = PlanNodeKind(6)
     """A deferred node."""
 
     def is_valid(self) -> Bool:
-        """Return True if the value names one of the eight kinds.
+        """Return True if the value names one of the seven kinds.
 
         Returns:
             Whether the value is in range.
         """
-        return self.value <= 7
+        return self.value <= 6
 
     def name(self) -> StaticString:
         """Return the upstream variant name.
@@ -265,8 +270,6 @@ struct PlanNodeKind(Equatable, ImplicitlyCopyable, Movable):
             return "Parallel"
         if self == PlanNodeKind.FLATTEN:
             return "Flatten"
-        if self == PlanNodeKind.CONDITION:
-            return "Condition"
         if self == PlanNodeKind.SUBSCRIPTION:
             return "Subscription"
         return "Defer"
@@ -299,6 +302,13 @@ struct FetchNode(Copyable, Movable):
     """The output rewrites."""
     var has_output_rewrites: Bool
     """False when upstream `output_rewrites` is `None`."""
+    var context: FetchContext
+    """The `@fromContext` part."""
+    var run_if: List[ConditionGroup]
+    """The fetch runs when one of these groups holds. It always runs when
+    the list is empty. The groups come from the `@include` and `@skip`
+    around the fetch and on its fields: with every field off, there is
+    nothing to ask for."""
 
     def __init__(
         out self,
@@ -329,9 +339,10 @@ struct FetchNode(Copyable, Movable):
         self.has_input_rewrites = False
         self.output_rewrites = List[FetchRewrite]()
         self.has_output_rewrites = False
+        self.context = FetchContext()
+        self.run_if = List[ConditionGroup]()
 
 
-@fieldwise_init
 struct EntityBatchAlias(Copyable, Movable):
     """One `_entities` alias of a batch, as upstream `EntityBatchAlias`."""
 
@@ -351,6 +362,45 @@ struct EntityBatchAlias(Copyable, Movable):
     """The output rewrites."""
     var has_output_rewrites: Bool
     """False when upstream `output_rewrites` is `None`."""
+    var context: FetchContext
+    """The `@fromContext` part."""
+    var run_if: List[ConditionGroup]
+    """As `FetchNode.run_if`. An alias that is off sends no
+    representations."""
+
+    def __init__(
+        out self,
+        alias: Int,
+        representations_variable_name: Int,
+        var merge_paths: List[FlattenNodePath],
+        requires: Int,
+        var input_rewrites: List[FetchRewrite],
+        has_input_rewrites: Bool,
+        var output_rewrites: List[FetchRewrite],
+        has_output_rewrites: Bool,
+    ):
+        """Make an alias that has no contextual argument and always runs.
+
+        Args:
+            alias: The alias, as a symbol.
+            representations_variable_name: The representations variable.
+            merge_paths: The response paths the alias fills.
+            requires: The representations selection.
+            input_rewrites: The input rewrites.
+            has_input_rewrites: Whether there are input rewrites.
+            output_rewrites: The output rewrites.
+            has_output_rewrites: Whether there are output rewrites.
+        """
+        self.alias = alias
+        self.representations_variable_name = representations_variable_name
+        self.merge_paths = merge_paths^
+        self.requires = requires
+        self.input_rewrites = input_rewrites^
+        self.has_input_rewrites = has_input_rewrites
+        self.output_rewrites = output_rewrites^
+        self.has_output_rewrites = has_output_rewrites
+        self.context = FetchContext()
+        self.run_if = List[ConditionGroup]()
 
 
 @fieldwise_init
@@ -389,12 +439,6 @@ struct PlanNode(Copyable, Movable):
     `batches` of a batch fetch; `NONE` otherwise."""
     var path: FlattenNodePath
     """The path of a flatten node."""
-    var condition: Int
-    """The variable of a condition node, as a symbol."""
-    var if_clause: Int
-    """The node a condition runs when the variable is true, or `NONE`."""
-    var else_clause: Int
-    """The node a condition runs when the variable is false, or `NONE`."""
 
     @staticmethod
     def of(kind: PlanNodeKind) -> PlanNode:
@@ -412,9 +456,6 @@ struct PlanNode(Copyable, Movable):
             NONE,
             NONE,
             FlattenNodePath(),
-            NONE,
-            NONE,
-            NONE,
         )
 
 
@@ -503,25 +544,6 @@ struct QueryPlan(Movable):
         var node = PlanNode.of(PlanNodeKind.FLATTEN)
         node.path = path^
         node.node = child
-        return self.add(node^)
-
-    def add_condition(
-        mut self, condition: Int, if_clause: Int, else_clause: Int
-    ) -> Int:
-        """Add a condition node.
-
-        Args:
-            condition: The variable, as a symbol.
-            if_clause: The node for true, or `NONE`.
-            else_clause: The node for false, or `NONE`.
-
-        Returns:
-            The index of the new node.
-        """
-        var node = PlanNode.of(PlanNodeKind.CONDITION)
-        node.condition = condition
-        node.if_clause = if_clause
-        node.else_clause = else_clause
         return self.add(node^)
 
     def add_list(mut self, kind: PlanNodeKind, var nodes: List[Int]) -> Int:
@@ -635,77 +657,6 @@ struct QueryPlan(Movable):
             return self.nodes[self.nodes[node].node].kind == PlanNodeKind.FETCH
         return False
 
-    # --- conditions -----------------------------------------------------
-
-    def can_merge_with(self, node: Int, other: Int) -> Bool:
-        """Return True if two condition nodes can merge, as upstream
-        `ConditionNode::can_merge_with`.
-
-        Args:
-            node: A condition node.
-            other: Another condition node.
-
-        Returns:
-            Whether both test one variable and both have only an `if` or
-            only an `else` clause.
-        """
-        ref a = self.nodes[node]
-        ref b = self.nodes[other]
-        if a.condition != b.condition:
-            return False
-        var both_if = a.else_clause == NONE and b.else_clause == NONE
-        var both_else = a.if_clause == NONE and b.if_clause == NONE
-        return both_if or both_else
-
-    def _take_inner_nodes(mut self, node: Int) -> List[Int]:
-        """Take the clause of a condition node, as upstream
-        `take_inner_nodes`."""
-        var clause = self.nodes[node].if_clause
-        if clause != NONE:
-            self.nodes[node].if_clause = NONE
-        else:
-            clause = self.nodes[node].else_clause
-            self.nodes[node].else_clause = NONE
-        if clause == NONE:
-            return List[Int]()
-        return self.flatten_sequence(clause)
-
-    def merge_condition(mut self, node: Int, other: Int):
-        """Merge a compatible condition node into another, as upstream
-        `ConditionNode::merge`.
-
-        Args:
-            node: The condition node that stays.
-            other: The condition node merged into it.
-        """
-        var merge_into_if_clause = self.nodes[node].if_clause != NONE
-        var nodes = self._take_inner_nodes(node)
-        for child in self._take_inner_nodes(other):
-            nodes.append(child)
-        var body = self.sequence(nodes^)
-        if merge_into_if_clause:
-            self.nodes[node].if_clause = body
-        else:
-            self.nodes[node].else_clause = body
-
-    def under_condition(mut self, node: Int, cond: Cond) -> Int:
-        """Return the node, run only when a condition holds, as upstream
-        `under_condition`.
-
-        Args:
-            node: The node.
-            cond: The condition; it must be some.
-
-        Returns:
-            A new condition node: `Skip` around `Include` for both.
-        """
-        if cond.skip != NONE and cond.include != NONE:
-            var include_node = self.add_condition(cond.include, node, NONE)
-            return self.add_condition(cond.skip, NONE, include_node)
-        if cond.include != NONE:
-            return self.add_condition(cond.include, node, NONE)
-        return self.add_condition(cond.skip, NONE, node)
-
     def into_executable(var self) -> QueryPlan:
         """Return the plan ready to run, as upstream `into_executable`.
 
@@ -717,7 +668,7 @@ struct QueryPlan(Movable):
 
     # --- printing -------------------------------------------------------
 
-    def text(self, store: Store) raises -> String:
+    def text(self, store: Store) -> String:
         """Return the plan as upstream `Display`.
 
         Args:
@@ -725,10 +676,6 @@ struct QueryPlan(Movable):
 
         Returns:
             `QueryPlan {` ... `},` with two spaces per level.
-
-        Raises:
-            Error: For a condition node with both clauses or none, as
-                upstream panics.
         """
         var out = String("QueryPlan {\n")
         if self.node != NONE:
@@ -738,7 +685,7 @@ struct QueryPlan(Movable):
         out += "},\n"
         return out^
 
-    def node_text(self, store: Store, node: Int) raises -> String:
+    def node_text(self, store: Store, node: Int) -> String:
         """Return one node as upstream `Display`.
 
         Args:
@@ -747,17 +694,12 @@ struct QueryPlan(Movable):
 
         Returns:
             The node at depth 0.
-
-        Raises:
-            Error: For a condition node with both clauses or none.
         """
         var out = String()
         self.pretty(store, out, node, 0)
         return out^
 
-    def pretty(
-        self, store: Store, mut out: String, node: Int, depth: Int
-    ) raises:
+    def pretty(self, store: Store, mut out: String, node: Int, depth: Int):
         """Write one node as upstream `PrettyDisplay`.
 
         Args:
@@ -765,9 +707,6 @@ struct QueryPlan(Movable):
             out: The destination.
             node: The node.
             depth: The indentation depth.
-
-        Raises:
-            Error: For a condition node with both clauses or none.
         """
         ref found = self.nodes[node]
         var kind = found.kind
@@ -793,28 +732,6 @@ struct QueryPlan(Movable):
             while index < len(found.nodes):
                 self.pretty(store, out, found.nodes[index], depth + 1)
                 index += 1
-            write_indent(out, depth)
-            out += "},\n"
-        elif kind == PlanNodeKind.CONDITION:
-            if found.if_clause != NONE and found.else_clause == NONE:
-                write_indent(out, depth)
-                out += "Include(if: $"
-                out += store.name(found.condition)
-                out += ") {\n"
-                self.pretty(store, out, found.if_clause, depth + 1)
-            elif found.if_clause == NONE and found.else_clause != NONE:
-                write_indent(out, depth)
-                out += "Skip(if: $"
-                out += store.name(found.condition)
-                out += ") {\n"
-                self.pretty(store, out, found.else_clause, depth + 1)
-            elif found.if_clause != NONE:
-                raise Error(
-                    "not yet implemented: Implement pretty_fmt for"
-                    " ConditionNode with both if and else clauses"
-                )
-            else:
-                raise Error("Invalid condition node")
             write_indent(out, depth)
             out += "},\n"
         elif kind == PlanNodeKind.SUBSCRIPTION:
@@ -845,7 +762,12 @@ struct QueryPlan(Movable):
         write_indent(out, depth)
         out += 'Fetch(service: "'
         out += _service_text(store, data.service_name)
-        out += '") {\n'
+        if len(data.run_if) > 0:
+            out += '", if: '
+            out += display_run_if(store, data.run_if)
+            out += ") {\n"
+        else:
+            out += '") {\n'
         if data.requires != NONE:
             write_indent(out, depth)
             out += "  {\n"
@@ -874,6 +796,10 @@ struct QueryPlan(Movable):
             write_indent(out, depth)
             out += "    "
             out += store.name(alias.alias)
+            if len(alias.run_if) > 0:
+                out += "(if: "
+                out += display_run_if(store, alias.run_if)
+                out += ")"
             out += " {\n"
             write_indent(out, depth)
             out += "      paths: [\n"
@@ -955,6 +881,7 @@ def _create_output_operation(
         args=variable_args(store, "representations", representations),
     )
     var selections = step.output.to_non_root_selection_set(store)
+    add_typename_for_projection_to_entities(store, selections, state)
     store.set_children(entities, store.children(selections))
     var set = store.new_set()
     store.append(set, entities)
@@ -977,7 +904,10 @@ def _minified(
 
 
 def fetch_node_from_fetch_step(
-    mut store: Store, step: FetchStepData, state: SupergraphState
+    mut store: Store,
+    step: FetchStepData,
+    state: SupergraphState,
+    options: QueryPlannerOptions = QueryPlannerOptions.default(),
 ) raises -> FetchNode:
     """Make the fetch node of a fetch step, as upstream
     `FetchNode::from_fetch_step`.
@@ -986,6 +916,7 @@ def fetch_node_from_fetch_step(
         store: The store.
         step: The fetch step.
         state: The supergraph.
+        options: The planner options.
 
     Returns:
         The fetch node.
@@ -1003,10 +934,11 @@ def fetch_node_from_fetch_step(
         operation = _create_output_operation(store, step, state)
     else:
         var root_type_name = state.root_type_name(step.operation_kind)
-        var definition = OperationDefinition(
-            step.operation_kind,
-            step.output.to_root_selection_set(store, root_type_name),
+        var selections = step.output.to_root_selection_set(
+            store, root_type_name
         )
+        add_typename_for_projection(store, selections, root_type_name, state)
+        var definition = OperationDefinition(step.operation_kind, selections)
         if step.has_variable_definitions:
             definition.variables = step.variable_definitions.copy()
             definition.has_variables = True
@@ -1023,7 +955,35 @@ def fetch_node_from_fetch_step(
     if step.has_output_rewrites:
         node.output_rewrites = step.output_rewrites.copy()
         node.has_output_rewrites = True
+    if step.has_context_rewrites:
+        _add_context(store, step, options, node)
     return node^
+
+
+def _add_context(
+    store: Store,
+    step: FetchStepData,
+    options: QueryPlannerOptions,
+    mut node: FetchNode,
+):
+    """Give a fetch node the `@fromContext` part of its step, and the
+    template that sends several groups of context values in one request."""
+    var is_nullable = True
+    for variable in step.context_variable_definitions:
+        node.context.variables.append(variable.name)
+        if variable.variable_type.is_non_null():
+            is_nullable = False
+    node.context.rewrites = step.context_rewrites.copy()
+    if not is_nullable:
+        return
+    var group_variables = node.context.variables.copy()
+    group_variables.append(store.find_sym("representations"))
+    node.operation.context_template = ContextAliasTemplate.compile(
+        store,
+        node.operation.document_str,
+        options.max_aliases_per_request(store.name(step.service_name)),
+        group_variables^,
+    )
 
 
 def plan_node_from_fetch_step(
@@ -1031,53 +991,53 @@ def plan_node_from_fetch_step(
     mut plan: QueryPlan,
     step: FetchStepData,
     state: SupergraphState,
-) raises -> Int:
+    options: QueryPlannerOptions = QueryPlannerOptions.default(),
+) raises -> Optional[Int]:
     """Make the plan node of a fetch step, as upstream
     `PlanNode::from_fetch_step`: a flatten node at a response path, a
-    subscription node, or a fetch node, under the conditions of the path
-    and the step, outermost first.
+    subscription node, or a fetch node.
 
     Args:
         store: The store.
         plan: The plan that holds the new nodes.
         step: The fetch step.
         state: The supergraph.
+        options: The planner options.
 
     Returns:
-        The node.
+        The node, or none for a fetch that can never run.
 
     Raises:
         Error: When the root type is missing or minification fails.
     """
-    var fetch = fetch_node_from_fetch_step(store, step, state)
+    var fetch = fetch_node_from_fetch_step(store, step, state, options)
     var is_subscription = fetch.operation_kind == OperationKind.SUBSCRIPTION
-    var node: Int
+    # A fetch runs when the `@include` and `@skip` around it hold and one of
+    # its fields is asked for. The step has the innermost condition, and its
+    # path has the ones around it. `gated_by` has the ones of the steps above.
+    if not is_subscription:
+        var around = ConditionGroup()
+        for cond in step.response_path.conditions():
+            if not around.add(store, cond.skip, cond.include):
+                return None
+        if not around.add(store, step.condition.skip, step.condition.include):
+            return None
+        for cond in step.gated_by:
+            if not around.add(store, cond.skip, cond.include):
+                return None
+        var groups = run_if(store, around, step.output.sets)
+        if groups:
+            fetch.run_if = groups.take()
+            if len(fetch.run_if) == 0:
+                return None
     if not step.response_path.is_empty():
         var child = plan.add_fetch(fetch^)
-        node = plan.add_flatten(
+        return plan.add_flatten(
             FlattenNodePath.from_merge_path(step.response_path), child
         )
-    elif is_subscription:
+    if is_subscription:
         plan.fetches.append(fetch^)
         var subscription = PlanNode.of(PlanNodeKind.SUBSCRIPTION)
         subscription.fetch = len(plan.fetches) - 1
-        node = plan.add(subscription^)
-    else:
-        node = plan.add_fetch(fetch^)
-    var conditions = List[Cond]()
-    var candidates = step.response_path.conditions()
-    if step.condition.is_some():
-        candidates.append(step.condition)
-    for cond in candidates:
-        var seen = False
-        for known in conditions:
-            if known == cond:
-                seen = True
-                break
-        if not seen:
-            conditions.append(cond)
-    var index = len(conditions) - 1
-    while index >= 0:
-        node = plan.under_condition(node, conditions[index])
-        index -= 1
-    return node
+        return plan.add(subscription^)
+    return plan.add_fetch(fetch^)

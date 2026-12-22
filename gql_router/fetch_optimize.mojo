@@ -27,6 +27,7 @@ from gql_router.fetch_optimize_fold import (
 )
 from gql_router.fetch_optimize_merge import (
     deduplicate_and_prune_fetch_steps,
+    drop_passthrough_steps,
     merge_children_with_parents,
     merge_leafs,
     merge_passthrough_child,
@@ -37,7 +38,7 @@ from gql_router.fetch_optimize_types import (
     fix_conflicting_type_mismatches,
     normalize_selection_sets,
 )
-from gql_router.fetch_optimize_utils import edge_count
+from gql_router.fetch_optimize_utils import edge_count, merge_context_producers
 from gql_router.fetch_step import FetchGraph, QueryPlannerOptions
 from gql_router.store import Store
 from gql_router.subgraph_state import SubgraphState, decompose_all
@@ -70,7 +71,9 @@ def optimize_fetch_graph_with_subgraphs(
         var node_count_before = fetch_graph.step_count
         var edge_count_before = edge_count(fetch_graph)
 
+        merge_context_producers(store, fetch_graph)
         merge_passthrough_child(store, fetch_graph)
+        drop_passthrough_steps(store, fetch_graph)
         merge_children_with_parents(store, fetch_graph)
         merge_siblings(store, fetch_graph)
         merge_leafs(store, fetch_graph)

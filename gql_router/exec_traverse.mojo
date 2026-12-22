@@ -43,6 +43,13 @@ struct TraverseTargets(Movable):
     """The response path of each value, when `collect_paths` is set."""
     var collect_paths: Bool
     """Whether to record the paths."""
+    var collect_objects: Bool
+    """Whether to record the objects above each value."""
+    var objects: List[List[Int]]
+    """The objects above each value, the nearest one last, when
+    `collect_objects` is set."""
+    var above: List[Int]
+    """The objects above the value being walked."""
 
     def __init__(out self, collect_paths: Bool):
         """Start with no values.
@@ -54,6 +61,9 @@ struct TraverseTargets(Movable):
         self.nodes = List[Int]()
         self.paths = List[ErrorPath]()
         self.collect_paths = collect_paths
+        self.collect_objects = False
+        self.objects = List[List[Int]]()
+        self.above = List[Int]()
 
     def take_nodes(deinit self) -> List[Int]:
         """Return the values.
@@ -188,6 +198,8 @@ struct _Walker[
         self.targets[].nodes.append(node)
         if self.targets[].collect_paths:
             self.targets[].paths.append(ErrorPath(self.current[].copy()))
+        if self.targets[].collect_objects:
+            self.targets[].objects.append(self.targets[].above.copy())
 
     def items(self, node: Int, at: Int, last: Bool):
         """Walk each item of a list.
@@ -242,9 +254,14 @@ struct _Walker[
             var collect = self.targets[].collect_paths
             if collect:
                 self.current[].append(field_segment(String(name)))
+            var collect_objects = self.targets[].collect_objects
+            if collect_objects:
+                self.targets[].above.append(node)
             self.walk(found, at + 1)
             if collect:
                 _ = self.current[].pop()
+            if collect_objects:
+                _ = self.targets[].above.pop()
             return
         if kind == JsonKind.OBJECT:
             var type_node = typename_node(document, node)

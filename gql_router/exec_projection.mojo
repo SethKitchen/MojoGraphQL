@@ -59,7 +59,12 @@ from gql_router.exec_value import (
     write_value,
 )
 from gql_router.exec_variables import CoerceVariablesPayload
-from gql_router.graphql_error import GraphQLError, error_json, graphql_error
+from gql_router.graphql_error import (
+    ErrorSegmentKind,
+    GraphQLError,
+    error_json,
+    graphql_error,
+)
 from gql_router.schema_metadata import (
     SHAPE_LIST,
     SHAPE_NON_NULL,
@@ -177,6 +182,7 @@ def project_by_operation(
     else:
         out.put("null")
     if len(state.errors) > 0:
+        trim_error_paths(state.errors, plan)
         out.put(',"errors":[')
         var index = 0
         while index < len(state.errors):
@@ -189,6 +195,47 @@ def project_by_operation(
     if state.failure.byte_length() > 0:
         raise Error(state.failure)
     return state^.take_buffer()
+
+
+def trim_error_paths(mut errors: List[GraphQLError], plan: ProjectionPlan):
+    """Cut error paths at the first key that the client did not ask for, as
+    upstream `trim_error_paths`.
+
+    A subgraph error can point into a field that the router fetched for
+    itself, such as a `@requires` value under `_internal_qp_alias_0`. That
+    key means nothing to the client, so the error then points at the closest
+    value that the client asked for. The plan has the keys of the client,
+    which can use the name `_internal_qp_alias_0` itself.
+
+    Args:
+        errors: The errors. An error with no key of the client loses its
+            path.
+        plan: The projection plan.
+    """
+    # Without fields to compare with, every path would go.
+    if plan.is_empty():
+        return
+    for ref error in errors:
+        var fields = plan.roots.copy()
+        var keep = 0
+        while keep < len(error.path.segments):
+            ref segment = error.path.segments[keep]
+            if segment.kind == ErrorSegmentKind.FIELD:
+                # A key can have a variant for each type, and the selections
+                # of all of them count.
+                var is_asked = False
+                var next = List[Int]()
+                for field in fields:
+                    if plan.fields[field].response_key == segment.field:
+                        is_asked = True
+                        next.extend(plan.fields[field].children.copy())
+                if not is_asked:
+                    break
+                fields = next^
+            keep += 1
+        if keep < len(error.path.segments):
+            error.path.segments.shrink(keep)
+            error.has_path = keep > 0
 
 
 struct _Output(Movable):
