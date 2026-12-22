@@ -199,6 +199,9 @@ def test_response_based_models() raises:
     assert_equal(len(nested.operations), 1)
     with assert_raises(contains="cannot find fragment Lost"):
         _ = ir_of("query A { hero { ...Lost } }", options)
+    # A fragment definition has no check of its spreads before its model.
+    with assert_raises(contains="cannot find fragment Lost"):
+        _ = ir_of("fragment F on Droid { ...Lost }", options)
 
 
 def main() raises:
