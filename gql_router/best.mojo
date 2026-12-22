@@ -88,14 +88,6 @@ struct FetchKey(Equatable, Hashable, ImplicitlyCopyable, Movable):
         """
         return (self.value & 0xFFFFF) - 1
 
-    def is_root(self) -> Bool:
-        """Return True for a root fetch.
-
-        Returns:
-            Whether the key is not an entity call.
-        """
-        return self.value >> 60 == 0
-
 
 struct _FetchWalk(Movable):
     """The fetches of a query tree, as upstream `FetchWalk`."""

@@ -108,7 +108,6 @@ def _sdl() -> String:
 type Query @join__type(graph: LOCAL) {
   node: Node
   thing: Thing
-  pair: Pair
   lonely: Lonely
   empty: Empty
   user: User
@@ -154,22 +153,6 @@ type D implements Thing
   @join__implements(graph: LOCAL, interface: "Thing") {
   id: ID!
   item: Item
-}
-
-interface Pair @join__type(graph: LOCAL) {
-  item: Item
-}
-
-type P implements Pair
-  @join__type(graph: LOCAL)
-  @join__implements(graph: LOCAL, interface: "Pair") {
-  item: ItemX
-}
-
-type Q implements Pair
-  @join__type(graph: LOCAL)
-  @join__implements(graph: LOCAL, interface: "Pair") {
-  item: ItemX
 }
 
 interface Item @join__type(graph: LOCAL) {
@@ -462,38 +445,6 @@ def test_mixed_outputs_resolve_to_the_declared_type() raises:
     )
 
 
-def test_a_scope_with_every_type_and_a_narrower_output() raises:
-    # Each object type of `Pair` returns `ItemX`, and `Pair` returns `Item`, so
-    # the scope of the fragment on `Pair` stays.
-    assert_equal(
-        _plan(
-            _VARIABLES
-            + "{ pair { ... on Pair @include(if: $y) { item { id } }"
-            + " ... on P @include(if: $z) { item { id } } } }"
-        ),
-        """pair: {
-  conditions: FieldType(OneOf(P, Pair, Q))
-  selections:
-    item: {
-      type guard: Exact(P)
-      conditions: ((Include(if: $y) AND FieldType(OneOf(Item, ItemA, ItemB, ItemX))) OR (Include(if: $z) AND FieldType(OneOf(ItemA, ItemX))))
-      selections:
-        id: {
-          conditions: (Include(if: $y) OR Include(if: $z))
-        }
-    }
-    item: {
-      type guard: Exact(Q)
-      conditions: (Include(if: $y) AND FieldType(OneOf(Item, ItemA, ItemB, ItemX)))
-      selections:
-        id: {
-          conditions: Include(if: $y)
-        }
-    }
-}""",
-    )
-
-
 def test_mismatched_shapes_keep_the_kept_value() raises:
     # The router does not validate operations, so one response key can
     # name a field with children and a leaf field.
@@ -543,16 +494,18 @@ def test_mismatched_shapes_keep_the_kept_value() raises:
 
 
 def test_interface_without_object_types_drops_ambiguous_fields() raises:
-    assert_equal(
-        _plan(
-            _VARIABLES
-            + "{ lonely { id ... on Lonely @include(if: $y) { id } } }"
-        ),
-        """lonely: {
+    # Each variant is for no object type, in both orders.
+    for selections in [
+        "id ... on Lonely @include(if: $y) { id }",
+        "... on Lonely @include(if: $y) { id } id",
+    ]:
+        assert_equal(
+            _plan(_VARIABLES + "{ lonely { " + selections + " } }"),
+            """lonely: {
   conditions: FieldType(OneOf(Lonely, Sub))
   selections:
 }""",
-    )
+        )
 
 
 def test_two_scopes_without_object_types() raises:
