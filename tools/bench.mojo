@@ -158,7 +158,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "apollo-parser 0.8.6 (Rust, CST)",
+            "apollo-parser 0.8.8 (Rust, CST)",
             "bench/baselines/rust",
             "cargo build --release --locked --quiet",
             "./target/release/apollo-parser",
@@ -166,7 +166,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "apollo-compiler 1.33.0 (Rust, AST)",
+            "apollo-compiler 1.34.0 (Rust, AST)",
             "bench/baselines/rust",
             "cargo build --release --locked --quiet",
             "./target/release/apollo-compiler",
@@ -174,7 +174,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "graphql-go-tools 2.28.0 (Go)",
+            "graphql-go-tools 2.38.0 (Go)",
             "bench/baselines/go",
             "go build -o bench-go .",
             "./bench-go",
@@ -182,7 +182,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "graphql-go-tools 9ef6e24 (Go), astnormalization and astminify",
+            "graphql-go-tools 2.38.0 (Go), astnormalization and astminify",
             "bench/baselines/go-normalization",
             "go build -o bench-normalization-go .",
             "./bench-normalization-go",
@@ -288,7 +288,7 @@ def baselines() -> List[Baseline]:
     # HTTPS/1.1 for gql_tls, and HTTP/2 after ALPN h2 for gql_https2.
     out.append(
         Baseline(
-            "hyper 1.12.0, h2 0.4.20 and rustls 0.23.45 (Rust)",
+            "hyper 1.12.0, h2 0.4.21 and rustls 0.23.45 (Rust)",
             "bench/baselines/rust-tls",
             "cargo build --release --locked --quiet",
             "./target/release/hyper-rustls && ./target/release/hyper-rustls-h2",
@@ -296,22 +296,22 @@ def baselines() -> List[Baseline]:
     )
     # The HTTP/2 servers run under the Mojo h2c load generator of
     # gql_http2. h2's HPACK coder is private, so the crate compiles its
-    # sources from the cargo registry copy of h2 0.4.20.
+    # sources from the cargo registry copy of h2 0.4.21.
     out.append(
         Baseline(
-            "hyper 1.12.0 and h2 0.4.20 (Rust)",
+            "hyper 1.12.0 and h2 0.4.21 (Rust)",
             "bench/baselines/rust-http2",
             "cargo build --release --locked --quiet && " + H2_LOADGEN_BUILD,
             H2_LOADGEN
             + " ./target/release/hyper-h2-server && ./target/release/h2-hpack",
         )
     )
-    # h3's QPACK coder is private: build.sh fetches h3 at the pinned
-    # revision and the crate includes its sources. h3-roundtrip runs h3,
+    # h3's QPACK coder is private: build.sh copies the pinned h3 crate from
+    # the cargo registry and the crate includes it. h3-roundtrip runs h3,
     # h3-quinn and quinn over localhost UDP.
     out.append(
         Baseline(
-            "h3 0.0.8 and quinn 0.11 (Rust)",
+            "h3 0.0.9 and quinn 0.11 (Rust)",
             "bench/baselines/rust-http3",
             "sh build.sh",
             "./target/release/h3-qpack && ./target/release/h3-roundtrip",
@@ -358,7 +358,7 @@ def baselines() -> List[Baseline]:
     # only the server differs from the Mojo benchmark.
     out.append(
         Baseline(
-            "Apollo MCP Server 2.0.0 (Rust)",
+            "Apollo MCP Server 2.4.0 (Rust)",
             "bench/baselines/rust-mcp",
             "./build.sh && " + MCP_DRIVER_BUILD,
             "./target/release/tool && "
@@ -423,7 +423,7 @@ def baselines() -> List[Baseline]:
     # gql_ws_http2.
     out.append(
         Baseline(
-            "h2 0.4.20 and tungstenite 0.30.0 (Rust)",
+            "h2 0.4.21 and tungstenite 0.30.0 (Rust)",
             "bench/baselines/rust-ws_http2",
             "cargo build --release --locked --quiet && " + H2WS_LOAD_BUILD,
             H2WS_LOAD + " ./target/release/ws-h2-server",
@@ -870,8 +870,8 @@ def upstream() -> List[Upstream]:
         One entry per upstream benchmark, in report order.
     """
     comptime JS = "graphql-js 16.14.2"
-    comptime PARSER = "apollo-parser 0.8.6"
-    comptime COMPILER = "apollo-compiler 1.33.0"
+    comptime PARSER = "apollo-parser 0.8.8"
+    comptime COMPILER = "apollo-compiler 1.34.0"
     comptime GO = "graphql-go-tools v2"
     comptime ASTPARSER = "v2/pkg/astparser/parser_test.go"
     var out = List[Upstream]()

@@ -34,7 +34,7 @@ upstream = ["RFC 9110 and RFC 9112; the GraphQL over HTTP specification"]
 summary = "HTTP/2 (RFC 9113) and HPACK (RFC 7541) server and client: h2c, the h2c upgrade and a Transport for TLS"
 depends = ["gql_http"]
 test_depends = ["gql_json"]
-upstream = ["h2 v0.4.20 (b0e8908) src/hpack, src/frame, src/proto, src/server.rs, src/client.rs, and the tests of tests/h2-tests and src/hpack/test (MIT); RFC 9113, RFC 7541 and RFC 7540 section 3.2"]
+upstream = ["h2 v0.4.21 (ea0a5d5) src/hpack, src/frame, src/proto, src/server.rs, src/client.rs (MIT), and the tests of tests/h2-tests and src/hpack/test at v0.4.20 (MIT); RFC 9113, RFC 7541 and RFC 7540 section 3.2"]
 
 [packages.gql_tls]
 summary = "TLS 1.3 and ALPN through the system OpenSSL, loaded at run time; HTTPS/1.1 server and client"
@@ -54,7 +54,7 @@ upstream = ["quinn-proto 0.11.19 (8192ed3) quinn-proto/src: packet.rs, frame.rs,
 [packages.gql_http3]
 summary = "HTTP/3 and QPACK over QUIC: gql_quic by default, or the QUIC stack of the system OpenSSL; Alt-Svc and the client fallback chain"
 depends = ["gql_http", "gql_tls", "gql_quic", "gql_http2", "gql_https2"]
-upstream = ["hyperium/h3 h3-v0.0.8 (22c1aa3) h3/src/qpack and h3/src/proto (MIT); RFC 9114, RFC 9204, RFC 9000 section 16 and RFC 7838; the QUIC API of OpenSSL 3.5 (Apache-2.0) is loaded with dlopen at run time, and no OpenSSL code is ported"]
+upstream = ["hyperium/h3 h3-v0.0.9 (e67c880) h3/src/qpack and h3/src/proto (MIT); RFC 9114, RFC 9204, RFC 9000 section 16 and RFC 7838; the QUIC API of OpenSSL 3.5 (Apache-2.0) is loaded with dlopen at run time, and no OpenSSL code is ported"]
 
 [packages.gql_schema]
 summary = "Type system: build a schema from SDL, extend, print and validate it"
@@ -69,7 +69,7 @@ upstream = ["graphql-js 16.14.2 src/validation and src/utilities/TypeInfo.ts (MI
 [packages.gql_normalization]
 summary = "Operation normalization, minification and variables validation of graphql-go-tools v2"
 depends = ["gql_language", "gql_schema", "gql_json"]
-upstream = ["graphql-go-tools v2 (9ef6e24, 2026-10-14) v2/pkg/astnormalization (the operation stages and passes), v2/pkg/astminify, the executable document part of v2/pkg/astprinter and v2/pkg/variablesvalidation, and their tests (MIT); sjson v1.0.4 and jsonparser JSON edits as upstream writes them"]
+upstream = ["graphql-go-tools v2.38.0 (82a7f59) v2/pkg/astnormalization (the operation stages and passes), v2/pkg/astminify, the executable document part of v2/pkg/astprinter and v2/pkg/variablesvalidation, and their tests (MIT); sjson v1.0.4 and jsonparser JSON edits as upstream writes them"]
 
 [packages.gql_stream]
 summary = "Pull-based event streams for subscriptions: Poll, EventStream, Waker, an epoll EventLoop, PubSub, map and withFilter"
@@ -99,7 +99,7 @@ upstream = ["Hive Federation Composition v0.27.0 6272ad8 (MIT); federation v2.10
 [packages.gql_mcp]
 summary = "Model Context Protocol server: GraphQL operations as tools, introspect, search, execute and validate"
 depends = ["gql_language", "gql_json", "gql_schema", "gql_validation", "gql_http"]
-upstream = ["Apollo MCP Server 2.0.0 (04e4e6e) crates/apollo-mcp-server/src: operations/, schema_tree_shake.rs, introspection/, graphql.rs; crates/apollo-schema-index/src (MIT)"]
+upstream = ["Apollo MCP Server 2.4.0 (4f4e239) crates/apollo-mcp-server/src: operations/, schema_tree_shake.rs, introspection/, graphql.rs; crates/apollo-schema-index/src (MIT)"]
 
 [packages.gql_subgraph]
 summary = "Apollo Federation subgraphs: buildSubgraphSchema, printSubgraphSchema and entity resolution"
@@ -130,7 +130,7 @@ upstream = ["Apollo Rover 1.0.0 (39a041a) MIT parts: src/command/supergraph/comp
 [packages.gql_compiler]
 summary = "apollo-compiler: the Schema model built from AST documents, without copies"
 depends = ["gql_language"]
-upstream = ["apollo-compiler 1.33.0 (apollo-rs b7eee5c) crates/apollo-compiler/src: schema/mod.rs, schema/component.rs, schema/from_ast.rs, built_in_types.graphql (the MIT arm of MIT OR Apache-2.0)", "apollo-parser 0.8.6 (apollo-rs b7eee5c) crates/apollo-parser/src: lexer/, error.rs, limit.rs, parser/mod.rs, parser/grammar/ (the MIT arm of MIT OR Apache-2.0)"]
+upstream = ["apollo-compiler 1.34.0 (apollo-rs 1cef434) crates/apollo-compiler/src: schema/mod.rs, schema/component.rs, schema/from_ast.rs, built_in_types.graphql (the MIT arm of MIT OR Apache-2.0)", "apollo-parser 0.8.8 (apollo-rs c48e421) crates/apollo-parser/src: lexer/, error.rs, limit.rs, parser/mod.rs, parser/grammar/ (the MIT arm of MIT OR Apache-2.0)"]
 
 [packages.gql_ws]
 summary = "WebSocket (RFC 6455) server and client on gql_http, and the GraphQL over WebSocket protocol graphql-transport-ws"
@@ -147,12 +147,12 @@ upstream = ["graphql-ws 6.4.1 (7281f1b) src/server.ts: the parse, validate, getO
 summary = "WebSockets over HTTP/2 (RFC 8441): the extended CONNECT handshake, gql_ws and graphql-transport-ws on h2 tunnel streams, an h2c server and a client over any gql_http2 Transport"
 depends = ["gql_ws", "gql_http2", "gql_http"]
 test_depends = ["gql_ws_execution", "gql_execution", "gql_schema", "gql_stream", "gql_json", "gql_tls", "gql_https2"]
-upstream = ["h2 v0.4.20 (b0e8908) ext::Protocol, SETTINGS_ENABLE_CONNECT_PROTOCOL and the extended CONNECT tests of tests/h2-tests/tests/client_request.rs and server.rs (MIT), in gql_http2; RFC 8441; no other code is ported: the package joins gql_ws and gql_http2"]
+upstream = ["h2 v0.4.21 (ea0a5d5) ext::Protocol, SETTINGS_ENABLE_CONNECT_PROTOCOL and the extended CONNECT tests of tests/h2-tests/tests/client_request.rs and server.rs at v0.4.20 (MIT), in gql_http2; RFC 8441; no other code is ported: the package joins gql_ws and gql_http2"]
 
 [packages.gql_ws_http3]
 summary = "WebSockets over HTTP/3 (RFC 9220): the extended CONNECT checks, a WebSocket on one HTTP/3 request stream, a server and a client over real QUIC, graphql-transport-ws, and a fallback to HTTP/2 over TLS"
 depends = ["gql_ws_http2", "gql_ws", "gql_http3", "gql_https2", "gql_http2", "gql_http", "gql_tls"]
-upstream = ["hyperium/h3 h3-v0.0.8 (22c1aa3) enable_extended_connect of h3/src/config.rs and the :protocol rules of h3/src/proto/headers.rs (MIT); RFC 9220"]
+upstream = ["hyperium/h3 h3-v0.0.9 (e67c880) enable_extended_connect of h3/src/config.rs and the :protocol rules of h3/src/proto/headers.rs (MIT); RFC 9220"]
 
 [packages.gql_server_ws]
 summary = "Apollo Server subscriptions over graphql-transport-ws, on the port of its HTTP server, with a drain on stop"

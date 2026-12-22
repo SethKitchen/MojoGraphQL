@@ -173,9 +173,9 @@ The command writes one precompiled `dist/<package>.mojoc` file for the package a
 | `gql_stream` | Done | `gql_json` | graphql-subscriptions PubSub and `withFilter` |
 | `gql_ws` | Done | `gql_http`, `gql_stream` | RFC 6455; graphql-ws `graphql-transport-ws`; tungstenite |
 | `gql_ws_execution` | Done | `gql_ws`, `gql_execution`, `gql_validation` | graphql-ws `useServer` |
-| `gql_ws_http2` | Done | `gql_ws`, `gql_http2` | RFC 8441; h2 0.4.20 extended CONNECT |
+| `gql_ws_http2` | Done | `gql_ws`, `gql_http2` | RFC 8441; h2 0.4.21 extended CONNECT |
 | `gql_ws_http3` | Done | `gql_ws_http2`, `gql_http3` | RFC 9220; hyperium/h3 extended CONNECT |
-| `gql_http2` | Done | `gql_http` | hyperium/h2 0.4.20; RFC 9113, RFC 7541 |
+| `gql_http2` | Done | `gql_http` | hyperium/h2 0.4.21; RFC 9113, RFC 7541 |
 | `gql_tls` | Done | `gql_http`; system OpenSSL 3 at run time | RFC 8446, RFC 7301 |
 | `gql_https2` | Done | `gql_tls`, `gql_http2` | RFC 9113 over TLS; RFC 7301 |
 | `gql_quic` | Done | `gql_tls`; system OpenSSL 3.5 at run time | quinn-proto 0.11.19; RFC 9000, RFC 9001, RFC 9002 |
@@ -189,9 +189,9 @@ The command writes one precompiled `dist/<package>.mojoc` file for the package a
 | `gql_client` | Done | `gql_language`, `gql_json` | Apollo Client 4.3.3 `src/cache`, `src/incremental` |
 | `gql_client_http` | Done | `gql_http`, `gql_json` | Apollo Client 4.3.3 `parseAndCheckHttpResponse.ts` |
 | `gql_codegen` | Done | `gql_validation`, `gql_json` | Apollo Kotlin `apollo-compiler` |
-| `gql_compiler` | Done | `gql_language` | apollo-compiler 1.33.0 (apollo-rs) |
+| `gql_compiler` | Done | `gql_language` | apollo-compiler 1.34.0 (apollo-rs) |
 | `gql_normalization` | Done | `gql_schema`, `gql_json` | graphql-go-tools v2 `astnormalization`, `astminify`, `variablesvalidation` |
-| `gql_mcp` | Done | `gql_validation`, `gql_http` | Apollo MCP Server 2.0.0 |
+| `gql_mcp` | Done | `gql_validation`, `gql_http` | Apollo MCP Server 2.4.0 |
 | `gql_seamstress` | Done | `gql_composition`, `gql_execution`, `gql_http` | Rover 1.0.0, MIT parts |
 | `gql_scorchql` | Done | `gql_router_stream`, `gql_composition`, `gql_ws` | None: original work |
 | `gql_forge` | Done | `gql_schema`, `gql_http` | None: original work |

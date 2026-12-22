@@ -21,20 +21,20 @@ the Elastic License 2.0. The exclusions are listed with each project.
 | graphql-js | [graphql/graphql-js](https://github.com/graphql/graphql-js) | `v16.14.2` (`dca5b4d`) | MIT | Copyright (c) GraphQL Contributors |
 | graphql-js 17 (incremental delivery) | [graphql/graphql-js](https://github.com/graphql/graphql-js), the files that the "graphql-js 17" section lists | `v17.0.2` (`71606d7`) | MIT | Copyright (c) GraphQL Contributors |
 | graphql-subscriptions | [apollographql/graphql-subscriptions](https://github.com/apollographql/graphql-subscriptions) | `v3.0.0` (`d74107c`) | MIT | Copyright (c) 2015 - 2016 Meteor Development Group, Inc. |
-| apollo-rs | [apollographql/apollo-rs](https://github.com/apollographql/apollo-rs) | `b7eee5c` | MIT (dual MIT OR Apache-2.0) | Copyright 2021 Apollo Graph, Inc. |
+| apollo-rs | [apollographql/apollo-rs](https://github.com/apollographql/apollo-rs) | `1cef434` (apollo-compiler `1.34.0`), `c48e421` (apollo-parser `0.8.8`) | MIT (dual MIT OR Apache-2.0) | Copyright 2021 Apollo Graph, Inc. |
 | @apollo/subgraph | [apollographql/federation](https://github.com/apollographql/federation), `subgraph-js/` only | `2.14.4` (`b95c124`) | MIT | Copyright (c) 2020- Apollo Graph, Inc.; Copyright (c) 2019-2020 Meteor Development Group, Inc. |
 | Apollo Server | [apollographql/apollo-server](https://github.com/apollographql/apollo-server) | `5.5.1` (`0c22029`) | MIT | Copyright (c) 2016-2020 Apollo Graph, Inc. (Formerly Meteor Development Group, Inc.) |
 | Apollo Client | [apollographql/apollo-client](https://github.com/apollographql/apollo-client) | `4.3.3` (`ae0dfce`) | MIT | Copyright (c) 2022 Apollo Graph, Inc. (Formerly Meteor Development Group, Inc.) |
 | Apollo Kotlin | [apollographql/apollo-kotlin](https://github.com/apollographql/apollo-kotlin) | `afe947c` | MIT | Copyright (c) 2016-2024 Apollo Graph, Inc. (Formerly Meteor Development Group, Inc.) |
-| Apollo MCP Server | [apollographql/apollo-mcp-server](https://github.com/apollographql/apollo-mcp-server) | `2.0.0` (`04e4e6e`) | MIT | Copyright (c) 2025 Apollo Graph, Inc. |
+| Apollo MCP Server | [apollographql/apollo-mcp-server](https://github.com/apollographql/apollo-mcp-server) | `2.4.0` (`4f4e239`) | MIT | Copyright (c) 2025 Apollo Graph, Inc. |
 | apollo-federation-types | [apollographql/federation-rs](https://github.com/apollographql/federation-rs) | crate `0.18.0-rc.1` | MIT | Copyright (c) 2021 Apollo Graph, Inc. |
 | Rover | [apollographql/rover](https://github.com/apollographql/rover) | `1.0.0` (`39a041a`) | MIT (the repository default) | Copyright (c) 2021 Apollo Graph, Inc. |
 | Hive Federation Composition | [the-guild-org/federation](https://github.com/the-guild-org/federation) | `v0.27.0` (`6272ad8`) | MIT | Copyright (c) 2023 The Guild |
 | Hive Router | [graphql-hive/router](https://github.com/graphql-hive/router) | `1a29df9` | MIT | Copyright (c) 2018 Dotan Simha <dotan@the-guild.dev> |
-| graphql-go-tools | [wundergraph/graphql-go-tools](https://github.com/wundergraph/graphql-go-tools) | `9ef6e24` | MIT | Copyright (c) 2022 WunderGraph UG (haftungsbeschränkt) |
+| graphql-go-tools | [wundergraph/graphql-go-tools](https://github.com/wundergraph/graphql-go-tools) | `82a7f59` | MIT | Copyright (c) 2022 WunderGraph UG (haftungsbeschränkt) |
 | Apollo Federation subgraph compatibility | [apollographql/apollo-federation-subgraph-compatibility](https://github.com/apollographql/apollo-federation-subgraph-compatibility) | `f9520a4` | MIT | Copyright (c) 2022 Apollo Graph |
-| hyperium/h3 | [hyperium/h3](https://github.com/hyperium/h3), `h3/src/qpack`, `h3/src/proto` and `enable_extended_connect` of `h3/src/config.rs` only | `h3-v0.0.8` (`22c1aa3`) | MIT | Copyright (c) 2020 h3 authors |
-| hyperium/h2 | [hyperium/h2](https://github.com/hyperium/h2), `src/hpack`, `src/frame`, `src/proto`, `src/server.rs`, `src/client.rs`, and the tests of `tests/h2-tests` and `src/hpack/test` | `v0.4.20` (`b0e8908`) | MIT | Copyright (c) 2017 h2 authors |
+| hyperium/h3 | [hyperium/h3](https://github.com/hyperium/h3), `h3/src/qpack`, `h3/src/proto` and `enable_extended_connect` of `h3/src/config.rs` only | `h3-v0.0.9` (`e67c880`) | MIT | Copyright (c) 2020 h3 authors |
+| hyperium/h2 | [hyperium/h2](https://github.com/hyperium/h2), `src/hpack`, `src/frame`, `src/proto`, `src/server.rs`, `src/client.rs`, and the tests of `tests/h2-tests` and `src/hpack/test` at `v0.4.20` (`b0e8908`) | `v0.4.21` (`ea0a5d5`) | MIT | Copyright (c) 2017 h2 authors |
 | quinn | [quinn-rs/quinn](https://github.com/quinn-rs/quinn), `quinn-proto/` (crate `0.11.19`) and the drivers of `quinn/` (crate `0.11.12`) only | `quinn-proto-0.11.19` (`8192ed3`) | MIT (dual MIT OR Apache-2.0) | Copyright (c) 2018 The quinn Developers |
 | quinn-udp | [quinn-rs/quinn](https://github.com/quinn-rs/quinn), `quinn-udp/` (crate `0.5.16`) only | `quinn-proto-0.11.19` (`8192ed3`) | MIT (dual MIT OR Apache-2.0) | Copyright (c) 2018 The quinn Developers |
 | tungstenite | [snapview/tungstenite-rs](https://github.com/snapview/tungstenite-rs), `src/protocol`, `src/handshake`, `src/utf8.rs`, `src/error.rs`, `src/client.rs`, `src/server.rs` and `tests/` | `v0.30.0` (`7f4aeaf`) | MIT (dual MIT OR Apache-2.0) | Copyright (c) 2017 Alexey Galakhov; Copyright (c) 2016 Jason Housley |
@@ -65,7 +65,7 @@ the values of the public OpenSSL headers. A program that does not import
   Composition, never from `internals-js`.
 - **apollo-rs.** The project is dual licensed MIT OR Apache-2.0. MojoGraphQL
   uses it under the MIT License only. `gql_compiler` ports these files of
-  `crates/apollo-compiler` at `b7eee5c` (apollo-compiler 1.33.0):
+  `crates/apollo-compiler` at `1cef434` (apollo-compiler 1.34.0):
   `src/schema/mod.rs`, `src/schema/component.rs`, `src/schema/from_ast.rs`,
   `src/executable/mod.rs`, `src/executable/from_ast.rs`,
   `src/schema/serialize.rs`, the type system part of `src/ast/serialize.rs`
@@ -81,8 +81,8 @@ the values of the public OpenSSL headers. A program that does not import
   `tests/gql_compiler/validation_fixtures/` copies the `.graphql` files of
   `test_data/ok/`, and the `.graphql` and `.txt` files of
   `test_data/diagnostics/`. The recovering parser of `gql_compiler` ports
-  these files of `crates/apollo-parser` at `b7eee5c` (apollo-parser
-  0.8.6): `src/lexer/mod.rs`, `src/lexer/cursor.rs`, `src/lexer/lookup.rs`,
+  these files of `crates/apollo-parser` at `c48e421` (apollo-parser
+  0.8.8): `src/lexer/mod.rs`, `src/lexer/cursor.rs`, `src/lexer/lookup.rs`,
   `src/lexer/token_kind.rs`, `src/error.rs`, `src/limit.rs`,
   `src/parser/mod.rs` and every file of `src/parser/grammar/`, with the
   rules of apollo-compiler `src/ast/from_cst.rs`. It ports the tests of
@@ -264,7 +264,7 @@ the values of the public OpenSSL headers. A program that does not import
   providers, the hashed connection ID generator, Retry tokens, path
   migration, MTU discovery, or the Windows and Apple code of quinn-udp.
 - **graphql-go-tools (gql_normalization).** `gql_normalization` ports files
-  of `v2/pkg` at `9ef6e24` (2026-10-14), with their tests. It ports
+  of `v2/pkg` at `82a7f59` (v2.38.0), with their tests. It ports
   the operation stages of `astnormalization/astnormalization.go` and these
   passes: `directive_include_skip.go`,
   `fragment_spread_inlining.go`, `inline_selections_from_inline_fragments.go`,
@@ -272,13 +272,15 @@ the values of the public OpenSSL headers. A program that does not import
   `remove_self_aliasing.go`, `fragment_definition_removal.go`,
   `operation_definition_removal.go`, `variables_extraction.go`,
   `variables_default_value_extraction.go`, `variables_unused_deletion.go`,
-  `inject_input_default_values.go` and `input_coercion_for_list.go`.
+  `inject_input_default_values.go`, `input_coercion_for_list.go` and
+  `limits.go`.
   It ports `astminify/minify.go` with its fixtures and goldens, and the
   executable document part of `astprinter/astprinter.go`. It ports
   `variablesvalidation/variablesvalidation.go`. It also ports
   `MergeFieldsDefer`, `ValueToJSON` and the type relations of `ast`. It
   ports the definition normalization (`definition_normalization.go`, the
-  `*_type_extending.go` files, `extends_directive.go`, `implicit_*.go`,
+  `*_type_extending.go` files, `schema_extending.go`,
+  `extends_directive.go`, `implicit_*.go`,
   `remove_type_extensions.go`, `subgraph_sdl_normalization.go`), the
   `@defer` stages (`defer_*.go`), the prevalidation rules,
   `inline_arguments.go`, `fragmentspread_depth.go`, `uploads/`,
@@ -294,15 +296,15 @@ the values of the public OpenSSL headers. A program that does not import
   testsuite needs Docker or Python 2; its cases of sections 1 to 7 are tests
   in `tests/gql_ws/`.
 - **WebSockets over HTTP/2 and HTTP/3 (gql_ws_http2, gql_ws_http3).** No
-  code is ported except the extended `CONNECT` of h2 v0.4.20 (in
+  code is ported except the extended `CONNECT` of h2 v0.4.21 (in
   `gql_http2`), and `enable_extended_connect` of `h3/src/config.rs` and
   the `:protocol` rules of `h3/src/proto/headers.rs` of hyperium/h3
-  h3-v0.0.8 (in `gql_ws_http3`). The rest follows RFC 8441 and RFC 9220:
+  h3-v0.0.9 (in `gql_ws_http3`). The rest follows RFC 8441 and RFC 9220:
   the tunnel events of `gql_http3`, the QUIC server, client and fallback
   of `gql_ws_http3`, and the idle sweep of `gql_ws_http2` port no code.
   The WebTransport and datagram crates of hyperium/h3 are not ported.
-  `gql_ws_http3` has no benchmark baseline: h3 `0.0.8` refuses
-  `:protocol websocket` (`h3/src/ext.rs`).
+  `gql_ws_http3` has no benchmark baseline yet: h3 accepts
+  `:protocol websocket` from `0.0.9` on (`h3/src/ext.rs`).
 - **graphql-ws (gql_ws, gql_ws_execution).** The adapters of `src/use/`
   other than `ws.ts` (`bun`, `deno`, `fastify-websocket`, `uWebSockets`,
   `crossws`), the deprecated `subscriptions-transport-ws` protocol, the
@@ -373,7 +375,7 @@ MIT License. Everything else of graphql-js comes from `v16.14.2`.
   `tokio-tungstenite` `0.30.0` (MIT OR Apache-2.0, used under MIT), `tokio`
   and `futures-util` (MIT). They run only as the benchmark baseline of
   `gql_ws`, and are not part of any MojoGraphQL package.
-- `bench/baselines/rust-ws_http2/` builds the crates `h2` `0.4.20` (MIT),
+- `bench/baselines/rust-ws_http2/` builds the crates `h2` `0.4.21` (MIT),
   `tungstenite` `0.30.0` (MIT OR Apache-2.0, used under MIT), `tokio`,
   `http` and `bytes` (MIT). They run only as the benchmark baseline of
   `gql_ws_http2`, and are not part of any MojoGraphQL package.
@@ -384,7 +386,7 @@ MIT License. Everything else of graphql-js comes from `v16.14.2`.
   is ported. `bench/fixtures/client-items-1000.json` is MojoGraphQL's own
   file.
 - `bench/gql_validation/apollo_compiler.mojo` and the baselines build the
-  documents of the apollo-compiler 1.33.0 benchmarks
+  documents of the apollo-compiler 1.34.0 benchmarks
   `benches/fields_validation.rs`, `benches/fragments_validation.rs` and
   `benches/directives_validation.rs` with the same steps. apollo-rs is used
   under the MIT License. `gql_validation` ports graphql-js `v16.14.2`
@@ -411,12 +413,12 @@ MIT License. Everything else of graphql-js comes from `v16.14.2`.
 - `bench/baselines/rust-tls/` runs hyper `1` (MIT) with tokio-rustls `0.26`
   and rustls `0.23` (the MIT arm of MIT OR Apache-2.0) over TLS, with the
   test certificate of `bench/fixtures/tls/`. Its `hyper-rustls-h2` program
-  also runs h2 `0.4.20` (MIT) after ALPN `h2`. It runs only as the benchmark
+  also runs h2 `0.4.21` (MIT) after ALPN `h2`. It runs only as the benchmark
   baseline of `gql_tls` and `gql_https2`.
 - `bench/baselines/rust-http3/` runs the QPACK coder of hyperium/h3
-  `h3-v0.0.8` (MIT), which `build.sh` fetches at the pinned revision, and an
-  HTTP/3 round trip with the published crates h3 `0.0.8` and h3-quinn
-  `0.0.10` (MIT), quinn `0.11` and rustls `0.23` with ring (the MIT arm of
+  `h3-v0.0.9` (MIT), which `build.sh` copies from the cargo registry, and an
+  HTTP/3 round trip with the published crates h3 `0.0.9` and h3-quinn
+  `0.0.12` (MIT), quinn `0.11` and rustls `0.23` with ring (the MIT arm of
   MIT OR Apache-2.0), and rcgen `0.13` (the MIT arm of MIT OR Apache-2.0).
   It runs only as a benchmark baseline.
 - `bench/baselines/rust-quic/` runs the published crates quinn-proto
@@ -424,14 +426,14 @@ MIT License. Everything else of graphql-js comes from `v16.14.2`.
   (MIT), with rustls `0.23` and ring and rcgen `0.13` (the MIT arm of MIT OR
   Apache-2.0). `quic-stream` drives quinn-proto in memory, and `quic-echo`
   runs quinn over localhost UDP. Its `h3-interop-server` and
-  `h3-interop-client` programs use h3 `0.0.8` and h3-quinn `0.0.10` (MIT),
+  `h3-interop-client` programs use h3 `0.0.9` and h3-quinn `0.0.12` (MIT),
   and are test peers. It runs only as the benchmark baseline of `gql_quic`.
-- `bench/baselines/rust-http2/` runs hyper `1.12.0` (MIT) with h2 `0.4.20`
+- `bench/baselines/rust-http2/` runs hyper `1.12.0` (MIT) with h2 `0.4.21`
   (MIT) on tokio (MIT). h2 keeps its HPACK coder private, so `build.rs`
-  compiles the `src/hpack` and `src/ext.rs` files of the h2 `0.4.20` crate
+  compiles the `src/hpack` and `src/ext.rs` files of the h2 `0.4.21` crate
   from the cargo registry into the program. No h2 file is copied into the
   repository. It runs only as the benchmark baseline of `gql_http2`.
-- `bench/baselines/go-normalization/` runs graphql-go-tools v2 at `9ef6e24`
+- `bench/baselines/go-normalization/` runs graphql-go-tools v2 at `82a7f59`
   (MIT), with sjson pinned to `v1.0.4` (MIT) as the `go.work` of
   graphql-go-tools pins it. It runs only as the benchmark baseline of
   `gql_normalization`. `bench/gql_normalization/normalization.mojo` and
@@ -482,7 +484,7 @@ MIT License. Everything else of graphql-js comes from `v16.14.2`.
   the router, the `users` and `inventory` subgraphs and the Docker and
   `rover` tooling are not ported.
 - `tests/gql_normalization/` ports the tests of graphql-go-tools v2 at
-  `9ef6e24`: the `*_test.go` files of `v2/pkg/astnormalization` that the
+  `82a7f59`: the `*_test.go` files of `v2/pkg/astnormalization` that the
   ported passes have, `v2/pkg/astminify/minify_test.go` and
   `v2/pkg/variablesvalidation/variablesvalidation_test.go`.
   `_norm_fixtures.mojo` and `_minify_fixtures.mojo` embed their schemas,

@@ -2,26 +2,44 @@
 # Copyright (c) 2026 Seth Kitchen, PE
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #
-# Fetch Apollo MCP Server 2.0.0 at the pinned revision into upstream/, make
-# `Operation` and `RawOperation` public for the in-process benchmark, and
-# build the release server and the `tool` benchmark. The patch changes two
-# `pub(crate) use` lines to `pub use`, and nothing else. Set
-# MCP_UPSTREAM_GIT to clone from a local mirror.
+# Copy the sources of the pinned apollo-mcp-server crate from the cargo
+# registry into upstream/, make `Operation` and `RawOperation` public for the
+# in-process benchmark, and build the release server and the `tool`
+# benchmark. The patch changes two `pub(crate) use` lines to `pub use`, and
+# nothing else. Cargo checks the crate against the checksum of the registry
+# index, and the crate brings its own Cargo.lock.
 set -e
-REV=04e4e6e406a7747e97238dbbea352007c253738e
-REPO=${MCP_UPSTREAM_GIT:-https://github.com/apollographql/apollo-mcp-server}
-if [ ! -d upstream/.git ]; then
-  git clone --quiet "$REPO" upstream
+VERSION=2.4.0
+CRATE=apollo-mcp-server-$VERSION
+if [ ! -f "upstream/$CRATE/Cargo.toml" ]; then
+  rm -rf upstream
+  mkdir -p upstream/fetch/src
+  : > upstream/fetch/src/lib.rs
+  cat > upstream/fetch/Cargo.toml <<EOF
+[package]
+name = "fetch"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+apollo-mcp-server = "=$VERSION"
+EOF
+  (cd upstream/fetch && cargo fetch --quiet)
+  SOURCE=
+  for candidate in "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/"$CRATE"; do
+    if [ -f "$candidate/Cargo.lock" ]; then SOURCE=$candidate; fi
+  done
+  if [ -z "$SOURCE" ]; then
+    echo "$CRATE is not in the cargo registry" >&2
+    exit 1
+  fi
+  cp -R "$SOURCE" "upstream/$CRATE"
 fi
-if [ "$(git -C upstream rev-parse HEAD)" != "$REV" ]; then
-  git -C upstream checkout --quiet --force "$REV"
-fi
-FILE=upstream/crates/apollo-mcp-server/src/operations.rs
-if grep -q '^pub(crate) use raw_operation::RawOperation;' "$FILE"; then
-  sed -i 's/^pub(crate) use operation::{Operation, /pub use operation::{Operation, /; s/^pub(crate) use raw_operation::RawOperation;/pub use raw_operation::RawOperation;/' "$FILE"
-fi
-grep -q '^pub use operation::{Operation, ' "$FILE"
+FILE=upstream/$CRATE/src/operations.rs
+sed -i 's/^pub(crate) use operation::{Operation, client_operation_defs, operation_name};/pub use operation::Operation;\
+pub(crate) use operation::{client_operation_defs, operation_name};/; s/^pub(crate) use raw_operation::RawOperation;/pub use raw_operation::RawOperation;/' "$FILE"
+grep -q '^pub use operation::Operation;' "$FILE"
 grep -q '^pub use raw_operation::RawOperation;' "$FILE"
 export CARGO_TARGET_DIR="$PWD/target"
-(cd upstream && cargo build --release --locked --quiet -p apollo-mcp-server --bin apollo-mcp-server)
+(cd "upstream/$CRATE" && cargo build --release --locked --quiet --bin apollo-mcp-server)
 cargo build --release --locked --quiet
