@@ -5,7 +5,7 @@
 
 """What the validation rules share during one walk of a document.
 
-Port of graphql-js 16.14.2 `validation/ValidationContext.ts`
+Port of graphql-js 16.15.0 `validation/ValidationContext.ts`
 (`ASTValidationContext` and `ValidationContext`).
 
 A `ValidationContext` holds the errors, the `TypeInfo` of the walk, the
@@ -41,6 +41,11 @@ comptime TOO_MANY_ERRORS = (
     "Too many validation errors, error limit reached. Validation aborted."
 )
 """The message of the error that ends a validation at `max_errors`."""
+comptime VALIDATION_ABORTED = "Validation aborted."
+"""The message of the error that ends a validation whose work passes a
+limit, as graphql-js `validationAbortedError`."""
+comptime _MAX_FRAGMENT_WORK = 50_000
+"""How much `spend_fragment_work` allows in one validation."""
 comptime _SMALL_SOURCE = 4096
 """A source of at most this many bytes prints its excerpt directly."""
 
@@ -101,8 +106,11 @@ struct ValidationContext(Movable):
     """The errors reported so far, in order."""
     var max_errors: Int
     """How many errors to keep before the walk stops."""
+    var hide_suggestions: Bool
+    """Whether the messages leave out `Did you mean`, as graphql-js
+    `hideSuggestions`."""
     var aborted: Bool
-    """True once the error limit stopped the walk."""
+    """True once the error limit or a work limit stopped the walk."""
     var path: List[Int]
     """The nodes from the document root down to the current node."""
 
@@ -115,24 +123,35 @@ struct ValidationContext(Movable):
     var _spread_lists: List[List[Int32]]
     var _referenced_slots: List[Int32]
     var _referenced_lists: List[List[Int32]]
+    var _referenced_keys: Dict[String, Int]
     var _usage_slots: List[Int32]
     var _usage_lists: List[List[VariableUsage]]
     var _usage_done: List[Bool]
     var _recursive_slots: List[Int32]
     var _recursive_lists: List[List[VariableUsage]]
+    var _fragment_usage_slots: List[Int32]
+    var _fragment_usage_lists: List[List[VariableUsage]]
+    var _remaining_fragment_work: Int
     var _recording: Int
     var _line_starts: List[Int]
 
-    def __init__(out self, schema: Schema, max_errors: Int = 100):
+    def __init__(
+        out self,
+        schema: Schema,
+        max_errors: Int = 100,
+        hide_suggestions: Bool = False,
+    ):
         """Start a validation.
 
         Args:
             schema: The schema the document is checked against.
             max_errors: How many errors to keep, as graphql-js `maxErrors`.
+            hide_suggestions: Whether the messages leave out `Did you mean`.
         """
         self.type_info = TypeInfo(schema)
         self.errors = List[GraphQLError]()
         self.max_errors = max_errors
+        self.hide_suggestions = hide_suggestions
         self.aborted = False
         self.path = List[Int](capacity=32)
         self._fragment_ids = NameTable()
@@ -142,11 +161,15 @@ struct ValidationContext(Movable):
         self._spread_lists = List[List[Int32]]()
         self._referenced_slots = List[Int32]()
         self._referenced_lists = List[List[Int32]]()
+        self._referenced_keys = Dict[String, Int]()
         self._usage_slots = List[Int32]()
         self._usage_lists = List[List[VariableUsage]]()
         self._usage_done = List[Bool]()
         self._recursive_slots = List[Int32]()
         self._recursive_lists = List[List[VariableUsage]]()
+        self._fragment_usage_slots = List[Int32]()
+        self._fragment_usage_lists = List[List[VariableUsage]]()
+        self._remaining_fragment_work = _MAX_FRAGMENT_WORK
         self._recording = -1
         self._line_starts = List[Int]()
 
@@ -222,6 +245,27 @@ struct ValidationContext(Movable):
         self.errors.append(GraphQLError(String(TOO_MANY_ERRORS)))
         self.aborted = True
         return False
+
+    def abort_validation(mut self):
+        """Add the error `Validation aborted.` and stop the walk, as
+        graphql-js throws `validationAbortedError`. The error limit does not
+        apply to this error. Later reports are ignored."""
+        self.errors.append(GraphQLError(String(VALIDATION_ABORTED)))
+        self.aborted = True
+
+    def spend_fragment_work(mut self, cost: Int):
+        """Count work on the fragments of the document, as graphql-js
+        `spendFragmentWork`. Past 50,000 units the validation stops. A caller
+        must test `aborted` before it does more work.
+
+        Args:
+            cost: The units of work, such as a number of spreads.
+        """
+        self._remaining_fragment_work -= cost
+        if self._remaining_fragment_work < 0:
+            # The error is added once: no more work can pass the new limit.
+            self._remaining_fragment_work = Int.max
+            self.abort_validation()
 
     def location(mut self, document: Document, position: Int) -> SourceLocation:
         """Return the line and column of a byte offset, as
@@ -451,29 +495,75 @@ struct ValidationContext(Movable):
         var slot = Int(self._referenced_slots[operation])
         if slot >= 0:
             return slot
-        var fragments = List[Int32]()
-        var collected = List[Bool]()
-        var nodes: List[Int] = [document.child(operation, Role.SELECTION_SET)]
-        while len(nodes) > 0:
-            var spreads = self.spreads_index(document, nodes.pop())
-            var index = 0
-            while index < len(self._spread_lists[spreads]):
-                var spread = Int(self._spread_lists[spreads][index])
-                index += 1
-                var id = self.fragment_id(document.name(spread))
-                while len(collected) <= id:
-                    collected.append(False)
-                if collected[id]:
-                    continue
-                collected[id] = True
-                var fragment = self.fragment_by_id(document, id)
-                if fragment != NO_NODE:
-                    fragments.append(Int32(fragment))
-                    nodes.append(document.child(fragment, Role.SELECTION_SET))
-        slot = len(self._referenced_lists)
-        self._referenced_lists.append(fragments^)
+        slot = self.referenced_index_for_operations(document, [operation])
         self._referenced_slots[operation] = Int32(slot)
         return slot
+
+    def referenced_index_for_operations(
+        mut self, document: Document, operations: List[Int]
+    ) -> Int:
+        """Return where the fragments that some operations use are cached.
+        Operations that spread the same fragment names share one list.
+
+        Args:
+            document: The document of the walk.
+            operations: The `OperationDefinition` nodes.
+
+        Returns:
+            An index into the fragment lists; see
+            `get_recursively_referenced_fragments_for_operations`.
+        """
+        # The names to visit, as ids; the list grows as fragments are found.
+        var names = List[Int]()
+        var collected = List[Bool]()
+        for operation in operations:
+            var spreads = self.spreads_index(
+                document, document.child(operation, Role.SELECTION_SET)
+            )
+            self._collect_names(document, spreads, names, collected)
+        var key = String("")
+        for id in range(len(collected)):
+            if collected[id]:
+                key += String(id) + ","
+        var known = self._referenced_keys.get(key)
+        if known:
+            return known.value()
+        var fragments = List[Int32]()
+        self.spend_fragment_work(len(names))
+        var index = 0
+        while index < len(names) and not self.aborted:
+            var fragment = self.fragment_by_id(document, names[index])
+            index += 1
+            if fragment != NO_NODE:
+                fragments.append(Int32(fragment))
+                var spreads = self.spreads_index(
+                    document, document.child(fragment, Role.SELECTION_SET)
+                )
+                self.spend_fragment_work(len(self._spread_lists[spreads]))
+                self._collect_names(document, spreads, names, collected)
+        var slot = len(self._referenced_lists)
+        self._referenced_lists.append(fragments^)
+        self._referenced_keys[key^] = slot
+        return slot
+
+    def _collect_names(
+        mut self,
+        document: Document,
+        spreads: Int,
+        mut names: List[Int],
+        mut collected: List[Bool],
+    ):
+        """Add the ids of the names in a spread list that are not yet
+        collected."""
+        for spread in range(len(self._spread_lists[spreads])):
+            var id = self.fragment_id(
+                document.name(Int(self._spread_lists[spreads][spread]))
+            )
+            while len(collected) <= id:
+                collected.append(False)
+            if not collected[id]:
+                collected[id] = True
+                names.append(id)
 
     def get_recursively_referenced_fragments(
         mut self, document: Document, operation: Int
@@ -489,6 +579,26 @@ struct ValidationContext(Movable):
             The `FragmentDefinition` nodes, in the graphql-js order.
         """
         var slot = self.referenced_index(document, operation)
+        var out = List[Int]()
+        for fragment in self._referenced_lists[slot]:
+            out.append(Int(fragment))
+        return out^
+
+    def get_recursively_referenced_fragments_for_operations(
+        mut self, document: Document, operations: List[Int]
+    ) -> List[Int]:
+        """Return the fragments that some operations use, directly or through
+        other fragments, as graphql-js
+        `getRecursivelyReferencedFragmentsForOperations`.
+
+        Args:
+            document: The document of the walk.
+            operations: The `OperationDefinition` nodes.
+
+        Returns:
+            The `FragmentDefinition` nodes, in the graphql-js order.
+        """
+        var slot = self.referenced_index_for_operations(document, operations)
         var out = List[Int]()
         for fragment in self._referenced_lists[slot]:
             out.append(Int(fragment))
@@ -603,18 +713,41 @@ struct ValidationContext(Movable):
         var slot = Int(self._recursive_slots[operation])
         if slot >= 0:
             return slot
+        var fragments = self.referenced_index(document, operation)
+        var theirs = self._fragment_usages_index(schema, document, fragments)
+        self.spend_fragment_work(len(self._fragment_usage_lists[theirs]))
         var own = self.usages_index(schema, document, operation)
         var usages = self._usage_lists[own].copy()
-        var fragments = self.referenced_index(document, operation)
-        var index = 0
-        while index < len(self._referenced_lists[fragments]):
-            var fragment = Int(self._referenced_lists[fragments][index])
-            var theirs = self.usages_index(schema, document, fragment)
-            usages.extend(Span(self._usage_lists[theirs]))
-            index += 1
+        usages.extend(Span(self._fragment_usage_lists[theirs]))
         slot = len(self._recursive_lists)
         self._recursive_lists.append(usages^)
         self._recursive_slots[operation] = Int32(slot)
+        return slot
+
+    def _fragment_usages_index(
+        mut self, schema: Schema, document: Document, fragments: Int
+    ) -> Int:
+        """Return where the usages of a list of fragments are kept. The
+        operations that share the fragment list share the usages."""
+        while len(self._fragment_usage_slots) <= fragments:
+            self._fragment_usage_slots.append(-1)
+        var slot = Int(self._fragment_usage_slots[fragments])
+        if slot >= 0:
+            return slot
+        self.spend_fragment_work(len(self._referenced_lists[fragments]))
+        var usages = List[VariableUsage]()
+        var index = 0
+        while (
+            index < len(self._referenced_lists[fragments]) and not self.aborted
+        ):
+            var fragment = Int(self._referenced_lists[fragments][index])
+            index += 1
+            var local = self.usages_index(schema, document, fragment)
+            self.spend_fragment_work(len(self._usage_lists[local]))
+            usages.extend(Span(self._usage_lists[local]))
+        slot = len(self._fragment_usage_lists)
+        self._fragment_usage_lists.append(usages^)
+        self._fragment_usage_slots[fragments] = Int32(slot)
         return slot
 
     def get_recursive_variable_usages(

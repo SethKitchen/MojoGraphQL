@@ -5,7 +5,7 @@
 
 """The rules about directives, arguments and values.
 
-Port of graphql-js 16.14.2 `validation/rules/KnownDirectivesRule.ts`,
+Port of graphql-js 16.15.0 `validation/rules/KnownDirectivesRule.ts`,
 `UniqueDirectivesPerLocationRule.ts`, `KnownArgumentNamesRule.ts`,
 `UniqueArgumentNamesRule.ts`, `ValuesOfCorrectTypeRule.ts`,
 `ProvidedRequiredArgumentsRule.ts` and `UniqueInputFieldNamesRule.ts`.
@@ -37,6 +37,14 @@ from gql_validation.type_info import (
     has_default_value,
     is_defined,
 )
+
+
+def _suggestions(walk: Walk, name: StringSpan, names: List[String]) -> String:
+    """Return the `Did you mean` text for a name, or no text when the
+    options hide it."""
+    if walk.ctx.hide_suggestions:
+        return String("")
+    return did_you_mean(suggestion_list(name, names))
 
 
 def field_name(schema: Schema, field: Int) -> String:
@@ -288,7 +296,7 @@ def known_directive_arguments(
                 + '" on directive "@'
                 + String(name)
                 + '".'
-                + did_you_mean(suggestion_list(argument_name, names)),
+                + _suggestions(walk, argument_name, names),
                 argument,
             )
         argument = document.next_with_role(argument)
@@ -338,9 +346,7 @@ def known_argument_names(
         + "."
         + field_name(schema, field)
         + '".'
-        + did_you_mean(
-            suggestion_list(name, _field_argument_names(schema, field))
-        ),
+        + _suggestions(walk, name, _field_argument_names(schema, field)),
         node,
     )
 
@@ -664,7 +670,9 @@ def is_valid_value_node(
         return
     var values = JsValues()
     try:
-        _ = parse_literal(schema, document, node, type, values)
+        _ = parse_literal(
+            schema, document, node, type, values, walk.ctx.hide_suggestions
+        )
     except error:
         walk.ctx.keep_error(error^)
 
@@ -807,7 +815,7 @@ def object_field(mut walk: Walk, schema: Schema, document: Document, node: Int):
         + '" is not defined by type "'
         + named.name
         + '".'
-        + did_you_mean(suggestion_list(name, names)),
+        + _suggestions(walk, name, names),
         node,
     )
 

@@ -5,7 +5,7 @@
 
 """The rules about types and fields.
 
-Port of graphql-js 16.14.2 `validation/rules/KnownTypeNamesRule.ts`,
+Port of graphql-js 16.15.0 `validation/rules/KnownTypeNamesRule.ts`,
 `ScalarLeafsRule.ts`, `FieldsOnCorrectTypeRule.ts`,
 `MaxIntrospectionDepthRule.ts`, and the custom rules
 `custom/NoDeprecatedCustomRule.ts` and
@@ -81,6 +81,22 @@ def known_type_names(
     )
     if is_sdl and _is_standard_type_name(name):
         return
+    walk.ctx.report_error(
+        document,
+        'Unknown type "'
+        + String(name)
+        + '".'
+        + _suggested_types(walk, schema, name, is_sdl),
+        node,
+    )
+
+
+def _suggested_types(
+    walk: Walk, schema: Schema, name: StringSpan, is_sdl: Bool
+) -> String:
+    """Return the `Did you mean` text of `known_type_names`."""
+    if walk.ctx.hide_suggestions:
+        return String("")
     var suggester = Suggester(name)
     if is_sdl:
         comptime scalars = len(SPECIFIED_SCALAR_NAMES)
@@ -100,14 +116,7 @@ def known_type_names(
         at += 1
     for ref defined in walk.defined_type_names:
         suggester.consider(defined)
-    walk.ctx.report_error(
-        document,
-        'Unknown type "'
-        + String(name)
-        + '".'
-        + did_you_mean(suggester^.take()),
-        node,
-    )
+    return did_you_mean(suggester^.take())
 
 
 def scalar_leafs(mut walk: Walk, schema: Schema, document: Document, node: Int):
@@ -274,6 +283,26 @@ def _compare(
     return natural_compare(schema.types[type_a].name, schema.types[type_b].name)
 
 
+def _suggested_fields(schema: Schema, parent: Int, name: StringSpan) -> String:
+    """Return the `Did you mean` text of `fields_on_correct_type`: types
+    that have the field, or else fields with a similar name."""
+    var suggestion = did_you_mean(
+        "to use an inline fragment on",
+        _suggested_type_names(schema, parent, name),
+    )
+    if suggestion != "":
+        return suggestion^
+    var suggester = Suggester(name)
+    if schema.types[parent].kind.has_fields():
+        ref span = schema.types[parent].fields
+        # A valid schema gives each type with fields at least one.
+        var field = Int(span.start)
+        while field < span.end():
+            suggester.consider(schema.fields[field].name)
+            field += 1
+    return did_you_mean(suggester^.take())
+
+
 def fields_on_correct_type(
     mut walk: Walk, schema: Schema, document: Document, node: Int
 ):
@@ -289,20 +318,9 @@ def fields_on_correct_type(
     if parent == NO_TYPE or walk.ctx.type_info.get_field_def() != NO_FIELD:
         return
     var name = document.name(node)
-    var suggestion = did_you_mean(
-        "to use an inline fragment on",
-        _suggested_type_names(schema, parent, name),
-    )
-    if suggestion == "":
-        var suggester = Suggester(name)
-        if schema.types[parent].kind.has_fields():
-            ref span = schema.types[parent].fields
-            # A valid schema gives each type with fields at least one.
-            var field = Int(span.start)
-            while field < span.end():
-                suggester.consider(schema.fields[field].name)
-                field += 1
-        suggestion = did_you_mean(suggester^.take())
+    var suggestion = String("")
+    if not walk.ctx.hide_suggestions:
+        suggestion = _suggested_fields(schema, parent, name)
     walk.ctx.report_error(
         document,
         'Cannot query field "'
@@ -340,25 +358,36 @@ def _check_depth(
     mut walk: Walk,
     document: Document,
     node: Int,
-    mut visited: List[Bool],
+    mut visited: List[Int8],
     depth: Int,
 ) -> Bool:
     """graphql-js `checkDepth`: return True when the introspection lists
-    under a node nest too deep."""
+    under a node nest too deep. `visited` holds the greatest depth at which
+    this root check entered each fragment, or -1."""
     var kind = document.kind(node)
     if kind == Kind.FRAGMENT_SPREAD:
         var id = walk.ctx.fragment_id(document.name(node))
         while len(visited) <= id:
-            visited.append(False)
-        if visited[id]:
+            visited.append(-1)
+        while len(walk.checked_introspection) <= id:
+            walk.checked_introspection.append(-1)
+            walk.exceeded_introspection.append(_MAX_LISTS_DEPTH)
+        # A check that reached the limit reaches it again from an equal or
+        # greater depth.
+        if Int(walk.exceeded_introspection[id]) <= depth:
+            return True
+        # A visit from an equal or smaller depth finds nothing new.
+        if Int(max(visited[id], walk.checked_introspection[id])) >= depth:
             return False
         var fragment = walk.ctx.fragment_by_id(document, id)
         if fragment == NO_NODE:
             return False
-        visited[id] = True
-        var found = _check_selections(walk, document, fragment, visited, depth)
-        visited[id] = False
-        return found
+        visited[id] = Int8(depth)
+        if _check_selections(walk, document, fragment, visited, depth):
+            walk.exceeded_introspection[id] = Int8(depth)
+            return True
+        walk.checked_introspection[id] = Int8(depth)
+        return False
     var level = depth
     if kind == Kind.FIELD and _is_list_field(document.name(node)):
         level += 1
@@ -371,7 +400,7 @@ def _check_selections(
     mut walk: Walk,
     document: Document,
     node: Int,
-    mut visited: List[Bool],
+    mut visited: List[Int8],
     depth: Int,
 ) -> Bool:
     """Check each selection of a node's selection set, if it has one."""
@@ -402,7 +431,7 @@ def max_introspection_depth(
     """
     if not _is_meta_root(document.name(node)):
         return False
-    var visited = List[Bool]()
+    var visited = List[Int8]()
     if not _check_depth(walk, document, node, visited, 0):
         return False
     walk.ctx.report_error(

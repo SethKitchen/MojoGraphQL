@@ -5,7 +5,7 @@
 
 """The "Did you mean" list of the validation rules, without allocations.
 
-Port of graphql-js 16.14.2 `jsutils/suggestionList.ts` (`suggestionList`
+Port of graphql-js 16.15.0 `jsutils/suggestionList.ts` (`suggestionList`
 and `LexicalDistance`). `gql_schema.suggestions.suggestion_list` is the same
 function over a `List[String]`. A rule here can offer thousands of options,
 such as every type of a large schema, so `Suggester` takes the options one

@@ -5,12 +5,12 @@
 
 """The validation rules, as values.
 
-Port of graphql-js 16.14.2 `validation/specifiedRules.ts` (`specifiedRules`
+Port of graphql-js 16.15.0 `validation/specifiedRules.ts` (`specifiedRules`
 and `recommendedRules`) and the rule names of `validation/rules/` and
 `validation/rules/custom/`.
 
 The four `@defer` and `@stream` rules are a port of graphql-js
-v17.0.2 (commit 71606d73). `incremental_rules()` gives them.
+v17.1.0 (commit a58e1fb9). `incremental_rules()` gives them.
 
 A graphql-js rule is a function that returns a visitor. Here a rule is a
 `ValidationRule` value, and `gql_validation.validate` calls the code of
@@ -18,10 +18,10 @@ each rule in one walk of the document.
 
 **Differences from upstream.**
 
-- graphql-js v17.0.2 puts the four `@defer` and `@stream` rules in
+- graphql-js v17.1.0 puts the four `@defer` and `@stream` rules in
   `specifiedRules`, after `UniqueDirectivesPerLocationRule`. Here they are
   not in `specified_rules()`, because the rest of this package is a port
-  of graphql-js 16.14.2, which has no such rules. graphql-js 16 accepts
+  of graphql-js 16.15.0, which has no such rules. graphql-js 16 accepts
   a document that uses `@defer` or `@stream` when the schema defines
   them, and `specified_rules()` keeps that behavior. Add
   `incremental_rules()` to the rule list to use them.
@@ -211,7 +211,7 @@ def recommended_rules() -> List[ValidationRule]:
 
 def incremental_rules() -> List[ValidationRule]:
     """Return the four `@defer` and `@stream` rules of graphql-js
-    v17.0.2, in their `specifiedRules` order.
+    v17.1.0, in their `specifiedRules` order.
 
     They are not in `specified_rules()`. Add them to a rule list to use
     them:

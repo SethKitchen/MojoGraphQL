@@ -5,7 +5,7 @@
 
 """The rules about fragments.
 
-Port of graphql-js 16.14.2 `validation/rules/FragmentsOnCompositeTypesRule.ts`,
+Port of graphql-js 16.15.0 `validation/rules/FragmentsOnCompositeTypesRule.ts`,
 `UniqueFragmentNamesRule.ts`, `KnownFragmentNamesRule.ts`,
 `NoUnusedFragmentsRule.ts`, `PossibleFragmentSpreadsRule.ts` and
 `NoFragmentCyclesRule.ts`.
@@ -111,16 +111,17 @@ def no_unused_fragments(mut walk: Walk, document: Document):
         document: The document.
     """
     var used = List[Bool]()
-    for operation in walk.operation_defs:
-        var slot = walk.ctx.referenced_index(document, operation)
-        var index = 0
-        while index < len(walk.ctx._referenced_lists[slot]):
-            var fragment = Int(walk.ctx._referenced_lists[slot][index])
-            index += 1
-            var id = walk.ctx.fragment_id(document.name(fragment))
-            while len(used) <= id:
-                used.append(False)
-            used[id] = True
+    var slot = walk.ctx.referenced_index_for_operations(
+        document, walk.operation_defs
+    )
+    var index = 0
+    while index < len(walk.ctx._referenced_lists[slot]):
+        var fragment = Int(walk.ctx._referenced_lists[slot][index])
+        index += 1
+        var id = walk.ctx.fragment_id(document.name(fragment))
+        while len(used) <= id:
+            used.append(False)
+        used[id] = True
     for fragment in walk.fragment_defs:
         var name = document.name(fragment)
         var id = walk.ctx.fragment_id(name)
