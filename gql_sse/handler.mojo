@@ -6,7 +6,7 @@
 """The request parameters, the executor interface, and the JSON answers of
 a GraphQL over SSE server.
 
-Ports graphql-sse 2.6.3 `src/handler.ts`: `parseReq`, the `RequestParams`
+Ports graphql-sse 2.6.4 `src/handler.ts`: `parseReq`, the `RequestParams`
 checks, and the error bodies. `SseExecutor` stands for the `prepare` and
 `perform` steps, so the server does not depend on an execution engine.
 

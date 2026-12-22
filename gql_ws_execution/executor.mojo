@@ -22,7 +22,7 @@ root value is where a subscription finds its source stream, as in the
 gql_execution tests. `PubSubRoot` gives each root field a stream of a
 `PubSub` trigger.
 
-This module ports the `subscribe` path of graphql-ws 6.4.1
+This module ports the `subscribe` path of graphql-ws 6.5.0
 `src/server.ts` (`makeServer`: `parse`, `validate`, `getOperationAST`,
 `roots`, `subscribe` and `execute`), with `tests/server.test.ts`.
 

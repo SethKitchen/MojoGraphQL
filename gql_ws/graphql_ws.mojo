@@ -12,7 +12,7 @@ graphql-ws `validateMessage`, with the same error texts. The `*_message`
 functions write the JSON text of each message type, with the members in
 the order of `JSON.stringify` in graphql-ws.
 
-This module ports graphql-ws 6.4.1 `src/common.ts` (`CloseCode`,
+This module ports graphql-ws 6.5.0 `src/common.ts` (`CloseCode`,
 `MessageType`, `validateMessage`, `parseMessage`, `stringifyMessage`) and
 `src/utils.ts` (`extendedTypeof`, `isObject`,
 `areGraphQLFormattedErrors`, `limitCloseReason`), with
