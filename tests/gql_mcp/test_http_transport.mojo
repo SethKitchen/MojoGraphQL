@@ -5,7 +5,7 @@
 
 """Tests for `gql_mcp.http_transport`.
 
-Ports the transport tests of Apollo MCP Server 2.0.0
+Ports the transport tests of Apollo MCP Server 2.4.0
 `crates/apollo-mcp-server/src/server/states/running.rs` that apply to
 phase 1 (`unknown_method_returns_http_not_found` and the Streamable HTTP
 round trips); the statuses, texts and event framing are those of the
@@ -68,7 +68,7 @@ def test_stateful_round_trip() raises:
         "data: \nid: 0\nretry: 3000\n\ndata: "
         + '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18",'
         + '"capabilities":{"tools":{"listChanged":true}},"serverInfo":{"name":'
-        + '"Apollo MCP Server","title":"Apollo MCP Server","version":"2.0.0",'
+        + '"Apollo MCP Server","title":"Apollo MCP Server","version":"2.4.0",'
         + '"description":"A Model Context Protocol (MCP) server for exposing'
         + ' GraphQL APIs as tools.","websiteUrl":'
         + '"https://www.apollographql.com/docs/apollo-mcp-server"}}}\n\n',

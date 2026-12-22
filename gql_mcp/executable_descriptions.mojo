@@ -6,7 +6,7 @@
 """Descriptions on executable definitions, of the GraphQL September 2025
 specification.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/operations/executable_descriptions.rs`.
 
 Differences from upstream: `strip_executable_descriptions` does not change

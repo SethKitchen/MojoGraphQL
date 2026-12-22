@@ -6,7 +6,7 @@
 """Tests for `gql_mcp.executable_descriptions` and
 `gql_mcp.executable_print`.
 
-Ported from Apollo MCP Server 2.0.0 (04e4e6e)
+Ported from Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/operations/executable_descriptions.rs`. The
 printer tests check the one-line output of apollo-compiler 2.0.0-beta.1
 `src/ast/serialize.rs`.

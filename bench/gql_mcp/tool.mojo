@@ -23,6 +23,7 @@ from std.time import perf_counter_ns
 
 from gql_mcp.custom_scalar_map import CustomScalarMap
 from gql_mcp.operation import Operation, RawOperation
+from gql_mcp.param_headers import ParamHeaders
 from gql_mcp.tool import AnnotationOverrides, MutationMode
 from gql_schema.build import build_schema
 from gql_schema.definition import Schema
@@ -40,6 +41,7 @@ def _once(text: String, schema: Schema) raises -> Int:
         True,
         Dict[String, AnnotationOverrides](),
         Dict[String, String](),
+        Dict[String, ParamHeaders](),
     )
     if not operation:
         raise Error("the operation is not a query")

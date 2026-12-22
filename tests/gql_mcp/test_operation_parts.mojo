@@ -7,7 +7,7 @@
 comment matchers, `OperationError`, and the `variables` and `headers` of
 upstream `Executable for Operation`.
 
-The error test is ported from Apollo MCP Server 2.0.0 (04e4e6e)
+The error test is ported from Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/errors.rs`. The other cases check
 `operations/operation.rs` paths that its tests do not reach.
 """
@@ -54,7 +54,18 @@ def test_operation_error_display() raises:
         String(OperationError(OperationErrorKind.FILE, "gone", None, 0)), "gone"
     )
     assert_true(OperationErrorKind.MANIFEST.is_valid())
-    assert_false(OperationErrorKind(8).is_valid())
+    assert_true(OperationErrorKind.PRIVATE_FIELDS.is_valid())
+    assert_false(OperationErrorKind(12).is_valid())
+    assert_equal(
+        String(
+            OperationError(OperationErrorKind.TOKEN_LIMIT, String(), None, 5)
+        ),
+        "Operation has more than 5 tokens",
+    )
+    assert_equal(
+        String(OperationError(OperationErrorKind.PARAM_HEADER, "z", None, 0)),
+        "z",
+    )
 
 
 def _defs_error(source: String) raises -> String:

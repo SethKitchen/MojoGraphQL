@@ -5,7 +5,7 @@
 
 """Tests for `PathNode` and `ScoredPath` of `gql_mcp.schema_index`.
 
-Ports of the tests of Apollo MCP Server 2.0.0 (04e4e6e)
+Ports of the tests of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-schema-index/src/path.rs`. A path here is a list, so the
 upstream tests of `iter`, `iter_mut` and `into_iter` read the list.
 """

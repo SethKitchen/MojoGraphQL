@@ -6,7 +6,7 @@
 """Index a GraphQL schema and search it for the paths from a root type to
 the types that match a set of terms.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e) `crates/apollo-schema-index/src`:
+Port of Apollo MCP Server 2.4.0 (4f4e239) `crates/apollo-schema-index/src`:
 `lib.rs` (`SchemaIndex`, `Options`, `OperationType`), `path.rs`
 (`PathNode`, `Scored`), `traverse.rs` (`SchemaExt::traverse`) and
 `error.rs`. The upstream keeps its documents in a tantivy 0.26.2 index in

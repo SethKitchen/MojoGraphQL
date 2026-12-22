@@ -7,7 +7,7 @@
 
 The JSON form is the MCP `CallToolResult` (specification 2025-06-18):
 `content`, then `structuredContent` when there is one, then `isError`.
-Apollo MCP Server 2.0.0 sends only text content. This is the form that it
+Apollo MCP Server 2.4.0 sends only text content. This is the form that it
 sends to a client of protocol version 2025-11-25 or earlier; such a result
 has no `resultType` member.
 

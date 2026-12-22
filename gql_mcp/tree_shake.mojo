@@ -6,7 +6,7 @@
 """Tree shaking of a GraphQL schema: keep only the types that an operation
 or a type needs.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/schema_tree_shake.rs`. `SchemaTreeShaker`
 marks the types, the fields and the directives that an operation selects,
 or that a type references up to a depth. It also collects the schema
@@ -33,6 +33,7 @@ from std.collections import Dict
 
 from gql_language.ast import Document, Kind, NO_NODE, OperationType, Role
 from gql_schema.definition import NO_TYPE, Range, Schema, TypeKind
+from gql_mcp.selection_limits import SelectionLimitError, SelectionLimits
 from gql_mcp.minify import minify_type_with
 from gql_mcp.serialize import (
     type_members,
@@ -138,6 +139,14 @@ def _type_condition(document: Document, node: Int) -> String:
     return String(document.name(condition))
 
 
+def _is_untyped(document: Document, selection: Int) -> Bool:
+    """Whether a selection is an inline fragment with no type condition."""
+    return (
+        document.kind(selection) == Kind.INLINE_FRAGMENT
+        and document.child(selection, Role.TYPE_CONDITION) == NO_NODE
+    )
+
+
 struct SchemaTreeShaker(Movable):
     """The marks of a tree shaking of one schema, as upstream
     `SchemaTreeShaker`. Each method takes the schema that `__init__` took."""
@@ -156,6 +165,13 @@ struct SchemaTreeShaker(Movable):
     """The fragment definitions of the last operation's document."""
     var _descriptions: Dict[String, List[String]]
     """For each variable, the descriptions of the arguments it fills."""
+    var _retained_depth: List[Int]
+    """For each type, the greatest limited depth at which it was kept with
+    all its fields."""
+    var _open_fragments: List[String]
+    """The fragments on the current path."""
+    var _limits: SelectionLimits
+    """What the walk of the operation has followed."""
 
     def __init__(out self, schema: Schema):
         """Start a shaking that keeps nothing.
@@ -171,6 +187,9 @@ struct SchemaTreeShaker(Movable):
         self._operations = List[OperationType]()
         self._fragments = Dict[String, Int]()
         self._descriptions = Dict[String, List[String]]()
+        self._retained_depth = List[Int](length=types, fill=0)
+        self._open_fragments = List[String]()
+        self._limits = SelectionLimits()
 
     def argument_descriptions(self) -> Dict[String, List[String]]:
         """Return the argument descriptions of the variables, as upstream
@@ -231,7 +250,7 @@ struct SchemaTreeShaker(Movable):
         document: Document,
         operation: Int,
         depth: DepthLimit,
-    ):
+    ) raises SelectionLimitError:
         """Keep what an operation selects, and the types of its arguments.
 
         The operation does not need to be valid for the schema: a field or
@@ -242,6 +261,10 @@ struct SchemaTreeShaker(Movable):
             document: The executable document.
             operation: The `OperationDefinition` node.
             depth: How deep to follow references.
+
+        Raises:
+            SelectionLimitError: When the selections nest too deep, follow
+                too many fragments, or have a fragment cycle.
         """
         self._fragments = Dict[String, Int]()
         # The document has the operation, so it has a definition.
@@ -259,6 +282,7 @@ struct SchemaTreeShaker(Movable):
             self._retain_type(
                 schema, document, root, _selections(document, operation), depth
             )
+        self._limits.check()
 
     def _retain_type(
         mut self,
@@ -268,7 +292,24 @@ struct SchemaTreeShaker(Movable):
         selections: Optional[List[Int]],
         depth: DepthLimit,
     ):
-        """Keep a type and what it references, as upstream `retain_type`."""
+        """Keep a type and what it references, as upstream `retain_type`.
+        Only the selection sets of an operation count toward the depth of
+        the limits."""
+        if not selections or len(selections.value()) == 0:
+            self._retain_unchecked(schema, document, type, selections, depth)
+        elif self._limits.enter():
+            self._retain_unchecked(schema, document, type, selections, depth)
+            self._limits.leave()
+
+    def _retain_unchecked(
+        mut self,
+        schema: Schema,
+        document: Document,
+        type: Int,
+        selections: Optional[List[Int]],
+        depth: DepthLimit,
+    ):
+        """Keep a type, as upstream `retain_type_unchecked`."""
         if depth.reached():
             return
         var selected = List[Int]()
@@ -281,8 +322,15 @@ struct SchemaTreeShaker(Movable):
                     document.child(selection, Role.NAME), "__typename"
                 ):
                     selected.append(selection)
-        if self._retained[type] and not selections and depth.is_unlimited():
-            return
+        if not selections:
+            if depth.is_unlimited():
+                if self._retained[type]:
+                    return
+            else:
+                # A visit at a lesser or equal depth keeps nothing new.
+                if self._retained_depth[type] >= depth.depth:
+                    return
+                self._retained_depth[type] = depth.depth
         self._retained[type] = True
         if selections:
             self._has_filter[type] = True
@@ -494,30 +542,24 @@ struct SchemaTreeShaker(Movable):
                     schema, document, member, None, depth.decrement()
                 )
                 continue
+            # `_retain_fragments` followed the fragments that have a type.
             var kept = List[Int]()
+            var has_nested = False
             for selection in selections.value():
-                if self._applies(schema, document, selection, member):
+                if document.kind(selection) == Kind.FIELD:
                     kept.append(selection)
-            if len(kept) > 0:
+                    if len(_selections(document, selection)) > 0:
+                        has_nested = True
+                elif _is_untyped(document, selection):
+                    kept.append(selection)
+            # A member that is visited with nested selections counts toward
+            # the same limit as a fragment.
+            if len(kept) > 0 and (
+                not has_nested or self._limits.follow_fragment()
+            ):
                 self._retain_type(
                     schema, document, member, kept^, depth.decrement()
                 )
-
-    def _applies(
-        self, schema: Schema, document: Document, selection: Int, member: Int
-    ) -> Bool:
-        """Whether a selection of a union applies to one of its members."""
-        var kind = document.kind(selection)
-        if kind == Kind.FIELD:
-            return True
-        ref name = schema.types[member].name
-        if kind == Kind.FRAGMENT_SPREAD:
-            var fragment = self._fragments.get(String(document.name(selection)))
-            return (
-                fragment and _type_condition(document, fragment.value()) == name
-            )
-        var condition = _type_condition(document, selection)
-        return condition.byte_length() == 0 or condition == name
 
     def _retain_fragments(
         mut self,
@@ -531,37 +573,37 @@ struct SchemaTreeShaker(Movable):
         for selection in selections:
             var kind = document.kind(selection)
             if kind == Kind.FIELD:
-                var nested = _selections(document, selection)
-                if len(nested) > 0:
-                    self._retain_nested(schema, document, nested, depth)
+                # The walk of the field follows the fragments under it.
                 continue
             var fragment = selection
+            var name = String()
             if kind == Kind.FRAGMENT_SPREAD:
-                var found = self._fragments.get(
-                    String(document.name(selection))
-                )
+                if not self._limits.follow_fragment():
+                    return
+                name = String(document.name(selection))
+                if name in self._open_fragments:
+                    self._limits.error = SelectionLimitError.FRAGMENT_CYCLE
+                    return
+                var found = self._fragments.get(name)
                 if not found:
                     continue
                 fragment = found.value()
             var target = schema.type_named(_type_condition(document, fragment))
-            if target != NO_TYPE:
-                self._retain_type(
-                    schema,
-                    document,
-                    target,
-                    _selections(document, fragment),
-                    depth,
-                )
-
-    def _retain_nested(
-        mut self,
-        schema: Schema,
-        document: Document,
-        selections: List[Int],
-        depth: DepthLimit,
-    ):
-        """Keep the fragments under a field, one level down."""
-        self._retain_fragments(schema, document, selections, depth.decrement())
+            if target == NO_TYPE:
+                continue
+            if kind == Kind.FRAGMENT_SPREAD:
+                self._open_fragments.append(name^)
+            elif not self._limits.follow_fragment():
+                continue
+            self._retain_type(
+                schema,
+                document,
+                target,
+                _selections(document, fragment),
+                depth,
+            )
+            if kind == Kind.FRAGMENT_SPREAD:
+                _ = self._open_fragments.pop()
 
     def shaken(self, schema: Schema) -> ShakenSchema:
         """Return the kept part of the schema, as upstream `shaken`.

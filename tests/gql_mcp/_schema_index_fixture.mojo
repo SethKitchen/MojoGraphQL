@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""The test schema of Apollo MCP Server 2.0.0
+"""The test schema of Apollo MCP Server 2.4.0
 `crates/apollo-schema-index/src/testdata/schema.graphql`."""
 
 comptime SCHEMA = '''

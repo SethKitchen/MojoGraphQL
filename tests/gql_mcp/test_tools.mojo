@@ -7,7 +7,7 @@
 
 The calls are `introspect`, `search`, `validate` and `execute`.
 
-Ports the tests of Apollo MCP Server 2.0.0
+Ports the tests of Apollo MCP Server 2.4.0
 `crates/apollo-mcp-server/src/introspection/tools/introspect.rs`,
 `validate.rs` and `execute.rs`; the texts come from the upstream binary.
 """
@@ -15,11 +15,14 @@ Ports the tests of Apollo MCP Server 2.0.0
 from _tools_fixture import SEARCH_USER_SNAPSHOT, TOOLS_SCHEMA
 from gql_json.parser import parse
 from gql_json.value import JsonDocument, NO_NODE
+from gql_language.error import GraphQLError
 from gql_mcp.builtin_tools import introspect_tool, search_tool
 from gql_mcp.schema_index import RootTypes, SchemaIndex
 from gql_mcp.call_result import CallToolResult
+from gql_mcp.operation import client_diagnostics
 from gql_mcp.tool import MutationMode
-from gql_mcp.tools import ExecuteRequest, prepare_execute, run_introspect
+from gql_mcp.tools import ExecuteKind, ExecuteRequest, prepare_execute
+from gql_mcp.tools import run_introspect
 from gql_mcp.tools import run_search, run_validate
 from gql_schema.build import build_schema
 from gql_schema.definition import Schema
@@ -104,8 +107,22 @@ def test_introspect_inputs_and_limits() raises:
         "Invalid input: invalid type: null, expected struct Input",
     )
     var missing = _introspect(schema, '{"type_name":"Nope"}')
-    assert_false(missing.is_error)
-    assert_equal(len(missing.content), 0)
+    # introspect_unknown_type_returns_error
+    assert_true(missing.is_error)
+    assert_equal(missing.content[0], "Type `Nope` not found in the schema")
+    var wrong_case = _introspect(schema, '{"type_name":"mutation"}')
+    assert_true(wrong_case.is_error)
+    assert_equal(
+        wrong_case.content[0],
+        "Type `mutation` not found in the schema. Did you mean `Mutation`?",
+    )
+    # introspect_limits_depth
+    assert_false(_introspect(schema, '{"type_name":"A","depth":100}').is_error)
+    var too_deep = _introspect(schema, '{"type_name":"A","depth":101}')
+    assert_true(too_deep.is_error)
+    assert_equal(
+        too_deep.content[0], "Depth must be 100 or less. Use 0 for the maximum."
+    )
     assert_equal(len(_introspect(schema, '{"type_name":"A"}').content), 1)
     assert_equal(
         len(_introspect(schema, '{"type_name":"A","depth":2}').content), 3
@@ -140,18 +157,19 @@ def test_validate_invalid_graphql_query() raises:
     var result = _validate('{"operation":"query {"}')
     assert_true(result.is_error)
     assert_true(
-        result.content[0].startswith("Could not parse GraphQL document: ")
+        result.content[0].startswith(
+            "Could not parse GraphQL document:\n1:8: Syntax Error: "
+        ),
+        result.content[0],
     )
 
 
 def test_validate_invalid_query_field() raises:
     var result = _validate('{"operation":"query { invalidField }"}')
     assert_true(result.is_error)
-    assert_true(
-        result.content[0].startswith(
-            'Cannot query field "invalidField" on type "Query".'
-        ),
+    assert_equal(
         result.content[0],
+        '1:9: Cannot query field "invalidField" on type "Query".',
     )
 
 
@@ -172,18 +190,69 @@ def test_validate_inputs() raises:
     assert_false(_validate('{"operation":"mutation M { id }"}').is_error)
 
 
+def _operation(text: String) -> String:
+    """The arguments of `validate` for a text without JSON escapes."""
+    return '{"operation":"' + text + '"}'
+
+
+def test_validate_limits_operation_tokens() raises:
+    # `query Q { id ... }` has 5 tokens here; upstream also counts the
+    # white space, and its test uses commas.
+    var names = String(" id") * 99_995
+    var at_limit = _validate(_operation("query Q { id" + names + " }"))
+    assert_false("tokens" in at_limit.content[0], at_limit.content[0])
+    var over_limit = _validate(_operation("query Q { id id" + names + " }"))
+    assert_true(over_limit.is_error)
+    assert_equal(over_limit.content[0], "Operation has more than 100000 tokens")
+
+
+def test_validate_lists_errors_with_positions() raises:
+    var result = _validate(
+        _operation("query Q {\\n  nope\\n  id { x }\\n  other\\n}")
+    )
+    assert_equal(
+        result.content[0],
+        (
+            '2:3: Cannot query field "nope" on type "Query".\n3:6: Field "id"'
+            ' must not have a selection since type "ID!" has no subfields.\n'
+            '4:3: Cannot query field "other" on type "Query".'
+        ),
+    )
+
+
+def test_validate_bounds_error_size() raises:
+    var many = _validate(_operation("{ " + String("nope ") * 100 + "}"))
+    assert_true(many.content[0].byte_length() < 4096)
+    assert_true(many.content[0].endswith("\n... and 90 more errors"))
+    var one_more = _validate(_operation("{ " + String("nope ") * 11 + "}"))
+    assert_true(one_more.content[0].endswith("\n... and 1 more error"))
+    var long = _validate(_operation("{ " + String("a") * 32_768 + " }"))
+    assert_true(long.content[0].byte_length() < 4096)
+    assert_true(long.content[0].endswith("aaa..."))
+
+
+def test_client_diagnostics_keeps_each_message_on_one_line() raises:
+    var errors = List[GraphQLError]()
+    errors.append(GraphQLError("a\nb\rc"))
+    assert_equal(client_diagnostics(errors), "a b c")
+
+
 def _execute(
-    json: StringSpan, mode: MutationMode = MutationMode.NONE
+    json: StringSpan,
+    mode: MutationMode = MutationMode.NONE,
+    kind: ExecuteKind = ExecuteKind.OPERATION,
 ) raises -> ExecuteRequest:
     var document = _args(json)
-    return prepare_execute(document, document.root, mode)
+    return prepare_execute(document, document.root, mode, kind)
 
 
 def _execute_error(
-    json: StringSpan, mode: MutationMode = MutationMode.NONE
+    json: StringSpan,
+    mode: MutationMode = MutationMode.NONE,
+    kind: ExecuteKind = ExecuteKind.OPERATION,
 ) -> String:
     try:
-        _ = _execute(json, mode)
+        _ = _execute(json, mode, kind)
     except e:
         return String(e)
     return "no error"
@@ -248,6 +317,45 @@ def test_execute_query_err_with_subscription_regardless_of_mutation_mode() raise
     )
     assert_equal(
         _execute_error(query, MutationMode.ALL), "Invalid operation type"
+    )
+
+
+def test_split_execute_tools_accept_one_operation_type() raises:
+    var query = '{"query":"query Q { id }"}'
+    var mutation = '{"query":"mutation M { id }"}'
+    var subscription = '{"query":"subscription S { id }"}'
+    var anonymous = '{"query":"{ id }"}'
+    var queries_only = String(
+        "`execute_query` runs queries only. Run mutations with"
+        " `execute_mutation`, if it's available."
+    )
+    var mutations_only = String(
+        "`execute_mutation` runs mutations only. Run queries with"
+        " `execute_query`."
+    )
+    var all = MutationMode.ALL
+    var q = ExecuteKind.QUERY
+    var m = ExecuteKind.MUTATION
+    assert_equal(_execute_error(query, all, q), "no error")
+    assert_equal(_execute_error(mutation, all, q), queries_only)
+    assert_equal(_execute_error(subscription, all, q), queries_only)
+    assert_equal(_execute_error(mutation, all, m), "no error")
+    assert_equal(_execute_error(query, all, m), mutations_only)
+    assert_equal(_execute_error(anonymous, all, m), mutations_only)
+    assert_equal(_execute_error(subscription, all, m), mutations_only)
+    assert_true(m.is_valid())
+    assert_false(ExecuteKind(3).is_valid())
+
+
+def test_execute_lists_syntax_errors_with_positions() raises:
+    assert_equal(
+        _execute_error(
+            '{"query":"query Q {\\n  id\\n  hello(name: \\"a\\"\\n"}'
+        ),
+        (
+            "Could not parse GraphQL document:\n4:1: Syntax Error: Expected"
+            " Name, found <EOF>."
+        ),
     )
 
 
@@ -333,7 +441,17 @@ def test_search_inputs() raises:
         _search('{"terms":"x"}', False).content[0],
         'Invalid input: invalid type: string "x", expected a sequence',
     )
-    assert_equal(len(_search('{"terms":[]}', False).content), 0)
+    # search_with_empty_terms_returns_error
+    var none = _search('{"terms":[]}', False)
+    assert_true(none.is_error)
+    assert_equal(none.content[0], "Provide at least one search term")
+    # search_with_no_match_returns_message
+    var unknown = _search('{"terms":["zzzqqq","xxyyzz"]}', False)
+    assert_false(unknown.is_error)
+    assert_equal(
+        unknown.content[0],
+        "No types matched `zzzqqq`, `xxyyzz`. Try different search terms.",
+    )
     var minified = _search('{"terms":["User"]}', False, True)
     assert_true(len(minified.content) > 0)
     assert_false("type User" in _snapshot(minified))
@@ -353,4 +471,4 @@ def test_coverage_edges() raises:
     var huge = _introspect(
         types, '{"type_name":"Query","depth":18446744073709551615}'
     )
-    assert_true("type A" in _joined(huge))
+    assert_true(huge.is_error)

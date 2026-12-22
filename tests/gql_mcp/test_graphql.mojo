@@ -5,7 +5,7 @@
 
 """Tests for `gql_mcp.graphql`.
 
-Port of the tests of Apollo MCP Server 2.0.0
+Port of the tests of Apollo MCP Server 2.4.0
 `crates/apollo-mcp-server/src/graphql.rs`. The telemetry, baggage and
 `@private` tests are not ported, because those features are not in phase 1.
 A stub endpoint in a worker process stands in for mockito.
@@ -50,7 +50,7 @@ def test_calls_graphql_endpoint_with_expected_body_without_pq_extensions() raise
             '"body":"{\\"variables\\":{\\"arg1\\":\\"foobar\\"},\\"query\\":'
             + '\\"query MockOp { mockOp { id } }\\",\\"extensions\\":'
             + '{\\"clientLibrary\\":{\\"name\\":\\"mcp\\",\\"version\\":'
-            + '\\"2.0.0\\"}},\\"operationName\\":\\"mock_operation\\"}"}}'
+            + '\\"2.4.0\\"}},\\"operationName\\":\\"mock_operation\\"}"}}'
         )
     )
     assert_equal(result.structured_content.value(), text)
@@ -60,7 +60,7 @@ def test_request_body_without_name() raises:
     assert_equal(
         request_body('{ a(b: "c") }', None, "null"),
         '{"variables":null,"query":"{ a(b: \\"c\\") }","extensions":'
-        + '{"clientLibrary":{"name":"mcp","version":"2.0.0"}}}',
+        + '{"clientLibrary":{"name":"mcp","version":"2.4.0"}}}',
     )
 
 

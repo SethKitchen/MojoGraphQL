@@ -5,7 +5,7 @@
 
 """The schema and the expected text of the upstream `minify_schema` test.
 
-Copied from Apollo MCP Server 2.0.0 (04e4e6e)
+Copied from Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/introspection/tools/testdata/schema.graphql`
 and `introspection/snapshots/
 apollo_mcp_server__introspection__minify__tests__minify_schema.snap`.

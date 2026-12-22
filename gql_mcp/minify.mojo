@@ -6,7 +6,7 @@
 """The minified text of schema types, for the `introspect` and `search`
 tools when `minify` is on.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/introspection/minify.rs`. A type is one
 line: a kind letter (`T` object, `I` input, `E` enum, `U` union, `F`
 interface), the quoted description and the name, then the fields. The

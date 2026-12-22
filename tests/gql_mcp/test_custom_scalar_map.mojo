@@ -5,7 +5,7 @@
 
 """Tests for `gql_mcp.custom_scalar_map`.
 
-Ports the tests of Apollo MCP Server 2.0.0 (04e4e6e)
+Ports the tests of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/custom_scalar_map.rs`. A JSON syntax error
 has the `gql_json` message, so those tests check the prefix.
 """

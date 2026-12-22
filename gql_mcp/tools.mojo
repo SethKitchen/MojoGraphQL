@@ -7,7 +7,7 @@
 
 The tools are `introspect`, `validate`, `execute` and `search`.
 
-Port of the `execute` methods of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of the `execute` methods of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/introspection/tools/introspect.rs`,
 `validate.rs`, `execute.rs` (`Executable::operation` and `variables`) and
 `search.rs`. Arguments that do not fit the tool's `Input` struct give the
@@ -16,10 +16,10 @@ tool error `Invalid input: <message>`.
 Differences from upstream:
 
 - `validate` checks with `gql_validation`, so its error texts are the
-  graphql-js messages, each as graphql-js `toString()` writes it, one per
-  line group; the upstream writes apollo-compiler diagnostics. A syntax
-  error is `Could not parse GraphQL document: ` and the `gql_language`
-  message.
+  graphql-js messages; the upstream writes apollo-compiler messages. A
+  syntax error has the `gql_language` message, and there is only one.
+- A server has one schema, so the search index is made once. The upstream
+  makes it again when its schema changes.
 - `execute` reads a `variables` string with `gql_json`, so the text after
   `Invalid variables: ` is a `gql_json` message, not a `serde_json` one.
 - `@private` fields are not stripped (phase 2).
@@ -34,7 +34,12 @@ from gql_validation.validate import ValidationOptions, validate
 from gql_mcp.call_result import CallToolResult
 from gql_mcp.graphql import normalized_json
 from gql_language.error import GraphQLError
-from gql_mcp.operation import OperationDefs, operation_defs, operation_name
+from gql_mcp.operation import (
+    OperationDefs,
+    client_diagnostics,
+    client_operation_defs,
+    operation_name,
+)
 from gql_mcp.tool import MutationMode
 from gql_mcp.tool_input import FieldKind, InputField, check_input
 from gql_mcp.schema_index import SchemaIndex, SearchOptions
@@ -74,6 +79,22 @@ def _shaken_texts(
     return texts^
 
 
+comptime MAX_INTROSPECT_DEPTH = 100
+"""The greatest depth that a client can ask `introspect` for."""
+
+
+def _similar_name(schema: Schema, name: String) -> String:
+    """A hint for a type name that is wrong only in the case of its
+    letters, or an empty text."""
+    var lower = name.lower()
+    var index = 0
+    while index < len(schema.types):
+        if schema.types[index].name.lower() == lower:
+            return ". Did you mean `" + schema.types[index].name + "`?"
+        index += 1
+    return String()
+
+
 def run_introspect(
     schema: Schema,
     document: JsonDocument,
@@ -93,7 +114,8 @@ def run_introspect(
         minify: Whether to use the minified notation.
 
     Returns:
-        One text block per type; none when the schema has no such type.
+        One text block per type; an error when the schema has no such type or
+        the depth is more than `MAX_INTROSPECT_DEPTH`.
     """
     var fields = List[InputField]()
     fields.append(InputField("type_name", FieldKind.STRING, True))
@@ -107,12 +129,22 @@ def run_introspect(
     var depth_node = document.find(arguments, "depth")
     if depth_node != NO_NODE:
         depth = _count(document.text(depth_node))
+    if depth > MAX_INTROSPECT_DEPTH:
+        return CallToolResult.error(
+            "Depth must be 100 or less. Use 0 for the maximum."
+        )
+    if depth == 0:
+        depth = MAX_INTROSPECT_DEPTH
     var type = schema.type_named(type_name)
     if type == NO_TYPE:
-        return CallToolResult.success(List[String]())
+        return CallToolResult.error(
+            "Type `"
+            + type_name
+            + "` not found in the schema"
+            + _similar_name(schema, type_name)
+        )
     var shaker = SchemaTreeShaker(schema)
-    var limit = DepthLimit.limited(depth) if depth > 0 else DepthLimit.UNLIMITED
-    shaker.retain_type(schema, type, None, limit)
+    shaker.retain_type(schema, type, None, DepthLimit.limited(depth))
     var mutation = schema.root_type(OperationType.MUTATION.value)
     var skip_mutation = not allow_mutations and type != mutation
     return CallToolResult.success(
@@ -150,7 +182,7 @@ def run_validate(
     var text = document.string_value(document.find(arguments, "operation"))
     var defs: Optional[OperationDefs]
     try:
-        defs = operation_defs(text, True, None)
+        defs = client_operation_defs(text, True)
     except e:
         return CallToolResult.error(String(e))
     if not defs:
@@ -168,12 +200,55 @@ def run_validate(
         var content = List[String]()
         content.append(String("Operation is valid"))
         return CallToolResult.success(content^)
-    var message = String()
-    var index = 0
-    while index < len(errors):
-        message += String(errors[index]) + "\n"
-        index += 1
-    return CallToolResult.error(message)
+    return CallToolResult.error(client_diagnostics(errors))
+
+
+struct ExecuteKind(Equatable, ImplicitlyCopyable):
+    """Which operations an execute tool runs."""
+
+    var value: UInt8
+    """The kind's number."""
+
+    comptime OPERATION = ExecuteKind(0)
+    """`execute`: queries, and mutations in the mode `MutationMode.ALL`."""
+    comptime QUERY = ExecuteKind(1)
+    """`execute_query`: queries only."""
+    comptime MUTATION = ExecuteKind(2)
+    """`execute_mutation`: mutations only."""
+
+    def __init__(out self, value: UInt8):
+        """Make a kind from its number.
+
+        Args:
+            value: The number.
+        """
+        self.value = value
+
+    def is_valid(self) -> Bool:
+        """Return whether the kind is one of the three kinds.
+
+        Returns:
+            True for a known kind.
+        """
+        return self.value <= 2
+
+    def rejection(self) -> StaticString:
+        """Return the error text for an operation of another type.
+
+        Returns:
+            The text.
+        """
+        if self == Self.QUERY:
+            return (
+                "`execute_query` runs queries only. Run mutations with"
+                " `execute_mutation`, if it's available."
+            )
+        if self == Self.MUTATION:
+            return (
+                "`execute_mutation` runs mutations only. Run queries with"
+                " `execute_query`."
+            )
+        return "Invalid operation type"
 
 
 @fieldwise_init
@@ -189,7 +264,10 @@ struct ExecuteRequest(Copyable, Movable):
 
 
 def prepare_execute(
-    document: JsonDocument, arguments: Int, mutation_mode: MutationMode
+    document: JsonDocument,
+    arguments: Int,
+    mutation_mode: MutationMode,
+    kind: ExecuteKind = ExecuteKind.OPERATION,
 ) raises -> ExecuteRequest:
     """Read the arguments of `execute`, as upstream `Executable::variables`
     and `Executable::operation`.
@@ -197,7 +275,8 @@ def prepare_execute(
     Args:
         document: The request document.
         arguments: The `arguments` object, or `NO_NODE`.
-        mutation_mode: The mode; only `ALL` permits a mutation.
+        mutation_mode: The mode; only `ALL` permits a mutation in `execute`.
+        kind: The execute tool that is called.
 
     Returns:
         The request to send.
@@ -215,27 +294,34 @@ def prepare_execute(
     var variables = String("null")
     var node = document.find(arguments, "variables")
     if node != NO_NODE:
-        var kind = document.kind(node)
-        if kind == JsonKind.STRING:
+        var form = document.kind(node)
+        if form == JsonKind.STRING:
             var parsed: JsonDocument
             try:
                 parsed = parse(document.string_value(node))
             except e:
                 raise Error("Invalid variables: " + e.message)
             variables = _json_text(parsed, parsed.root)
-        elif kind == JsonKind.OBJECT:
+        elif form == JsonKind.OBJECT:
             variables = _json_text(document, node)
-        elif kind != JsonKind.NULL:
+        elif form != JsonKind.NULL:
             raise Error("Variables must be a JSON object or string")
     var query = document.string_value(document.find(arguments, "query"))
+    var allows_mutations = kind == ExecuteKind.MUTATION or (
+        kind == ExecuteKind.OPERATION and mutation_mode == MutationMode.ALL
+    )
     var defs: Optional[OperationDefs]
     try:
-        defs = operation_defs(query, mutation_mode == MutationMode.ALL, None)
+        defs = client_operation_defs(query, allows_mutations)
     except e:
         raise Error(String(e))
     if not defs:
-        raise Error("Invalid operation type")
+        raise Error(kind.rejection())
     ref found = defs.value()
+    if kind == ExecuteKind.MUTATION and (
+        found.document.operation(found.operation) == OperationType.QUERY
+    ):
+        raise Error(kind.rejection())
     var name: Optional[String] = None
     try:
         name = operation_name(found.document, found.operation, None)
@@ -291,7 +377,8 @@ def run_search(
         minify: Whether to use the minified notation.
 
     Returns:
-        One text block per type.
+        One text block per type; an error when there is no term, and a
+        message when no type matches.
     """
     var fields = List[InputField]()
     fields.append(InputField("terms", FieldKind.STRINGS, True))
@@ -305,6 +392,8 @@ def run_search(
     while item != NO_NODE:
         terms.append(document.string_value(item))
         item = document.next(item)
+    if len(terms) == 0:
+        return CallToolResult.error("Provide at least one search term")
     var paths = index.search(terms, SearchOptions())
     var shaker = SchemaTreeShaker(schema)
     var path = 0
@@ -332,8 +421,13 @@ def run_search(
                 )
             at += 1
         path += 1
-    return CallToolResult.success(
-        _shaken_texts(
-            schema, shaker.shaken(schema), minify, not allow_mutations, False
-        )
+    var texts = _shaken_texts(
+        schema, shaker.shaken(schema), minify, not allow_mutations, False
     )
+    if len(texts) == 0:
+        texts.append(
+            "No types matched `"
+            + String("`, `").join(terms)
+            + "`. Try different search terms."
+        )
+    return CallToolResult.success(texts^)

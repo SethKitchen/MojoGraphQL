@@ -6,7 +6,7 @@
 """The text analysis of the schema index: identifier splitting, tokens,
 lowercase and stems.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-schema-index/src/lib.rs` `expand_identifiers` and
 `push_expanded_word`, of heck 0.5.0 `to_snake_case` (`src/lib.rs`
 `transform` and `lowercase`, MIT), and of the tantivy 0.26.2 analyzer that

@@ -6,7 +6,7 @@
 """Tests for `gql_mcp.operation`: the JSON Schema of each kind of variable
 type, the errors, and custom scalars.
 
-Ported from Apollo MCP Server 2.0.0 (04e4e6e)
+Ported from Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/operations/operation.rs` (the tests from
 `nullable_named_type` to `custom_scalar_with_map`). The expected JSON is the
 upstream `serde_json` text of the tool that each insta snapshot shows.
@@ -15,6 +15,7 @@ upstream `serde_json` text of the tool that each insta snapshot shows.
 from _operation_fixtures import make_operation, sorted_json, test_schema
 from gql_mcp.custom_scalar_map import CustomScalarMap
 from gql_mcp.operation import Operation, RawOperation
+from gql_mcp.param_headers import ParamHeaders
 from gql_mcp.tool import AnnotationOverrides, MutationMode
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -40,6 +41,7 @@ def _error(source: String, path: Optional[String]) raises -> String:
             True,
             Dict[String, AnnotationOverrides](),
             Dict[String, String](),
+            Dict[String, ParamHeaders](),
         )
     except e:
         return String(e)
@@ -179,7 +181,7 @@ def test_nullable_input_object() raises:
         (
             '{"name":"QueryName","description":"The returned value is optional'
             " and has type"
-            ' `String`","inputSchema":{"type":"object","properties":{"id":{"anyOf":[{"$ref":"#/definitions/RealInputObject"},{"type":"null"}]}},"definitions":{"RealInputObject":{"type":"object","properties":{"optional":{"description":"optional'
+            ' `String`","inputSchema":{"type":"object","properties":{"id":{"anyOf":[{"type":"object","$ref":"#/definitions/RealInputObject"},{"type":"null"}]}},"definitions":{"RealInputObject":{"type":"object","properties":{"optional":{"description":"optional'
             " is a input field that is"
             ' optional","anyOf":[{"type":"string"},{"type":"null"}]},"required":{"description":"required'
             " is a input field that is"
@@ -194,7 +196,7 @@ def test_non_nullable_enum() raises:
         (
             '{"name":"QueryName","description":"The returned value is optional'
             " and has type"
-            ' `String`","inputSchema":{"type":"object","properties":{"id":{"$ref":"#/definitions/RealEnum"}},"required":["id"],"definitions":{"RealEnum":{"description":"the'
+            ' `String`","inputSchema":{"type":"object","properties":{"id":{"type":"string","$ref":"#/definitions/RealEnum"}},"required":["id"],"definitions":{"RealEnum":{"description":"the'
             " description for the enum\\n\\nValues:\\nENUM_VALUE_1:"
             " ENUM_VALUE_1 is a value\\nENUM_VALUE_2: ENUM_VALUE_2 is a"
             ' value","type":"string","enum":["ENUM_VALUE_1","ENUM_VALUE_2"]}}},"outputSchema":{"type":"object","properties":{"data":{"type":"object","properties":{"id":{"anyOf":[{"type":"string"},{"type":"null"}]}}},"errors":{"type":"array","items":{"type":"object","properties":{"message":{"type":"string"},"locations":{"type":"array","items":{"type":"object","properties":{"line":{"type":"integer"},"column":{"type":"integer"}}}},"path":{"type":"array","items":{"oneOf":[{"type":"string"},{"type":"integer"}]}},"extensions":{"type":"object"}},"required":["message"]}},"extensions":{"type":"object"}}},"annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":true}}'
@@ -223,6 +225,7 @@ def test_unnamed_operations_should_be_skipped() raises:
         True,
         Dict[String, AnnotationOverrides](),
         Dict[String, String](),
+        Dict[String, ParamHeaders](),
     )
     assert_false(Bool(found))
 
@@ -293,7 +296,7 @@ def test_custom_scalar_with_map() raises:
         (
             '{"name":"QueryName","description":"The returned value is optional'
             " and has type"
-            ' `String`","inputSchema":{"type":"object","properties":{"id":{"anyOf":[{"$ref":"#/definitions/RealCustomScalar"},{"type":"null"}]}},"definitions":{"RealCustomScalar":{"description":"RealCustomScalar'
+            ' `String`","inputSchema":{"type":"object","properties":{"id":{"anyOf":[{"type":"string","$ref":"#/definitions/RealCustomScalar"},{"type":"null"}]}},"definitions":{"RealCustomScalar":{"description":"RealCustomScalar'
             ' exists","type":"string"}}},"outputSchema":{"type":"object","properties":{"data":{"type":"object","properties":{"id":{"anyOf":[{"type":"string"},{"type":"null"}]}}},"errors":{"type":"array","items":{"type":"object","properties":{"message":{"type":"string"},"locations":{"type":"array","items":{"type":"object","properties":{"line":{"type":"integer"},"column":{"type":"integer"}}}},"path":{"type":"array","items":{"oneOf":[{"type":"string"},{"type":"integer"}]}},"extensions":{"type":"object"}},"required":["message"]}},"extensions":{"type":"object"}}},"annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":true}}'
         ),
     )
