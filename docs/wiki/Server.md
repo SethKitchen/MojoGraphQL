@@ -58,9 +58,9 @@ def main() raises:
 | `execute_operation(request)` | `executeOperation` |
 | `execute_http_graphql_request(request, context)` | `executeHTTPGraphQLRequest` |
 
-`ApolloServerOptions` has the upstream options with snake case names, such as `introspection`, `persisted_queries`, `csrf_prevention`, `allow_batched_http_requests` and `hide_suggestions`. `node_env` takes the place of `NODE_ENV`.
+`ApolloServerOptions` has the upstream options with snake case names, such as `introspection`, `persisted_queries`, `csrf_prevention` and `allow_batched_http_requests`. `node_env` takes the place of `NODE_ENV`.
 
-`hide_suggestions` is upstream `validationOptions.hideSuggestions`. It removes the `Did you mean` suggestions from validation errors and from variable coercion errors.
+`validation_options.hide_suggestions` is upstream `validationOptions.hideSuggestions`. It removes the `Did you mean` suggestions from validation errors and from variable coercion errors.
 
 An operation with a variable that is not valid always gets status 400 and the code `BAD_USER_INPUT`.
 

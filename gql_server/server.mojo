@@ -181,9 +181,6 @@ struct ApolloServerOptions(Copyable, Movable):
     """False for upstream `documentStore: null`."""
     var document_store_max_size: Int
     """The size limit of the document store."""
-    var hide_suggestions: Bool
-    """`validationOptions.hideSuggestions`: leave the `Did you mean`
-    suggestions out of the validation and coercion errors."""
     var dangerously_disable_validation: Bool
     """`dangerouslyDisableValidation`."""
     var validation_options: ValidationOptions
@@ -223,7 +220,6 @@ struct ApolloServerOptions(Copyable, Movable):
         self.cache_max_size = DEFAULT_MAX_SIZE
         self.document_store = True
         self.document_store_max_size = DEFAULT_MAX_SIZE
-        self.hide_suggestions = False
         self.dangerously_disable_validation = False
         self.validation_options = ValidationOptions()
         self.parse_options = ParseOptions()
@@ -309,7 +305,6 @@ struct ApolloServer[P: ServerPlugin = NoPlugin](Movable):
         internals.document_store_enabled = options.document_store
         internals.document_store.max_size = options.document_store_max_size
         internals.introspection = options.introspection.or_else(is_dev)
-        internals.hide_suggestions = options.hide_suggestions
         internals.dangerously_disable_validation = (
             options.dangerously_disable_validation
         )

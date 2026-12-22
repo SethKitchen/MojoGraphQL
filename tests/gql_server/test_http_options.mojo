@@ -288,7 +288,7 @@ def test_context_creation_fails() raises:
 
 def test_hide_suggestions() raises:
     var opts = options()
-    opts.hide_suggestions = True
+    opts.validation_options.hide_suggestions = True
     var server = make_server(opts^)
     check(
         run(server, json_post('{"query":"{ testStrin }"}')),
@@ -308,7 +308,7 @@ def test_hide_suggestions() raises:
 
 def _hidden(sdl: String, body: String) raises -> String:
     var opts = options()
-    opts.hide_suggestions = True
+    opts.validation_options.hide_suggestions = True
     var server = ApolloServer.from_type_defs(
         sdl, Resolvers(), opts^, NoPlugin()
     )

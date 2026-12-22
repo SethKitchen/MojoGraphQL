@@ -5,8 +5,8 @@
 
 """Tests for the small helpers of `gql_server`: `HeaderMap.delete`,
 `new_http_graphql_head`, `GraphQLRequest.set_extensions`,
-`GraphQLResponse.to_json`, `is_sha256_hash`, `accepts_media_type`,
-`search_from_request_url` and `remove_suggestions`.
+`GraphQLResponse.to_json`, `is_sha256_hash`, `accepts_media_type`
+and `search_from_request_url`.
 
 Apollo Server 5.5.1 tests these through whole requests. Each expected
 value here is what the upstream JavaScript expression gives in Node.js:
@@ -26,7 +26,6 @@ from gql_server.http_types import (
 from gql_server.negotiator import accepts_media_type
 from gql_server.request_pipeline import (
     is_sha256_hash,
-    remove_suggestions,
 )
 from gql_server.server import ServerPhase, default_context
 from gql_server.standalone import search_from_request_url
@@ -76,25 +75,6 @@ def test_is_sha256_hash() raises:
     var digits = String("0" * 63)
     for bad in ["/", ":", "@", "g", "`", "é"]:
         assert_false(is_sha256_hash(digits + bad))
-
-
-def test_remove_suggestions() raises:
-    assert_equal(
-        remove_suggestions('Cannot query field "a". Did you mean "b"?'),
-        'Cannot query field "a".',
-    )
-    # The last question is the suggestion.
-    assert_equal(
-        remove_suggestions('Unknown " Did you mean ". Did you mean "b"?'),
-        'Unknown " Did you mean ".',
-    )
-    for text in [
-        "No suggestion.",
-        'Did you mean "b"? No.',
-        "Is it?",
-        'Field "q" must have subfields. Did you mean "q { ... }"?',
-    ]:
-        assert_equal(remove_suggestions(String(text)), text)
 
 
 def test_accepts_media_type() raises:

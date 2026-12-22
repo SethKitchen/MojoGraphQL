@@ -37,9 +37,6 @@ codes and the HTTP status.
 - Execution is one step that does not wait, so a signal that aborts in a
   resolver does not stop it. The pipeline reads the signal before each
   phase and before each subsequent payload.
-- `validationOptions.hideSuggestions` removes the suggestions from the
-  messages of `gql_validation` and `gql_execution`: they have no such
-  option.
 - The document store holds parsed documents by query hash. The size of an
   entry is the size of the query text and of its nodes; upstream uses the
   length of the JSON of the document.
@@ -150,8 +147,6 @@ struct ServerInternals(Movable):
     """The parsed and validated documents, by query hash."""
     var introspection: Bool
     """The `introspection` option."""
-    var hide_suggestions: Bool
-    """The `validationOptions.hideSuggestions` option."""
     var dangerously_disable_validation: Bool
     """The `dangerouslyDisableValidation` option."""
     var validation_rules: List[ValidationRule]
@@ -201,7 +196,6 @@ struct ServerInternals(Movable):
         self.document_store_enabled = True
         self.document_store = InMemoryLRUCache[ArcPointer[Document]]()
         self.introspection = False
-        self.hide_suggestions = False
         self.dangerously_disable_validation = False
         self.validation_rules = specified_rules()
         self.validation_options = ValidationOptions()
@@ -264,26 +258,6 @@ def is_sha256_hash(text: StringSpan) -> Bool:
         if not ((byte >= 48 and byte <= 57) or (lower >= 97 and lower <= 102)):
             return False
     return True
-
-
-def remove_suggestions(message: String) -> String:
-    """Remove the suggestions from the message of a validation or coercion
-    error: the message that graphql-js gives with `hideSuggestions`.
-
-    Args:
-        message: The message.
-
-    Returns:
-        The message without its last sentence when that sentence is a
-        `Did you mean` question. graphql-js keeps the question `Did you
-        mean "field { ... }"?`, which names nothing from the schema.
-    """
-    if not message.endswith("?") or message.endswith(' { ... }"?'):
-        return message
-    var at = message.rfind(" Did you mean ").or_else(-1)
-    if at < 0:
-        return message
-    return String(message[byte=:at])
 
 
 def no_introspection_errors(document: Document) -> List[ServerError]:
@@ -391,6 +365,7 @@ def _execute(
     try:
         args.assume_valid_schema = True
         args.max_coercion_errors = internals.max_coercion_errors
+        args.hide_suggestions = internals.validation_options.hide_suggestions
         args.field_timing = ctx.will_resolve_field
         args.context_value = ctx.context_value
         args.operation_name = ctx.request.operation_name
@@ -432,6 +407,7 @@ def _execute_incrementally(
         args.context_value = ctx.context_value
     args.assume_valid_schema = True
     args.max_coercion_errors = internals.max_coercion_errors
+    args.hide_suggestions = internals.validation_options.hide_suggestions
     if ctx.request.http:
         args.abort_signal = ctx.request.http.value().signal.copy()
     args.operation_name = ctx.request.operation_name
@@ -634,9 +610,6 @@ def _resolve_document[
                 errors.append(ServerError.from_graphql_error(error))
             if not internals.introspection:
                 errors.extend(no_introspection_errors(ctx.document.value()[]))
-            if internals.hide_suggestions:
-                for ref error in errors:
-                    error.message = remove_suggestions(error.message)
             var failed = len(errors) > 0
             plugin.validation_did_end(ctx, errors)
             if failed:
@@ -838,8 +811,6 @@ def _record_errors[
         )
         if not has_data:
             # The execution did not begin: these are coercion errors.
-            if internals.hide_suggestions:
-                converted.message = remove_suggestions(converted.message)
             if find_extension(converted.extensions, "code") < 0:
                 converted = user_input_error(converted^)
         errors.append(converted^)
