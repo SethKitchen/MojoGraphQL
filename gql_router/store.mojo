@@ -599,7 +599,7 @@ struct Store(Movable):
         Returns:
             The copy, with no parent.
         """
-        var copy = self._copy_one(item)
+        var copy = self.copy_one(item)
         # Pairs of (original, copy) whose children are still to copy.
         var stack: List[Int] = [item, copy]
         while len(stack) > 0:
@@ -607,7 +607,7 @@ struct Store(Movable):
             var original = stack.pop()
             var child = self.items[original].first
             while child != NONE:
-                var child_copy = self._copy_one(child)
+                var child_copy = self.copy_one(child)
                 self.append(target, child_copy)
                 if self.items[child].first != NONE:
                     stack.append(child)
@@ -615,8 +615,15 @@ struct Store(Movable):
                 child = self.items[child].next
         return copy
 
-    def _copy_one(mut self, item: Int) -> Int:
-        """Copy one item without its children."""
+    def copy_one(mut self, item: Int) -> Int:
+        """Copy an item without the selections below it.
+
+        Args:
+            item: The item.
+
+        Returns:
+            The copy, with no parent.
+        """
         var found = self.items[item]
         var copy = self.add_item(
             found.kind,

@@ -454,8 +454,6 @@ def test_include_interface_fragment_at_root_fetch_test() raises:
 
 
 def test_include_union_fragment_at_root_fetch_test() raises:
-    # The text of this port. Upstream `fragment_groups.rs`, which is not
-    # ported, writes the type conditions in another order or as one path.
     assert_equal(
         _plan(
             union_overfetching.sdl(),
@@ -480,12 +478,12 @@ def test_include_union_fragment_at_root_fetch_test() raises:
     query ($bool:Boolean) {
       review {
         __typename
-        ... on UserReview {
+        ... on AnonymousReview {
           product @include(if: $bool) {
             ...a
           }
         }
-        ... on AnonymousReview {
+        ... on UserReview {
           product @include(if: $bool) {
             ...a
           }

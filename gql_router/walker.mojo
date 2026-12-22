@@ -18,14 +18,6 @@ same search.
 visited as a set of `TypeAwareSelection` references. This port interns
 each requirement by its type and its text, so two equal requirements of
 different edges are one entry, as upstream equality has it.
-
-Upstream `fragment_groups.rs` is not ported. It makes one path for all the
-type conditions of a field that select the same field in the same subgraphs.
-This port makes one path for each condition. The plan is correct, but in four
-of the 338 plan snapshots of upstream it repeats a `__typename` or a type
-condition that upstream writes once. The tests of
-`tests/gql_router/test_plan_include_skip.mojo` and `test_plan_union.mojo`
-that name `fragment_groups.rs` have the text of this port.
 """
 
 from gql_router.ast import NONE, Cond, ItemKind
@@ -56,6 +48,9 @@ struct Target(Copyable, Movable):
     """The type of a type target, as a symbol."""
     var cond: Cond
     """The condition of a type target."""
+    var types: Int
+    """The types that a type target is planned for, an index into
+    `PlanSpace.type_lists`, or `NONE` for only its own type."""
     var subgraph_ids: List[Int]
     """The subgraphs that resolve a field target."""
     var has_subgraph_ids: Bool
@@ -71,20 +66,22 @@ struct Target(Copyable, Movable):
         Returns:
             The target.
         """
-        return Target(field, NONE, Cond.none(), List[Int](), False)
+        return Target(field, NONE, Cond.none(), NONE, List[Int](), False)
 
     @staticmethod
-    def for_type(type_name: Int, cond: Cond) -> Target:
+    def for_type(type_name: Int, cond: Cond, types: Int = NONE) -> Target:
         """Return a type target.
 
         Args:
             type_name: The type, as a symbol.
             cond: The condition.
+            types: The types that the fragment is planned for, an index into
+                `PlanSpace.type_lists`, or `NONE`.
 
         Returns:
             The target.
         """
-        return Target(NONE, type_name, cond, List[Int](), False)
+        return Target(NONE, type_name, cond, types, List[Int](), False)
 
     def is_field(self) -> Bool:
         """Return True for a field target.
@@ -329,6 +326,17 @@ def _contains(list: List[Int], value: Int) -> Bool:
     return False
 
 
+def _has_type_move(graph: Graph, node: Int, type_name: Int) -> Bool:
+    """Return True if a node has a move to an object type."""
+    for edge in graph.edges_from(node):
+        if (
+            graph.edges[edge].kind == EdgeKind.ABSTRACT_MOVE
+            and graph.edges[edge].name == type_name
+        ):
+            return True
+    return False
+
+
 def _no_paths(name: String) -> Error:
     """Return upstream `NoPathsFound`."""
     return Error("No paths found for selection item: " + name)
@@ -365,6 +373,9 @@ struct Walker(Movable):
     var stuck_field: Int
     """The field that the last walk found no path to, or `NONE` when the walk
     failed for another reason."""
+    var fragment_types: Dict[Int, Int]
+    """The type set of each fragment that is planned for several types, from
+    `group_fragments`."""
 
     def __init__(out self, var requirement_ids: List[Int], typename_field: Int):
         """Start a walker.
@@ -379,6 +390,7 @@ struct Walker(Movable):
         self.typename_field = typename_field
         self.stuck_type = NONE
         self.stuck_field = NONE
+        self.fragment_types = Dict[Int, Int]()
 
     def _unreachable_field(
         mut self,
@@ -431,6 +443,7 @@ struct Walker(Movable):
             context,
             target.field,
             target.cond,
+            target.types,
         )
 
     # --- direct paths ---------------------------------------------------
@@ -1636,11 +1649,11 @@ struct Walker(Movable):
             return None
         var held = node.union_object
         if not node.is_union_members():
-            if path.held == NONE or len(self.space.held_types[path.held]) != 1:
+            if path.held == NONE or len(self.space.type_lists[path.held]) != 1:
                 return self.find_self_referencing_direct_path(
                     graph, store, state, ctx, path, held, cond
                 )
-            held = self.space.held_types[path.held][0]
+            held = self.space.type_lists[path.held][0]
         var direct = self.find_direct_paths(
             graph,
             store,
@@ -1681,56 +1694,65 @@ struct Walker(Movable):
         var possible = state.possible_types(type_condition)
         var found = List[OperationPath]()
         var is_at_the_type = False
-        var target = Target.for_type(type_condition, cond)
-        for path in paths:
-            if path.held != NONE and not self._holds(
-                path.held, type_condition, possible
-            ):
-                is_at_the_type = is_at_the_type or self._applies_at(
-                    graph, state, path, type_condition, possible
-                )
-                continue
-            if self._applies_at(graph, state, path, type_condition, possible):
-                is_at_the_type = True
-                if not cond.is_some():
-                    found.append(path)
-                    continue
-                var kept = self.find_self_referencing_direct_path(
-                    graph,
-                    store,
-                    state,
-                    ctx,
-                    path,
-                    graph.nodes[self.space.tail(path)].name,
-                    cond,
-                )
-                if not kept:
-                    kept = self._held_type_path(
-                        graph, store, state, ctx, path, fragment
-                    )
-                if kept:
-                    found.append(kept.value())
-                    continue
-            var direct = self.find_direct_paths(
-                graph, store, state, ctx, path, target
+        var types = self.fragment_types.get(fragment)
+        if types:
+            self._find_planned_types(
+                graph,
+                store,
+                state,
+                ctx,
+                store.type_sets[types.value()],
+                cond,
+                paths,
+                local_only,
+                found,
             )
-            if len(direct) > 0:
-                found.append(direct[0])
-            if not local_only:
-                for indirect in self.find_indirect_paths(
+        else:
+            for path in paths:
+                if path.held != NONE and not self._holds(
+                    path.held, type_condition, possible
+                ):
+                    is_at_the_type = is_at_the_type or self._applies_at(
+                        graph, state, path, type_condition, possible
+                    )
+                    continue
+                if self._applies_at(
+                    graph, state, path, type_condition, possible
+                ):
+                    is_at_the_type = True
+                    if not cond.is_some():
+                        found.append(path)
+                        continue
+                    var kept = self.find_self_referencing_direct_path(
+                        graph,
+                        store,
+                        state,
+                        ctx,
+                        path,
+                        graph.nodes[self.space.tail(path)].name,
+                        cond,
+                    )
+                    if not kept:
+                        kept = self._held_type_path(
+                            graph, store, state, ctx, path, fragment
+                        )
+                    if kept:
+                        found.append(kept.value())
+                        continue
+                _ = self._advance_to_type(
                     graph,
                     store,
                     state,
                     ctx,
                     path,
-                    target,
-                    List[Int](),
-                    List[Int](),
-                ):
-                    found.append(indirect)
+                    Target.for_type(type_condition, cond),
+                    local_only,
+                    found,
+                )
         if len(found) == 0:
             # A path at the type means that the type can be there, and the
-            # fields of the fragment would be fetched nowhere.
+            # fields of the fragment would be fetched nowhere. A fragment for
+            # several types keeps every path at one of them.
             if is_at_the_type:
                 self.stuck_field = NONE
                 raise _no_paths(store.name(type_condition))
@@ -1751,9 +1773,182 @@ struct Walker(Movable):
             per_leaf,
         )
 
+    def _advance_to_type(
+        mut self,
+        graph: Graph,
+        store: Store,
+        state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        path: OperationPath,
+        target: Target,
+        local_only: Bool,
+        mut found: List[OperationPath],
+    ) raises -> Bool:
+        """Add the paths that go on to a type, as upstream `advance` in
+        `process_inline_fragment`. Return False when there are none."""
+        var before = len(found)
+        var direct = self.find_direct_paths(
+            graph, store, state, ctx, path, target
+        )
+        if len(direct) > 0:
+            found.append(direct[0])
+        if not local_only:
+            # The best path of each subgraph: the fields of the fragment can
+            # be in only one of them.
+            found.extend(
+                self.find_indirect_paths(
+                    graph,
+                    store,
+                    state,
+                    ctx,
+                    path,
+                    target,
+                    List[Int](),
+                    List[Int](),
+                )
+            )
+        return len(found) > before
+
+    def _find_planned_types(
+        mut self,
+        graph: Graph,
+        store: Store,
+        state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        types: List[Int],
+        cond: Cond,
+        paths: List[OperationPath],
+        local_only: Bool,
+        mut found: List[OperationPath],
+    ) raises:
+        """Add the paths to a fragment that is planned for several types, as
+        the group part of upstream `process_inline_fragment`.
+
+        A path at one of the types stays there. Another path takes the first
+        type, by name, that its field leads to, and plans the other types that
+        the field leads to with it. So the paths at the members of a union
+        field make one path for the field. A path that cannot take that type
+        takes, at the end, a type that no other path got to.
+        """
+        var covered = List[Int]()
+        var missed_paths = List[OperationPath]()
+        var missed_types = List[List[Int]]()
+        for path in paths:
+            var name = graph.nodes[self.space.tail(path)].name
+            if name in types:
+                # An object type has a selfie in each subgraph.
+                var kept = path
+                if cond.is_some():
+                    kept = self.find_self_referencing_direct_path(
+                        graph, store, state, ctx, path, name, cond
+                    ).value()
+                found.append(kept)
+                continue
+            var held = List[Int]()
+            for type_name in types:
+                if (
+                    path.held == NONE
+                    or type_name in self.space.type_lists[path.held]
+                ):
+                    held.append(type_name)
+            var reachable = self._reachable_types(graph, path, held)
+            if len(reachable) > 0:
+                if self._advance_to_type(
+                    graph,
+                    store,
+                    state,
+                    ctx,
+                    path,
+                    Target.for_type(
+                        reachable[0], cond, self.space.type_list(reachable)
+                    ),
+                    local_only,
+                    found,
+                ):
+                    covered.extend(reachable^)
+                else:
+                    missed_paths.append(path)
+                    missed_types.append(reachable^)
+                continue
+            # The path moves to none of them itself, but another subgraph can
+            # have one.
+            for type_name in held:
+                if self._advance_to_type(
+                    graph,
+                    store,
+                    state,
+                    ctx,
+                    path,
+                    Target.for_type(type_name, cond),
+                    local_only,
+                    found,
+                ):
+                    break
+        for index in range(len(missed_paths)):
+            for type_name in missed_types[index]:
+                if type_name not in covered and self._advance_to_type(
+                    graph,
+                    store,
+                    state,
+                    ctx,
+                    missed_paths[index],
+                    Target.for_type(
+                        type_name,
+                        cond,
+                        self.space.type_list(missed_types[index]),
+                    ),
+                    local_only,
+                    found,
+                ):
+                    break
+
+    def _reachable_types(
+        self, graph: Graph, path: OperationPath, types: List[Int]
+    ) -> List[Int]:
+        """Return the types that can be where a path is, as upstream
+        `reachable_types`.
+
+        A field that returns a union or an interface leads to a node for each
+        type, each with its own type move. A narrowed field has the move only
+        in some subgraphs."""
+        # The edge that got to this object. A `... on Union @include` around
+        # the fragment adds a selfie, which does not move.
+        var segment = path.last_segment
+        while (
+            graph.edges[self.space.segments[segment].edge].kind
+            == EdgeKind.SELFIE
+        ):
+            segment = self.space.segments[segment].prev
+        ref last = graph.edges[self.space.segments[segment].edge]
+        var nodes: List[Int] = [last.tail]
+        if last.kind == EdgeKind.FIELD_MOVE:
+            for edge in graph.edges_from(last.head):  # pragma: no branch
+                # `last` is one of these edges.
+                ref other = graph.edges[edge]
+                if (
+                    other.kind == EdgeKind.FIELD_MOVE
+                    and other.name == last.name
+                ):
+                    nodes.append(other.tail)
+        var out = List[Int]()
+        for type_name in types:
+            if path.union_context != NONE:
+                var shared = self.space.unions[path.union_context].shared
+                if (
+                    shared != NONE
+                    and type_name not in self.space.type_lists[shared]
+                ):
+                    continue
+            for node in nodes:  # pragma: no branch
+                # There is at least the tail of the path.
+                if _has_type_move(graph, node, type_name):
+                    out.append(type_name)
+                    break
+        return out^
+
     def _holds(self, held: Int, type_name: Int, possible: List[Int]) -> Bool:
         """Return True if a narrowed field can hold an object of a type."""
-        for name in self.space.held_types[held]:
+        for name in self.space.type_lists[held]:
             if name == type_name or name in possible:
                 return True
         return False
@@ -1815,9 +2010,9 @@ struct Walker(Movable):
             held = kept^
         if not is_known:
             return
-        self.space.held_types.append(held^)
+        var types = self.space.type_list(held)
         for index in range(len(paths)):
-            paths[index].held = len(self.space.held_types) - 1
+            paths[index].held = types
 
     def _narrow_partial_union_paths(mut self, mut paths: List[OperationPath]):
         """Keep only the union members every subgraph resolves, as upstream
@@ -1868,6 +2063,7 @@ struct Walker(Movable):
                 paths.clear()
                 return
             index += 1
+        var shared_types = self.space.type_list(shared)
         var out = List[OperationPath]()
         at = 0
         while at < len(paths):
@@ -1878,6 +2074,7 @@ struct Walker(Movable):
                 continue
             # The path is already for one member, so it keeps only that one.
             context.possible_members = [context.member_name]
+            context.shared = shared_types
             self.space.unions.append(context^)
             var narrowed = path
             narrowed.union_context = len(self.space.unions) - 1

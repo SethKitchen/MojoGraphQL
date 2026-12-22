@@ -126,12 +126,14 @@ def test_partial_union_paths_narrow_to_shared_members() raises:
     var a = store.sym("A")
     var b = store.sym("B")
     ref unions = walker.space.unions
-    unions.append(UnionContext(parent, field, 1, a, [a, b]))  # 0
-    unions.append(UnionContext(parent, field, 2, a, [a]))  # 1
-    unions.append(UnionContext(parent, field, 2, b, [a]))  # 2
-    unions.append(UnionContext(parent, field, 3, a, List[Int]()))  # 3
-    unions.append(UnionContext(store.sym("Other"), field, 2, a, [a]))  # 4
-    unions.append(UnionContext(parent, store.sym("other"), 2, a, [a]))  # 5
+    unions.append(UnionContext(parent, field, 1, a, [a, b], NONE))  # 0
+    unions.append(UnionContext(parent, field, 2, a, [a], NONE))  # 1
+    unions.append(UnionContext(parent, field, 2, b, [a], NONE))  # 2
+    unions.append(UnionContext(parent, field, 3, a, List[Int](), NONE))  # 3
+    unions.append(UnionContext(store.sym("Other"), field, 2, a, [a], NONE))  # 4
+    unions.append(
+        UnionContext(parent, store.sym("other"), 2, a, [a], NONE)
+    )  # 5
 
     def _path(context: Int) -> OperationPath:
         return OperationPath(0, NONE, 0, context, NONE)

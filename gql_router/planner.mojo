@@ -36,6 +36,7 @@ from gql_router.fetch_graph import (
 )
 from gql_router.fetch_optimize import optimize_fetch_graph_with_subgraphs
 from gql_router.fetch_step import QueryPlannerOptions
+from gql_router.fragment_groups import group_fragments
 from gql_router.subgraph_state import SubgraphState, decompose_all
 from gql_router.graph import Graph, PlannerOverrideContext, build_graph
 from gql_router.normalize import normalize_operation
@@ -44,6 +45,7 @@ from gql_router.query_plan import QueryPlan, build_query_plan_from_fetch_graph
 from gql_router.split_interface import split_interface_fields
 from gql_router.store import Store
 from gql_router.supergraph_state import SupergraphState, new_supergraph_state
+from gql_router.type_groups import TypeGroups, new_type_groups
 from gql_router.walker import Walker, requirement_ids
 
 
@@ -57,6 +59,8 @@ struct Planner(Movable):
     """The supergraph state."""
     var graph: Graph
     """The planner graph."""
+    var type_groups: TypeGroups
+    """The object types that the planner plans the same way."""
     var subgraphs: List[SubgraphState]
     """The state of each subgraph, as upstream `subgraphs_state`."""
     var walker: Walker
@@ -81,6 +85,7 @@ struct Planner(Movable):
         self.store = Store()
         self.state = new_supergraph_state(self.store, parse(sdl))
         self.graph = build_graph(self.store, self.state)
+        self.type_groups = new_type_groups(self.store, self.state)
         self.subgraphs = decompose_all(self.state)
         var typename = self.store.add_item(
             ItemKind.FIELD, self.store.sym("__typename")
@@ -163,13 +168,23 @@ struct Planner(Movable):
     ) raises -> QueryPlan:
         """Plan a selection set of an operation, as upstream `plan`."""
         self.walker.space.reset()
+        # The fragments of types that are planned the same way become one, in
+        # a copy of the selections.
+        var grouped = group_fragments(
+            self.store,
+            self.state,
+            self.type_groups,
+            operation.kind,
+            selection_set,
+        )
+        self.walker.fragment_types = grouped.types.copy()
         var resolved = self.walker.walk_operation(
             self.graph,
             self.store,
             self.state,
             ctx,
             operation.kind,
-            selection_set,
+            grouped.selection_set,
         )
         # A later error is not about a path.
         self.walker.stuck_field = NONE
@@ -184,6 +199,7 @@ struct Planner(Movable):
             self.walker.space,
             tree,
             operation,
+            grouped.selection_set,
         )
         optimize_fetch_graph_with_subgraphs(
             self.store, self.state, self.subgraphs, fetch_graph, self.options

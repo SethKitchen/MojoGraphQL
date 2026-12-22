@@ -81,6 +81,10 @@ struct PathSegment(Copyable, Movable):
     """The field alias, or `NONE`."""
     var args: Int
     """The field's interned arguments, or `NONE`."""
+    var types: Int
+    """The types of a type condition that is planned for several types, see
+    `gql_router.fragment_groups`: an index into `PlanSpace.type_lists`, or
+    `NONE`."""
     var cond: Cond
     """The `@skip`/`@include` condition."""
 
@@ -99,6 +103,10 @@ struct UnionContext(Copyable, Movable):
     """The member the path is on."""
     var possible_members: List[Int]
     """The members the path can resolve."""
+    var shared: Int
+    """The members that every subgraph returns, an index into
+    `PlanSpace.type_lists`, or `NONE` when the walker did not compare the
+    subgraphs."""
 
     def can_resolve_member(self, member: Int) -> Bool:
         """Return True if the path can resolve a member.
@@ -129,7 +137,7 @@ struct OperationPath(ImplicitlyCopyable, Movable):
     """The union context, an index into `PlanSpace.unions`, or `NONE`."""
     var held: Int
     """The types that the last field of the path holds, when a subgraph
-    narrows that field, an index into `PlanSpace.held_types`, or `NONE`."""
+    narrows that field, an index into `PlanSpace.type_lists`, or `NONE`."""
 
 
 @fieldwise_init
@@ -150,6 +158,10 @@ struct TreeNode(Copyable, Movable):
     """The field alias, or `NONE`."""
     var args: Int
     """The field's interned arguments, or `NONE`."""
+    var types: Int
+    """The types of a type condition that is planned for several types, see
+    `gql_router.fragment_groups`: an index into `PlanSpace.type_lists`, or
+    `NONE`."""
     var cond: Cond
     """The `@skip`/`@include` condition."""
     var mutation_field_position: Int
@@ -184,8 +196,9 @@ struct PlanSpace(Movable):
     """The context requirements of each segment that has any."""
     var node_contexts: List[NodeContext]
     """The `@fromContext` part of each tree node that has one."""
-    var held_types: List[List[Int]]
-    """The object types of each narrowed field that paths go through."""
+    var type_lists: List[List[Int]]
+    """The lists of object types: what narrowed fields and union fields hold,
+    and what type conditions are planned for. No two are equal."""
 
     def __init__(out self):
         """Start an empty space."""
@@ -195,7 +208,7 @@ struct PlanSpace(Movable):
         self.context_requirements = List[ContextRequirement]()
         self.context_lists = List[List[Int]]()
         self.node_contexts = List[NodeContext]()
-        self.held_types = List[List[Int]]()
+        self.type_lists = List[List[Int]]()
 
     def reset(mut self):
         """Drop everything, and keep the memory for the next plan."""
@@ -205,7 +218,22 @@ struct PlanSpace(Movable):
         self.context_requirements.clear()
         self.context_lists.clear()
         self.node_contexts.clear()
-        self.held_types.clear()
+        self.type_lists.clear()
+
+    def type_list(mut self, types: List[Int]) -> Int:
+        """Intern a list of types.
+
+        Args:
+            types: The types, as symbols.
+
+        Returns:
+            Its index in `type_lists`.
+        """
+        for index in range(len(self.type_lists)):
+            if self.type_lists[index] == types:
+                return index
+        self.type_lists.append(types.copy())
+        return len(self.type_lists) - 1
 
     # --- paths ----------------------------------------------------------
 
@@ -250,6 +278,7 @@ struct PlanSpace(Movable):
                 False,
                 NONE,
                 NONE,
+                NONE,
                 Cond.none(),
             )
         )
@@ -267,6 +296,7 @@ struct PlanSpace(Movable):
         context: Int,
         field: Int,
         cond: Cond,
+        types: Int = NONE,
     ) -> OperationPath:
         """Return a path one edge longer, as upstream `advance`.
 
@@ -280,6 +310,8 @@ struct PlanSpace(Movable):
                 `context_lists`, or `NONE`.
             field: The target field item, or `NONE` for a type target.
             cond: The condition of a type target.
+            types: The types that a type target is planned for, an index into
+                `type_lists`, or `NONE`.
 
         Returns:
             The new path.
@@ -313,6 +345,7 @@ struct PlanSpace(Movable):
                 field != NONE,
                 alias,
                 args,
+                types,
                 segment_cond,
             )
         )
@@ -328,6 +361,7 @@ struct PlanSpace(Movable):
                         tail.subgraph,
                         tail.union_object,
                         tail.possible_members.copy(),
+                        NONE,
                     )
                 )
                 union_context = len(self.unions) - 1
@@ -655,6 +689,7 @@ struct PlanSpace(Movable):
                     tail.subgraph,
                     tail.union_object,
                     tail.possible_members.copy(),
+                    NONE,
                 )
             )
             out.union_context = len(self.unions) - 1
@@ -860,6 +895,7 @@ struct PlanSpace(Movable):
             and left.has_attributes == right.has_attributes
             and left.alias == right.alias
             and left.args == right.args
+            and left.types == right.types
             and left.mutation_field_position == right.mutation_field_position
             and left.cond == right.cond
             and self._same_coordinate(left, right)
@@ -997,6 +1033,7 @@ struct PlanSpace(Movable):
                     segment.has_attributes,
                     segment.alias,
                     segment.args,
+                    segment.types,
                     segment.cond,
                     mutation_field_position if index == 0 else NONE,
                     context,
@@ -1015,6 +1052,7 @@ struct PlanSpace(Movable):
                 List[Int](),
                 root_children^,
                 False,
+                NONE,
                 NONE,
                 NONE,
                 Cond.none(),

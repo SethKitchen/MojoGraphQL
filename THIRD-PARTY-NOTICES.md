@@ -154,8 +154,8 @@ the values of the public OpenSSL headers. A program that does not import
   rules `max_depth`, `max_directives` and `max_aliases` of
   `pipeline/validation/` are not ported; `defer_in_subscription_rule.rs`
   and `max_defers_rule.rs` are, with the two `@defer` rules of
-  `graphql-tools`. Of the planner, `walker/fragment_groups.rs`, entity
-  reuse, `ast/normalization/arguments_to_variables.rs` and the plan parts of
+  `graphql-tools`. Of the planner, entity reuse,
+  `ast/normalization/arguments_to_variables.rs` and the plan parts of
   `@defer` are not ported. The executor plugins,
   extensions, header propagation, error masking and operation name
   forwarding are not ported. `gql_router_stream` ports the streaming parts

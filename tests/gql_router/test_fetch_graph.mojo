@@ -74,7 +74,14 @@ def _build(mut store: Store, sdl: String, query: String) raises -> FetchGraph:
     )
     var tree = find_best_combination(walker.space, graph, resolved^)
     var fetch_graph = build_fetch_graph(
-        store, graph, state, ctx, walker.space, tree, operation
+        store,
+        graph,
+        state,
+        ctx,
+        walker.space,
+        tree,
+        operation,
+        operation.selection_set,
     )
     return fetch_graph^
 
@@ -377,6 +384,7 @@ def _tree(edge: Int, var requirements: List[Int]) -> TreeNode:
         requirements^,
         List[Int](),
         False,
+        NONE,
         NONE,
         NONE,
         Cond.none(),

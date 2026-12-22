@@ -17,10 +17,11 @@ the planner depends on it.
 
 **Differences from upstream.** Upstream also reads `@authenticated`,
 `@requiresScopes`, `@policy`, `@cost` and `@listSize` into the state, for
-the executor. This port reads only what the query planner uses.
+the executor. This port keeps only their text, to compare types with it.
 """
 
 from gql_language.ast import NO_NODE, Document, Kind, Role
+from gql_language.printer import print_node
 from gql_router.ast import NONE
 from gql_router.federation_spec import (
     JoinFieldDirective,
@@ -79,6 +80,16 @@ struct DefinitionKind(Equatable, ImplicitlyCopyable, Movable):
 
 
 @fieldwise_init
+struct FieldArgument(Copyable, Movable):
+    """One argument of a field."""
+
+    var name: Int
+    """The argument name, as a symbol."""
+    var argument_type: TypeNode
+    """The type of the argument."""
+
+
+@fieldwise_init
 struct SupergraphField(Copyable, Movable):
     """One field of an object, an interface or an input object."""
 
@@ -97,6 +108,10 @@ struct SupergraphField(Copyable, Movable):
     var is_shared: Bool
     """Whether more than one subgraph resolves the field on every request.
     The two sides of a labeled `@override` do not count."""
+    var arguments: List[FieldArgument]
+    """The arguments, in source order."""
+    var traits: String
+    """The text of the directives of `_traits`."""
 
     def inner_type_in(self, graph_id: Int) -> Int:
         """Return the named type the field returns in a subgraph, as
@@ -149,6 +164,8 @@ struct SupergraphDefinition(Copyable, Movable):
     """The `@join__unionMember` directives, sorted by graph."""
     var enum_values: List[EnumValue]
     """The values of an enum."""
+    var traits: String
+    """The text of the directives of `_traits`."""
 
     def __init__(out self, kind: DefinitionKind, name: Int):
         """Start a definition with no fields and no directives.
@@ -166,6 +183,7 @@ struct SupergraphDefinition(Copyable, Movable):
         self.union_types = List[Int]()
         self.union_members = List[JoinUnionMemberDirective]()
         self.enum_values = List[EnumValue]()
+        self.traits = String()
 
     def is_composite_type(self) -> Bool:
         """Return True for an object, an interface or a union.
@@ -469,10 +487,13 @@ struct SupergraphState(Movable):
             graph_id: The graph id, as a symbol.
 
         Returns:
-            The members, sorted by name, without repeats.
+            The members, sorted by name, without repeats. There are none when
+            the union has no `@join__type` for the subgraph.
         """
         var members = List[Int]()
         var definition = self.definition(type_name)
+        if not self.definitions[definition].is_defined_in_subgraph(graph_id):
+            return members^
         for member in self.definitions[definition].union_members:
             if member.graph != graph_id or member.member in members:
                 continue
@@ -590,6 +611,25 @@ def _graph_less(store: Store, a: Int, b: Int) -> Bool:
     return store.less(a, b)
 
 
+def _traits(document: Document, node: Int) -> String:
+    """Return the text of the directives of a type or a field that say who can
+    read it and what it costs."""
+    var out = String()
+    var directive = document.child(node, Role.DIRECTIVE)
+    while directive != NO_NODE:
+        var name = document.name(directive)
+        if (
+            name == "authenticated"
+            or name == "requiresScopes"
+            or name == "policy"
+            or name == "cost"
+            or name == "listSize"
+        ):
+            out += print_node(document, directive)
+        directive = document.next_with_role(directive)
+    return out^
+
+
 def _fields(
     mut store: Store, document: Document, node: Int
 ) raises -> List[SupergraphField]:
@@ -601,6 +641,16 @@ def _fields(
         var field_type = type_node_from_ast(
             store, document, document.child(field, Role.TYPE)
         )
+        var arguments = List[FieldArgument]()
+        for argument in document.children(field, Role.ARGUMENT):
+            arguments.append(
+                FieldArgument(
+                    store.sym(document.name(argument)),
+                    type_node_from_ast(
+                        store, document, document.child(argument, Role.TYPE)
+                    ),
+                )
+            )
         out.append(
             SupergraphField(
                 name,
@@ -609,6 +659,8 @@ def _fields(
                 _join_fields(store, document, field),
                 List[Int](),
                 False,
+                arguments^,
+                _traits(document, field),
             )
         )
         field = document.next_with_role(field)
@@ -757,6 +809,7 @@ def _read_definitions(
         var name = store.sym(document.name(definition))
         var parsed = SupergraphDefinition(kind, name)
         parsed.join_types = _join_types(store, document, definition)
+        parsed.traits = _traits(document, definition)
         if (
             kind == DefinitionKind.OBJECT
             or kind == DefinitionKind.INTERFACE

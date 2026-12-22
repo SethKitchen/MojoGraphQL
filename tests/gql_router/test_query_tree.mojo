@@ -36,6 +36,7 @@ def _segment(prev: Int, edge: Int, tail: Int, cost: Int) -> PathSegment:
         False,
         NONE,
         NONE,
+        NONE,
         Cond.none(),
     )
 
@@ -49,6 +50,7 @@ def _leaf(node: Int, edge: Int) -> TreeNode:
         False,
         NONE,
         NONE,
+        NONE,
         Cond.none(),
         NONE,
         NONE,
@@ -57,10 +59,12 @@ def _leaf(node: Int, edge: Int) -> TreeNode:
 
 
 def test_union_context_resolves_only_its_members() raises:
-    var context = UnionContext(0, 0, 0, 0, [1, 2])
+    var context = UnionContext(0, 0, 0, 0, [1, 2], NONE)
     assert_true(context.can_resolve_member(2))
     assert_false(context.can_resolve_member(3))
-    assert_false(UnionContext(0, 0, 0, 0, List[Int]()).can_resolve_member(1))
+    assert_false(
+        UnionContext(0, 0, 0, 0, List[Int](), NONE).can_resolve_member(1)
+    )
     var space = PlanSpace()
     space.unions.append(context^)
     assert_true(

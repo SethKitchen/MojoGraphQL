@@ -415,6 +415,17 @@ def _joins_other_types(
     )
 
 
+def _planned_with(store: Store, path: MergePath, type_name: Int) -> List[Int]:
+    """Return the types that are planned with a type at the end of a path, as
+    upstream `planned_with`: those of the type condition there, when it has
+    several and the type is one of them."""
+    if path.ends_with_type_condition():
+        ref names = store.type_sets[path.segments[len(path) - 1].types]
+        if len(names) > 1 and type_name in names:
+            return names.copy()
+    return List[Int]()
+
+
 def _same_but_last_types(left: MergePath, right: MergePath) -> Bool:
     """Return True if two paths are the same but for the types of the type
     condition at their end."""
@@ -444,6 +455,9 @@ struct FetchGraphBuilder(Movable):
     var batched: Dict[Int, Bool]
     """The entity calls that take the objects of several types at one place,
     as upstream `SeveralTypes`."""
+    var others: Dict[Int, Bool]
+    """The other steps that take the types that are planned with their own, as
+    the `others` of upstream `SeveralTypes`."""
     var planned_requires: Dict[String, Int]
     """The step that resolves each `@requires` field, by the field, its place
     and its conditions. The same field at the same place is planned once."""
@@ -480,6 +494,7 @@ struct FetchGraphBuilder(Movable):
         self.entity_sources = Dict[Int, Int]()
         self.entity_moves = Dict[Int, Int]()
         self.batched = Dict[Int, Bool]()
+        self.others = Dict[Int, Bool]()
         self.planned_requires = Dict[String, Int]()
         self.satisfiable = Dict[Int, Bool]()
         self.gates = List[_Gate]()
@@ -881,26 +896,67 @@ struct FetchGraphBuilder(Movable):
                 created_from_requires,
             )
             self.batched[step_index] = True
-        ref step = self.fetch_graph.steps[step_index]
-        if not step.input.is_selecting_definition(type_name):
-            step.input.declare_known_type(store, type_name)
-            var typename = store.new_set()
-            store.append(
-                typename,
-                store.add_item(ItemKind.FIELD, store.sym("__typename")),
+        # The type of the call, and the types that are planned with it. They
+        # read the same key.
+        var last = response_path.segments[len(response_path) - 1]
+        for name in store.type_sets[last.types].copy():  # pragma: no branch
+            # A type condition has at least one type.
+            if not self.fetch_graph.steps[
+                step_index
+            ].input.is_selecting_definition(name):
+                self._take_type(store, step_index, name)
+                ref step = self.fetch_graph.steps[step_index]
+                var at = len(step.response_path) - 1
+                var segment = step.response_path.segments[at]
+                var types = store.type_sets[segment.types].copy()
+                types.append(name)
+                step.response_path = step.response_path.with_segment_at(
+                    at,
+                    Segment.type_condition(store.type_set(types), segment.cond),
+                )
+            self.fetch_graph.step(step_index).input.add_to(
+                store, name, key.selection_set
             )
-            step.input.add_to(store, type_name, typename)
-            step.output.declare_known_type(store, type_name)
-            var last = len(step.response_path) - 1
-            var segment = step.response_path.segments[last]
-            var types = store.type_sets[segment.types].copy()
-            types.append(type_name)
-            step.response_path = step.response_path.with_segment_at(
-                last,
-                Segment.type_condition(store.type_set(types), segment.cond),
-            )
-        step.input.add_to(store, type_name, key.selection_set)
         return step_index
+
+    def _take_type(
+        mut self, mut store: Store, step_index: Int, type_name: Int
+    ) raises:
+        """Make a step take the objects of a type too, as upstream
+        `take_type`: an input and an output for it."""
+        ref step = self.fetch_graph.steps[step_index]
+        if step.input.is_selecting_definition(type_name):
+            return
+        step.input.declare_known_type(store, type_name)
+        var typename = store.new_set()
+        store.append(
+            typename,
+            store.add_item(ItemKind.FIELD, store.sym("__typename")),
+        )
+        step.input.add_to(store, type_name, typename)
+        step.output.declare_known_type(store, type_name)
+
+    def _add_input_for_types(
+        mut self,
+        mut store: Store,
+        step_index: Int,
+        response_path: MergePath,
+        type_name: Int,
+        set: Int,
+    ) raises:
+        """Add a set to what a step reads of a type, and of the types that
+        are planned with it, as upstream `add_input_for_types`. The step
+        takes those types too, and `finish_batched_steps` finishes it."""
+        var types = _planned_with(store, response_path, type_name)
+        if len(types) > 0 and step_index not in self.batched:
+            self.others[step_index] = True
+        for name in types:
+            self._take_type(store, step_index, name)
+            self.fetch_graph.step(step_index).input.add_to(store, name, set)
+        if len(types) == 0:
+            self.fetch_graph.step(step_index).input.add_to(
+                store, type_name, set
+            )
 
     def ensure_fetch_step_for_requirement(
         mut self,
@@ -1398,8 +1454,12 @@ struct FetchGraphBuilder(Movable):
             self.entity_sources[pair] = edge.head
         if pair not in self.entity_moves:
             self.entity_moves[pair] = edge_index
-        self.fetch_graph.step(fetch_step_index).input.add_to(
-            store, input_type_name, requirement.selection_set
+        self._add_input_for_types(
+            store,
+            fetch_step_index,
+            response_path,
+            input_type_name,
+            requirement.selection_set,
         )
         if is_interface:
             var rewrite = _typename_rewrite(store, output_type_name)
@@ -1888,19 +1948,25 @@ struct FetchGraphBuilder(Movable):
         store.append(
             set, store.add_item(ItemKind.FIELD, store.sym("__typename"))
         )
-        store.append(
-            set,
-            store.add_item(
-                ItemKind.FRAGMENT,
-                target_type_name,
-                skip=segment_condition.skip,
-                include=segment_condition.include,
-            ),
-        )
+        # The type, or all the types that the fragment is planned for.
+        var types = store.single_type_set(target_type_name)
+        var planned = space.trees[query_node].types
+        if planned != NONE:
+            types = store.type_set(space.type_lists[planned])
+        # A type set has at least one type.
+        for type_name in store.type_sets[types].copy():  # pragma: no branch
+            store.append(
+                set,
+                store.add_item(
+                    ItemKind.FRAGMENT,
+                    type_name,
+                    skip=segment_condition.skip,
+                    include=segment_condition.include,
+                ),
+            )
         self.fetch_graph.step(parent_fetch_step_index).add_output_at(
             store, response_path, fetch_path, set
         )
-        var types = store.single_type_set(target_type_name)
         var child_response_path = response_path.push(
             Segment.type_condition(types, segment_condition)
         )
@@ -2231,6 +2297,8 @@ struct FetchGraphBuilder(Movable):
                 conditions,
                 requires_input,
             )
+        for name in _planned_with(store, response_path, head_type_name):
+            self._take_type(store, step_for_children_index, name)
         var source = _pair(step_for_children_index, edge.head)
         if holder_node != NONE and source not in self.entity_sources:
             self.entity_sources[source] = holder_node
@@ -2246,11 +2314,19 @@ struct FetchGraphBuilder(Movable):
                 rewrite^
             )
         if has_requires:
-            self.fetch_graph.step(step_for_children_index).input.add(
-                store, requires_input.selection_set
+            self._add_input_for_types(
+                store,
+                step_for_children_index,
+                response_path,
+                head_type_name,
+                requires_input.selection_set,
             )
-        self.fetch_graph.step(step_for_children_index).input.add(
-            store, key_input.selection_set
+        self._add_input_for_types(
+            store,
+            step_for_children_index,
+            response_path,
+            head_type_name,
+            key_input.selection_set,
         )
         # The step holding the objects is above them.
         var real_parent_path_len = len(
@@ -2288,7 +2364,13 @@ struct FetchGraphBuilder(Movable):
             requirements_step.flags = requirements_step.flags.with_flag(
                 FetchStepFlags.FETCHES_REQUIREMENTS
             )
-            requirements_step.input.add(store, key_input.selection_set)
+            self._add_input_for_types(
+                store,
+                step_for_requirements_index,
+                response_path,
+                head_type_name,
+                key_input.selection_set,
+            )
             _ = self.fetch_graph.connect(
                 real_parent_fetch_step_index, step_for_requirements_index
             )
@@ -2305,8 +2387,12 @@ struct FetchGraphBuilder(Movable):
             # can fetch it too, the entity call sends it.
             for jump in jump_keys:
                 var input = self.read_at(store, response_path, jump)
-                self.fetch_graph.step(step_for_requirements_index).input.add(
-                    store, input.selection_set
+                self._add_input_for_types(
+                    store,
+                    step_for_requirements_index,
+                    response_path,
+                    head_type_name,
+                    input.selection_set,
                 )
                 if len(key_already_fetched_by) > 0:
                     continue
@@ -2819,6 +2905,7 @@ def build_fetch_graph(
     space: PlanSpace,
     root_tree: Int,
     operation: OperationDefinition,
+    selection_set: Int,
 ) raises -> FetchGraph:
     """Build the fetch graph of a query tree, as upstream
     `build_fetch_graph_from_query_tree` before it optimizes the graph and
@@ -2832,6 +2919,8 @@ def build_fetch_graph(
         space: The plan space with the trees.
         root_tree: The root tree node, from `find_best_combination`.
         operation: The normalized operation.
+        selection_set: The selections that the tree is for, with the
+            fragments that `group_fragments` splits.
 
     Returns:
         The fetch graph, with `root_index` set.
@@ -2840,9 +2929,7 @@ def build_fetch_graph(
         Error: When a step cannot be built.
     """
     var builder = FetchGraphBuilder(operation.kind)
-    builder.response_keys = ResponseKeys.from_operation(
-        store, operation.selection_set
-    )
+    builder.response_keys = ResponseKeys.from_operation(store, selection_set)
     for variable in operation.variables:
         if store.name(variable.name).startswith("__context_"):
             builder.operation_variables.append(variable.name)
@@ -2863,11 +2950,13 @@ def build_fetch_graph(
     # Every step hangs under the no-op step of the root node, so the graph
     # has that one root step.
     builder.fetch_graph.root_index = builder.fetch_graph.roots()[0]
+    var several_types = builder.batched.copy()
+    several_types.update(builder.others)
     drop_covered_requirement_steps(
-        store, state, builder.fetch_graph, builder.batched
+        store, state, builder.fetch_graph, several_types
     )
     var batched = List[Int]()
-    for step in builder.batched.keys():
+    for step in several_types.keys():
         batched.append(step)
     var fetch_graph = builder^.into_fetch_graph()
     finish_batched_steps(store, state, fetch_graph, batched)
