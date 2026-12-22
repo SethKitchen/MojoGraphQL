@@ -705,9 +705,9 @@ def _walk_children[
 @always_inline
 def _walk_operations[
     visit: SetVisitor, typed: Bool = True
-](mut document: Document, schema: Schema, fragments: Bool) raises:
-    """Run `visit` on the selection set of each operation, and of each
-    fragment definition when `fragments` is True."""
+](mut document: Document, schema: Schema) raises:
+    """Run `visit` on the selection set of each operation and each fragment
+    definition."""
     var pending_5 = document.first_child(document.root)
     while pending_5 != NO_NODE:
         var definition = pending_5
@@ -720,7 +720,7 @@ def _walk_operations[
                 document.child(definition, Role.SELECTION_SET),
                 root_type(schema, document, definition) if typed else NO_TYPE,
             )
-        elif fragments and kind == Kind.FRAGMENT_DEFINITION:
+        elif kind == Kind.FRAGMENT_DEFINITION:
             visit(
                 document,
                 schema,
@@ -839,7 +839,7 @@ def remove_self_aliasing(mut document: Document, schema: Schema) raises:
     Raises:
         Error: `Unknown type "<name>".`, as the walker of upstream.
     """
-    _walk_operations[_self_aliasing_set, False](document, schema, True)
+    _walk_operations[_self_aliasing_set, False](document, schema)
 
 
 @always_inline
@@ -936,7 +936,7 @@ def inline_selections_from_inline_fragments(
     Raises:
         Error: `Unknown type "<name>".`, as the walker of upstream.
     """
-    _walk_operations[_inline_selections_set](document, schema, True)
+    _walk_operations[_inline_selections_set](document, schema)
 
 
 @always_inline
@@ -1025,7 +1025,7 @@ def merge_inline_fragment_selections(
     Raises:
         Error: `Unknown type "<name>".`, as the walker of upstream.
     """
-    _walk_operations[_merge_set, False](document, schema, True)
+    _walk_operations[_merge_set, False](document, schema)
 
 
 def _collect_spreads(
@@ -1147,7 +1147,7 @@ def deduplicate_fields(mut document: Document, schema: Schema) raises:
     Raises:
         Error: `Unknown type "<name>".`, as the walker of upstream.
     """
-    _walk_operations[_deduplicate_set, False](document, schema, True)
+    _walk_operations[_deduplicate_set, False](document, schema)
 
 
 def _other_set(
@@ -1173,7 +1173,7 @@ def inline_selections_and_remove_self_aliasing(
     Raises:
         Error: `Unknown type "<name>".`, as the walker of upstream.
     """
-    _walk_operations[_other_set](document, schema, True)
+    _walk_operations[_other_set](document, schema)
 
 
 def _cleanup_set(
@@ -1202,7 +1202,7 @@ def merge_and_deduplicate(mut document: Document, schema: Schema) raises:
     Raises:
         Error: Never; the signature matches the other passes.
     """
-    _walk_operations[_cleanup_set, False](document, schema, True)
+    _walk_operations[_cleanup_set, False](document, schema)
 
 
 def merge_inline_and_deduplicate_set(
