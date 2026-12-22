@@ -59,7 +59,7 @@ def test_defer_on_a_root_field() raises:
             "mutation { ...F ...F ...Gone ... { ...F } } fragment F on Mutation"
             " { ... @defer(if: false) { a } ...F }"
         ),
-        [_root(73, 'mutation type "Mutation"')],
+        [_root(74, 'mutation type "Mutation"')],
     )
     assert_equal(
         _errors("subscription { ...F @defer } fragment F on S { a }"),

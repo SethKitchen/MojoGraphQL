@@ -346,14 +346,14 @@ def _error_paths(paths: String) raises -> String:
 
 def test_the_error_paths_of_the_groups() raises:
     # An index goes on after the groups before it. An index past the group
-    # drops the path. Other paths stay.
+    # drops the path. Other paths stay. `data: null` is read as no data.
     assert_equal(
         _error_paths(
             '["_entities_0",1,"a"] ["_entities_1",0] ["_entities_1",1]'
             + ' ["_entities_1"] ["_entities_1","a"] ["_entities_2",0]'
             + ' ["other",0] [0] -'
         ),
-        "null /_entities/1/a /_entities/2 - /_entities /_entities/a"
+        " /_entities/1/a /_entities/2 - /_entities /_entities/a"
         + " /_entities_2/0 /other/0 /0 -",
     )
 

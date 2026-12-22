@@ -213,7 +213,7 @@ def test_introspection_is_resolved_with_the_downstream_part() raises:
     var transport = CannedTransport()
     transport.add(
         "products",
-        "{__typename products{upc}}",
+        "{products{upc}}",
         '{"data":{"products":[{"__typename":"Product","upc":"1"}]}}',
     )
     assert_equal(
