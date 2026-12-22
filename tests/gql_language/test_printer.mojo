@@ -253,6 +253,14 @@ def test_prints_kitchen_sink_without_altering_ast() raises:
     )
 
 
+def test_keeps_an_empty_line_of_a_block_string() raises:
+    # An empty line has no text to copy.
+    var text = String(
+        '"""\nfirst line\n\nthird line\n"""\ntype T {\n  a: Int\n}'
+    )
+    assert_equal(print_ast(parse(text)), text)
+
+
 def test_prints_schema_coordinates() raises:
     var coordinates: List[String] = [
         "Name",

@@ -75,15 +75,42 @@ def _after_break(data: _Text, line_end: Int, stop: Int) -> Int:
 
 
 @always_inline
+def _make_room(mut out: List[UInt8], count: Int):
+    """Make the capacity enough for `count` more bytes."""
+    var needed = len(out) + count
+    if needed > out.capacity():
+        out.reserve(max(out.capacity() * 2, needed))
+
+
+@always_inline
+def _copy_ends[
+    width: Int
+](target: MutPointer[UInt8, _], source: _Bytes, count: Int):
+    """Copy `width` to `2 * width` bytes as the first and the last `width`
+    bytes, which can overlap."""
+    var head = source.unsafe_load[width=width]()
+    var last = source.unsafe_offset(count - width).unsafe_load[width=width]()
+    target.unsafe_store(head)
+    target.unsafe_offset(count - width).unsafe_store(last)
+
+
+@always_inline
 def _newline(mut out: List[UInt8], level: Int):
     """Write a line feed and two spaces per open block."""
-    comptime spaces: StaticString = "                                "
-    out.append(0x0A)
+    comptime step = 32
     var count = level * 2
-    while count > 0:
-        var run = min(count, spaces.byte_length())
-        out.extend(spaces.as_bytes()[0:run])
-        count -= run
+    # Whole steps are written, so the last one can pass the end.
+    _make_room(out, count + 1 + step)
+    var length = len(out)
+    var target = out.unsafe_ptr().unsafe_offset(length)
+    target[] = 0x0A
+    var index = 0
+    while index < count:
+        target.unsafe_offset(1 + index).unsafe_store(
+            SIMD[DType.uint8, step](0x20)
+        )
+        index += step
+    out._len = length + 1 + count
 
 
 def _write_block_value(mut out: List[UInt8], level: Int, value: Span[UInt8, _]):
@@ -225,21 +252,24 @@ struct _Printer(ImplicitlyCopyable, Movable):
     def put(self, source: _Bytes, count: Int):
         """Copy bytes to the end of the buffer.
 
-        The text written is short, so a byte loop beats a call to `memcpy`.
+        The text written is short, so a few moves of a fixed width beat a
+        byte loop and a call to `memcpy`.
         """
+        _make_room(self.s[].out, count)
         var length = len(self.s[].out)
-        if length + count > self.s[].out.capacity():
-            self.s[].out.reserve(
-                max(self.s[].out.capacity() * 2, length + count)
-            )
         var target = self.s[].out.unsafe_ptr().unsafe_offset(length)
-        if count > 16:
+        if count > 32:
             unsafe_memcpy(dest=target, src=source, count=count)
-        else:
-            var index = 0
-            while index < count:
-                target[unsafe_offset=index] = source[unsafe_offset=index]
-                index += 1
+        elif count >= 16:
+            _copy_ends[16](target, source, count)
+        elif count >= 8:
+            _copy_ends[8](target, source, count)
+        elif count >= 4:
+            _copy_ends[4](target, source, count)
+        elif count >= 2:
+            _copy_ends[2](target, source, count)
+        elif count == 1:
+            target[] = source[]
         self.s[].out._len = length + count
 
     @always_inline

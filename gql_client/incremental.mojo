@@ -1082,11 +1082,16 @@ struct IncrementalRequest(IncrementalRequestType):
         var data = values.from_json(chunk, chunk.find(node, "data"))
         # A stream inside deferred data starts after the items that the
         # deferred data has.
+        var data_is_array = values.is_array(data)
         var index = 0
         while index < len(self.slots):
             ref other = self.slots[index]
             index += 1
             if other.position >= 0:
+                continue
+            if len(other.segments) <= depth and not data_is_array:
+                # The path ends at the data itself. Most pending results
+                # end here, and there can be many of them.
                 continue
             var at = _value_at(values, data, other.segments, depth)
             if values.is_array(at):
