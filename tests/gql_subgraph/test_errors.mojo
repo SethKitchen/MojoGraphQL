@@ -5,401 +5,326 @@
 
 """Tests for the errors of `build_subgraph_schema`.
 
-`@apollo/subgraph` 2.14.4 has no tests of these messages beyond `fails on
-bad linking`. The expected messages come from `@apollo/subgraph` 2.14.4
-itself, run in Node.js with the same SDL, without the source excerpts.
-`v2.15` is the exception: 2.14.4 rejects it, and this port accepts it.
+`@apollo/subgraph` 2.17.1 ships no tests. The expected messages come from
+`@apollo/subgraph` 2.17.1 itself, run in Node.js with the same SDL.
 """
 
 from std.testing import TestSuite, assert_equal
 from _helpers import build_error
 
-comptime INVALID = "The schema is not a valid GraphQL schema.. Caused by:\n"
-comptime LINK = 'extend schema @link(url: "https://specs.apollo.dev/federation/'
 
-
-def test_unknown_and_duplicate_types() raises:
+def test_more_than_one_federation_link() raises:
     assert_equal(
-        build_error("type User @foo { firstName: Bar }"), "Unknown type Bar"
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.9") @link(url: "https://specs.apollo.dev/federation/v2.8", import: ["@key"])
+type Query { a: Int }"""
+        ),
+        """Schema links the federation specification more than once. Only a single @link to https://specs.apollo.dev/federation is allowed, found:
+\t@link(url: "https://specs.apollo.dev/federation/v2.9")
+\t@link(url: "https://specs.apollo.dev/federation/v2.8", import: ["@key"])""",
+    )
+
+
+def test_more_than_one_connect_link() raises:
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/connect/v0.1") @link(url: "https://specs.apollo.dev/connect/v0.2", import: [{name: "@connect", as: "@c"}])
+type Query { a: Int }"""
+        ),
+        """Schema links the connect specification more than once. Only a single @link to https://specs.apollo.dev/connect is allowed, found:
+\t@link(url: "https://specs.apollo.dev/connect/v0.1")
+\t@link(url: "https://specs.apollo.dev/connect/v0.2", import: [{name: "@connect", as: "@c"}])""",
+    )
+
+
+def test_federation_versions_that_are_not_supported() raises:
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.16")
+type Query { a: Int }"""
+        ),
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/v2.16". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
     )
     assert_equal(
         build_error(
-            LINK + 'v2.0") type Query { a: Int } type Query { b: Int }'
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v1.0")
+type Query { a: Int }"""
         ),
-        'There can be only one type named "Query"',
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/v1.0". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
+    )
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v3.0")
+type Query { a: Int }"""
+        ),
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/v3.0". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
+    )
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.x")
+type Query { a: Int }"""
+        ),
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/v2.x". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
+    )
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2")
+type Query { a: Int }"""
+        ),
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/v2". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
+    )
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.")
+type Query { a: Int }"""
+        ),
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/v2.". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
+    )
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.-1")
+type Query { a: Int }"""
+        ),
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/v2.-1". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
+    )
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v.3")
+type Query { a: Int }"""
+        ),
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/v.3". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
+    )
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.3.1")
+type Query { a: Int }"""
+        ),
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/v2.3.1". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
+    )
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.9/")
+type Query { a: Int }"""
+        ),
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/v2.9/". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
+    )
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.99999999999999999999")
+type Query { a: Int }"""
+        ),
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/v2.99999999999999999999". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
+    )
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/2.3")
+type Query { a: Int }"""
+        ),
+        """Unsupported federation version linked from "https://specs.apollo.dev/federation/2.3". Expected a URL of the form https://specs.apollo.dev/federation/v2.x, up to v2.15.""",
     )
 
 
-def test_versions_that_are_not_supported() raises:
+def test_connect_versions_that_are_not_supported() raises:
     assert_equal(
-        build_error(LINK + 'v2.16") type Query { a: Int }'),
-        INVALID
-        + "Invalid version v2.16 for the federation feature in @link directive"
-        " on schema",
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/connect/v0.5")
+type Query { a: Int }"""
+        ),
+        """Unsupported connect version linked from "https://specs.apollo.dev/connect/v0.5". Expected a URL of the form https://specs.apollo.dev/connect/v0.x, from v0.1 up to v0.4.""",
     )
     assert_equal(
-        build_error(LINK + 'v3.0") type Query { a: Int }'),
-        INVALID
-        + "Invalid version v3.0 for the federation feature in @link directive"
-        " on schema",
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/connect/v0.0")
+type Query { a: Int }"""
+        ),
+        """Unsupported connect version linked from "https://specs.apollo.dev/connect/v0.0". Expected a URL of the form https://specs.apollo.dev/connect/v0.x, from v0.1 up to v0.4.""",
     )
     assert_equal(
-        build_error(LINK + 'v2.x") type Query { a: Int }'),
-        "Expected a version string (of the form v1.2), got v2.x",
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/connect/v1.0")
+type Query { a: Int }"""
+        ),
+        """Unsupported connect version linked from "https://specs.apollo.dev/connect/v1.0". Expected a URL of the form https://specs.apollo.dev/connect/v0.x, from v0.1 up to v0.4.""",
     )
     assert_equal(
-        build_error(LINK + 'v2.") type Query { a: Int }'),
-        "Expected a version string (of the form v1.2), got v2.",
-    )
-    assert_equal(
-        build_error(LINK + '2.0") type Query { a: Int }'),
-        "Expected a version string (of the form v1.2), got 2.0",
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/connect/x")
+type Query { a: Int }"""
+        ),
+        """Unsupported connect version linked from "https://specs.apollo.dev/connect/x". Expected a URL of the form https://specs.apollo.dev/connect/v0.x, from v0.1 up to v0.4.""",
     )
 
 
 def test_imports_of_unknown_elements() raises:
     assert_equal(
         build_error(
-            LINK
-            + 'v2.0", import: ["Nope", {name: "FieldSet", as: "FS"}, "@nope",'
-            ' "@interfaceObject", "Scope", 7]) type Query { a: Int }'
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: ["@cost"])
+type Query { a: Int }"""
         ),
-        INVALID
-        + 'Cannot import unknown element "Nope".\n\nCannot import unknown'
-        ' element "@nope".\n\nCannot import unknown element'
-        ' "@interfaceObject".\n\nCannot import unknown element "Scope".\n\n'
-        "Invalid sub-value 7 for @link(import:) argument: values should be"
-        " either strings or input object values of the form { name:"
-        ' "<importedElement>", as: "<alias>" }.',
-    )
-
-
-def test_unknown_directives() raises:
-    assert_equal(
-        build_error("type Query { a: Int @foo b: Int @bar }"),
-        INVALID
-        + 'Unknown directive "@foo".\n\nUnknown directive "@bar". Did you mean'
-        ' "@tag"?',
-    )
-    assert_equal(
-        build_error('type A @kye(fields: "id") { id: ID }'),
-        INVALID + 'Unknown directive "@kye". Did you mean "@key"?',
-    )
-    assert_equal(
-        build_error("type A @inaccessible { id: ID }"),
-        INVALID
-        + 'Unknown directive "@inaccessible". If you meant the "@inaccessible"'
-        " federation 2 directive, note that this schema is a federation 1"
-        " schema. To be a federation 2 schema, it needs to @link to the"
-        " federation specifcation v2.",
-    )
-
-
-def test_invalid_import_sub_values() raises:
-    assert_equal(
-        build_error(LINK + 'v2.0", import: [7]) type Query { a: Int }'),
-        INVALID
-        + "Invalid sub-value 7 for @link(import:) argument: values should be"
-        " either strings or input object values of the form { name:"
-        ' "<importedElement>", as: "<alias>" }.',
-    )
-
-
-def test_unknown_federation_directives_in_federation_2() raises:
-    assert_equal(
-        build_error(
-            LINK
-            + 'v2.3", as: "fed", import: ["@key"]) type A @shareable'
-            ' @federation__key(fields: "id") { id: ID }'
-        ),
-        INVALID
-        + 'Unknown directive "@shareable". If you meant the "@shareable"'
-        " federation directive, you should use fully-qualified name"
-        ' "@fed__shareable" or add "@shareable" to the `import` argument of'
-        " the @link to the federation specification.\n\nUnknown directive"
-        ' "@federation__key".',
+        """Cannot import "@cost": it is not part of the federation specification v2.5.""",
     )
     assert_equal(
         build_error(
-            LINK
-            + 'v2.0", import: ["@key"]) type Query { a: Int @federation__foo }'
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["Nope", "@nope"])
+type Query { a: Int }"""
         ),
-        INVALID
-        + 'Unknown directive "@federation__foo". Did you mean'
-        ' "@federation__tag", "@federation__extends", or'
-        ' "@federation__provides"?',
-    )
-
-
-def test_graphql_validation_errors() raises:
-    assert_equal(
-        build_error(
-            "directive @key(fields: _FieldSet!) on OBJECT | INTERFACE scalar"
-            ' _FieldSet type A @key(fields: "id", resolvable: false) { id: ID }'
-        ),
-        '[<unnamed>] Unknown argument "resolvable" on directive "@key".',
+        """Cannot import "Nope": it is not part of the federation specification v2.0.""",
     )
     assert_equal(
         build_error(
-            "directive @custom on FIELD_DEFINITION input In @custom { a: Int }"
-            " interface I @custom { id: ID } type Query { i: I }"
+            """extend schema @link(url: "https://specs.apollo.dev/connect/v0.3", import: ["@nope"])
+type Query { a: Int }"""
         ),
-        INVALID
-        + '[<unnamed>] Directive "@custom" may not be used on INPUT_OBJECT.'
-        '\n\n[<unnamed>] Directive "@custom" may not be used on INTERFACE.',
+        """Cannot import "@nope": it is not part of the connect specification v0.3.""",
     )
     assert_equal(
         build_error(
-            "interface I { id: ID } type T implements I { x: Int } type Query {"
-            " t: T }"
+            """extend schema @link(url: "https://specs.apollo.dev/link/v1.0", import: ["@nope"])
+type Query { a: Int }"""
         ),
-        "[<unnamed>] Interface field I.id expected but T does not provide it.",
-    )
-
-
-def _import_error(imports: String) raises -> String:
-    return build_error(
-        LINK + 'v2.0", import: [' + imports + "]) type Query { a: Int }"
-    )
-
-
-def test_invalid_import_object_fields() raises:
-    assert_equal(
-        _import_error('{ name: "@key", as: 5 }'),
-        INVALID
-        + 'Invalid value for the "as" field for sub-value {name: "@key", as:'
-        " 5} of @link(import:) argument: must be a string.",
-    )
-    assert_equal(
-        _import_error("{ name: 5, as: 6 }"),
-        INVALID
-        + 'Invalid value for the "name" field for sub-value {name: 5, as: 6}'
-        " of @link(import:) argument: must be a string.",
-    )
-    assert_equal(
-        _import_error("{ as: 5 }"),
-        INVALID
-        + 'Invalid value for the "as" field for sub-value {as: 5} of'
-        " @link(import:) argument: must be a string.",
-    )
-    assert_equal(
-        _import_error('{ as: "@k" }'),
-        INVALID
-        + 'Invalid sub-value {as: "@k"} for @link(import:) argument: missing'
-        ' mandatory "name" field.',
-    )
-    assert_equal(
-        _import_error('{ name: "@key", other: 1 }'),
-        INVALID
-        + 'Unknown field "other" for sub-value {name: "@key", other: 1} of'
-        " @link(import:) argument.",
-    )
-    assert_equal(
-        _import_error("{ other: 1, name: 5 }"),
-        INVALID
-        + 'Unknown field "other" for sub-value {other: 1, name: 5} of'
-        " @link(import:) argument.",
-    )
-    assert_equal(
-        _import_error('{ name: "@key", as: 5 }, { name: 6 }, "@nope"'),
-        INVALID
-        + 'Invalid value for the "as" field for sub-value {name: "@key", as:'
-        " 5} of @link(import:) argument: must be a string.\n\nInvalid value"
-        ' for the "name" field for sub-value {name: 6} of @link(import:)'
-        " argument: must be a string.\n\nCannot import unknown element"
-        ' "@nope".',
-    )
-
-
-def test_invalid_import_renaming() raises:
-    assert_equal(
-        _import_error('{ name: "@key", as: "k" }'),
-        INVALID
-        + 'Invalid @link import renaming: directive "@key" imported name'
-        " should start with a '@' character, but got \"k\".",
-    )
-    assert_equal(
-        _import_error('{ name: "FieldSet", as: "@FS" }'),
-        INVALID
-        + 'Invalid @link import renaming: type "FieldSet" imported name should'
-        " not start with a '@' character, but got \"@FS\" (or, if @FieldSet"
-        " is a directive, then it should be referred to with a '@').",
-    )
-    assert_equal(
-        _import_error('{ name: "@nope", as: "x" }'),
-        INVALID
-        + 'Invalid @link import renaming: directive "@nope" imported name'
-        " should start with a '@' character, but got \"x\".\n\nCannot import"
-        ' unknown element "@nope".',
-    )
-    assert_equal(
-        _import_error('{ name: "Nope", as: "@N" }'),
-        INVALID
-        + 'Invalid @link import renaming: type "Nope" imported name should'
-        " not start with a '@' character, but got \"@N\" (or, if @Nope is a"
-        " directive, then it should be referred to with a '@').\n\nCannot"
-        ' import unknown element "Nope".',
-    )
-
-
-comptime LINK_SPEC = '@link(url: "https://specs.apollo.dev/link/v1.0")'
-comptime FED = '@link(url: "https://specs.apollo.dev/federation/'
-comptime ALREADY_LINKED = (
-    'Cannot link feature "https://specs.apollo.dev/federation" since it has'
-    " already been linked in the schema."
-)
-
-
-def test_duplicate_links() raises:
-    assert_equal(
-        build_error(
-            "extend schema "
-            + LINK_SPEC
-            + " "
-            + LINK_SPEC
-            + " type Query { a: Int }"
-        ),
-        INVALID + "Invalid duplicate application of @core/@link",
+        """Cannot import "@nope": it is not part of the link specification v1.0.""",
     )
     assert_equal(
         build_error(
-            "extend schema "
-            + LINK_SPEC
-            + " "
-            + LINK_SPEC
-            + " "
-            + FED
-            + 'v2.0") '
-            + LINK_SPEC
-            + " type Query { a: Int @foo }"
+            """extend schema @link(url: "https://specs.apollo.dev/link/xx", import: ["@nope"])
+type Query { a: Int }"""
         ),
-        INVALID
-        + "Invalid duplicate application of @core/@link\n\nInvalid duplicate"
-        ' application of @core/@link\n\nUnknown directive "@foo".',
+        """Cannot import "@nope": it is not part of the link specification.""",
+    )
+
+
+def test_malformed_imports() raises:
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: "@key")
+type Query { a: Int }"""
+        ),
+        """Invalid @link import "@key". Imports must be a string ("@key") or an object with a name and an optional alias ({ name: "@key", as: "@primaryKey" }).""",
     )
     assert_equal(
         build_error(
-            "extend schema "
-            + FED
-            + 'v2.0") '
-            + FED
-            + 'v2.0") type Query { a: Int }'
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: [{as: "@key"}])
+type Query { a: Int }"""
         ),
-        ALREADY_LINKED,
+        """Invalid @link import {as: "@key"}. Imports must be a string ("@key") or an object with a name and an optional alias ({ name: "@key", as: "@primaryKey" }).""",
     )
     assert_equal(
         build_error(
-            "extend schema "
-            + FED
-            + 'v2.0") '
-            + FED
-            + 'v2.99") type Query { a: Int }'
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: [{name: "@key", as: 5}])
+type Query { a: Int }"""
         ),
-        ALREADY_LINKED,
+        """Invalid @link import {name: "@key", as: 5}. Imports must be a string ("@key") or an object with a name and an optional alias ({ name: "@key", as: "@primaryKey" }).""",
     )
     assert_equal(
         build_error(
-            "extend schema "
-            + FED
-            + 'v2.3") '
-            + FED
-            + 'v2.x") type Query { a: Int }'
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: [{name: 5}])
+type Query { a: Int }"""
         ),
-        "Expected a version string (of the form v1.2), got v2.x",
-    )
-
-
-def test_malformed_versions() raises:
-    assert_equal(
-        build_error(LINK + 'v2") type Query { a: Int }'),
-        "Expected a version string (of the form v1.2), got v2",
-    )
-    assert_equal(
-        build_error(LINK + 'v2.-1") type Query { a: Int }'),
-        "Expected a version string (of the form v1.2), got v2.-1",
-    )
-
-
-def test_executable_definitions() raises:
-    comptime EXECUTABLE = (
-        INVALID + "Invalid executable definition found while building schema"
-    )
-    assert_equal(build_error("type Query { a: Int } query Q { a }"), EXECUTABLE)
-    assert_equal(
-        build_error("type Query { a: Int } fragment F on Query { a }"),
-        EXECUTABLE,
+        """Invalid @link import {name: 5}. Imports must be a string ("@key") or an object with a name and an optional alias ({ name: "@key", as: "@primaryKey" }).""",
     )
     assert_equal(
         build_error(
-            "type Query { a: Int } query Q { a } type Query { b: Int }"
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: [5])
+type Query { a: Int }"""
         ),
-        'There can be only one type named "Query"',
-    )
-    assert_equal(
-        build_error("type Query { a: Int } query Q { a } type T { b: Nope }"),
-        "Unknown type Nope",
-    )
-
-
-def test_duplicate_directive_definitions() raises:
-    assert_equal(
-        build_error(
-            "directive @foo on FIELD_DEFINITION directive @foo on"
-            " FIELD_DEFINITION type Query { a: Int @bar }"
-        ),
-        "Directive @foo already exists in this schema",
+        """Invalid @link import 5. Imports must be a string ("@key") or an object with a name and an optional alias ({ name: "@key", as: "@primaryKey" }).""",
     )
     assert_equal(
         build_error(
-            "directive @key(fields: _FieldSet!) on OBJECT directive"
-            " @key(fields: _FieldSet!) on OBJECT scalar _FieldSet type Query {"
-            " a: Int }"
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: [{}])
+type Query { a: Int }"""
         ),
-        "Directive @key already exists in this schema",
+        """Invalid @link import {}. Imports must be a string ("@key") or an object with a name and an optional alias ({ name: "@key", as: "@primaryKey" }).""",
     )
     assert_equal(
         build_error(
-            "type Query { a: Int } type Query { b: Int } directive @foo on"
-            " FIELD_DEFINITION directive @foo on FIELD_DEFINITION"
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.5", import: [{name: ""}])
+type Query { a: Int }"""
         ),
-        "Directive @foo already exists in this schema",
+        """Invalid @link import {name: ""}. Imports must be a string ("@key") or an object with a name and an optional alias ({ name: "@key", as: "@primaryKey" }).""",
     )
 
 
-def test_a_second_schema_definition() raises:
-    # Upstream accepts it; this port applies the graphql-js SDL rules.
+def test_unknown_types_and_directives() raises:
+    assert_equal(
+        build_error("""type Query { a: Nope b: Nope2 }"""),
+        """Unknown type "Nope".
+
+Unknown type "Nope2".""",
+    )
+    assert_equal(
+        build_error("""type Query { a: Int @nope }"""),
+        """Unknown directive "@nope".""",
+    )
+    assert_equal(
+        build_error("""type A @kye(fields: "id") { id: ID }"""),
+        """Unknown directive "@kye".""",
+    )
+    assert_equal(
+        build_error("""type A @inaccessible { id: ID }"""),
+        """Unknown directive "@inaccessible".""",
+    )
     assert_equal(
         build_error(
-            "schema { query: Query } schema { query: Query } type Query { a:"
-            " Int }"
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@key"])
+type A @shareable { id: ID }"""
         ),
-        INVALID
-        + "[<unnamed>] Must provide only one schema definition.\n\n"
-        "[<unnamed>] There can be only one query type in schema.",
+        """Unknown directive "@shareable".""",
     )
 
 
-def test_link_arguments_that_are_not_strings() raises:
-    # Upstream fails with a JavaScript TypeError on each of these.
+def test_duplicate_definitions() raises:
     assert_equal(
-        build_error("extend schema @link(url: 5) type Query { a: Int }"),
-        INVALID + 'Unknown directive "@link".',
+        build_error("""type Query { a: Int } type Query { c: Int }"""),
+        """There can be only one type named "Query".""",
     )
     assert_equal(
-        build_error(LINK + 'v2.0", as: 5) type Query { a: Int @key }'),
-        INVALID
-        + 'Unknown directive "@key". If you meant the "@key" federation'
-        ' directive, you should use fully-qualified name "@federation__key"'
-        ' or add "@key" to the `import` argument of the @link to the'
-        " federation specification.",
+        build_error(
+            """directive @foo on OBJECT directive @foo on OBJECT type Query { a: Int }"""
+        ),
+        """There can be only one directive named "@foo".""",
     )
     assert_equal(
-        build_error(LINK + 'v2.0", import: "@key") type Query { a: Int @key }'),
-        INVALID
-        + 'Unknown directive "@key". If you meant the "@key" federation'
-        ' directive, you should use fully-qualified name "@federation__key"'
-        ' or add "@key" to the `import` argument of the @link to the'
-        " federation specification.",
+        build_error(
+            """schema { query: Query } schema { query: Query } type Query { a: Int }"""
+        ),
+        """Must provide only one schema definition.
+
+There can be only one query type in schema.""",
+    )
+
+
+def test_an_imported_directive_loses_its_other_names() raises:
+    assert_equal(
+        build_error(
+            """extend schema @link(url: "https://specs.apollo.dev/federation/v2.0", import: [{ name: "@key", as: "@primaryKey" }])
+type Query { t: T }
+type T @key(fields: "id") { id: ID! }"""
+        ),
+        """Unknown directive "@key".""",
+    )
+
+
+def test_errors_of_the_schema_validation() raises:
+    # The SDL errors come first. The schema errors have a blank line between
+    # them.
+    assert_equal(
+        build_error(
+            """type Query { a: Int } input In { a: Query } interface X { q: Int } type Y implements X { r: Int }"""
+        ),
+        """The type of In.a must be Input Type but got: Query.
+
+Interface field X.q expected but Y does not provide it.""",
+    )
+    assert_equal(
+        build_error("""type Query { a: Int @nope } input In { a: Query }"""),
+        """Unknown directive "@nope".""",
+    )
+    assert_equal(
+        build_error(
+            """interface I { id: ID } type T implements I { x: Int } type Query { t: T }"""
+        ),
+        """Interface field I.id expected but T does not provide it.""",
     )
 
 

@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """Time `build_subgraph_schema`, `print_subgraph_schema` and entity
-resolution against `@apollo/subgraph` 2.14.4.
+resolution against `@apollo/subgraph` 2.17.1.
 
     mojo build -I . -o .cache/bin/subgraph bench/gql_subgraph/subgraph.mojo
     .cache/bin/subgraph

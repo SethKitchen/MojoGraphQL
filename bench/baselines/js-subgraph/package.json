@@ -9,7 +9,7 @@
     "bench": "node bench.mjs"
   },
   "dependencies": {
-    "@apollo/subgraph": "2.14.4",
+    "@apollo/subgraph": "2.17.1",
     "graphql": "16.14.2",
     "graphql-tag": "2.12.6"
   }

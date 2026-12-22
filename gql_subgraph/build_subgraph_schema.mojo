@@ -5,17 +5,15 @@
 
 """Build an executable subgraph schema, as `buildSubgraphSchema`.
 
-Port of `@apollo/subgraph` 2.14.4 `src/buildSubgraphSchema.ts` and the
-`modulesFromSDL` and `addResolversToSchema` of
-`src/schema-helper/buildSchemaFromSDL.ts` (MIT). The subgraph itself comes
-from `gql_subgraph.subgraph.build_subgraph`, which implements the
-`buildSubgraph` of `@apollo/federation-internals` from the public
-specifications.
+Port of `@apollo/subgraph` 2.17.1 `src/buildSubgraphSchema.ts` and
+`src/resolvers.ts` (MIT). `gql_subgraph.subgraph.build_subgraph` assembles
+the complete document of the subgraph.
 
-`build_subgraph_schema` builds the model, prints `_service.sdl`, checks the
-schema, and builds the executable `gql_schema` schema. The resolvers are
-those of `Query._service`, `Query._entities` and `_Entity`, then those of
-each module, so a module can replace them.
+`build_subgraph_schema` builds the executable `gql_schema` schema from that
+document, with the checks of graphql-js, and checks no federation rule: use
+`gql_composition` to validate a subgraph. The resolvers are those of
+`Query._service`, `Query._entities` and `_Entity`, then those of each
+module, so a module can replace them.
 
 ```mojo
 var subgraph = build_subgraph_schema(parse(sdl))
@@ -42,9 +40,10 @@ var result = subgraph.execute(parse("{ _service { sdl } }"), args)
   Another executor, such as `gql_server`, runs `schema` with
   `resolvers.resolvers` when it calls `SubgraphSchema.attach` on the arena
   of each operation.
-- An error has no source excerpt; a schema error has the message of
-  upstream, with `[<unnamed>] ` before each graphql-js validation message.
-- `buildFederatedSchema`, the deprecated name, is not ported.
+- An error has the message of upstream, and no error class.
+- `addResolversToSchema` and `modulesFromSDL` have no function of their own.
+  `SubgraphResolvers.add` joins two resolver maps, and
+  `build_subgraph_schema` takes the types that `modulesFromSDL` takes.
 """
 
 from std.memory import ArcPointer
@@ -66,23 +65,15 @@ from gql_execution.execute import (
 )
 from gql_execution.value import ValueKind, Values
 from gql_language.ast import Document
-from gql_language.error import GraphQLError
-from gql_schema.build import BuildOptions, build_schema
+from gql_schema.build import build_ast_schema
 from gql_schema.definition import Schema
-from gql_schema.sdl_validation import (
-    SDLRule,
-    specified_sdl_rules,
-    validate_sdl_with_rules,
-)
 from gql_schema.validate import validate_schema
 from gql_subgraph.entities import (
     ReferenceResolver,
     ReferenceResolvers,
     entities_resolver,
 )
-from gql_subgraph.model import SubgraphModel
-from gql_subgraph.printer import PrintMode, print_model
-from gql_subgraph.subgraph import INVALID_SCHEMA, build_subgraph
+from gql_subgraph.subgraph import build_subgraph
 
 comptime CONTEXT_TAG = -1000
 """The tag of the handle that `SubgraphSchema.execute` adds to the arena,
@@ -247,10 +238,6 @@ struct SubgraphSchema(Movable):
     """The resolvers: the federation ones, then those of each module."""
     var sdl: String
     """The `_service.sdl` text."""
-    var model: SubgraphModel
-    """The subgraph, as parts of the SDL."""
-    var order: List[Int]
-    """The types of `model`, in the order of the types of `schema`."""
     var shared_schema: Optional[ArcPointer[Schema]]
     """A copy of `schema` that response streams share; made by the first
     `subscribe` or `execute_incrementally`."""
@@ -262,8 +249,6 @@ struct SubgraphSchema(Movable):
         var schema: Schema,
         var resolvers: SubgraphResolvers,
         var sdl: String,
-        var model: SubgraphModel,
-        var order: List[Int],
     ):
         """Gather the parts of a subgraph schema.
 
@@ -271,14 +256,10 @@ struct SubgraphSchema(Movable):
             schema: The executable schema.
             resolvers: The resolvers.
             sdl: The `_service.sdl` text.
-            model: The subgraph.
-            order: The model types in schema order.
         """
         self.schema = schema^
         self.resolvers = resolvers^
         self.sdl = sdl^
-        self.model = model^
-        self.order = order^
         self.shared_schema = None
         self.shared_resolvers = None
 
@@ -433,37 +414,18 @@ def _resolve_entity_type(
     return values.get(value, "__typename")
 
 
-def _schema_errors(model: SubgraphModel) raises -> Schema:
-    """Check the subgraph as a GraphQL schema and build it."""
-    var rules = List[SDLRule]()
-    var all = specified_sdl_rules()
-    var index = 0
-    while index < len(all):
-        var name = String(all[index])
-        if (
-            name != "KnownTypeNamesRule"
-            and name != "PossibleTypeExtensionsRule"
-        ):
-            rules.append(all[index])
-        index += 1
-    var errors = validate_sdl_with_rules(model.docs, rules^)
-    var schema = Schema()
+def _check_schema(schema: Schema) raises:
+    """Raise the graphql-js validation errors of a schema, as upstream
+    `GraphQLSchemaValidationError`."""
+    var errors = validate_schema(schema)
     if len(errors) == 0:
-        var options = BuildOptions()
-        options.assume_valid_sdl = True
-        schema = build_schema(print_model(model, PrintMode.MERGED), options)
-        errors = validate_schema(schema)
-    if len(errors) == 1:
-        raise Error("[<unnamed>] " + errors[0].message)
-    if len(errors) > 1:
-        var message = String(INVALID_SCHEMA)
-        index = 0
-        while index < len(errors):
-            message += ("\n\n" if index > 0 else "") + "[<unnamed>] "
-            message += errors[index].message
-            index += 1
-        raise Error(message)
-    return schema^
+        return
+    var message = errors[0].message
+    var index = 1
+    while index < len(errors):
+        message += "\n\n" + errors[index].message
+        index += 1
+    raise Error(message)
 
 
 def build_subgraph_schema(
@@ -480,35 +442,32 @@ def build_subgraph_schema(
         The subgraph schema.
 
     Raises:
-        Error: The errors of `build_subgraph`, or the graphql-js
-            validation errors of the schema, each after `[<unnamed>] `:
-            one error alone, or several after `INVALID_SCHEMA`.
+        Error: The errors of `build_subgraph`, or the graphql-js errors of
+            the SDL or of the schema, with a blank line between two errors.
     """
     var documents = List[Document](capacity=len(modules))
     var index = 0
     while index < len(modules):
         documents.append(modules[index].type_defs.copy())
         index += 1
-    var model = build_subgraph(documents)
-    var sdl = print_model(model, PrintMode.SDL)
-    var schema = _schema_errors(model)
-    var order = List[Int]()
-    index = 0
-    while index < len(schema.types):
-        if not schema.types[index].is_builtin:
-            order.append(model.type_index(schema.types[index].name))
-        index += 1
+    var subgraph = build_subgraph(documents)
+    var parts: List[Document] = [Document()]
+    swap(parts[0], subgraph.document)
+    # `build_ast_schema` checks the SDL, and `_check_schema` checks the
+    # result. Composition checks the federation rules.
+    var schema = build_ast_schema(parts^)
+    _check_schema(schema)
     var resolvers = SubgraphResolvers()
-    var query = model.roots[0]
+    var query = subgraph.query_root_name
     resolvers.field(query, "_service", _resolve_service)
-    if len(model.entities) > 0:
+    if len(subgraph.entity_type_names) > 0:
         resolvers.field(query, "_entities", _resolve_entities)
         resolvers.resolve_type("_Entity", _resolve_entity_type)
     index = 0
     while index < len(modules):
         resolvers.add(modules[index].resolvers)
         index += 1
-    return SubgraphSchema(schema^, resolvers^, sdl^, model^, order^)
+    return SubgraphSchema(schema^, resolvers^, subgraph.sdl)
 
 
 def build_subgraph_schema(var document: Document) raises -> SubgraphSchema:
@@ -530,26 +489,23 @@ def build_subgraph_schema(var document: Document) raises -> SubgraphSchema:
 
 
 def build_subgraph_schema(
-    var documents: List[Document], var resolvers: SubgraphResolvers
+    var documents: List[Document],
 ) raises -> SubgraphSchema:
-    """Build an executable subgraph schema from the legacy module
-    `{ typeDefs, resolvers }`: the resolvers go with the first document.
+    """Build an executable subgraph schema from several SDL documents, as
+    `buildSubgraphSchema([typeDefs, ...])`.
 
     Args:
         documents: The SDL documents.
-        resolvers: The resolvers.
 
     Returns:
-        The subgraph schema.
+        The subgraph schema, with no resolvers of its own.
 
     Raises:
         Error: As `build_subgraph_schema(modules)` raises.
     """
-    var modules = List[SchemaModule]()
+    var modules = List[SchemaModule](capacity=len(documents))
     var index = 0
     while index < len(documents):
         modules.append(SchemaModule(documents[index].copy()))
         index += 1
-    if len(modules) > 0:
-        modules[0].resolvers = resolvers^
     return build_subgraph_schema(modules^)
