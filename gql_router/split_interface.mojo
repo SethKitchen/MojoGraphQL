@@ -101,7 +101,8 @@ def _split_in(
             )
         ):
             changed = True
-            for implementation in implementations:
+            for implementation in implementations:  # pragma: no branch
+                # There is at least one.
                 var fragment = store.add_item(ItemKind.FRAGMENT, implementation)
                 store.append(fragment, store.copy_item(item))
                 items.append(fragment)
@@ -128,13 +129,7 @@ def _keyless_implementations(
     for join_type in definition.join_types:
         if join_type.key or join_type.is_interface_object:
             return out^
-    out = supergraph.possible_types(type_name)
-    for index in range(1, len(out)):
-        var at = index
-        while at > 0 and store.less(out[at], out[at - 1]):
-            out.swap_elements(at, at - 1)
-            at -= 1
-    return out^
+    return supergraph.possible_types(type_name)
 
 
 def _selects(

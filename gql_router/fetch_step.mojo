@@ -251,14 +251,6 @@ struct FetchStepSelections(Copyable, Movable):
         """
         return self.types[0]
 
-    def selection_set(self) -> Int:
-        """Return the set of a single-type step.
-
-        Returns:
-            The first set.
-        """
-        return self.sets[0]
-
     def is_fetching_multiple_types(self) -> Bool:
         """Return True for more than one type.
 
@@ -444,7 +436,8 @@ struct FetchStepSelections(Copyable, Movable):
                     == NONE else store.name(definition_name)
                 )
             )
-        for at in found:
+        for at in found:  # pragma: no branch
+            # The lookup found the path, so there is a set.
             merge_selection_set(store, at, set, as_first)
 
     def add_selection_typename(

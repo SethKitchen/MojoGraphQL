@@ -178,7 +178,8 @@ def any_of(
     var size = 1
     var left = len(groups)
     while left > 0:
-        for group in groups:
+        for group in groups:  # pragma: no branch
+            # There is a group that is left.
             if group.size() != size:
                 continue
             left -= 1
@@ -242,7 +243,8 @@ def display_run_if(store: Store, groups: List[ConditionGroup]) -> String:
         The text.
     """
     var out = String()
-    for group in groups:
+    for group in groups:  # pragma: no branch
+        # There is at least one group.
         if out.byte_length() > 0:
             out += " || "
         if len(groups) > 1 and group.size() > 1:
@@ -294,9 +296,11 @@ struct RunsWhen(Copyable, Equatable, Movable):
         # A fetch that always runs has no group to cover.
         if len(self.groups) == 0:
             return False
-        for group in self.groups:
+        for group in self.groups:  # pragma: no branch
+            # This one has a group.
             var is_covered = False
-            for holds in other.groups:
+            for holds in other.groups:  # pragma: no branch
+                # The other one has a group.
                 if holds.covers(group):
                     is_covered = True
                     break

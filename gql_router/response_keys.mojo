@@ -140,25 +140,6 @@ struct ResponseKeys(Copyable, Movable):
                 self._take_client_keys(store, place, child)
             child = item.next
 
-    def wire_key(
-        mut self, mut store: Store, path: MergePath, field: Int
-    ) -> Int:
-        """Return the key a field goes under at a place, as upstream
-        `wire_key`.
-
-        Args:
-            store: The store with the selections.
-            path: The response path of the place.
-            field: The field item.
-
-        Returns:
-            The field's own name, unless something else writes that key
-            there; then the first `_internal_qp_alias_N` nobody uses there.
-        """
-        return self.wire_key_of(
-            store, path, store.items[field].name, store.items[field].args
-        )
-
     def wire_key_of(
         mut self, mut store: Store, path: MergePath, name: Int, args: Int
     ) -> Int:

@@ -70,7 +70,8 @@ struct TypeProfile(Copyable, Movable):
 
     def _subgraph(self, graph_id: Int) -> Int:
         """Return the position of a subgraph, or `NONE`."""
-        for index in range(len(self.subgraphs)):
+        for index in range(len(self.subgraphs)):  # pragma: no branch
+            # A type is in at least one subgraph.
             if self.subgraphs[index].graph_id == graph_id:
                 return index
         return NONE
@@ -98,10 +99,12 @@ struct TypeProfile(Copyable, Movable):
         """
         if self.key != other.key:
             return False
-        for name in self.key:
+        for name in self.key:  # pragma: no branch
+            # A profile has a key.
             if not self._same_field(other, name):
                 return False
-        for own in self.subgraphs:
+        for own in self.subgraphs:  # pragma: no branch
+            # A type is in at least one subgraph.
             var index = other._subgraph(own.graph_id)
             if index == NONE:
                 continue
@@ -111,13 +114,15 @@ struct TypeProfile(Copyable, Movable):
                 or own.resolvable != theirs.resolvable
             ):
                 return False
-        for graph_id in subgraphs:
+        for graph_id in subgraphs:  # pragma: no branch
+            # The caller gives at least one subgraph.
             if (
                 self._subgraph(graph_id) == NONE
                 or other._subgraph(graph_id) == NONE
             ):
                 return False
-        for name in fields:
+        for name in fields:  # pragma: no branch
+            # The caller gives at least one field.
             if not self._same_field(other, name):
                 return False
         return True
@@ -334,7 +339,8 @@ def _type_text(
     _put_sorted(out, members^)
     _put(out, object.traits)
     var fields = List[String]()
-    for field in object.fields:
+    for field in object.fields:  # pragma: no branch
+        # A type has at least one field.
         fields.append(_field_text(store, field, True))
     _put_sorted(out, fields^)
     return out^
@@ -393,7 +399,8 @@ def _types_named_in_field_sets(
     `types_named_in_field_sets`. Such a type gets something that the others
     do not get."""
     var field_sets = Dict[String, Bool]()
-    for definition in state.definitions:
+    for definition in state.definitions:  # pragma: no branch
+        # A supergraph has at least its query type.
         for join in definition.join_types:
             if join.key:
                 field_sets[join.key.value()] = True
@@ -467,7 +474,8 @@ def _type_profile(
     """Return the profile of an object type with a shared key, as upstream
     `type_profile`."""
     var profile = TypeProfile(key^)
-    for join in object.join_types:
+    for join in object.join_types:  # pragma: no branch
+        # A type is in at least one subgraph.
         var memberships = List[Int]()
         for implements in object.join_implements:
             if implements.graph_id == join.graph_id:
@@ -480,7 +488,8 @@ def _type_profile(
                 join.graph_id, store.type_set(memberships), join.resolvable
             )
         )
-    for field in object.fields:
+    for field in object.fields:  # pragma: no branch
+        # A type has at least one field.
         if _names_type(field, object.name):
             continue
         # A leaf without `@join__field` is in every subgraph that has the
@@ -503,7 +512,8 @@ def _add_required_fields(
 ) raises:
     """Read what the `@requires` of each field of a type needs, as upstream
     `required_fields`."""
-    for field in object.fields:
+    for field in object.fields:  # pragma: no branch
+        # A type has at least one field.
         var required = RequiredFields(True, List[Int]())
         var has_requires = False
         for join in field.join_field:
@@ -541,7 +551,8 @@ def new_type_groups(
     # interface or a union that has both, so no other type is compared.
     var in_abstract_types = Dict[Int, Bool]()
     var unions = Dict[Int, List[Tuple[Int, Int]]]()
-    for definition in state.definitions:
+    for definition in state.definitions:  # pragma: no branch
+        # A supergraph has at least its query type.
         for field in definition.fields:
             for join in field.join_field:
                 if len(join.context_arguments) > 0:
@@ -559,7 +570,8 @@ def new_type_groups(
     var named = _types_named_in_field_sets(store, state)
     var field_ids = Dict[String, Int]()
     var same = Dict[String, List[Int]]()
-    for object in state.definitions:
+    for object in state.definitions:  # pragma: no branch
+        # A supergraph has at least its query type.
         if (
             object.kind != DefinitionKind.OBJECT
             or object.name not in in_abstract_types
@@ -579,7 +591,8 @@ def new_type_groups(
             )
         # A type that names itself has nothing in common with another one.
         var names_itself = False
-        for field in object.fields:
+        for field in object.fields:  # pragma: no branch
+            # A type has at least one field.
             if _names_type(field, object.name):
                 names_itself = True
         if names_itself:
@@ -590,6 +603,7 @@ def new_type_groups(
         same[text^] = names^
     for names in same.values():
         if len(names) > 1:
-            for name in names:
+            for name in names:  # pragma: no branch
+                # There is more than one name.
                 out.groups[name] = names[0]
     return out^

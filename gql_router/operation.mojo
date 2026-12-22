@@ -93,7 +93,8 @@ def _write_root_set(store: Store, mut out: String, set: Int):
         return
     out += "{"
     var is_first = True
-    for item in store.children(set):
+    for item in store.children(set):  # pragma: no branch
+        # The set is not empty.
         if not is_first:
             out += " "
         is_first = False

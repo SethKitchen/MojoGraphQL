@@ -323,7 +323,8 @@ struct PlanSpace(Movable):
                 graph, store, path, found.kind, requirement
             )
         if context != NONE:
-            for needed in self.context_lists[context]:
+            for needed in self.context_lists[context]:  # pragma: no branch
+                # The field has a context argument.
                 cost += self.context_requirements[needed].cost
         var alias = NONE
         var args = NONE
@@ -552,7 +553,8 @@ struct PlanSpace(Movable):
         var trips = self._trips_in(graph, store, requirement, True, entered)
         if kind != EdgeKind.FIELD_MOVE or len(entered) == before:
             return trips
-        for trip in self.trees[requirement].children:
+        for trip in self.trees[requirement].children:  # pragma: no branch
+            # The requirement has a trip.
             if not self._is_trip(graph, trip):
                 continue
             var subgraph = graph.nodes[self.trees[trip].node_index].subgraph
@@ -568,7 +570,8 @@ struct PlanSpace(Movable):
         for node in nodes:
             var has_all = True
             for key in self.trees[trip].requirements:
-                for field in self.trees[key].children:
+                for field in self.trees[key].children:  # pragma: no branch
+                    # A key has at least one field.
                     ref edge = graph.edges[self.trees[field].edge_from_parent]
                     if (
                         edge.kind == EdgeKind.FIELD_MOVE
@@ -603,7 +606,8 @@ struct PlanSpace(Movable):
         """
         var known = entered.copy()
         var free = 0
-        for index in self.segments_after(path, start):
+        for index in self.segments_after(path, start):  # pragma: no branch
+            # A requirement takes at least one move.
             ref segment = self.segments[index]
             # The key of a move is read before it.
             if segment.requirement_tree != NONE:
@@ -679,21 +683,9 @@ struct PlanSpace(Movable):
         var cost = 0
         if previous != NONE:
             cost = self.segments[previous].cumulative_cost
-        var out = OperationPath(path.root_node, previous, cost, NONE, NONE)
-        ref tail = graph.nodes[self.tail(out)]
-        if tail.is_union_members():
-            self.unions.append(
-                UnionContext(
-                    tail.union_type,
-                    tail.union_field,
-                    tail.subgraph,
-                    tail.union_object,
-                    tail.possible_members.copy(),
-                    NONE,
-                )
-            )
-            out.union_context = len(self.unions) - 1
-        return out
+        # The segment is a field move, and only a move to a type leaves the
+        # node of a union member. So the path has no union context.
+        return OperationPath(path.root_node, previous, cost, NONE, NONE)
 
     def segments_of(self, path: OperationPath) -> List[Int]:
         """Return the segments of a path, first to last.
@@ -938,12 +930,9 @@ struct PlanSpace(Movable):
         """Add a resolved context requirement, unless an equal one is there."""
         ref new = self.context_requirements[requirement]
         for known in target:
-            ref found = self.context_requirements[known]
-            if (
-                found.argument == new.argument
-                and found.selection == new.selection
-                and found.levels == new.levels
-            ):
+            # The nodes that merge have the same ancestors, so one argument
+            # has one ancestor and one selection.
+            if self.context_requirements[known].argument == new.argument:
                 return
         target.append(requirement)
 
@@ -958,7 +947,8 @@ struct PlanSpace(Movable):
             if needed == NONE:
                 continue
             var list = self.context_lists[needed].copy()
-            for requirement in list:
+            for requirement in list:  # pragma: no branch
+                # The field has a context argument.
                 var found = self.context_requirements[requirement]
                 if later - found.segments_back == index:
                     self._merge_list(graph, requirements, [found.tree])

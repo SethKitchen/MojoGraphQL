@@ -184,6 +184,16 @@ struct EntityFetch(Copyable, Movable):
         )
 
 
+def _flattened_fetch(plan: QueryPlan, node: Int) -> Int:
+    """Return the fetch of a `Flatten(Fetch)` node, or `NONE`."""
+    if plan.nodes[node].kind != PlanNodeKind.FLATTEN:
+        return NONE
+    var child = plan.nodes[node].node
+    if plan.nodes[child].kind != PlanNodeKind.FETCH:
+        return NONE
+    return plan.nodes[child].fetch
+
+
 def entity_fetch_from_node(
     mut store: Store, plan: QueryPlan, index: Int, node: Int
 ) raises -> Optional[EntityFetch]:
@@ -202,12 +212,10 @@ def entity_fetch_from_node(
     Raises:
         Error: `Fragment expansion error: ...` for a bad spread.
     """
-    if plan.nodes[node].kind != PlanNodeKind.FLATTEN:
+    var own = _flattened_fetch(plan, node)
+    if own == NONE:
         return None
-    var child = plan.nodes[node].node
-    if plan.nodes[child].kind != PlanNodeKind.FETCH:
-        return None
-    ref fetch = plan.fetches[plan.nodes[child].fetch]
+    ref fetch = plan.fetches[own]
     ref document = fetch.operation.document
     var field = entities_field(store, document.operation.selection_set)
     if field == NONE:
@@ -239,7 +247,8 @@ def entity_fetch_from_node(
     # A batch with contexts is sent once for each distinct set of values. An
     # alias with no entity for a set still needs its variable, which is then
     # null, and the subgraph would refuse a null for a non-null argument.
-    for variable in document.operation.variables:
+    for variable in document.operation.variables:  # pragma: no branch
+        # An entity call has `$representations`.
         if (
             variable.name in fetch.context.variables
             and variable.variable_type.is_non_null()
@@ -629,7 +638,8 @@ struct BatchFetchBuilder(Movable):
         var fetch_operation = PlanningFetchOperation(document^, store)
         var group_variables = List[Int]()
         var has_context = False
-        for alias in self.batched_aliases:
+        for alias in self.batched_aliases:  # pragma: no branch
+            # A batch has at least one alias.
             for name in alias.context.variables:
                 has_context = True
                 group_variables.append(name)
@@ -720,14 +730,13 @@ def partition_by_subgraph(
     # A fetch alone in its subgraph has nothing to batch with. This check is
     # first, because a candidate copies the selections out of its document.
     var node_services = List[Int](length=len(nodes), fill=NONE)
-    for index in range(len(nodes)):
-        if plan.nodes[nodes[index]].kind == PlanNodeKind.FLATTEN:
-            var child = plan.nodes[nodes[index]].node
-            if plan.nodes[child].kind == PlanNodeKind.FETCH:
-                node_services[index] = plan.fetches[
-                    plan.nodes[child].fetch
-                ].service_name
-    for index in range(len(nodes)):
+    for index in range(len(nodes)):  # pragma: no branch
+        # A parallel node has children.
+        var own = _flattened_fetch(plan, nodes[index])
+        if own != NONE:
+            node_services[index] = plan.fetches[own].service_name
+    for index in range(len(nodes)):  # pragma: no branch
+        # A parallel node has children.
         if (
             node_services[index] == NONE
             or node_services.count(node_services[index]) < 2
@@ -810,8 +819,10 @@ def optimize_parallel_node(
                     # A single fetch has nothing to batch with.
                     continue
                 var variables = List[VariableDefinition]()
-                for shape_group in chunk:
-                    for candidate in shape_group:
+                for shape_group in chunk:  # pragma: no branch
+                    # A chunk has at least one group.
+                    for candidate in shape_group:  # pragma: no branch
+                        # A group has at least one fetch.
                         merge_variable_definitions(
                             variables,
                             candidate.non_representations_variable_definitions,

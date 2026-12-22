@@ -251,12 +251,10 @@ def _handle_field(
         # field. Its type in the supergraph is good enough to walk into, but it
         # does not say what the subgraph declares. So the field matches only
         # the same field.
-        var owner = supergraph.definition(definition.name)
-        if owner == NONE:
-            return NONE
         var known = supergraph.field(definition.name, name)
         if known == NONE:
             return NONE
+        var owner = supergraph.definition(definition.name)
         field_type = (
             supergraph.definitions[owner].fields[known].field_type.copy()
         )
@@ -282,7 +280,8 @@ def _handle_field(
         )
     ) and not level[first].same_field(store, this):
         var group = NONE
-        for seen in level:
+        for seen in level:  # pragma: no branch
+            # The level has at least `first`.
             if (
                 seen.group != NONE
                 and store.response_key(seen.field) == key

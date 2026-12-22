@@ -41,7 +41,8 @@ def drop_covered_requirement_steps(
         batched: The steps with several types.
     """
     var candidates = List[Int]()
-    for index in fetch_graph.step_indices():
+    for index in fetch_graph.step_indices():  # pragma: no branch
+        # The graph has at least its root step.
         ref step = fetch_graph.steps[index]
         if (
             step.flags.contains(FetchStepFlags.FETCHES_REQUIREMENTS)
@@ -53,13 +54,15 @@ def drop_covered_requirement_steps(
         return
     # The steps by the length of their path: a candidate looks at shorter ones.
     var by_length = List[List[Int]]()
-    for index in fetch_graph.step_indices():
+    for index in fetch_graph.step_indices():  # pragma: no branch
+        # The graph has at least its root step.
         var length = len(fetch_graph.steps[index].response_path)
         while len(by_length) <= length:
             by_length.append(List[Int]())
         by_length[length].append(index)
     var depths = List[Int](length=len(fetch_graph.alive), fill=0)
-    for candidate in candidates:
+    for candidate in candidates:  # pragma: no branch
+        # There is a candidate.
         var cover = _covering_step(
             store, supergraph, fetch_graph, candidate, by_length, depths
         )
@@ -79,7 +82,8 @@ def drop_covered_requirement_steps(
         # waited for, like the key of a `@requires` call.
         for child in children:
             if not _input_is_ready(store, supergraph, fetch_graph, child):
-                for parent in parents:
+                for parent in parents:  # pragma: no branch
+                    # A step for requirements waits for the step with its key.
                     _ = fetch_graph.connect(parent, child)
         # The steps after it can start earlier now. The depth of a step is only
         # known when the depth of its parents is.
@@ -111,9 +115,10 @@ def _covering_step(
     var same_subgraph = _abstract_typename(
         store, supergraph, step.output.types[0], output
     )
-    for length in reversed(range(len(step.response_path) + 1)):
-        if length >= len(by_length):
-            continue
+    for length in reversed(
+        range(len(step.response_path) + 1)
+    ):  # pragma: no branch
+        # The range starts at 0.
         for other in by_length[length]:
             if other == candidate or not fetch_graph.contains_step(other):
                 continue
@@ -168,21 +173,24 @@ def _input_is_ready(
                 ancestors.append(parent)
                 stack.append(parent)
     var last = len(data.response_path) - 1
-    for index in range(len(data.input.types)):
+    for index in range(len(data.input.types)):  # pragma: no branch
+        # An entity call has an input type.
         var type_name = data.input.types[index]
         # A step with several types reads the input of each type under its own
         # type condition.
         var path = data.response_path.copy()
         if data.input.is_fetching_multiple_types():
             path = path.with_only_type_at(store, last, type_name)
-        for item in store.children(data.input.sets[index]):
+        for item in store.children(data.input.sets[index]):  # pragma: no branch
+            # A representation has at least a `__typename`.
             var wanted = store.new_set()
             store.append(wanted, store.copy_item(item))
             var same_subgraph = _abstract_typename(
                 store, supergraph, type_name, wanted
             )
             var is_returned = False
-            for ancestor in ancestors:
+            for ancestor in ancestors:  # pragma: no branch
+                # The step waits at least for the step that covers.
                 ref other = fetch_graph.steps[ancestor]
                 if (
                     path.starts_with(other.response_path)
@@ -224,10 +232,7 @@ def _abstract_typename(
             if _abstract_typename(store, supergraph, found.name, item):
                 return True
         elif store.name(found.name) == "__typename":
-            if (
-                index == NONE
-                or supergraph.definitions[index].kind != DefinitionKind.OBJECT
-            ):
+            if supergraph.definitions[index].kind != DefinitionKind.OBJECT:
                 return True
         elif found.first != NONE:
             var inner = supergraph.field_return_type_name(

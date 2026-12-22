@@ -235,7 +235,8 @@ def fix_conflicting_type_mismatches(
         # above it by their keys in the fetch. The keys of the client come back
         # the other way around, top first, as the finder lists them.
         var order = List[Int]()
-        for at in range(len(found)):
+        for at in range(len(found)):  # pragma: no branch
+            # A patch has at least one mismatch.
             var place = len(order)
             while place > 0 and _field_count(
                 found[order[place - 1]].path
@@ -244,14 +245,16 @@ def fix_conflicting_type_mismatches(
             order.insert(place, at)
         var aliases = Dict[Int, Int]()
         var own = Dict[Int, FetchRewrite]()
-        for at in order:
+        for at in order:  # pragma: no branch
+            # A patch has at least one mismatch.
             own[at] = alias_mismatch(
                 store,
                 fetch_graph.steps[patch_steps[patch]].output,
                 found[at],
                 aliases,
             )
-        for at in range(len(found)):
+        for at in range(len(found)):  # pragma: no branch
+            # A patch has at least one mismatch.
             rewrite_steps.append(patch_steps[patch])
             rewrites.append(own[at].copy())
     for index in range(len(rewrite_steps)):
@@ -263,7 +266,8 @@ def fix_conflicting_type_mismatches(
 def _field_count(path: MergePath) -> Int:
     """Return the number of fields on a path."""
     var count = 0
-    for segment in path.segments:
+    for segment in path.segments:  # pragma: no branch
+        # The path ends with the field that does not match.
         if segment.kind == SegmentKind.FIELD:
             count += 1
     return count

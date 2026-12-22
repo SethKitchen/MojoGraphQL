@@ -571,7 +571,8 @@ def _with_conditions_pushed_down(mut store: Store, fragment: Int) -> List[Int]:
     is the fragment itself when a child is not a fragment, or has the same
     directive with other arguments."""
     var conditions = store.directive_items(store.items[fragment].directives)
-    for id in conditions:
+    for id in conditions:  # pragma: no branch
+        # A fragment with no condition is spliced before.
         ref name = store.name(store.directives[id].name)
         if name != "include" and name != "skip":
             return [fragment]
@@ -581,7 +582,8 @@ def _with_conditions_pushed_down(mut store: Store, fragment: Int) -> List[Int]:
         if store.items[child].kind != ItemKind.FRAGMENT:
             return [fragment]
         var own = store.directive_items(store.items[child].directives)
-        for id in conditions:
+        for id in conditions:  # pragma: no branch
+            # A fragment with no condition is spliced before.
             var same_named = _same_named(store, own, id)
             if same_named == NONE:
                 own.append(id)

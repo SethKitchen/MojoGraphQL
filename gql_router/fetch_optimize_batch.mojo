@@ -242,14 +242,17 @@ def _outputs_differ_for_a_shared_type(
     condition only."""
     if left.types == right.types:
         var is_equal = True
-        for index in range(len(left.sets)):
+        for index in range(len(left.sets)):  # pragma: no branch
+            # An entity call has an output type.
             if not sets_equal(store, left.sets[index], right.sets[index]):
                 is_equal = False
                 break
         if is_equal:
             return False
-    for a in range(len(left.types)):
-        for b in range(len(right.types)):
+    for a in range(len(left.types)):  # pragma: no branch
+        # An entity call has an output type.
+        for b in range(len(right.types)):  # pragma: no branch
+            # An entity call has an output type.
             if _types_overlap(
                 supergraph, left.types[a], right.types[b]
             ) and not sets_equal(store, left.sets[a], right.sets[b]):
@@ -496,13 +499,15 @@ def finish_batched_steps(
         var members = store.type_sets[segment.types].copy()
         # A type with nothing to fetch: its fields went to other calls.
         var kept = List[Int]()
-        for at in range(len(step.output.types)):
+        for at in range(len(step.output.types)):  # pragma: no branch
+            # An entity call has an output type.
             if not store.is_empty(step.output.sets[at]):
                 kept.append(step.output.types[at])
         if 0 < len(kept) < len(step.output.types):
             var types = step.output.types.copy()
             members.clear()
-            for type_name in types:
+            for type_name in types:  # pragma: no branch
+                # There is more than one type.
                 if type_name in kept:
                     members.append(type_name)
                 else:
@@ -517,7 +522,8 @@ def finish_batched_steps(
         # merges into its parent goes under each of their types.
         if len(members) > 1 and not segment.cond.is_some():
             var position = 0
-            for at in range(last):
+            for at in range(last):  # pragma: no branch
+                # A field is before the type condition.
                 if (
                     step.response_path.segments[at].kind
                     != SegmentKind.TYPE_CONDITION
@@ -552,7 +558,8 @@ def strip_exhaustive_type_conditions(
         Error: When the supergraph has no root type for the operation.
     """
     var root_type = _root_type(supergraph, fetch_graph)
-    for index in fetch_graph.step_indices():
+    for index in fetch_graph.step_indices():  # pragma: no branch
+        # The graph has at least its root step.
         ref path = fetch_graph.steps[index].response_path
         var kept = List[Segment]()
         var position = 0

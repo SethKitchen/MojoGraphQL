@@ -44,7 +44,8 @@ def schedule_entity_batches(store: Store, fetch_graph: FetchGraph) -> List[Int]:
         return List[Int]()
     var baseline = _Schedule(input, fetch_graph)
     var schedule = baseline.copy()
-    for group in input.batch_order(baseline):
+    for group in input.batch_order(baseline):  # pragma: no branch
+        # There is a group that can move.
         _batch_group(input, fetch_graph, input.movable[group], schedule)
     # A move also moves what waits for it, and that can take the calls of other
     # subgraphs out of requests that they shared. When the moves do not save a
@@ -68,7 +69,8 @@ def _batch_group(
     while True:
         # The call that has to run first.
         var first = NONE
-        for at in range(len(steps)):
+        for at in range(len(steps)):  # pragma: no branch
+            # A group has at least two calls.
             if not consumed[at] and (
                 first == NONE
                 or (schedule.latest[steps[at]], steps[at])
@@ -82,7 +84,8 @@ def _batch_group(
         var deadline = schedule.latest[steps[first]]
         var together = List[Int]()
         var wave = 0
-        for at in range(len(steps)):
+        for at in range(len(steps)):  # pragma: no branch
+            # A group has at least two calls.
             # A step can have a deadline before its earliest wave, when a move
             # pushed it past the wave it is pinned to.
             if at == first or (
@@ -94,12 +97,14 @@ def _batch_group(
         # There is nothing to gain when they all run in that wave already. This
         # is also so for a call that is alone.
         var moves = False
-        for step in together:
+        for step in together:  # pragma: no branch
+            # The first call is in it.
             if schedule.earliest[step] != wave:
                 moves = True
                 break
         if moves:
-            for step in together:
+            for step in together:  # pragma: no branch
+                # The first call is in it.
                 schedule.pinned[step] = wave
             schedule.recompute_windows(input, fetch_graph)
 
@@ -159,7 +164,8 @@ struct _SchedulingInput(Movable):
         if len(self.movable) == 0:
             return
         var classes = List[RunsWhen]()
-        for index in self.order:
+        for index in self.order:  # pragma: no branch
+            # There is a group of calls.
             var runs_when = step_runs_when(store, fetch_graph.steps[index])
             if runs_when.is_never:
                 continue
@@ -174,7 +180,8 @@ struct _SchedulingInput(Movable):
             self.class_of[index] = found
         for when in classes:
             var implied = List[Int]()
-            for at in range(len(classes)):
+            for at in range(len(classes)):  # pragma: no branch
+                # `when` is one of the classes.
                 if when.implies(classes[at]):
                     implied.append(at)
             self.implied.append(implied^)
@@ -183,9 +190,11 @@ struct _SchedulingInput(Movable):
         """Return about how many requests the calls make: one for each subgraph
         and wave with calls."""
         var cost = 0
-        for steps in self.movable:
+        for steps in self.movable:  # pragma: no branch
+            # There is a group that can move.
             var waves = List[Int]()
-            for step in steps:
+            for step in steps:  # pragma: no branch
+                # A group has at least two calls.
                 if schedule.earliest[step] not in waves:
                     waves.append(schedule.earliest[step])
             cost += len(waves)
@@ -197,9 +206,11 @@ struct _SchedulingInput(Movable):
         the most calls. A call that cannot move does not count."""
         var out = List[Int]()
         var deadlines = List[Int]()
-        for group in range(len(self.movable)):
+        for group in range(len(self.movable)):  # pragma: no branch
+            # There is a group that can move.
             var deadline = Int.max
-            for step in self.movable[group]:
+            for step in self.movable[group]:  # pragma: no branch
+                # A group has at least two calls.
                 if baseline.latest[step] > baseline.earliest[step]:
                     deadline = min(deadline, baseline.latest[step])
             # `movable` has the groups with the most calls first already.
@@ -235,9 +246,11 @@ struct _Schedule(Copyable, Movable):
         `recompute_windows`."""
         var bound = len(fetch_graph.alive)
         self.earliest = List[Int](length=bound, fill=0)
-        for index in input.order:
+        for index in input.order:  # pragma: no branch
+            # There is a group of calls.
             var wave = self.pinned[index]
-            for parent in fetch_graph.parent_steps(index):
+            for parent in fetch_graph.parent_steps(index):  # pragma: no branch
+                # Each step but the root has a parent.
                 if parent != fetch_graph.root_index:
                     wave = max(wave, self.earliest[parent] + 1)
             self.earliest[index] = wave
@@ -246,7 +259,8 @@ struct _Schedule(Copyable, Movable):
         # not be there, and a call that moves into it would make the plan
         # longer when it is not.
         var class_last = List[Int](length=len(input.implied), fill=0)
-        for index in input.order:
+        for index in input.order:  # pragma: no branch
+            # There is a group of calls.
             var kind = input.class_of[index]
             if kind != NONE:
                 class_last[kind] = max(class_last[kind], self.earliest[index])
@@ -254,10 +268,14 @@ struct _Schedule(Copyable, Movable):
         for wave in class_last:
             last = max(last, wave)
         self.latest = List[Int](length=bound, fill=last)
-        for index in reversed(input.order):
+        for index in reversed(input.order):  # pragma: no branch
+            # There is a group of calls.
             var latest = self.earliest[index]
             if input.class_of[index] != NONE:
-                for kind in input.implied[input.class_of[index]]:
+                for kind in input.implied[
+                    input.class_of[index]
+                ]:  # pragma: no branch
+                    # A class implies itself.
                     latest = max(latest, class_last[kind])
             for child in fetch_graph.child_steps(index):
                 latest = min(latest, max(self.latest[child] - 1, 0))
@@ -272,7 +290,8 @@ def _topological_order(fetch_graph: FetchGraph) -> List[Int]:
     var discovered = List[Bool](length=len(fetch_graph.alive), fill=False)
     var finished = List[Bool](length=len(fetch_graph.alive), fill=False)
     var out = List[Int]()
-    for start in fetch_graph.step_indices():
+    for start in fetch_graph.step_indices():  # pragma: no branch
+        # The graph has at least its root step.
         if discovered[start]:
             continue
         var stack: List[Int] = [start]

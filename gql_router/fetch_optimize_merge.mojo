@@ -202,7 +202,8 @@ def drop_passthrough_steps(
         Error: When a step is missing.
     """
     var passthrough = List[Int]()
-    for index in fetch_graph.step_indices():
+    for index in fetch_graph.step_indices():  # pragma: no branch
+        # The graph has at least its root step.
         var in_edge = fetch_graph.first_in[index]
         if (
             in_edge == NONE
@@ -220,7 +221,8 @@ def drop_passthrough_steps(
         ):
             continue
         var only_returns_input = True
-        for at in range(len(step.output.types)):
+        for at in range(len(step.output.types)):  # pragma: no branch
+            # An entity call has an output type.
             if not step.input.contains(
                 store, step.output.types[at], step.output.sets[at]
             ):
@@ -230,14 +232,17 @@ def drop_passthrough_steps(
     for index in passthrough:
         var id = fetch_graph.steps[index].id
         var is_producer = False
-        for other in fetch_graph.step_indices():
+        for other in fetch_graph.step_indices():  # pragma: no branch
+            # The graph has at least its root step.
             if id in fetch_graph.steps[other].context_producers:
                 is_producer = True
         if is_producer:
             continue
         var children = fetch_graph.child_steps(index)
-        for parent in fetch_graph.parent_steps(index):
-            for child in children:
+        for parent in fetch_graph.parent_steps(index):  # pragma: no branch
+            # The step has more than one parent.
+            for child in children:  # pragma: no branch
+                # The step has a child.
                 _ = fetch_graph.connect(parent, child)
         _ = fetch_graph.remove_step(index)
 
@@ -445,14 +450,17 @@ def merge_without_delaying_children(
         Error: On a response key conflict.
     """
     var steps = List[Int]()
-    for index in fetch_graph.step_indices():
+    for index in fetch_graph.step_indices():  # pragma: no branch
+        # The graph has at least its root step.
         if index != fetch_graph.root_index:
             steps.append(index)
     var waves = List[Int]()
     # Only the steps of one group of upstream can merge, so the order of the
     # groups changes nothing.
-    for target in steps:
-        for other in steps:
+    for target in steps:  # pragma: no branch
+        # The graph has at least one step that fetches.
+        for other in steps:  # pragma: no branch
+            # `target` is one of the steps.
             if (
                 target == other
                 or not fetch_graph.contains_step(target)
@@ -499,7 +507,8 @@ def _waves(fetch_graph: FetchGraph) -> List[Int]:
     var waves = List[Int](length=len(fetch_graph.alive), fill=0)
     var waiting = List[Int](length=len(fetch_graph.alive), fill=0)
     var ready = List[Int]()
-    for index in fetch_graph.step_indices():
+    for index in fetch_graph.step_indices():  # pragma: no branch
+        # The graph has at least its root step.
         waiting[index] = len(fetch_graph.parents_of(index))
         if waiting[index] == 0:
             ready.append(index)
@@ -690,7 +699,8 @@ def turn_mutations_into_sequence(mut fetch_graph: FetchGraph) raises:
         group_ended = False
         var reached = _reachable_from(fetch_graph, steps)
         var reached_count = 0
-        for index in range(len(reached)):
+        for index in range(len(reached)):  # pragma: no branch
+            # `reached` has a value for each step.
             if reached[index]:
                 reached_count += 1
                 if fetch_graph.steps[index].has_context_rewrites:

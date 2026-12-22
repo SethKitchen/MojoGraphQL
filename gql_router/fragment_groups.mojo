@@ -112,7 +112,8 @@ def _split(
     come from `subgraphs`."""
     var clusters = _clusters(store, state, groups, set, subgraphs)
     var parts = List[Int]()
-    for item in store.children(set):
+    for item in store.children(set):  # pragma: no branch
+        # The set has at least one item.
         var found = NONE
         for index in range(len(clusters)):
             if item in clusters[index].members:
@@ -143,7 +144,8 @@ def _split(
     # by the first level that changes.
     var is_split = len(clusters) > 0
     var below = List[Int]()
-    for part in parts:
+    for part in parts:  # pragma: no branch
+        # The set has at least one item.
         var selections = _split_below(
             store, state, groups, part, type_name, subgraphs, types
         )
@@ -222,7 +224,8 @@ def _clusters(
     `Splitter::clusters`."""
     var out = List[_Cluster]()
     var fragments = List[Int]()
-    for item in store.children(set):
+    for item in store.children(set):  # pragma: no branch
+        # The set has at least one item.
         if store.items[item].kind == ItemKind.FRAGMENT and groups.has_type(
             store.items[item].name
         ):
@@ -302,7 +305,8 @@ def _add_requirements(
             continue
         if not required.value().is_plain:
             return False
-        for name in required.value().names:
+        for name in required.value().names:  # pragma: no branch
+            # A plain field set has at least one field.
             if name not in fields:
                 fields.append(name)
     return True

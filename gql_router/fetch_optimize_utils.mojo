@@ -230,7 +230,8 @@ def replace_context_producer(
     """
     if not fetch_graph.uses_context:
         return
-    for index in fetch_graph.step_indices():
+    for index in fetch_graph.step_indices():  # pragma: no branch
+        # The graph has at least its root step.
         ref producers = fetch_graph.steps[index].context_producers
         var at = 0
         var has_target = target_id in producers
@@ -262,7 +263,8 @@ def merge_context_producers(
     while True:
         var indices = fetch_graph.step_indices()
         var producer_ids = List[Int]()
-        for index in indices:
+        for index in indices:  # pragma: no branch
+            # The graph has at least its root step.
             producer_ids.extend(
                 fetch_graph.steps[index].context_producers.copy()
             )
@@ -275,7 +277,8 @@ def merge_context_producers(
             return
         # The target already has every representation field, so the fetches
         # between the two are not needed first.
-        for edge in fetch_graph.parents_of(pair[1]):
+        for edge in fetch_graph.parents_of(pair[1]):  # pragma: no branch
+            # The producer has one parent.
             _ = fetch_graph.remove_edge(edge)
         perform_fetch_step_merge(store, pair[0], pair[1], fetch_graph, False)
 
@@ -287,7 +290,8 @@ def _find_context_producer(
     producer_ids: List[Int],
 ) -> Tuple[Int, Int]:
     """Return the first (target, producer) pair to merge, or `NONE`s."""
-    for source_index in indices:
+    for source_index in indices:  # pragma: no branch
+        # The graph has at least its root step.
         ref source = fetch_graph.steps[source_index]
         if source.id not in producer_ids:
             continue
@@ -298,7 +302,8 @@ def _find_context_producer(
             or source.has_input_rewrites
         ):
             continue
-        for target_index in indices:
+        for target_index in indices:  # pragma: no branch
+            # The graph has at least its root step.
             if source_index == target_index:
                 continue
             ref target = fetch_graph.steps[target_index]
@@ -458,7 +463,8 @@ def _input_present_when_merged_with(
     if _is_unconditional(step):
         return True
     var is_exact = not _is_unconditional(other)
-    for index in range(len(step.input.types)):
+    for index in range(len(step.input.types)):  # pragma: no branch
+        # An entity call has an input type.
         var type_name = step.input.types[index]
         var ours = step.input.sets[index]
         if not other.input.contains(store, type_name, ours):
@@ -759,7 +765,8 @@ def can_merge(
         # The other parents run before this step, so the child waits for
         # nothing more than this step.
         is_only_parent = True
-        for parent in other_parents:
+        for parent in other_parents:  # pragma: no branch
+            # `self_index` is one of the parents.
             if parent != self_index and not fetch_graph.is_descendant_of(
                 self_index, parent
             ):

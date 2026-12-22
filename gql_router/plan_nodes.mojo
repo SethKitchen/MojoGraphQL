@@ -595,21 +595,6 @@ struct QueryPlan(Movable):
 
     # --- reading nodes --------------------------------------------------
 
-    def into_nodes(self, node: Int) -> List[Int]:
-        """Return the children of a sequence or a parallel node, or the
-        node itself, as upstream `into_nodes`.
-
-        Args:
-            node: The node.
-
-        Returns:
-            The nodes.
-        """
-        var kind = self.nodes[node].kind
-        if kind == PlanNodeKind.SEQUENCE or kind == PlanNodeKind.PARALLEL:
-            return self.nodes[node].nodes.copy()
-        return [node]
-
     def flatten_sequence(self, node: Int) -> List[Int]:
         """Return the children of a sequence, or the node itself, as
         upstream `flatten_sequence`.
@@ -942,7 +927,8 @@ def _add_context(
     """Give a fetch node the `@fromContext` part of its step, and the
     template that sends several groups of context values in one request."""
     var is_nullable = True
-    for variable in step.context_variable_definitions:
+    for variable in step.context_variable_definitions:  # pragma: no branch
+        # A context rewrite is for a variable.
         node.context.variables.append(variable.name)
         if variable.variable_type.is_non_null():
             is_nullable = False

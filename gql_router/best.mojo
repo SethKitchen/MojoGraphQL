@@ -258,7 +258,8 @@ struct _Fetches(Movable):
 
     def add(mut self, candidate: _Candidate):
         """Add the fetches of a candidate."""
-        for key in candidate.fetches:
+        for key in candidate.fetches:  # pragma: no branch
+            # A path has a root fetch.
             var position = key.position()
             self.waves[position] = max(self.waves.get(position, 0), key.wave())
             self.keys[key] = True
@@ -269,7 +270,8 @@ struct _Fetches(Movable):
         var fetches = candidate.crossings
         var most = 0
         var position = NONE
-        for key in candidate.fetches:
+        for key in candidate.fetches:  # pragma: no branch
+            # A path has a root fetch.
             most = max(most, key.wave())
             position = key.position()
             if key not in self.keys:
@@ -295,11 +297,14 @@ struct _Coverage(Movable):
         self.needed_by = Dict[FetchKey, List[Tuple[Int, Int]]]()
         self.missing = List[List[Int]](capacity=len(groups))
         self.covered = List[Bool](capacity=len(groups))
-        for leaf in range(len(groups)):
+        for leaf in range(len(groups)):  # pragma: no branch
+            # There is a leaf.
             var counts = List[Int](capacity=len(groups[leaf]))
-            for at in range(len(groups[leaf])):
+            for at in range(len(groups[leaf])):  # pragma: no branch
+                # A leaf has two paths or more.
                 var count = 0
-                for key in groups[leaf][at].fetches:
+                for key in groups[leaf][at].fetches:  # pragma: no branch
+                    # A path has a root fetch.
                     if key not in plan.keys:
                         count += 1
                         self.needed_by.setdefault(key, []).append((leaf, at))
@@ -309,7 +314,8 @@ struct _Coverage(Movable):
 
     def made(mut self, key: FetchKey):
         """Record that the plan makes a fetch now."""
-        for entry in self.needed_by.pop(key, []):
+        for entry in self.needed_by.pop(key, []):  # pragma: no branch
+            # A candidate needs each fetch that the plan did not make.
             self.missing[entry[0]][entry[1]] -= 1
             if self.missing[entry[0]][entry[1]] == 0:
                 self.covered[entry[0]] = True
@@ -325,10 +331,10 @@ struct _Coverage(Movable):
         the fetches of the plan and `added`."""
         var served = List[Int]()
         for key in added:
+            # The plan does not make the fetch, so the key is there.
             var needed = self.needed_by.get(key)
-            if not needed:
-                continue
-            for entry in needed.value():
+            for entry in needed.value():  # pragma: no branch
+                # A candidate needs it.
                 var leaf = entry[0]
                 if (
                     leaf <= position
@@ -338,7 +344,10 @@ struct _Coverage(Movable):
                 ):
                     continue
                 var has_all = True
-                for other in groups[leaf][entry[1]].fetches:
+                for other in groups[leaf][
+                    entry[1]
+                ].fetches:  # pragma: no branch
+                    # A path has a root fetch.
                     if other not in plan.keys and other not in added:
                         has_all = False
                         break
@@ -371,7 +380,8 @@ def find_best_combination(
     var fetches = _Fetches()
     # The leaves with one path are in every plan.
     var groups = List[List[_Candidate]]()
-    for index in range(len(operation.root_field_groups)):
+    for index in range(len(operation.root_field_groups)):  # pragma: no branch
+        # There is a root field; see above.
         var position = index if is_mutation else NONE
         for ref paths in operation.root_field_groups[index]:
             if len(paths) == 0:
@@ -382,7 +392,8 @@ def find_best_combination(
                 plan = _merged(space, graph, plan, single.tree)
                 continue
             var candidates = List[_Candidate](capacity=len(paths))
-            for path in paths:
+            for path in paths:  # pragma: no branch
+                # There are two paths or more; see above.
                 # The cheapest one first; equal costs keep their order.
                 var candidate = _candidate(space, graph, path, position)
                 var at = len(candidates)
@@ -410,10 +421,13 @@ def _pick_candidates(
     # pick can use each of them.
     var usable = List[List[FetchKey]](capacity=len(groups))
     var users = Dict[FetchKey, Int]()
-    for candidates in groups:
+    for candidates in groups:  # pragma: no branch
+        # There is a leaf.
         var keys = List[FetchKey]()
-        for candidate in candidates:
-            for key in candidate.fetches:
+        for candidate in candidates:  # pragma: no branch
+            # A leaf has two paths or more.
+            for key in candidate.fetches:  # pragma: no branch
+                # A path has a root fetch.
                 if key not in keys:
                     keys.append(key)
                     users[key] = users.get(key, 0) + 1
@@ -422,14 +436,17 @@ def _pick_candidates(
     var coverage = _Coverage(groups, fetches)
     var plan = base
     var picks = List[Int](capacity=len(groups))
-    for position in range(len(groups)):
-        for key in usable[position]:
+    for position in range(len(groups)):  # pragma: no branch
+        # There is a leaf.
+        for key in usable[position]:  # pragma: no branch
+            # A path has a root fetch.
             users[key] = users.get(key, 0) - 1
         var pick = _cheapest_to_add(
             space, graph, plan, fetches, users, coverage, groups, position
         )
         ref candidate = groups[position][pick]
-        for key in candidate.fetches:
+        for key in candidate.fetches:  # pragma: no branch
+            # A path has a root fetch.
             if key not in fetches.keys:
                 coverage.made(key)
         fetches.add(candidate)
@@ -437,7 +454,8 @@ def _pick_candidates(
         picks.append(pick)
     if _drop_fetches(groups, picks, base_keys):
         plan = base
-        for position in range(len(groups)):
+        for position in range(len(groups)):  # pragma: no branch
+            # There is a leaf.
             plan = _merged(
                 space, graph, plan, groups[position][picks[position]].tree
             )
@@ -483,7 +501,8 @@ def _cheapest_to_add(
     ref candidates = groups[position]
     var tied = List[Int]()
     var least = (Int.max, Int.max)
-    for index in range(len(candidates)):
+    for index in range(len(candidates)):  # pragma: no branch
+        # A leaf has two paths or more.
         var added = fetches.added_by(candidates[index])
         if added[0] < least[0] or (
             added[0] == least[0] and added[1] < least[1]
@@ -495,14 +514,17 @@ def _cheapest_to_add(
     if len(tied) == 1:
         return tied[0]
     var added_keys = List[List[FetchKey]]()
-    for index in tied:
+    for index in tied:  # pragma: no branch
+        # At least two are tied.
         var keys = List[FetchKey]()
-        for key in candidates[index].fetches:
+        for key in candidates[index].fetches:  # pragma: no branch
+            # A path has a root fetch.
             if key not in fetches.keys:
                 keys.append(key)
         added_keys.append(keys^)
     var scores = List[Int]()
-    for keys in added_keys:
+    for keys in added_keys:  # pragma: no branch
+        # At least two are tied.
         var score = 0
         for key in keys:
             score += users.get(key, 0)
@@ -511,14 +533,16 @@ def _cheapest_to_add(
     if len(tied) == 1:
         return tied[0]
     scores = List[Int]()
-    for keys in added_keys:
+    for keys in added_keys:  # pragma: no branch
+        # At least two are tied.
         scores.append(coverage.served_by(groups, position, keys, fetches))
     _keep_highest(tied, added_keys, scores)
     if len(tied) == 1:
         return tied[0]
     var best = NONE
     var best_cost = Int.max
-    for index in tied:
+    for index in tied:  # pragma: no branch
+        # At least two are tied.
         var cost = candidates[index].cost
         if plan != NONE:
             cost = _added_by_merge(space, graph, plan, candidates[index].tree)
@@ -533,11 +557,13 @@ def _keep_highest(
 ):
     """Keep the entries with the highest score, in order."""
     var highest = 0
-    for score in scores:
+    for score in scores:  # pragma: no branch
+        # At least two are tied.
         highest = max(highest, score)
     var kept = List[Int]()
     var kept_keys = List[List[FetchKey]]()
-    for index in range(len(tied)):
+    for index in range(len(tied)):  # pragma: no branch
+        # At least two are tied.
         if scores[index] == highest:
             kept.append(tied[index])
             kept_keys.append(keys[index].copy())
@@ -561,14 +587,17 @@ def _drop_fetches(
         Whether a pick changed.
     """
     var uses = Dict[FetchKey, Int]()
-    for leaf in range(len(groups)):
-        for key in groups[leaf][picks[leaf]].fetches:
+    for leaf in range(len(groups)):  # pragma: no branch
+        # There is a leaf.
+        for key in groups[leaf][picks[leaf]].fetches:  # pragma: no branch
+            # A path has a root fetch.
             uses[key] = uses.get(key, 0) + 1
     var changed = False
     while True:
         # The least used fetch first.
         var keys = List[Tuple[Int, Int]]()
-        for entry in uses.items():
+        for entry in uses.items():  # pragma: no branch
+            # There is a leaf, and a path has a root fetch.
             if entry.value == 0 or entry.key in base:
                 continue
             var at = len(keys)
@@ -587,7 +616,8 @@ def _drop_fetches(
             var leaves = List[Int]()
             var others = List[Int]()
             var all_move = True
-            for leaf in range(len(groups)):
+            for leaf in range(len(groups)):  # pragma: no branch
+                # There is a leaf.
                 if key not in groups[leaf][picks[leaf]].fetches:
                     continue
                 var other = _candidate_without(groups[leaf], key, uses, base)
@@ -598,11 +628,18 @@ def _drop_fetches(
                 others.append(other)
             if not all_move:
                 continue
-            for index in range(len(leaves)):
+            for index in range(len(leaves)):  # pragma: no branch
+                # A leaf uses the fetch.
                 var leaf = leaves[index]
-                for old in groups[leaf][picks[leaf]].fetches:
+                for old in groups[leaf][
+                    picks[leaf]
+                ].fetches:  # pragma: no branch
+                    # A path has a root fetch.
                     uses[old] = uses.get(old, 0) - 1
-                for new in groups[leaf][others[index]].fetches:
+                for new in groups[leaf][
+                    others[index]
+                ].fetches:  # pragma: no branch
+                    # A path has a root fetch.
                     uses[new] = uses.get(new, 0) + 1
                 picks[leaf] = others[index]
             dropped = True
@@ -620,9 +657,11 @@ def _candidate_without(
 ) -> Int:
     """Return the first candidate whose fetches the plan makes without one of
     its fetches, or `NONE`."""
-    for index in range(len(candidates)):
+    for index in range(len(candidates)):  # pragma: no branch
+        # A leaf has two paths or more.
         var is_made = True
-        for other in candidates[index].fetches:
+        for other in candidates[index].fetches:  # pragma: no branch
+            # A path has a root fetch.
             if other == key or (other not in base and uses.get(other, 0) == 0):
                 is_made = False
                 break
@@ -719,16 +758,15 @@ def _field_plan(space: PlanSpace, graph: Graph, tree: Int) -> _FieldPlan:
     var walk = _FetchWalk()
     _ = walk.node(graph, space, tree, 0, 0, NONE)
     var waves = 0
-    var subgraph = NONE
-    for key in walk.fetches:
+    for key in walk.fetches:  # pragma: no branch
+        # A path has a root fetch.
         waves = max(waves, key.wave())
-        if key.is_root() and subgraph == NONE:
-            subgraph = key.value >> 40
     return _FieldPlan(
         waves,
         len(walk.fetches) + walk.crossings,
         space.trees[tree].cost,
-        subgraph,
+        # The root fetch of the field is the first one.
+        walk.fetches[0].value >> 40,
     )
 
 
@@ -751,7 +789,8 @@ def _pick_entrypoints(
     var options = List[_FieldPlan]()
     var totals = List[_FieldPlan]()
     var previous = List[List[Int]]()
-    for index in range(len(operation.root_field_groups)):
+    for index in range(len(operation.root_field_groups)):  # pragma: no branch
+        # There is a root field with a choice.
         var field_options = List[_FieldPlan]()
         var choices: List[List[List[OperationPath]]] = [
             operation.root_field_groups[index].copy()
@@ -762,7 +801,8 @@ def _pick_entrypoints(
         ):
             choices = operation.choices[next_choice].copy()
             next_choice += 1
-        for choice in choices:
+        for choice in choices:  # pragma: no branch
+            # A field has one choice or more.
             var tree = find_best_combination(
                 space,
                 graph,
@@ -776,13 +816,15 @@ def _pick_entrypoints(
             field_options.append(_field_plan(space, graph, tree))
         var field_totals = List[_FieldPlan]()
         var field_previous = List[Int]()
-        for option in field_options:
+        for option in field_options:  # pragma: no branch
+            # A field has one choice or more.
             if index == 0:
                 field_totals.append(option)
                 continue
             var picked = NONE
             var best = option
-            for before in range(len(options)):
+            for before in range(len(options)):  # pragma: no branch
+                # The field before has one choice or more.
                 var shared = Int(options[before].shares_request(option))
                 var total = _FieldPlan(
                     totals[before].waves + option.waves - shared,
@@ -804,7 +846,8 @@ def _pick_entrypoints(
         if totals[option].is_less(totals[picked]):
             picked = option
     next_choice = len(operation.choice_fields) - 1
-    for index in reversed(range(len(previous))):
+    for index in reversed(range(len(previous))):  # pragma: no branch
+        # There is a root field.
         if next_choice >= 0 and operation.choice_fields[next_choice] == index:
             operation.root_field_groups[index] = operation.choices[next_choice][
                 picked

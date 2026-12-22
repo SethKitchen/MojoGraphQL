@@ -68,7 +68,8 @@ struct _Layout(Movable):
         """Start a layout in which nothing moves."""
         self.at_spot = List[List[_Placed]](capacity=length)
         self.placed = List[Bool](capacity=length)
-        for _ in range(length):
+        for _ in range(length):  # pragma: no branch
+            # A key is there more than once.
             self.at_spot.append(List[_Placed]())
             self.placed.append(False)
 
@@ -181,7 +182,8 @@ def _first_on_branches(
     and the second one is off, and so on.
 
     Returns:
-        The ways, or nothing when they hold more than `budget` conditions.
+        The ways, or nothing when a split makes them hold more than `budget`
+        conditions. The caller counts the conditions of all the ways.
     """
     var branches: List[List[_Literal]] = [own.copy()]
     for earlier in before:
@@ -193,7 +195,8 @@ def _first_on_branches(
                 next.append(branch.copy())
                 continue
             var prefix = branch.copy()
-            for literal in earlier:
+            for literal in earlier:  # pragma: no branch
+                # A selection with no condition is the last one.
                 if literal in prefix:
                     continue
                 size += len(prefix) + 1
@@ -203,8 +206,6 @@ def _first_on_branches(
                 split.append(literal.negated())
                 next.append(split^)
                 prefix.append(literal)
-        if size > budget:
-            return None
         branches = next^
     return branches^
 
@@ -237,7 +238,8 @@ def _layout(
     var layout = _Layout(len(items))
     var conditions_left = _MAX_CONDITIONS
     var selections_left = _MAX_COPIED_SELECTIONS
-    for entry in positions.items():
+    for entry in positions.items():  # pragma: no branch
+        # A key is there more than once.
         ref found = entry.value
         if len(found) == 1:
             continue
@@ -246,7 +248,8 @@ def _layout(
         var spot = found[0]
         var one_spot = False
         var all_first = True
-        for position in range(len(found)):
+        for position in range(len(found)):  # pragma: no branch
+            # There are at least two.
             var index = found[position]
             layout.placed[index] = True
             needs.append(_conditions(store, items[index]))
@@ -262,7 +265,8 @@ def _layout(
                 _Placed(False, List[_Literal](), found.copy())
             )
             continue
-        for position in range(len(found)):
+        for position in range(len(found)):  # pragma: no branch
+            # There are at least two.
             var branches = _first_on_branches(
                 List(needs[:position]), needs[position], conditions_left
             )
@@ -273,7 +277,8 @@ def _layout(
                 # merge into it.
                 var merged = List[Int]()
                 var copied = 0
-                for later in range(position, len(found)):
+                for later in range(position, len(found)):  # pragma: no branch
+                    # `position` is in the range.
                     if not _contradicts(branch, needs[later]):
                         merged.append(later)
                         copied += _selection_count(store, items[found[later]])
@@ -284,15 +289,19 @@ def _layout(
                 # A condition that every copied selection needs is on the
                 # selections already.
                 var wrapper = List[_Literal]()
-                for literal in branch:
+                for literal in branch:  # pragma: no branch
+                    # The first selection has a condition, so each branch has
+                    # one.
                     var known = True
-                    for later in merged:
+                    for later in merged:  # pragma: no branch
+                        # A branch never turns off its own selection.
                         if literal not in needs[later]:
                             known = False
                     if not known:
                         wrapper.append(literal)
                 var selections = List[Int]()
-                for later in merged:
+                for later in merged:  # pragma: no branch
+                    # A branch never turns off its own selection.
                     selections.append(found[later])
                 layout.at_spot[spots[position]].append(
                     _Placed(True, wrapper^, selections^)
@@ -309,12 +318,14 @@ def _build(
 ) -> List[Int]:
     """Return the root selections as `layout` says."""
     var out = List[Int]()
-    for index in range(len(items)):
+    for index in range(len(items)):  # pragma: no branch
+        # A key is there more than once.
         if not layout.placed[index]:
             out.append(items[index])
         for placed in layout.at_spot[index]:
             var fragment = store.add_item(ItemKind.FRAGMENT, root_type)
-            for selection in placed.selections:
+            for selection in placed.selections:  # pragma: no branch
+                # A place is for at least one selection.
                 # A copy, because another branch can hold the selection too.
                 var item = items[selection]
                 if placed.is_branch:

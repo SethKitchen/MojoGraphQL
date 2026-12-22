@@ -65,7 +65,8 @@ def add_typename_for_projection_to_entities(
     Raises:
         Error: Never; the lookups of `SupergraphState` have the signature.
     """
-    for fragment in store.children(set):
+    for fragment in store.children(set):  # pragma: no branch
+        # An entity call selects on at least one type.
         _add_typename(
             store,
             [_Occurrence(fragment, store.items[fragment].name, True)],
@@ -79,7 +80,8 @@ def _add_typename(
     """Add `__typename` below the copies of one object, as upstream
     `add_typename`."""
     var fields = List[_Occurrence]()
-    for object in objects:
+    for object in objects:  # pragma: no branch
+        # There is at least one copy.
         _collect(store, object, state, fields)
     # The copies of one object have the same response key. Fragments add no
     # key, because the projection merges what is below them.
@@ -109,7 +111,8 @@ def _share_typename(
     it."""
     var asked = False
     var any_always = False
-    for copy in copies:
+    for copy in copies:  # pragma: no branch
+        # There are at least two copies.
         any_always = any_always or copy.always
         if _is_abstract(state, copy.type_name) and _has_typename(
             store, copy.item
@@ -119,7 +122,8 @@ def _share_typename(
             asked = True
     if not asked:
         return
-    for copy in copies:
+    for copy in copies:  # pragma: no branch
+        # There are at least two copies.
         if any_always and not copy.always:
             continue
         if not _has_typename(store, copy.item):

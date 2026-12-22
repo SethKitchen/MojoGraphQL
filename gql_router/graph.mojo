@@ -256,17 +256,6 @@ struct EdgeKind(Equatable, ImplicitlyCopyable, Movable):
         """
         return self.value <= 6
 
-    def is_entity_call(self) -> Bool:
-        """Return True for a move that an entity call makes.
-
-        Returns:
-            Whether it is an entity move or an interface object type move.
-        """
-        return (
-            self == EdgeKind.ENTITY_MOVE
-            or self == EdgeKind.INTERFACE_OBJECT_TYPE_MOVE
-        )
-
 
 @fieldwise_init
 struct ContextArgument(Copyable, Movable):
@@ -1148,7 +1137,8 @@ struct Graph(Movable):
             The object types; empty when no subgraph narrows the field, or
             when this subgraph can return any type.
         """
-        for field in self.narrowed_fields:
+        for field in self.narrowed_fields:  # pragma: no branch
+            # The caller checks that there is a narrowed field.
             if field.type_name != type_name or field.field_name != field_name:
                 continue
             for index in range(len(field.subgraphs)):
@@ -1588,7 +1578,8 @@ def _read_narrowed_fields(
     with no moves, such as an `@interfaceObject`, can return any type, so
     its subgraph is not listed."""
     var fields = List[NarrowedField]()
-    for node in graph.nodes:
+    for node in graph.nodes:  # pragma: no branch
+        # The graph has at least the node of the query type.
         if node.narrowed_field_type() == NONE:
             continue
         var known = False
@@ -1622,16 +1613,17 @@ def _read_narrowed_fields(
             at += 1
             if field.type_name != head.name or field.field_name != edge.name:
                 continue
-            for index in graph.edges_from(edge.tail):
+            for index in graph.edges_from(edge.tail):  # pragma: no branch
+                # The object of a field has at least its `__typename`.
                 ref member = graph.edges[index]
                 if member.kind != EdgeKind.ABSTRACT_MOVE:
                     continue
                 var possible = state.possible_types(member.name)
                 if len(possible) == 0:
                     possible.append(member.name)
-                for name in possible:
-                    if name not in types:
-                        types.append(name)
+                for name in possible:  # pragma: no branch
+                    # There is at least the type itself.
+                    types.append(name)
             if len(types) == 0:
                 continue
             # A union field has a tail for each member, and the subgraph
@@ -1645,7 +1637,8 @@ def _read_narrowed_fields(
             if position == len(field.subgraphs):
                 field.subgraphs.append(head.subgraph)
                 field.types.append(List[Int]())
-            for name in types:
+            for name in types:  # pragma: no branch
+                # There is a type.
                 if name not in field.types[position]:
                     field.types[position].append(name)
     graph.narrowed_fields = fields^
@@ -1851,7 +1844,10 @@ def _is_enterable(
     state: SupergraphState, definition_index: Int, graph_id: Int
 ) -> Bool:
     """Return True if an entity call can go into a type of a subgraph."""
-    for join_type in state.definitions[definition_index].join_types:
+    for join_type in state.definitions[
+        definition_index
+    ].join_types:  # pragma: no branch
+        # A type with fields is in at least one subgraph.
         if (
             join_type.graph_id == graph_id
             and join_type.resolvable

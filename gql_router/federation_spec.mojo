@@ -369,9 +369,8 @@ def _context_text(
     while field != NO_NODE:
         if document.name(field) == name:
             var value = document.child(field, Role.VALUE)
-            if document.kind(value) != Kind.STRING:
-                break
-            return document.string_value(value)
+            if document.kind(value) == Kind.STRING:
+                return document.string_value(value)
         field = document.next_with_role(field)
     raise Error("contextArguments." + name + " must be a string")
 

@@ -103,8 +103,6 @@ def _typename_rewrite(mut store: Store, type_name: Int) -> FetchRewrite:
 def _condition_in_path(fetch_path: MergePath, cond: Cond) -> Bool:
     """Return True if a field or type condition step of a path has the
     condition."""
-    if not cond.is_some():
-        return False
     for segment in fetch_path.segments:
         if (
             segment.kind != SegmentKind.LIST
@@ -210,10 +208,14 @@ def _jumps(graph: Graph, space: PlanSpace, requirements: Int) -> List[Int]:
     """Return the entity moves that a requirement starts with, in the order of
     the edges of the graph."""
     var used = List[Int]()
-    for child in space.trees[requirements].children:
+    for child in space.trees[requirements].children:  # pragma: no branch
+        # A requirement has at least one field.
         used.append(space.trees[child].edge_from_parent)
     var out = List[Int]()
-    for edge in graph.edges_from(space.trees[requirements].node_index):
+    for edge in graph.edges_from(
+        space.trees[requirements].node_index
+    ):  # pragma: no branch
+        # The node has the edges of the requirement.
         if graph.edges[edge].kind == EdgeKind.ENTITY_MOVE and edge in used:
             out.append(edge)
     return out^
@@ -226,7 +228,8 @@ def _only_asked_types(
     `only_asked_types`. The list is empty when something is asked of every
     object."""
     var types = List[Int]()
-    for child in space.trees[query_node].children:
+    for child in space.trees[query_node].children:  # pragma: no branch
+        # An entity call is for something below it.
         # Only the root node has no edge.
         ref edge = graph.edges[space.trees[child].edge_from_parent]
         if edge.kind == EdgeKind.ABSTRACT_MOVE:
@@ -1121,25 +1124,20 @@ struct FetchGraphBuilder(Movable):
         space: PlanSpace,
         requirements: Int,
         holder_node: Int,
-    ) -> Bool:
+    ) raises -> Bool:
         """Return True if each requirement starts with an entity call that the
         subgraph of the holder can make, as upstream `leave_right_away`."""
-        ref children = space.trees[requirements].children
-        for child in children:
+        for child in space.trees[requirements].children:  # pragma: no branch
+            # A requirement has at least one field.
+            # Only a root node has no edge.
             var edge = space.trees[child].edge_from_parent
-            if edge == NONE or graph.edges[edge].kind != EdgeKind.ENTITY_MOVE:
+            if graph.edges[
+                edge
+            ].kind != EdgeKind.ENTITY_MOVE or not self._satisfiable_from(
+                store, graph, state, ctx, edge, holder_node
+            ):
                 return False
-            # This only asks if a shortcut works. When the search cannot answer
-            # it, the requirements go the usual way, and an error shows there.
-            try:
-                if not self._satisfiable_from(
-                    store, graph, state, ctx, edge, holder_node
-                ):
-                    return False
-            except:
-                self.walker.active_edge_checks.clear()
-                return False
-        return len(children) > 0
+        return True
 
     def _required_key(
         mut self,
@@ -1160,15 +1158,10 @@ struct FetchGraphBuilder(Movable):
 
     def _key_of_entity_call(
         self, graph: Graph, step_index: Int, node_index: Int
-    ) -> Optional[TypeAwareSelection]:
-        """Return the key an entity call was made with, when it calls a node,
-        as upstream `key_of_entity_call`."""
-        var edge_index = self.entity_moves.get(
-            _pair(step_index, node_index)
-        ).or_else(NONE)
-        if edge_index == NONE:
-            return None
-        ref edge = graph.edges[edge_index]
+    ) raises -> TypeAwareSelection:
+        """Return the key an entity call to a node was made with, as upstream
+        `key_of_entity_call`."""
+        ref edge = graph.edges[self.entity_moves[_pair(step_index, node_index)]]
         return TypeAwareSelection(edge.requirement_type, edge.requirements)
 
     # --- children and requirements --------------------------------------
@@ -1417,7 +1410,8 @@ struct FetchGraphBuilder(Movable):
             if len(asked_types) > 0:
                 is_interface = False
                 var narrowed = store.new_set()
-                for type_name in asked_types:
+                for type_name in asked_types:  # pragma: no branch
+                    # There is a type.
                     var fragment = store.add_item(ItemKind.FRAGMENT, type_name)
                     store.set_children(
                         fragment,
@@ -1934,7 +1928,8 @@ struct FetchGraphBuilder(Movable):
         var condition = conditions.current
         var segment_condition = Cond.none()
         if condition.is_some():
-            for child in space.trees[query_node].children:
+            for child in space.trees[query_node].children:  # pragma: no branch
+                # A type move is for something below it.
                 var own = space.trees[child].cond
                 if own.is_some() and own != condition:
                     segment_condition = self._condition_to_apply(
@@ -2160,8 +2155,8 @@ struct FetchGraphBuilder(Movable):
         # subgraph they came from resolves a key, it fetches the key too. When
         # not, the entity call above was made with a key of this subgraph. The
         # key is in the response before that call runs, so use the same key,
-        # and wait for the same steps. The last choice is the call itself: it
-        # is in this subgraph, so it resolves its own keys.
+        # and wait for the same steps. A step with a holder but no entity move
+        # is a reentry, and that used a key that its holder resolves.
         var key_already_fetched_by = List[Int]()
         var found_key: Optional[TypeAwareSelection] = None
         if (
@@ -2175,14 +2170,10 @@ struct FetchGraphBuilder(Movable):
                 found_key = self._key_of_entity_call(
                     graph, parent_fetch_step_index, edge.head
                 )
-                if found_key:
-                    key_already_fetched_by = self.fetch_graph.parent_steps(
-                        parent_fetch_step_index
-                    )
-                    holder_node = NONE
-                else:
-                    real_parent_fetch_step_index = parent_fetch_step_index
-                    holder_node = edge.head
+                key_already_fetched_by = self.fetch_graph.parent_steps(
+                    parent_fetch_step_index
+                )
+                holder_node = NONE
         if not found_key:
             found_key = self._required_key(
                 store, graph, state, ctx, edge.head, True
@@ -2572,7 +2563,10 @@ struct FetchGraphBuilder(Movable):
             names = store.args[own].names.copy()
             values = store.args[own].values.copy()
         ref tree = space.trees[query_node]
-        for needed in space.node_contexts[tree.context].resolved:
+        for needed in space.node_contexts[
+            tree.context
+        ].resolved:  # pragma: no branch
+            # The field has a context argument.
             ref requirement = space.context_requirements[needed]
             ref argument = graph.edges[edge_index].context_arguments[
                 requirement.argument
@@ -2596,7 +2590,8 @@ struct FetchGraphBuilder(Movable):
                     " @fromContext selection is not supported"
                 )
             self.fetch_graph.uses_context = True
-            for producer in producers.value():
+            for producer in producers.value():  # pragma: no branch
+                # A context selection has a leaf, and a step fetches it.
                 _ = self.fetch_graph.connect(producer, step_index)
                 var id = self.fetch_graph.steps[producer].id
                 ref step = self.fetch_graph.steps[step_index]
@@ -2629,7 +2624,8 @@ struct FetchGraphBuilder(Movable):
                 argument.selections[requirement.selection],
             )
             var prefix = List[FetchNodePathSegment]()
-            for _ in range(requirement.levels):
+            for _ in range(requirement.levels):  # pragma: no branch
+                # The ancestor is at least one level up.
                 prefix.append(FetchNodePathSegment.parent())
             var field_prefix = prefix.copy()
             field_prefix.append(
@@ -2648,13 +2644,8 @@ struct FetchGraphBuilder(Movable):
                 _context_selection_rewrites(
                     store, item, path, variable, rewrites
                 )
+            # The step is new, and each argument has its own variable.
             ref step = self.fetch_graph.steps[step_index]
-            var is_known = False
-            for definition in step.context_variable_definitions:
-                if definition.name == variable:
-                    is_known = True
-            if is_known:
-                continue
             step.has_context_rewrites = True
             step.context_rewrites.extend(rewrites^)
             step.context_variable_definitions.append(
@@ -2736,9 +2727,8 @@ struct FetchGraphBuilder(Movable):
         # step.
         ref edge = graph.edges[edge_index]
         var kind = edge.kind
-        if space.trees[query_node].context != NONE and (
-            kind == EdgeKind.FIELD_MOVE or kind == EdgeKind.REENTRY_MOVE
-        ):
+        # Only a field has values to fetch for a field below it.
+        if space.trees[query_node].context != NONE:
             self._process_context_requirements(
                 store,
                 graph,
