@@ -7,6 +7,7 @@
 graphql-js has no such limit."""
 
 from std.testing import TestSuite, assert_equal, assert_true
+from gql_language.ast import NO_NODE, Document
 from gql_language.parser import parse
 from gql_language.source import SourceLocation
 from gql_schema.build import build_schema
@@ -39,6 +40,9 @@ def test_the_depth_of_a_chain() raises:
     assert_equal(deepest[1], document.definitions()[0])
     var flat = parse("{ b } fragment F on Query { b }")
     assert_equal(deepest_spread_chain(flat)[0], 1)
+    var empty = deepest_spread_chain(Document())
+    assert_equal(empty[0], 0)
+    assert_equal(empty[1], NO_NODE)
 
 
 def test_cycles_and_unknown_fragments_add_no_depth() raises:

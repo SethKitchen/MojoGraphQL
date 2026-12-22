@@ -117,6 +117,7 @@ def test_add_promise_and_rejected_promise() raises:
     assert_equal(values.promise_value(p), inner)
     assert_false(values.is_promise(UNDEFINED))
     assert_false(values.is_promise(inner))
+    assert_false(values.is_rejected_promise(inner))
 
     var r = values.add_rejected_promise("boom")
     assert_true(values.is_promise(r))

@@ -509,7 +509,8 @@ struct EntityStore(Movable):
         """
         var total = self.root_ids.get(root_id, 0)
         if self.use_layers(optimistic):
-            for ref layer in self.layers:
+            # `use_layers` is true only when a layer exists.
+            for ref layer in self.layers:  # pragma: no branch
                 total += layer.root_ids.get(root_id, 0)
         return total
 
@@ -529,7 +530,8 @@ struct EntityStore(Movable):
                 seen[entry.key] = True
                 out.append(entry.key)
         if self.use_layers(optimistic):
-            for ref layer in self.layers:
+            # `use_layers` is true only when a layer exists.
+            for ref layer in self.layers:  # pragma: no branch
                 for entry in layer.root_ids.items():
                     if entry.value > 0 and entry.key not in seen:
                         seen[entry.key] = True
