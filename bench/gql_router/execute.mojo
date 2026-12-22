@@ -17,7 +17,7 @@ projects the client response. The subgraphs answer in the same process
 from `bench/fixtures/hive-router-exec/responses.json`. The planner, the
 normalized operation, the query plan and the projection plan are built
 once. The baseline in `bench/baselines/rust-router` runs the same steps of
-upstream Hive Router `1a29df9` `execute_query_plan`, with the same canned
+upstream Hive Router 0.6.2 `execute_query_plan`, with the same canned
 responses.
 
 Before it times anything, the program checks that the response equals

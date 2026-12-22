@@ -9,12 +9,12 @@
     .cache/bin/query_plan
 
 The program prints `BENCH hive-router/query_plan <ns per op>`, which
-`tools/bench.mojo` reads. The workload is `query_plan` of Hive Router
-`1a29df9` `bin/router/benches/qp_benches.rs`: the supergraph state, the
-graph and the normalized `TestQuery` are built once, and each operation
-walks the operation, finds the best combination, builds and optimizes the
-fetch graph, and builds the query plan. The baseline in
-`bench/baselines/rust-router` runs the same steps of upstream Hive Router.
+`tools/bench.mojo` reads. The workload is `query_plan` of hive-router
+0.6.2 `benches/qp_benches.rs`, without entity reuse: the planner and the
+normalized `TestQuery` are built once, and each operation walks the
+operation, finds the best combination, builds and optimizes the fetch graph,
+and builds the query plan. The baseline in `bench/baselines/rust-router`
+runs the same step of upstream Hive Router.
 The fixtures are upstream `bench/supergraph.graphql` and
 `bench/operation.graphql`.
 

@@ -18,7 +18,7 @@ answers in the same process from
 `bench/fixtures/hive-router-sub/responses.json`. The plan and the
 projection plan are built once. The baseline in
 `bench/baselines/rust-router` runs the same step of upstream Hive Router
-`1a29df9`: the body of the stream of `execute_query_plan`, with
+0.6.2: the body of the stream of `execute_query_plan`, with
 `execute_query_plan_with_data`.
 
 Before it times anything, the program checks that the response equals

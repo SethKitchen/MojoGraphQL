@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # RouterStream
 
-`gql_router_stream` adds subscriptions and streamed `@defer` to `gql_router`. It ports the streaming parts of Hive Router `1a29df9`. A user who needs no streams builds `gql_router` alone, without `gql_ws` and this package. It runs on Linux only.
+`gql_router_stream` adds subscriptions and streamed `@defer` to `gql_router`. It ports the streaming parts of Hive Router `0.6.2`. A user who needs no streams builds `gql_router` alone, without `gql_ws` and this package. It runs on Linux only.
 
 | Module | Contents |
 | --- | --- |
@@ -53,6 +53,8 @@ def main() raises:
     server.run()
 ```
 
+`@defer` is off, as upstream. To turn it on, make the schema with `RouterSchema(sdl, max_defers=4)`.
+
 To test the router, send a `POST` to `/graphql` with `Accept: text/event-stream` and a subscription. The response is one `next` event for each subgraph event, and then `complete`. A `graphql-transport-ws` client can also connect to `/graphql`.
 
 ## Configuration
@@ -76,11 +78,13 @@ A subgraph without a WebSocket setting gets HTTP streaming: `multipart/mixed` or
 The `Accept` header picks the response mode, as upstream `RequestAccepts::negotiate`.
 
 - **SSE:** `text/event-stream`. Each result is a `next` event; the end is `complete`.
-- **Incremental delivery:** `multipart/mixed`, with the boundary `-`.
+- **Incremental delivery:** `multipart/mixed`, with the boundary `-`. A part goes out with the delimiter that closes it, so a client can read the part at once.
 - **Apollo multipart HTTP:** `multipart/mixed;subscriptionSpec=1.0`, with the boundary `graphql`. Each part is `{"payload":...}`.
 - **WebSocket:** `graphql-transport-ws`, from `gql_ws`.
 
-A quiet SSE or Apollo multipart stream gets a heartbeat after `HEARTBEAT_MS`, 10 seconds. A client that accepts only a stream gets its errors in the stream, with status 200, as upstream.
+A quiet SSE or Apollo multipart stream gets a heartbeat after `HEARTBEAT_MS`, 10 seconds. A client that accepts only a stream gets its errors in the stream, with status 200, as upstream. It gets the response of a query as the only part of the stream.
+
+The most specific entry of the `Accept` header decides for each type, as RFC 9110. An entry with `q=0` refuses the type. When the router can send none of the types, the answer is `406` with the code `NOT_ACCEPTABLE`. A query for a client that accepts only Apollo multipart HTTP also gets `NOT_ACCEPTABLE`, because that type is for subscriptions.
 
 ## Subscriptions
 
@@ -90,12 +94,33 @@ A quiet SSE or Apollo multipart stream gets a heartbeat after `HEARTBEAT_MS`, 10
 
 ## Streamed @defer
 
-Hive Router `1a29df9` has no `@defer`: its planner never makes a `Defer` node. So streamed `@defer` is the design of this package. `plan_defer` makes two documents from the operation:
+`@defer` is off by default, as upstream. Without `max_defers`, `@defer` is an unknown directive. `RouterSchema(sdl, max_defers=4)` adds the directive to the schema, and gives the largest count of `@defer` in one operation. Upstream uses 4.
+
+The client chooses the format of the payloads in its `Accept` header:
+
+| `Accept` | Payloads |
+| --- | --- |
+| `multipart/mixed;incrementalSpec=v0.2` | `pending`, `incremental`, `completed` and `hasNext`, as graphql-js 17.0.2 |
+| `multipart/mixed;deferSpec=20220824` | `incremental` with `data`, `path` and `label`, and `hasNext`, for older Apollo clients |
+| `multipart/mixed` or `text/event-stream` | The first format |
+
+A client that accepts none of them gets `406` with the code `DEFER_TRANSPORT_NOT_SUPPORTED`. The router runs nothing for it. When no fragment is deferred, such as with `@defer(if: false)`, the client gets one response.
+
+Four rules check each `@defer`:
+
+| Code | The rule |
+| --- | --- |
+| `DeferDirectiveOnRootField` | `@defer` is not on the root fields of a mutation or a subscription. |
+| `DEFER_IN_SUBSCRIPTION` | A subscription has no `@defer`, except `@defer(if: false)`. |
+| `DeferDirectiveLabel` | A `label` is a string, and unique in the document. |
+| `MAX_DEFERS_EXCEEDED` | An operation has at most `max_defers` directives. A fragment counts for each spread. The contents of a `@defer` with a variable count twice. |
+
+Upstream plans the deferred fragments with the operation. This package has its own design. `plan_defer` makes two documents from the operation:
 
 - **The primary document** has `__typename` in place of each deferred fragment.
-- **The full document** has each fragment without its `@defer`.
+- **The full document** is the document of the request. The planner ignores `@defer`.
 
-The router runs the primary document and sends the initial payload at once, with a `pending` entry for each deferred object. Then it runs the full document, and sends one subsequent payload with the deferred fields and `completed`. The payload format is the one of graphql-js 17.0.2. Over WebSocket, an operation with `@defer` is one result.
+The router runs the primary document and sends the initial payload at once, with a `pending` entry for each deferred object. Then it runs the full document, and sends one subsequent payload with the deferred fields and `completed`. Over WebSocket, an operation with `@defer` is one result.
 
 ## Differences from upstream
 
@@ -103,7 +128,8 @@ The router runs the primary document and sends the initial payload at once, with
 - **Deduplication.** Equal client subscriptions do not share one subgraph subscription, and there is no broadcast buffer.
 - **Callback protocol.** The HTTP callback protocol is not ported.
 - **Headers.** The router forwards no headers, so the WebSocket headers of `connection_init` and of `extensions` are not forwarded.
-- **@defer.** The deferred fragments of one request come in one subsequent payload. A nested `@defer` comes with its parent.
+- **@defer plans.** Upstream 0.6.2 plans each deferred fragment as its own part, and sends the part when its fetches are done. This port does not have those plans. The deferred fragments of one request come in one subsequent payload. A nested `@defer` comes with its parent. A query sends the fetches of its primary part twice.
+- **@defer over WebSocket.** Upstream streams the payloads as `next` messages. This port sends one result.
 - **Configuration.** The configuration is JSON, not YAML. `listen` and the expressions of `public_url` are not read.
 
 ## Tests
@@ -118,4 +144,4 @@ The tests are in `tests/gql_router_stream/`, with the subscription plan tests in
 | --- | --- | --- |
 | `hive-router/subscription-event`, ns | 2,975 | 3,388 |
 
-Streamed `@defer` has no benchmark, because Hive Router `1a29df9` has no `@defer` to compare with. The numbers come from one run of `tools/bench.mojo --check` for `gql_router` on one machine. They change from machine to machine. The [Benchmarks](Benchmarks) page tells how the project measures speed.
+Streamed `@defer` has no benchmark, because this port has its own design. The numbers are from the port of Hive Router `1a29df9`. The numbers come from one run of `tools/bench.mojo --check` for `gql_router` on one machine. They change from machine to machine. The [Benchmarks](Benchmarks) page tells how the project measures speed.

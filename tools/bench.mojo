@@ -368,7 +368,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "Hive Router 1a29df9 query planner (Rust)",
+            "Hive Router 0.6.2 query planner (Rust)",
             "bench/baselines/rust-router",
             "./build.sh",
             "./target/release/mojographql-bench-router-rust",
