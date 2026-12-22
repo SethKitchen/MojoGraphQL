@@ -271,4 +271,5 @@ go.work.sum
 # `coverage` pattern above is for other languages' reports; it must not hide
 # the tool. Only its build directory is generated.
 !/coverage/
+!/tests/coverage/
 /coverage/build/
