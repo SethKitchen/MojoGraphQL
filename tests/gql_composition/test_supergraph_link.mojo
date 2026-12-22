@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Port of Hive Federation Composition v0.27.0 `__tests__/supergraph/link.spec.ts`.
+"""Port of Hive Federation Composition v0.30.0 `__tests__/supergraph/link.spec.ts`.
 
 Each test is one upstream test, for the Guild implementation. Each check is
 the input of one `composeServices` call in it.

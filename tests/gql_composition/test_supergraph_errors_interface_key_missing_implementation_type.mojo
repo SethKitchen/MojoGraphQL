@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Port of Hive Federation Composition v0.27.0 `__tests__/supergraph/errors/INTERFACE_KEY_MISSING_IMPLEMENTATION_TYPE.spec.ts`.
+"""Port of Hive Federation Composition v0.30.0 `__tests__/supergraph/errors/INTERFACE_KEY_MISSING_IMPLEMENTATION_TYPE.spec.ts`.
 
 Each test is one upstream test, for the Guild implementation. Each check is
 the input of one `composeServices` call in it.
@@ -1895,8 +1895,7 @@ def _key_message(graph: String, missing: String) -> String:
 
 def test_unkeyed_and_absent_interface() raises:
     # Subgraph "b" has the interface without a key, and "d" has no
-    # interface. Subgraph "a" defines every implementer, so Hive names
-    # the empty type "".
+    # interface. Subgraph "a" defines every implementer.
     var head = String(
         "extend schema @link(url:"
         ' "https://specs.apollo.dev/federation/v2.3", import: ["@key"])\n\n'
@@ -1919,7 +1918,7 @@ def test_unkeyed_and_absent_interface() raises:
             ),
             sg("d", head + 'type Other @key(fields: "id") {\n  id: ID!\n}'),
         ],
-        [_key_message("a", '""'), _key_message("c", '"User"')],
+        [_key_message("c", '"User"')],
     )
 
 
@@ -1937,7 +1936,7 @@ def test_keyed_interface_without_implementers() raises:
                 ),
             ),
         ],
-        [_key_message("a", '""')],
+        [],
     )
 
 

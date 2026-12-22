@@ -6,7 +6,7 @@
 """A `@listSize` slicing argument must exist on every copy of the field.
 
 Port of `ListSizeSlicingArgumentsRule` of Hive Federation Composition
-v0.27.0
+v0.30.0
 `src/supergraph/validation/rules/list-size-slicing-arguments-rule.ts`.
 
 An argument that is missing from one subgraph is disregarded. When every

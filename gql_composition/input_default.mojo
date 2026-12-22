@@ -6,7 +6,7 @@
 """Input fields that share a name must share a default value.
 
 Port of `InputFieldDefaultMismatchRule` of Hive Federation Composition
-v0.27.0
+v0.30.0
 `src/supergraph/validation/rules/input-field-default-mismatch-rule.ts`.
 
 A subgraph that omits the default does not join a group. Two different

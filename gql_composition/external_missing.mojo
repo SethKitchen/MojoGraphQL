@@ -6,7 +6,7 @@
 """An `@external` field needs a definition in some subgraph.
 
 Port of `ExternalMissingOnBaseRule` of Hive Federation Composition
-v0.27.0
+v0.30.0
 `src/supergraph/validation/rules/external-missing-on-base-rule.ts`.
 
 A key field on an extension is allowed. In Federation 1, an

@@ -3,7 +3,7 @@
 // Noncommercial use is free; commercial use requires a paid license.
 // See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-// The Hive Federation Composition 0.27.0 baseline of `rover supergraph
+// The Hive Federation Composition 0.30.0 baseline of `rover supergraph
 // compose` for gql_seamstress. Rover composes with the Elastic licensed
 // `supergraph` plugin, which this project never runs, so the baseline is
 // the composition library that gql_seamstress ports: Hive `composeServices`.

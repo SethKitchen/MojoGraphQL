@@ -6,7 +6,7 @@
 """Tests for the join specification of a supergraph.
 
 Upstream has no separate test file. The definitions are those of Hive
-Federation Composition v0.27.0 `src/specifications/join.ts`. `v2.10` to
+Federation Composition v0.30.0 `src/specifications/join.ts`. `v2.10` to
 `v2.15` use the `v2.8` definitions.
 """
 

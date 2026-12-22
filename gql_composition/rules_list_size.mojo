@@ -5,7 +5,7 @@
 
 """The `@listSize` rule of a subgraph.
 
-Port of Hive Federation Composition v0.27.0
+Port of Hive Federation Composition v0.30.0
 `src/subgraph/validation/rules/elements/list-size.ts`.
 """
 

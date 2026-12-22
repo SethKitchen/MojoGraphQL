@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Port of Hive Federation Composition v0.27.0 `__tests__/supergraph/errors/INVALID_FIELD_SHARING.spec.ts`.
+"""Port of Hive Federation Composition v0.30.0 `__tests__/supergraph/errors/INVALID_FIELD_SHARING.spec.ts`.
 
 Each test is one upstream test, for the Guild implementation. Each check is
 the input of one `composeServices` call in it.
@@ -3496,7 +3496,7 @@ def test_v2_9_non_shareable_field_in_interfaceobject_and_interface_implementatio
 
 
 def test_hive_case_fs1() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -3535,7 +3535,7 @@ def test_hive_case_fs1() raises:
 
 
 def test_hive_case_fs2() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -3582,7 +3582,7 @@ def test_hive_case_fs2() raises:
 
 
 def test_hive_case_fs3() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -3624,8 +3624,8 @@ def test_hive_case_fs3() raises:
             (
                 '[INVALID_FIELD_SHARING] Non-shareable field "User.id" is'
                 " resolved from multiple subgraphs: it is resolved from"
-                ' subgraphs "a" and "c" and defined as non-shareable in'
-                ' subgraph "c"'
+                ' subgraphs "a", "c" and "b" (through @interfaceObject field'
+                ' "Node.id") and defined as non-shareable in subgraph "c"'
             ),
         ],
     )

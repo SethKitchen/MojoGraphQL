@@ -6,7 +6,7 @@
 """The federation rules of the authorization directives.
 
 Port of `elements/authenticated.ts`, `elements/policy.ts` and
-`elements/requires-scopes.ts` of Hive Federation Composition v0.27.0
+`elements/requires-scopes.ts` of Hive Federation Composition v0.30.0
 `src/subgraph/validation/rules/`. The three rules are one function here,
 with the directive as a parameter.
 """

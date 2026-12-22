@@ -5,7 +5,7 @@
 
 """Composed directive checks of the supergraph phase.
 
-The upstream file for these checks is Hive Federation Composition v0.27.0
+The upstream file for these checks is Hive Federation Composition v0.30.0
 `__tests__/subgraph/errors/DIRECTIVE_COMPOSITION_ERROR.spec.ts`. These
 tests add cases that the upstream file does not have: a feature link
 without a version, and one applied name that two subgraphs share. The
@@ -17,7 +17,7 @@ from std.testing import TestSuite
 
 
 def test_hive_case_d1_versionless() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -50,7 +50,7 @@ def test_hive_case_d1_versionless() raises:
 
 
 def test_hive_case_d3_alias3() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(

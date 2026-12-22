@@ -6,7 +6,7 @@
 """What the validation rules of one subgraph share.
 
 Port of `createSubgraphValidationContext` of Hive Federation Composition
-v0.27.0 `src/subgraph/validation/validation-context.ts`.
+v0.30.0 `src/subgraph/validation/validation-context.ts`.
 
 The context owns the subgraph's document, its state and its errors. It
 knows which federation directives and types the subgraph can use, under

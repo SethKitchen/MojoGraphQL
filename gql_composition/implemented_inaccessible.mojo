@@ -6,7 +6,7 @@
 """An object field that implements an interface field cannot be hidden.
 
 Port of `NoInaccessibleOnImplementedInterfaceFieldsRule` of Hive
-Federation Composition v0.27.0
+Federation Composition v0.30.0
 `src/supergraph/validation/rules/no-inaccessible-on-implemented-interface-fields-rule.ts`.
 
 The error is skipped when the object type is `@inaccessible`, or when

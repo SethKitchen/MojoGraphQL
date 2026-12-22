@@ -5,7 +5,7 @@
 
 """Tests for schema contracts.
 
-The expected SDL is what Hive Federation Composition v0.27.0
+The expected SDL is what Hive Federation Composition v0.30.0
 `composeSchemaContract` prints for the same subgraphs.
 """
 

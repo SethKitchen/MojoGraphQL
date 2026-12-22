@@ -6,7 +6,7 @@
 """A labeled `@override` cannot replace a field that uses `@requires`.
 
 Port of `OverrideLabelWithRequiresRule` of Hive Federation Composition
-v0.27.0
+v0.30.0
 `src/supergraph/validation/rules/override-label-with-requires.ts`.
 
 The label marks a progressive override. Hive allows that migration only

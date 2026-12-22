@@ -5,7 +5,7 @@
 
 """Tests for the tag filter and the unreachable-type pass of contracts.
 
-Modeled on Hive Federation Composition v0.27.0
+Modeled on Hive Federation Composition v0.30.0
 `__tests__/contracts/compose-schema-contract.spec.ts`,
 `__tests__/contracts/federation-tag-extraction.spec.ts`, and
 `__tests__/contracts/reachable-type-filter.spec.ts`. The expected SDL is

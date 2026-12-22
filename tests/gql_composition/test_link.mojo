@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Port of Hive Federation Composition v0.27.0 `src/specifications/link.spec.ts`.
+"""Port of Hive Federation Composition v0.30.0 `src/specifications/link.spec.ts`.
 
 The `parseLinkUrl` table is the upstream table. The other URLs check the
 URL parsing; their expected values come from upstream `parseLinkUrl` in

@@ -6,14 +6,14 @@
 """Validate subgraphs: the subgraph phase of composition.
 
 Port of `buildGraphList`, `validateSubgraph` and the subgraph phase of
-`validate` of Hive Federation Composition v0.27.0 `src/validate.ts`, of
+`validate` of Hive Federation Composition v0.30.0 `src/validate.ts`, of
 `moveSchemaAndDirectiveDefinitionsToTop` of `src/graphql/helpers.ts`, and of
 `constantCase` of the `constant-case` package (MIT), which upstream calls.
 
 `validate_subgraphs` returns the errors that upstream `composeServices`
 returns when a subgraph is invalid: first the `@link` errors of all
 subgraphs; when there are none, the errors of each subgraph in id order.
-When those are also empty, it runs the federation `v2.14` and `v2.15`
+When those are also empty, it runs the type kind and `v2.15`
 checks, then `InterfaceFieldNoImplementationRule`, `ExtensionWithBaseRule`, `FieldsOfTheSameTypeRule`,
 `InvalidFieldSharingRule`, `FieldArgumentsOfTheSameTypeRule` and
 `OverrideSourceHasOverrideRule`. `InterfaceFieldNoImplementationRule` reports before the extension errors
@@ -38,12 +38,11 @@ argument-type error.
 comparison that agrees with `localeCompare` for ids of `A`-`Z`, `0`-`9`
 and `_`, which are all the ids that `constantCase` makes. From federation
 `v2.15`, a custom specification cannot use the `https://specs.apollo.dev`
-domain. From `v2.14`, a Federation 1 `@key` on an interface conflicts with
-`@interfaceObject` on a type with the same name. From `v2.15`, an
-interface cannot implement an `@interfaceObject` type. The public Apollo
-GraphOS page "Federation versions" states those rules. Hive v0.27.0 does
-not know these versions. The sentences are from this port. A subgraph
-set below these versions gets the result of Hive v0.27.0.
+domain, and an interface cannot implement an `@interfaceObject` type. The
+public Apollo GraphOS page "Federation versions" states those rules. Hive
+v0.30.0 does not know `v2.15`. The sentences are from this port. A subgraph
+set below `v2.15` gets the result of Hive v0.30.0, except that this port
+supports `@cacheTag`: Hive v0.30.0 reports `UNSUPPORTED_FEATURE` for it.
 """
 
 from std.collections import Dict
@@ -55,10 +54,15 @@ from gql_composition.federation_spec import (
     detect_federation_version,
     strip_at,
 )
-from gql_composition.link import ImportKind, Link, parse_link_directive
+from gql_composition.link import (
+    ImportKind,
+    Link,
+    LinkImport,
+    parse_link_directive,
+)
 from gql_composition.later_versions import (
     GraphFacts,
-    check_version_2_14_and_2_15,
+    check_version_2_15,
 )
 from gql_composition.argument_default import check_argument_defaults
 from gql_composition.inaccessible_default import check_inaccessible_defaults
@@ -68,6 +72,9 @@ from gql_composition.external_argument import check_external_arguments
 from gql_composition.external_missing import check_external_missing
 from gql_composition.external_type import check_external_type_mismatch
 from gql_composition.interface_field import check_interface_fields
+from gql_composition.deprecated_implementation import (
+    check_deprecated_implementations,
+)
 from gql_composition.interface_key import check_interface_key
 from gql_composition.interface_object_usage import check_interface_object_usage
 from gql_composition.subgraph_name import check_subgraph_names
@@ -97,6 +104,7 @@ from gql_composition.field_arguments import check_field_arguments
 from gql_composition.field_types import check_field_types
 from gql_composition.field_sharing import check_field_sharing
 from gql_composition.state import SubgraphState, TypeKind
+from gql_composition.state_visitor import has_interface_object_directive
 from gql_composition.validate_subgraph import validate_subgraph
 from gql_composition.version import FederationVersion
 
@@ -363,10 +371,13 @@ struct _Core(Movable):
     """The links of a subgraph, or the errors of its `@link` directives."""
 
     var links: List[Link]
+    var namespaces: List[String]
+    """The `as` name or the feature name of each link, or empty."""
     var errors: List[CompositionError]
 
     def __init__(out self):
         self.links = List[Link]()
+        self.namespaces = List[String]()
         self.errors = List[CompositionError]()
 
 
@@ -403,6 +414,10 @@ def _extract_links(
                 except error:
                     _link_error(core, "Error: " + String(error), ErrorCode.NONE)
             directive = document.next_sibling(directive)
+    if len(core.errors) == 0:
+        _check_name_conflicts(core)
+    if len(core.errors) == 0:
+        _check_connectors(core)
     _check_custom_domains(core)
     return core^
 
@@ -424,7 +439,9 @@ def _check_link(
     if link.identity in identities and link.identity not in reported:
         _link_error(
             core,
-            "Duplicate inclusion of feature " + link.identity,
+            'Cannot link feature "'
+            + link.identity
+            + '" since it has already been linked in the schema.',
             ErrorCode.INVALID_LINK_DIRECTIVE_USAGE,
         )
         reported[link.identity] = True
@@ -498,7 +515,221 @@ def _check_link(
                     ErrorCode.UNKNOWN_LINK_VERSION,
                 )
                 return
+    if link.alias:
+        core.namespaces.append(link.alias.value())
+    else:
+        core.namespaces.append(link.name.value() if link.name else String(""))
     core.links.append(link^)
+
+
+def _local(item: LinkImport) -> String:
+    """Return the name of an import in the subgraph."""
+    return item.alias.value() if item.alias else item.name
+
+
+def _printed_import(item: LinkImport) -> String:
+    """Return an import as upstream `printImport`."""
+    if item.alias:
+        return '"' + item.name + '" as "' + item.alias.value() + '"'
+    return '"' + item.name + '"'
+
+
+def _imports_name(link: Link, name: String) -> Bool:
+    """Return True when a link imports an element under a local name."""
+    for ref item in link.imports:
+        if _local(item) == name:
+            return True
+    return False
+
+
+def _check_provided_specs(
+    mut core: _Core, features: List[Link], namespaces: List[String]
+):
+    """Report `@tag` or `@inaccessible` that comes from the federation link
+    and from its own specification, as the first part of upstream
+    `findLinkNameConflict`."""
+    var federation = -1
+    for index in range(len(features)):
+        if features[index].is_federation():
+            federation = index
+    if federation == -1:
+        return
+    # The federation link is one of the features.
+    var index = 0
+    while index < len(features):
+        ref link = features[index]
+        index += 1
+        var name: String
+        if link.identity == "https://specs.apollo.dev/tag":
+            name = "@tag"
+        elif link.identity == "https://specs.apollo.dev/inaccessible":
+            name = "@inaccessible"
+        else:
+            continue
+        if not _imports_name(features[federation], name):
+            continue
+        if "@" + namespaces[index - 1] != name and not _imports_name(
+            link, name
+        ):
+            continue
+        _link_error(
+            core,
+            'Please import "'
+            + name
+            + '" from the feature "https://specs.apollo.dev/federation"'
+            + ' instead of using "'
+            + link.identity
+            + '" to avoid potential unexpected behavior in the future.',
+            ErrorCode.INVALID_LINK_DIRECTIVE_USAGE,
+        )
+        return
+
+
+def _check_import_conflict(
+    mut core: _Core,
+    features: List[Link],
+    namespaces: List[String],
+    at: Int,
+    item: LinkImport,
+) -> Bool:
+    """Report one import whose local name is not unique, and return whether
+    it is not."""
+    var name = _local(item)
+    var bare = strip_at(name)
+    # `features` holds the link of the import.
+    var index = 0
+    while index < len(features):
+        ref namespace = namespaces[index]
+        ref other = features[index]
+        index += 1
+        if index - 1 == at or namespace.byte_length() == 0:
+            continue
+        if name != "@" + namespace and not bare.startswith(namespace + "__"):
+            continue
+        _link_error(
+            core,
+            "Cannot import "
+            + _printed_import(item)
+            + ' from feature "'
+            + features[at].identity
+            + '" since it can be confused with a namespaced name from another'
+            ' linked feature "'
+            + other.identity
+            + '". Please rename the import or feature to avoid conflicts via'
+            ' "as".',
+            ErrorCode.INVALID_LINK_DIRECTIVE_USAGE,
+        )
+        return True
+    for previous in range(at):
+        if not _imports_name(features[previous], name):
+            continue
+        _link_error(
+            core,
+            "Cannot import "
+            + _printed_import(item)
+            + ' from feature "'
+            + features[at].identity
+            + '" since it was previously imported from feature "'
+            + features[previous].identity
+            + '". Please rename the import to avoid conflicts via "as".',
+            ErrorCode.INVALID_LINK_DIRECTIVE_USAGE,
+        )
+        return True
+    return False
+
+
+def _check_name_conflicts(mut core: _Core):
+    """Report the first name that two linked features give, as upstream
+    `findLinkNameConflict`.
+
+    Args:
+        core: The links of one subgraph, without errors. Receives the
+            error.
+    """
+    var features = List[Link]()
+    var namespaces = List[String]()
+    # The link specification comes first, also when the subgraph does not
+    # link it.
+    features.append(
+        Link(
+            String("link"),
+            None,
+            "https://specs.apollo.dev/link",
+            List[LinkImport](),
+            None,
+        )
+    )
+    namespaces.append(String("link"))
+    for index in range(len(core.links)):
+        ref link = core.links[index]
+        if link.identity == "https://specs.apollo.dev/link":
+            features[0] = link.copy()
+            namespaces[0] = core.namespaces[index]
+            continue
+        features.append(link.copy())
+        namespaces.append(core.namespaces[index])
+    _check_provided_specs(core, features, namespaces)
+    if len(core.errors) > 0:
+        return
+    # The link specification is always a feature.
+    var at = 0
+    while at < len(features):
+        ref namespace = namespaces[at]
+        for previous in range(at):
+            if (
+                namespace.byte_length() == 0
+                or namespaces[previous] != namespace
+            ):
+                continue
+            _link_error(
+                core,
+                "Cannot link feature "
+                + features[at].identity
+                + ' as "'
+                + namespace
+                + '" since another feature "'
+                + features[previous].identity
+                + '" already uses that alias. Please rename the feature to'
+                ' avoid conflicts via "as".',
+                ErrorCode.INVALID_LINK_DIRECTIVE_USAGE,
+            )
+            return
+        for ref item in features[at].imports:
+            if _check_import_conflict(core, features, namespaces, at, item):
+                return
+        at += 1
+
+
+def _check_connectors(mut core: _Core):
+    """Report the Apollo Connectors specification, as upstream
+    `unsupportedConnectorsError`.
+
+    Args:
+        core: The links of one subgraph, without errors. Receives the
+            error.
+    """
+    var federation = 0
+    var connect = -1
+    for index in range(len(core.links)):
+        ref link = core.links[index]
+        if link.is_federation():
+            federation = FederationVersion(
+                UInt8(FederationVersion.from_text(link.version.value()))
+            ).number()
+        elif link.identity == "https://specs.apollo.dev/connect":
+            connect = index
+    if federation < 210 or connect == -1:
+        return
+    # A link on the Apollo domain has a version.
+    _link_error(
+        core,
+        "Apollo Connectors ("
+        + core.links[connect].identity
+        + "/"
+        + core.links[connect].version.value()
+        + ") are not yet supported.",
+        ErrorCode.UNSUPPORTED_FEATURE,
+    )
 
 
 def _is_apollo_feature(name: String) -> Bool:
@@ -537,7 +768,7 @@ def _check_custom_domains(mut core: _Core):
     Federation `v2.15` refuses a custom specification on
     `https://specs.apollo.dev`. The public Apollo GraphOS page "Federation
     versions" states the rule. The check runs only when the federation
-    link of the subgraph is `v2.15` or higher. Hive v0.27.0 does not
+    link of the subgraph is `v2.15` or higher. Hive v0.30.0 does not
     have the check.
 
     Args:
@@ -662,6 +893,11 @@ def create_state(
             or kind == Kind.INPUT_OBJECT_TYPE_EXTENSION
         ):
             state.input_object_names[type_name] = True
+        elif (
+            kind == Kind.OBJECT_TYPE_DEFINITION
+            or kind == Kind.OBJECT_TYPE_EXTENSION
+        ) and has_interface_object_directive(document, definition):
+            state.interface_object_names[type_name] = True
     return state^
 
 
@@ -816,7 +1052,7 @@ def _supergraph_rules(
             The subgraph phase rejects such a selection first.
     """
     var errors = List[CompositionError]()
-    errors.extend(check_version_2_14_and_2_15(facts))
+    errors.extend(check_version_2_15(facts))
     var extension_where = List[String]()
     var type_where = List[String]()
     var share_where = List[String]()
@@ -861,6 +1097,10 @@ def _supergraph_rules(
     )
     var subtype_found = List[String]()
     var subtype_errors = check_interface_subtype(facts, subtype_found)
+    var deprecated_found = List[String]()
+    var deprecated_errors = check_deprecated_implementations(
+        facts, deprecated_found
+    )
     var slicing_found = List[String]()
     var slicing_errors = check_list_size_slicing(facts, slicing_found)
     var contextual_found = List[String]()
@@ -961,6 +1201,8 @@ def _supergraph_rules(
             implemented_found,
             subtype_errors,
             subtype_found,
+            deprecated_errors,
+            deprecated_found,
             slicing_errors,
             slicing_found,
             contextual_errors,
@@ -1105,6 +1347,8 @@ def _interleave_fields(
     implemented_found: List[String],
     subtype_errors: List[CompositionError],
     subtype_found: List[String],
+    deprecated_errors: List[CompositionError],
+    deprecated_found: List[String],
     slicing_errors: List[CompositionError],
     slicing_found: List[String],
     contextual_errors: List[CompositionError],
@@ -1159,8 +1403,8 @@ def _interleave_fields(
         referenced_arg_found: `Type.field` for each argument reference
             error.
         interface_errors: The missing interface-field errors.
-        interface_found: The object type name for each missing
-            interface field.
+        interface_found: The object or interface type name for each
+            missing interface field.
         key_errors: The interface `@key` implementation errors.
         key_found: The interface name for each `@key` implementation
             error.
@@ -1181,6 +1425,9 @@ def _interleave_fields(
             error.
         subtype_errors: The interface subtype errors.
         subtype_found: `Type.field` for each interface subtype error.
+        deprecated_errors: The deprecated-implementation errors.
+        deprecated_found: `Type.field` for each deprecated-implementation
+            error.
         slicing_errors: The disregarded `@listSize` slicing-argument errors.
         slicing_found: `Type.field` for each slicing-argument error.
         contextual_errors: The contextual-argument errors.
@@ -1220,6 +1467,7 @@ def _interleave_fields(
     var required_hidden_arg_used = _flags(len(required_hidden_arg_errors))
     var implemented_used = _flags(len(implemented_errors))
     var subtype_used = _flags(len(subtype_errors))
+    var deprecated_used = _flags(len(deprecated_errors))
     var slicing_used = _flags(len(slicing_errors))
     var contextual_used = _flags(len(contextual_errors))
     for name_index in range(len(objects)):
@@ -1252,6 +1500,13 @@ def _interleave_fields(
             )
             _take(out, share_errors, share_where, share_used, coordinate)
             _take(out, subtype_errors, subtype_found, subtype_used, coordinate)
+            _take(
+                out,
+                deprecated_errors,
+                deprecated_found,
+                deprecated_used,
+                coordinate,
+            )
             _take(
                 out,
                 implemented_errors,
@@ -1366,6 +1621,13 @@ def _interleave_fields(
             _take(out, share_errors, share_where, share_used, coordinate)
     for name_index in range(len(interfaces)):
         var interface_name = String(interfaces[name_index])
+        _take(
+            out,
+            interface_errors,
+            interface_found,
+            interface_used,
+            interface_name,
+        )
         _take(out, only_errors, only_found, only_used, interface_name)
         _take(
             out,
@@ -1387,6 +1649,13 @@ def _interleave_fields(
             field_index += 1
             _take(out, type_errors, type_where, type_used, coordinate)
             _take(out, share_errors, share_where, share_used, coordinate)
+            _take(
+                out,
+                deprecated_errors,
+                deprecated_found,
+                deprecated_used,
+                coordinate,
+            )
             _take(out, slicing_errors, slicing_found, slicing_used, coordinate)
     _take_rest(out, extension_errors, extension_used)
     _take_rest(out, type_errors, type_used)
@@ -1415,6 +1684,7 @@ def _interleave_fields(
     _take_rest(out, contextual_errors, contextual_used)
     _take_rest(out, implemented_errors, implemented_used)
     _take_rest(out, subtype_errors, subtype_used)
+    _take_rest(out, deprecated_errors, deprecated_used)
     _take_rest(out, slicing_errors, slicing_used)
     return out^
 

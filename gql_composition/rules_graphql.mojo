@@ -5,7 +5,7 @@
 
 """The GraphQL rules that run over the full subgraph document.
 
-Port of these rules of Hive Federation Composition v0.27.0
+Port of these rules of Hive Federation Composition v0.30.0
 `src/subgraph/validation/rules/`: `only-interface-implementation-rule.ts`,
 `lone-schema-definition-rule.ts`, `unique-operation-types-rule.ts`,
 `unique-type-names-rule.ts`, `unique-enum-value-names-rule.ts`,
@@ -25,7 +25,7 @@ subgraph.
 
 **Differences from upstream.** The rules are one struct. The specified
 directives are those of graphql-js 16.14.2, the version that upstream
-v0.27.0 runs with in the benchmark baseline.
+v0.30.0 runs with in the benchmark baseline.
 """
 
 from std.collections import Dict

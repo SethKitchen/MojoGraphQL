@@ -6,7 +6,7 @@
 """The error codes of composition.
 
 They are the `extensions.code` strings of Hive Federation Composition
-v0.27.0.
+v0.30.0.
 
 Upstream puts a code string into the `extensions` of each `GraphQLError`.
 This port keeps the code as an `ErrorCode` value; `text()` gives the

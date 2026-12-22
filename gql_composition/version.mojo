@@ -6,24 +6,25 @@
 """The versions of the Apollo Federation specification.
 
 Port of the `FederationVersion` type and `isFederationVersion` of Hive
-Federation Composition v0.27.0 `src/specifications/federation.ts`, and of
+Federation Composition v0.30.0 `src/specifications/federation.ts`, and of
 `src/utils/version.ts`.
 
 The versions are one table, `VERSION_NAMES`. The source of each version:
 
-- `v1.0` and `v2.0` to `v2.9`: Hive Federation Composition v0.27.0.
-- `v2.10` to `v2.15`: the public Apollo GraphOS page "Federation versions"
+- `v1.0` and `v2.0` to `v2.14`: Hive Federation Composition v0.30.0.
+- `v2.15`: the public Apollo GraphOS page "Federation versions"
   (apollographql.com/docs/graphos/schema-design/federated-schemas/reference/versions).
-  `v2.10`, `v2.11` and `v2.13` to `v2.15` add no directives or types;
-  `v2.12` adds `@cacheTag`.
 
-**Differences from upstream.** Upstream compares versions with
-`parseFloat`, which puts `v2.10` below `v2.9`. This port keeps a version as
-`major * 100 + minor`: `v2.3` is 203 and `v2.10` is 210.
+`v2.10`, `v2.11` and `v2.13` to `v2.15` add no directives or types. `v2.12`
+adds `@cacheTag`.
+
+This port keeps a version as `major * 100 + minor`: `v2.3` is 203 and
+`v2.10` is 210.
+
+**Differences from upstream.** Upstream v0.30.0 does not know `v2.15`.
 `satisfies_version_range` reads a bound such as `>= v2.9`. It compares only
 the versions in `VERSION_NAMES`, and returns False for other text. Upstream
-types both arguments as federation versions. Upstream v0.27.0
-does not know `v2.10` to `v2.15`.
+types both arguments as federation versions.
 """
 
 comptime VERSION_COUNT = 17

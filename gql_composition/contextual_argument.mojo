@@ -5,7 +5,7 @@
 
 """A `@fromContext` argument must not be required in another subgraph.
 
-Port of `ContextualArgumentRule` of Hive Federation Composition v0.27.0
+Port of `ContextualArgumentRule` of Hive Federation Composition v0.30.0
 `src/supergraph/validation/rules/contextual-argument-rule.ts`.
 
 The argument is required in a subgraph when that subgraph omits

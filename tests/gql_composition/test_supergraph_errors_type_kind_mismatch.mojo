@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Port of Hive Federation Composition v0.27.0 `__tests__/supergraph/errors/TYPE_KIND_MISMATCH.spec.ts`.
+"""Port of Hive Federation Composition v0.30.0 `__tests__/supergraph/errors/TYPE_KIND_MISMATCH.spec.ts`.
 
 Each test is one upstream test, for the Guild implementation. Each check is
 the input of one `composeServices` call in it.
@@ -510,7 +510,9 @@ def test_an_interface_object_is_not_a_kind_mismatch() raises:
         [
             (
                 '[INTERFACE_OBJECT_USAGE_ERROR] Type "User" is declared with'
-                " @interfaceObject in all the subgraphs in which is is defined"
+                " @interfaceObject in all the subgraphs in which it is defined"
+                ' (it is defined in subgraph "users" but should be defined as'
+                " an interface in at least one subgraph)"
             ),
         ],
     )

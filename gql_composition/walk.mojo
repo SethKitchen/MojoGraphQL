@@ -6,7 +6,7 @@
 """A depth-first walk of definitions, and the type definition that the walk
 is in.
 
-Port of `TypeNodeInfo` of Hive Federation Composition v0.27.0
+Port of `TypeNodeInfo` of Hive Federation Composition v0.30.0
 `src/graphql/type-node-info.ts`. The walk is the graphql-js `visit` order:
 each node is entered, then its children, then it is left.
 

@@ -5,7 +5,7 @@
 
 """The directives and types of each federation version.
 
-Port of Hive Federation Composition v0.27.0 `src/specifications/federation.ts`
+Port of Hive Federation Composition v0.30.0 `src/specifications/federation.ts`
 (`createSpecSchema`, `createTypeDefinitions`, `detectFederationVersion`),
 `src/specifications/tag.ts`, `src/specifications/inaccessible.ts` and the
 `sdl` of `src/specifications/link.ts`.

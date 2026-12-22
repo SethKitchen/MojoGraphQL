@@ -6,7 +6,7 @@
 """Tests for the `@link` checks of `gql_composition.link` and `gql_composition.validate`.
 
 Upstream has no test file for these cases. The expected errors are those of
-the subgraph phase of Hive Federation Composition v0.27.0 `validate` in
+the subgraph phase of Hive Federation Composition v0.30.0 `validate` in
 Node.js on the same subgraphs.
 """
 
@@ -998,8 +998,9 @@ def test_duplicate_identity() raises:
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [a] Duplicate inclusion of"
-                " feature https://example.com/thing"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [a] Cannot link feature"
+                ' "https://example.com/thing" since it has already been linked'
+                " in the schema."
             ),
         ],
     )
@@ -1261,8 +1262,9 @@ def test_apollo_link_versions() raises:
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [a] Duplicate inclusion of"
-                " feature https://specs.apollo.dev/link"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [a] Cannot link feature"
+                ' "https://specs.apollo.dev/link" since it has already been'
+                " linked in the schema."
             ),
             (
                 "[UNKNOWN_LINK_VERSION] [a] Schema uses unknown version v2.0 of"
@@ -1367,8 +1369,9 @@ def test_two_schema_extensions() raises:
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [a] Duplicate inclusion of"
-                " feature https://specs.apollo.dev/federation"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [a] Cannot link feature"
+                ' "https://specs.apollo.dev/federation" since it has already'
+                " been linked in the schema."
             ),
         ],
     )

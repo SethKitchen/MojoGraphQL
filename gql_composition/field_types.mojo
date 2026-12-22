@@ -5,7 +5,7 @@
 
 """Field types must agree across subgraphs.
 
-Port of `FieldsOfTheSameTypeRule` of Hive Federation Composition v0.27.0
+Port of `FieldsOfTheSameTypeRule` of Hive Federation Composition v0.30.0
 `src/supergraph/validation/rules/fields-of-the-same-type-rule.ts`, and of
 the output-type choice in `src/supergraph/composition/object-type.ts` and
 `input-object-type.ts`.

@@ -6,7 +6,7 @@
 """Field and directive arguments must agree across subgraphs.
 
 Port of `FieldArgumentsOfTheSameTypeRule` of Hive Federation Composition
-v0.27.0 `src/supergraph/validation/rules/field-arguments-of-the-same-type-rule.ts`.
+v0.30.0 `src/supergraph/validation/rules/field-arguments-of-the-same-type-rule.ts`.
 
 A non-null argument is compatible with the same nullable type. A
 directive argument is checked only when the directive can apply to an

@@ -6,7 +6,7 @@
 """A public default must not use an `@inaccessible` enum value.
 
 Port of `DefaultValueUsesInaccessibleRule` of Hive Federation
-Composition v0.27.0
+Composition v0.30.0
 `src/supergraph/validation/rules/default-value-uses-inaccessible-rule.ts`.
 
 The check skips a field or argument that is itself `@inaccessible`.
