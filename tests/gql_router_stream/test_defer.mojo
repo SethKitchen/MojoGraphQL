@@ -374,6 +374,36 @@ def test_a_field_with_a_selection_keeps_what_is_new() raises:
         + '"o":{"y":2,"z":3},"l":[{},{"y":3},null]}}],'
         + '"completed":[{"id":"0"}]}',
     )
+    # A new field two levels down, and empty values that were sent.
+    var deep = _response(
+        (
+            "{ a { o { p { x } } e { x } w { x } ... @defer {"
+            " o { p { y } } e { x } w { x } } } }"
+        ),
+        '{"data":{"a":{"o":{"p":{"x":1}},"e":{},"w":[]}}}',
+        '{"data":{"a":{"o":{"p":{"x":1,"y":2}},"e":{},"w":[]}}}',
+    )
+    deep.write_initial(PossibleTypes())
+    assert_equal(
+        _next(deep),
+        '{"hasNext":false,"incremental":[{"id":"0","data":{'
+        + '"o":{"p":{"y":2}}}}],"completed":[{"id":"0"}]}',
+    )
+
+
+def test_a_deferred_typename_is_sent() raises:
+    # The initial payload does not have the added `__typename`.
+    var response = _response(
+        "{ a { b ... @defer { __typename c } } }",
+        '{"data":{"a":{"b":1,"__typename":"T"}}}',
+        '{"data":{"a":{"b":1,"__typename":"T","c":2}}}',
+    )
+    response.write_initial(PossibleTypes())
+    assert_equal(
+        _next(response),
+        '{"hasNext":false,"incremental":[{"id":"0","data":{"__typename":"T",'
+        + '"c":2}}],"completed":[{"id":"0"}]}',
+    )
 
 
 def test_a_mutation_sends_the_primary_selection_first() raises:
@@ -408,16 +438,17 @@ def test_a_mutation_sends_the_primary_selection_first() raises:
 def test_the_primary_selection_of_a_response() raises:
     var response = _response(
         "{ a { b ... @defer { c } } }",
-        '{"data":{"a":[{"b":1,"c":2},null],"j":{"k":[1]},"d":3},"errors":[]}',
+        '{"data":{"a":[{"b":1,"c":2},null],"j":{"k":[1]},"d":3,"e":[]},'
+        + '"errors":[]}',
         '{"data":{"a":[{"b":1,"c":2},null]}}',
     )
     response.primary_query = (
-        "{ a { ... { b } __typename ...F } j } fragment F on T { ...F }"
+        "{ a { ... { b } __typename ...F } j e { x } } fragment F on T { ...F }"
     )
     response.write_initial(PossibleTypes())
     assert_equal(
         _text(response.initial),
-        '{"data":{"a":[{"b":1},null],"j":{"k":[1]}},"errors":[],'
+        '{"data":{"a":[{"b":1},null],"j":{"k":[1]},"e":[]},"errors":[],'
         + '"pending":[{"id":"0","path":["a",0]}],"hasNext":true}',
     )
 
@@ -466,6 +497,10 @@ def test_payloads_without_data() raises:
     )
     assert_true(response.done)
     assert_equal(_next(response), "DONE")
+    # A response with no member at all.
+    var bare = _response("{ a { ... @defer { x } } }", "{}", "{}")
+    bare.write_initial(PossibleTypes())
+    assert_equal(_text(bare.initial), "{}")
     var broken = _response("{ a { ... @defer { x } } }", "{", "{}")
     with assert_raises():
         broken.write_initial(PossibleTypes())
@@ -604,6 +639,22 @@ def test_a_parse_error_is_a_client_error() raises:
     except error:
         body = error.body()
     assert_true("GRAPHQL_PARSE_FAILED" in body)
+
+
+def test_a_document_that_does_not_parse_after_its_plan() raises:
+    # The caller gives the document and its prepared request.
+    var router = _router(List[String]())
+    var full = router.prepare_coerced(
+        "{ topProducts { upc } }", None, CoerceVariablesPayload(), False
+    )
+    var body = String()
+    try:
+        _ = DeferredResponse.of_prepared(
+            router, "{ a @defer {", None, full^, True
+        )
+    except error:
+        body = error.body()
+    assert_true("QUERY_PLAN_BUILD_FAILED" in body, body)
 
 
 def test_a_failed_full_document_completes_with_errors() raises:

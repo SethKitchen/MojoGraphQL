@@ -315,6 +315,25 @@ def test_a_deferred_response_whose_client_goes_away_unpins() raises:
     assert_equal(handler.hub[].router.pins[slot], 0)
 
 
+def test_a_deferred_response_without_an_object_is_one_payload() raises:
+    # No object is at the path of a fragment, so nothing is pending.
+    var handler = RouterStreamHandler(_hub("http://x"))
+    var answer = StreamAnswer[CannedTransport](200, "multipart/mixed", [])
+    var deferred = DeferredResponse()
+    deferred.first = List[UInt8]('{"data":{"topProducts":null}}'.as_bytes())
+    deferred.done = False
+    answer.deferred = deferred^
+    handler.hold(0, answer^)
+    var out = List[UInt8]()
+    assert_true(handler.poll_body(0, out) == BodyPoll.DONE)
+    var text = String(unsafe_from_utf8=Span(out))
+    assert_true('{"data":{"topProducts":null}}' in text, text)
+    assert_false("pending" in text, text)
+    # The response has ended, so a close has nothing to release.
+    handler.body_closed(0)
+    assert_false(handler.held[0])
+
+
 def _operation(
     mut executor: RouterWsExecutor[CannedTransport], payload: String
 ) raises -> String:
