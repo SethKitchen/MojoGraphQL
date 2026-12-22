@@ -654,7 +654,8 @@ struct OverlapState(Movable):
         self._map_pairs[key] = count_arguments and exclusive
         var first = Int(self.maps[map1].group_start)
         var end = first + count1
-        for group1 in range(first, end):
+        # The first map has a group, so this loop runs.
+        for group1 in range(first, end):  # pragma: no branch
             var name = Int(self.groups[group1].name)
             var group2 = self._group_in(document, map2, name)
             if group2 < 0:

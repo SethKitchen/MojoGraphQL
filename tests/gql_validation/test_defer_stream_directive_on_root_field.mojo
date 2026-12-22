@@ -441,5 +441,18 @@ def test_operations_share_a_fragment() raises:
     )
 
 
+def test_fragment_that_no_mutation_spreads() raises:
+    # Beyond upstream: only the fragments that the operation spreads are
+    # marked as walked.
+    _expect_valid(
+        """
+      query { ...first }
+      mutation { ...second }
+      fragment first on QueryRoot { message { body } }
+      fragment second on MutationRoot { mutationField { body } }
+    """
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

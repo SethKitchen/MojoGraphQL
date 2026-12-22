@@ -1209,5 +1209,77 @@ def test_a_child_whose_fields_are_in_another_group() raises:
     )
 
 
+def test_a_fragment_twice_in_one_deferred_fragment() raises:
+    """A second spread in the same deferred fragment adds nothing."""
+    expect(
+        build_schema(_SHARED_SDL),
+        "{ t { ... @defer { ...F ...F } } } fragment F on T { id }",
+        '{"t":{"id":1}}',
+        [
+            '{"data":{"t":{}},"pending":[{"id":"0","path":["t"]}],"hasNext":true}',
+            '{"hasNext":false,"incremental":[{"id":"0","data":{"id":"1"}}],"completed":[{"id":"0"}]}',
+        ],
+    )
+
+
+def test_a_child_of_a_failed_group_is_dropped() raises:
+    """A task that two groups share releases no child of the group that failed.
+    """
+    expect(
+        build_schema(_SHARED_SDL),
+        (
+            '{ t { ... @defer(label: "a") { n o { ... @defer(label: "c") { s }'
+            ' } } ... @defer(label: "b") { o { id } } } }'
+        ),
+        '{"t":{"n":null,"o":{"id":2,"s":"s"}}}',
+        [
+            '{"data":{"t":{}},"pending":[{"id":"0","path":["t"],"label":"a"},{"id":"1","path":["t"],"label":"b"}],"hasNext":true}',
+            (
+                '{"hasNext":false,"incremental":[{"id":"1","data":{"o":{}}},{"id":"1","data":{"id":"2"},"subPath":["o"]}],"completed":[{"id":"0","errors":[{"message":"Cannot'
+                " return null for non-nullable field"
+                ' T.n.","locations":[{"line":1,"column":32}],"path":["t","n"]}]},{"id":"1"}]}'
+            ),
+        ],
+    )
+
+
+def test_a_task_of_a_failed_group_is_dropped() raises:
+    """The result of a task is dropped when its only group failed before it."""
+    expect(
+        build_schema(_SHARED_SDL),
+        (
+            '{ t { ... @defer(label: "a") { o { id } n } ... @defer(label: "b")'
+            " { o { s } } } }"
+        ),
+        '{"t":{"n":null,"o":{"id":2,"s":"s"}}}',
+        [
+            '{"data":{"t":{}},"pending":[{"id":"0","path":["t"],"label":"a"},{"id":"1","path":["t"],"label":"b"}],"hasNext":true}',
+            (
+                '{"hasNext":false,"incremental":[{"id":"1","data":{"o":{}}},{"id":"1","data":{"s":"s"},"subPath":["o"]}],"completed":[{"id":"0","errors":[{"message":"Cannot'
+                " return null for non-nullable field"
+                ' T.n.","locations":[{"line":1,"column":41}],"path":["t","n"]}]},{"id":"1"}]}'
+            ),
+        ],
+    )
+
+
+def test_a_child_group_that_has_its_result_completes_at_once() raises:
+    """A child group completes when it starts, if another group executed its task.
+    """
+    expect(
+        build_schema(_SHARED_SDL),
+        (
+            '{ t { ... @defer(label: "a") { s o { id } } ... @defer(label: "b")'
+            ' { ... @defer(label: "c") { s } id } ... @defer(label: "d") { o {'
+            " s } } } }"
+        ),
+        '{"t":{"id":1,"s":"s","o":{"id":2,"s":"t"}}}',
+        [
+            '{"data":{"t":{}},"pending":[{"id":"0","path":["t"],"label":"a"},{"id":"1","path":["t"],"label":"b"},{"id":"2","path":["t"],"label":"d"}],"hasNext":true}',
+            '{"hasNext":false,"pending":[{"id":"3","path":["t"],"label":"c"}],"incremental":[{"id":"1","data":{"id":"1"}},{"id":"3","data":{"s":"s"}},{"id":"0","data":{"o":{}}},{"id":"0","data":{"id":"2"},"subPath":["o"]},{"id":"2","data":{"s":"t"},"subPath":["o"]}],"completed":[{"id":"1"},{"id":"3"},{"id":"0"},{"id":"2"}]}',
+        ],
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
