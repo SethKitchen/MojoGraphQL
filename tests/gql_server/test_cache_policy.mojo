@@ -277,6 +277,13 @@ def test_validate_directive_definition() raises:
             " rather than exactly `PUBLIC` and `PRIVATE`"
         ),
     )
+    assert_equal(
+        _problem(D + "(scope: T!) on OBJECT enum T"),
+        (
+            "its `scope` argument's enum `T` has values ``"
+            " rather than exactly `PUBLIC` and `PRIVATE`"
+        ),
+    )
     check_directive_definition(
         build_schema(
             CACHE_CONTROL_DIRECTIVE_DEFINITION + " type Query { a: Int }"

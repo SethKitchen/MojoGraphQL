@@ -14,6 +14,9 @@ object, which a Mojo `Error` does not have.
 """
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from gql_execution.execute import Resolvers
+from gql_execution.value import Values
+from gql_schema.build import build_schema
 from gql_language.error import GraphQLError, PathSegment
 from gql_language.source import SourceLocation
 from gql_server.error_normalize import (
@@ -36,6 +39,10 @@ from gql_server.errors import (
     validation_error,
 )
 from gql_server.http_types import HTTPGraphQLHead
+from gql_server.plugin import NoPlugin
+from gql_server.request_pipeline import _record_errors
+from gql_server.server import ApolloServer, ApolloServerOptions
+from gql_server.types import GraphQLRequest, GraphQLRequestContext
 
 
 def _with_extensions(extensions: String) raises -> ServerError:
@@ -258,6 +265,30 @@ def test_codes() raises:
     assert_true(ApolloServerValidationErrorCode(1).is_valid())
     assert_false(ApolloServerValidationErrorCode(2).is_valid())
     assert_equal(ApolloServerValidationErrorCode(2).text(), "<invalid>")
+
+
+def test_coercion_errors_get_a_code() raises:
+    # Upstream `execute` in `requestPipeline.ts`: an error before the
+    # execution is a user input error, unless it has a code already.
+    var server = ApolloServer(
+        build_schema("type Query { a: Int }"),
+        Resolvers(),
+        ApolloServerOptions(),
+        NoPlugin(),
+    )
+    var ctx = GraphQLRequestContext(
+        GraphQLRequest(String("{ a }")), HTTPGraphQLHead(), Values(), 0, False
+    )
+    var plugin = NoPlugin()
+    var own = GraphQLError("own")
+    own.extensions = '{"code":"OWN"}'
+    _record_errors(
+        server.internals, plugin, ctx, [own^, GraphQLError("other")], False
+    )
+    assert_true(
+        not has_code(ctx.errors[0], ApolloServerErrorCode.BAD_USER_INPUT)
+    )
+    assert_true(has_code(ctx.errors[1], ApolloServerErrorCode.BAD_USER_INPUT))
 
 
 def main() raises:

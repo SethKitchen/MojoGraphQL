@@ -454,5 +454,17 @@ def test_fragment_that_no_mutation_spreads() raises:
     )
 
 
+def test_fragments_in_another_order() raises:
+    # The second operation spreads only the second fragment.
+    _expect_valid(
+        """
+      mutation A { ...first ...second }
+      mutation B { ...second }
+      fragment first on MutationRoot { mutationField { body } }
+      fragment second on MutationRoot { mutationField { sender } }
+    """
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

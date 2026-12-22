@@ -64,6 +64,11 @@ def _now_ms() -> Int:
     return Int(perf_counter_ns() // 1_000_000)
 
 
+def _is_success(status: Int) -> Bool:
+    """Whether a callback POST has a 2xx answer; 0 is no answer."""
+    return status >= 200 and status < 300
+
+
 @fieldwise_init
 struct SubscriptionCallbackOptions(Copyable, ImplicitlyCopyable, Movable):
     """The options of `SubscriptionCallbackPlugin`: upstream
@@ -167,12 +172,9 @@ struct SubscriptionCallbackPlugin(ServerPlugin):
 
     def _post_callback(mut self, var url: String, var body: String) -> Int:
         """POST a callback payload with retries; return the status or 0."""
-        var attempts = 0
-        var limit = self.options.max_retries + 1
-        if limit < 1:
-            limit = 1
-        while attempts < limit:
-            attempts += 1
+        var retries = self.options.max_retries
+        while True:
+            var code: Int
             try:
                 var endpoint = self.client.endpoint(url)
                 var target = endpoint.target.copy()
@@ -184,15 +186,13 @@ struct SubscriptionCallbackPlugin(ServerPlugin):
                     headers,
                     body.as_bytes(),
                 )
-                var code = Int(resp.status.code)
-                if code >= 200 and code < 300:
-                    return code
-                if attempts >= limit:
-                    return code
+                code = Int(resp.status.code)
             except:
-                if attempts >= limit:
-                    return 0
-        return 0
+                # No answer: 0 is not a success.
+                code = 0
+            if _is_success(code) or retries <= 0:
+                return code
+            retries -= 1
 
     def _headers(self) raises HttpError -> Headers:
         var headers = Headers()
@@ -300,7 +300,8 @@ struct SubscriptionCallbackPlugin(ServerPlugin):
             var result = sub.result.take()
             ctx.response.has_errors = True
             ctx.response.data = JsonDocument()
-            for ref err in result.errors:
+            # A result with no stream has the errors that refused it.
+            for ref err in result.errors:  # pragma: no branch
                 var fmt = FormattedError(err.message)
                 fmt.locations = err.locations.copy()
                 fmt.path = err.path.copy()
@@ -313,7 +314,7 @@ struct SubscriptionCallbackPlugin(ServerPlugin):
         var status = self._post_callback(
             callback_url.copy(), self._check_body(subscription_id, verifier)
         )
-        if status < 200 or status >= 300:
+        if not _is_success(status):
             ctx.response.http.status = 500
             ctx.response.has_errors = True
             var fmt = FormattedError(
@@ -378,7 +379,7 @@ struct SubscriptionCallbackPlugin(ServerPlugin):
                     var status = self._post_callback(url^, body^)
                     sent += 1
                     self.active[index].last_check_ms = _now_ms()
-                    if status < 200 or status >= 300:
+                    if not _is_success(status):
                         remove = True
                         break
                 elif polled.state == PollState.DONE:
@@ -415,7 +416,7 @@ struct SubscriptionCallbackPlugin(ServerPlugin):
                     var status = self._post_callback(url^, body^)
                     sent += 1
                     self.active[index].last_check_ms = now
-                    if status < 200 or status >= 300:
+                    if not _is_success(status):
                         remove = True
             if remove:
                 _ = self.active.pop(index)
