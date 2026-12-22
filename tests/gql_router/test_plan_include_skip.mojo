@@ -454,6 +454,8 @@ def test_include_interface_fragment_at_root_fetch_test() raises:
 
 
 def test_include_union_fragment_at_root_fetch_test() raises:
+    # The text of this port. Upstream `fragment_groups.rs`, which is not
+    # ported, writes the type conditions in another order or as one path.
     assert_equal(
         _plan(
             union_overfetching.sdl(),
@@ -478,12 +480,12 @@ def test_include_union_fragment_at_root_fetch_test() raises:
     query ($bool:Boolean) {
       review {
         __typename
-        ... on AnonymousReview {
+        ... on UserReview {
           product @include(if: $bool) {
             ...a
           }
         }
-        ... on UserReview {
+        ... on AnonymousReview {
           product @include(if: $bool) {
             ...a
           }
@@ -1537,29 +1539,80 @@ def test_batched_entity_calls_keep_the_condition_of_their_fragment() raises:
         }
       },
     },
-    Include(if: $a) {
-      Flatten(path: \"users.@.reviews.@.product|[Product]\") {
-        Fetch(service: \"products\") {
-          {
-            ... on Product {
-              __typename
-              upc
+    Flatten(path: \"users.@.reviews.@.product|[Product]\") {
+      Fetch(service: \"products\", if: $a) {
+        {
+          ... on Product {
+            __typename
+            upc
+          }
+        } =>
+        ($a:Boolean!,$b:Boolean!) {
+          ... on Product {
+            ... on Product @include(if: $b) {
+              price
             }
-          } =>
-          ($a:Boolean!,$b:Boolean!) {
-            ... on Product {
-              ... on Product @include(if: $b) {
-                price
-              }
-              ... on Product @include(if: $a) {
-                notes
-              }
+            ... on Product @include(if: $a) {
+              notes
             }
           }
-        },
+        }
       },
     },
   },
+},""",
+    )
+
+
+def test_fetch_that_never_runs_is_left_out() raises:
+    assert_equal(
+        _plan(
+            bench_supergraph.sdl(),
+            """
+        query ($a: Boolean!) {
+          me {
+            name
+            ... @skip(if: $a) {
+              ... @include(if: $a) {
+                reviews {
+                  body
+                }
+              }
+            }
+          }
+        }
+        """,
+        ),
+        """QueryPlan {
+  Fetch(service: \"accounts\") {
+    query ($a:Boolean!) {
+      me {
+        name
+        ... on User @skip(if: $a) @include(if: $a) {
+          __typename
+          id
+        }
+      }
+    }
+  },
+},""",
+    )
+
+
+def test_plan_is_empty_when_no_fetch_ever_runs() raises:
+    assert_equal(
+        _plan(
+            bench_supergraph.sdl(),
+            """
+        query ($a: Boolean!) {
+          me @include(if: $a) @skip(if: $a) {
+            name
+          }
+        }
+        """,
+        ),
+        """QueryPlan {
+  None,
 },""",
     )
 

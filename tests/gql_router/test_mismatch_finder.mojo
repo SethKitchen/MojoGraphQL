@@ -54,10 +54,11 @@ def test_mismatches_and_missing_parts() raises:
     assert_equal(_find(store, supergraph, a, "Query", "{ name { x } }"), 0)
     with assert_raises(contains="Missing definition 'Nope'"):
         _ = _find(store, supergraph, a, "Nope", "{ a }")
-    with assert_raises(contains="Missing definition 'Nope'"):
-        _ = _find(store, supergraph, a, "Query", "{ ... on Nope { a } }")
-    with assert_raises(contains="Missing field 'nope'"):
-        _ = _find(store, supergraph, a, "Query", "{ nope }")
+    # A type or a field that the subgraph does not have has nothing to check.
+    assert_equal(
+        _find(store, supergraph, a, "Query", "{ ... on Nope { a } }"), 0
+    )
+    assert_equal(_find(store, supergraph, a, "Query", "{ nope }"), 0)
     with assert_raises(contains="fragment spread is not expected"):
         _ = _find(store, supergraph, a, "Query", "{ ...F }")
 

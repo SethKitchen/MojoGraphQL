@@ -1273,12 +1273,16 @@ def responses() -> String:
         " sunt explicabo. Nemo enim ipsam voluptatem quia voluptas sit"
         " aspernatur aut odit aut"
         ' fugi","product":{"__typename":"Product","upc":"1"}}]}}]}}]}]}}},\n'
-        '{"subgraph":"products","query":"query($__batch_reps_0:[_Any!]!){_e0: _entities(representations: $__batch_reps_0){...on Product{name price weight}}}","variables":{"__batch_reps_0":[{"__typename":"Product","upc":"1"}]},"response":{"data":{"_e0":[{"name":"Table","price":899,"weight":100}]}}},\n'
+        '{"subgraph":"products","query":"query($__batch_reps_0:[_Any!]!){_e0:'
+        " _entities(representations: $__batch_reps_0){...on Product{name price"
+        ' weight}}}","variables":{"__batch_reps_0":[{"__typename":"Product","upc":"1"}]},"response":{"data":{"_e0":[{"name":"Table","price":899,"weight":100}]}}},\n'
         '{"subgraph":"accounts","query":"query($__batch_reps_0:[_Any!]!){_e0:'
         " _entities(representations: $__batch_reps_0){...on"
         ' User{name}}}","variables":{"__batch_reps_0":[{"__typename":"User","id":"1"}]},"response":{"data":{"_e0":[{"name":"Uri'
         ' Goldshtein"}]}}},\n'
-        '{"subgraph":"inventory","query":"query($__batch_reps_0:[_Any!]!){_e0: _entities(representations: $__batch_reps_0){...on Product{inStock shippingEstimate}}}","variables":{"__batch_reps_0":[{"__typename":"Product","upc":"1","price":899,"weight":100},{"__typename":"Product","upc":"2","price":1299,"weight":1000},{"__typename":"Product","upc":"3","price":15,"weight":20},{"__typename":"Product","upc":"4","price":499,"weight":100},{"__typename":"Product","upc":"5","price":1299,"weight":1000}]},"response":{"data":{"_e0":[{"inStock":true,"shippingEstimate":50},{"inStock":false,"shippingEstimate":0},{"inStock":false,"shippingEstimate":10},{"inStock":false,"shippingEstimate":50},{"inStock":true,"shippingEstimate":0}]}}}\n'
+        '{"subgraph":"inventory","query":"query($__batch_reps_0:[_Any!]!){_e0:'
+        " _entities(representations: $__batch_reps_0){...on Product{inStock"
+        ' shippingEstimate}}}","variables":{"__batch_reps_0":[{"__typename":"Product","upc":"1","price":899,"weight":100},{"__typename":"Product","upc":"2","price":1299,"weight":1000},{"__typename":"Product","upc":"3","price":15,"weight":20},{"__typename":"Product","upc":"4","price":499,"weight":100},{"__typename":"Product","upc":"5","price":1299,"weight":1000}]},"response":{"data":{"_e0":[{"inStock":true,"shippingEstimate":50},{"inStock":false,"shippingEstimate":0},{"inStock":false,"shippingEstimate":10},{"inStock":false,"shippingEstimate":50},{"inStock":true,"shippingEstimate":0}]}}}\n'
         "]\n"
     )
 

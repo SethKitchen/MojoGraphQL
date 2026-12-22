@@ -23,9 +23,9 @@ Upstream `fragment_groups.rs` is not ported. It makes one path for all the
 type conditions of a field that select the same field in the same subgraphs.
 This port makes one path for each condition. The plan is correct, but in four
 of the 338 plan snapshots of upstream it repeats a `__typename` or a type
-condition that upstream writes once. The skipped tests of
+condition that upstream writes once. The tests of
 `tests/gql_router/test_plan_include_skip.mojo` and `test_plan_union.mojo`
-name them.
+that name `fragment_groups.rs` have the text of this port.
 """
 
 from gql_router.ast import NONE, Cond, ItemKind

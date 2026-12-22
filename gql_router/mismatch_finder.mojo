@@ -110,7 +110,8 @@ def find_mismatches_in_node(
         The mismatches, in visit order.
 
     Raises:
-        Error: When the subgraph lacks a type or a field of the selections.
+        Error: When the subgraph lacks a type of the selections, or a set has
+            a fragment spread.
     """
     var out = List[Mismatch]()
     for index in range(len(selections.types)):

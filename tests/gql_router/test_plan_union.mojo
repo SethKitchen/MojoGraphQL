@@ -808,6 +808,8 @@ def test_union_overfetching_test() raises:
 
 
 def test_union_list_test() raises:
+    # The text of this port. Upstream `fragment_groups.rs`, which is not
+    # ported, writes the type conditions in another order or as one path.
     assert_equal(
         _plan(
             union_list.sdl(),
@@ -849,12 +851,12 @@ def test_union_list_test() raises:
               id
               items {
                 __typename
-                ... on DigitalBook {
+                ... on PaperBook {
                   product {
                     ...a
                   }
                 }
-                ... on PaperBook {
+                ... on DigitalBook {
                   product {
                     ...a
                   }
@@ -1186,6 +1188,8 @@ def test_conditional_union_type_condition_on_its_own_field_include_mixed_members
 
 
 def test_conditional_union_type_condition_on_its_own_field_include_grouped_members() raises:
+    # The text of this port. Upstream `fragment_groups.rs`, which is not
+    # ported, writes the type conditions in another order or as one path.
     assert_equal(
         _plan(
             union_member_entity_fields.sdl(),
@@ -1229,20 +1233,28 @@ def test_conditional_union_type_condition_on_its_own_field_include_grouped_membe
         id
       }
     },
-    Flatten(path: \"card.components.@|[Component]|[ComponentA|ComponentC].product\") {
-      Fetch(service: \"product\", if: $v) {
-        {
-          ... on Product {
-            __typename
-            id
+    BatchFetch(service: \"product\") {
+      {
+        _e0(if: $v) {
+          paths: [
+            \"card.components.@|[Component]|[ComponentC].product\"
+            \"card.components.@|[Component]|[ComponentA].product\"
+          ]
+          {
+            ... on Product {
+              __typename
+              id
+            }
           }
-        } =>
-        {
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
           ... on Product {
             a
           }
         }
-      },
+      }
     },
   },
 },""",
@@ -1400,6 +1412,8 @@ def test_fragments_on_types_that_get_their_key_another_way_stay_apart() raises:
 
 
 def test_several_type_condition_kept_when_the_field_type_differs_per_type() raises:
+    # The text of this port. Upstream `fragment_groups.rs`, which is not
+    # ported, writes the type conditions in another order or as one path.
     assert_equal(
         _plan(
             several_type_parent_field_types.sdl(),
@@ -1487,7 +1501,8 @@ def test_several_type_condition_kept_when_the_field_type_differs_per_type() rais
         }
         _e1 {
           paths: [
-            \"a.@|[T1|T2].r.@|[X|Y].child\"
+            \"a.@|[T2].r.@|[X|Y].child\"
+            \"a.@|[T1].r.@.child\"
           ]
           {
             ... on Child {
