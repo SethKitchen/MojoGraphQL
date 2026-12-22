@@ -863,7 +863,6 @@ struct Executor[T: SubgraphTransport](Movable):
         )
         if reps.count == 0:
             return
-        reps.buffer.append(UInt8(ord("]")))
         var raw_names: List[String] = ["representations"]
         var raw_values = List[List[UInt8]]()
         raw_values.append(reps^.take())
@@ -1307,7 +1306,6 @@ def _prepare_batch(
                 state.path_entities.append(entities^)
                 state.path_targets.append(targets^)
             path_index += 1
-        reps.buffer.append(UInt8(ord("]")))
         state.count = reps.count
         any = any or reps.count > 0
         var name = String(store.name(alias.representations_variable_name))

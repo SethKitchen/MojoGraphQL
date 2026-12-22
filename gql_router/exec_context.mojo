@@ -72,7 +72,14 @@ struct Representations(Copyable, Movable):
         self.count = 0
 
     def find(self, hash: UInt64) -> Int:
-        """Return the entity index of a hash, or -1."""
+        """Return the entity index of a hash, or -1.
+
+        Args:
+            hash: The hash of a representation.
+
+        Returns:
+            The entity index, or -1.
+        """
         if self.index:
             return self.index.value().get(hash).or_else(-1)
         var at = 0
@@ -83,7 +90,11 @@ struct Representations(Copyable, Movable):
         return -1
 
     def add(mut self, hash: UInt64):
-        """Give the next entity index to a hash."""
+        """Give the next entity index to a hash.
+
+        Args:
+            hash: The hash of a representation that the array has now.
+        """
         self.hashes.append(hash)
         self.count += 1
         if self.index:
@@ -107,8 +118,14 @@ struct Representations(Copyable, Movable):
         return out^
 
     def take(deinit self) -> List[UInt8]:
-        """Return the JSON array."""
-        return self.buffer^
+        """Return the finished JSON array.
+
+        Returns:
+            The array, with its end bracket.
+        """
+        var out = self.buffer^
+        out.append(UInt8(ord("]")))
+        return out^
 
 
 def _project_entity(

@@ -22,7 +22,6 @@ from gql_router.exec_context import (
 )
 from gql_router.exec_http import SubgraphHttpResponse, SubgraphTransport
 from gql_router.exec_subgraph_response import (
-    SubgraphResponse,
     read_subgraph_response,
 )
 from gql_router.fetch_step import (

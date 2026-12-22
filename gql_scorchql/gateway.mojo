@@ -64,7 +64,7 @@ from gql_http.socket import EPOLL_CTL_ADD, EPOLL_CTL_DEL, EPOLLIN, Sys
 from gql_http.status import Method, Status
 from gql_http.url import parse_query, query_value
 from gql_json.parser import parse_bytes
-from gql_json.value import NO_NODE as NO_JSON, JsonDocument, JsonKind
+from gql_json.value import JsonDocument, JsonKind
 from gql_json.writer import JsonWriter
 from gql_router.exec_http import HttpTransport
 from gql_router.exec_variables import CoerceVariablesPayload

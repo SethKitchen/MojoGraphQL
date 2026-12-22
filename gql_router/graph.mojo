@@ -38,7 +38,6 @@ from gql_router.store import Store
 from gql_router.supergraph_state import (
     DefinitionKind,
     SupergraphDefinition,
-    SupergraphField,
     SupergraphState,
 )
 

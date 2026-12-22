@@ -19,7 +19,6 @@ from gql_router.fetch_optimize_utils import (
     has_arguments_conflicts_with,
     inputs_hold_when_merged,
     perform_fetch_step_merge,
-    require_step,
     root_index_of,
 )
 from gql_router.fetch_step import (
@@ -27,7 +26,6 @@ from gql_router.fetch_step import (
     FetchStepData,
     FetchStepFlags,
     FetchStepSelections,
-    type_condition_types,
 )
 from gql_router.merge_path import MergePath, Segment, SegmentKind
 from gql_router.selection_set import sets_equal

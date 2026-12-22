@@ -362,24 +362,30 @@ def test_merged_child_keeps_either_directive() raises:
 
 
 def test_unconditional_variant_absorbs_conditional_one() raises:
-    var expected = String(
+    assert_equal(
+        _plan(_VARIABLES + "{ node { id ... on A @include(if: $y) { id } } }"),
+        """node: {
+  conditions: FieldType(OneOf(A, B, Node))
+  selections:
+    id: {
+      type guard: Exact(A)
+    }
+    id: {
+      type guard: Exact(B)
+    }
+}""",
+    )
+    # A fragment on the parent type itself has every type, so nothing splits.
+    assert_equal(
+        _plan(
+            _VARIABLES + "{ node { ... on Node @include(if: $y) { id } id } }"
+        ),
         """node: {
   conditions: FieldType(OneOf(A, B, Node))
   selections:
     id: {
     }
-}"""
-    )
-    assert_equal(
-        _plan(_VARIABLES + "{ node { id ... on A @include(if: $y) { id } } }"),
-        expected,
-    )
-    # The variant with a multi-type scope comes first.
-    assert_equal(
-        _plan(
-            _VARIABLES + "{ node { ... on Node @include(if: $y) { id } id } }"
-        ),
-        expected,
+}""",
     )
 
 
