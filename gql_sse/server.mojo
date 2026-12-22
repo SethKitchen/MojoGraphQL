@@ -5,7 +5,7 @@
 
 """A GraphQL over Server-Sent Events server: a `gql_http` handler.
 
-`SseHandler` answers each request as graphql-sse 2.6.3 `createHandler`
+`SseHandler` answers each request as graphql-sse 2.6.4 `createHandler`
 does. In the distinct connections mode, a request that accepts
 `text/event-stream` gets its own stream of `next` events and one
 `complete`. In the single connection mode, `PUT` reserves a token, a GET

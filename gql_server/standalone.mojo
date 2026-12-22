@@ -5,10 +5,10 @@
 
 """The standalone HTTP server: Apollo Server over `gql_http`.
 
-Port of Apollo Server 5.5.1 `standalone/index.ts`
+Port of Apollo Server 6.0.1 `standalone/index.ts`
 (`startStandaloneServer`), with the parts of its MIT middleware that it
 uses: the default `cors()` of `cors` 2.8.6, `bodyParser.json` of
-`body-parser` 2.3.0 with the charset check of Apollo Server, the way
+`body-parser` 2.4.0 with the charset check of Apollo Server, the way
 Node.js `node:http` joins repeated header fields, and the production
 page of `finalhandler` 2.1.1.
 
@@ -23,6 +23,10 @@ CORS headers, the JSON body parser and `execute_http_graphql_request`.
   is not `production`.
 - The body must be UTF-8. A `utf-16` or `utf-32` charset gets 415, where
   upstream decodes it, and bytes that are not UTF-8 get 400.
+- A `content-encoding` is not decoded. Upstream decodes `gzip`, `deflate`,
+  `br` and `zstd`.
+- `HTTPGraphQLRequest.signal` is not set: execution does not wait, so it
+  cannot see that the client went away.
 - A body over 50 MiB gets the 413 response of `gql_http`.
 - A `multipart/mixed` response of incremental delivery is held: its first
   part goes out at once, and the loop of `gql_http` polls the later parts
@@ -111,6 +115,45 @@ def request_headers(request: Request) -> HeaderMap:
             out.values[at] += request.header_value(index)
         index += 1
     return out^
+
+
+def search_from_request_url(url: StringSpan) -> Optional[String]:
+    """Return the query string of a request target: upstream
+    `searchFromRequestUrl`.
+
+    Args:
+        url: The target, such as `/graphql?query=x` or
+            `http://example.com/?query=x`.
+
+    Returns:
+        The query string with its `?`, or an empty string; None for a URL
+        whose host has a bracket that is not part of an IPv6 address, such
+        as `http://[`, which Node.js `url.parse` refuses.
+    """
+    var mark = url.find("?").or_else(url.byte_length())
+    var scheme = url.find("://").or_else(-1)
+    if not url.startswith("/") and scheme >= 0 and scheme < mark:
+        var rest = url[byte = scheme + 3 : mark]
+        var host = rest[byte = : rest.find("/").or_else(rest.byte_length())]
+        host = host[byte = host.rfind("@").or_else(-1) + 1 :]
+        if ("[" in host or "]" in host) and not _is_bracket_host(host):
+            return None
+    return String(url[byte=mark:])
+
+
+def _is_bracket_host(host: StringSpan) -> Bool:
+    """Whether a host that has a bracket is `[...]`, with an optional
+    port."""
+    var bytes = host.as_bytes()
+    var end = len(bytes)
+    # The bracket ends the search.
+    while bytes[end - 1] >= 48 and bytes[end - 1] <= 57:
+        end -= 1
+    if bytes[end - 1] == 58:
+        end -= 1
+    else:
+        end = len(bytes)
+    return bytes[0] == 91 and bytes[end - 1] == 93
 
 
 def _error_page(mut response: ResponseWriter, status: Int) raises:
@@ -242,9 +285,11 @@ struct StandaloneHandler[P: ServerPlugin](Handler):
         if failed != 0:
             _error_page(response, failed)
             return
-        var query = request.query()
-        if query.byte_length() > 0:
-            http_request.search = "?" + String(query)
+        var search = search_from_request_url(request.target())
+        if not search:
+            _error_page(response, 400)
+            return
+        http_request.search = search.take()
         http_request.headers = headers^
         var answer = self.server.execute_http_graphql_request(
             http_request^, self.context

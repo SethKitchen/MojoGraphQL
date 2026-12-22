@@ -217,7 +217,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "Apollo Client 4.3.3 InMemoryCache (Node.js)",
+            "Apollo Client 4.3.12 InMemoryCache (Node.js)",
             "bench/baselines/js-client",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node --conditions=production bench.mjs",
@@ -328,16 +328,12 @@ def baselines() -> List[Baseline]:
         )
     )
     # The HTTP workload of Apollo Server runs under the same Mojo load
-    # generator as the gql_server one. `incremental/` has its own
-    # node_modules: Apollo Server runs @defer only with graphql-js
-    # 17.0.0-alpha.9.
+    # generator as the gql_server one.
     out.append(
         Baseline(
-            "Apollo Server 5.5.1 (Node.js)",
+            "Apollo Server 6.0.1 (Node.js)",
             "bench/baselines/js-server",
-            "([ -d node_modules ] || npm ci --no-audit --no-fund) && (cd"
-            " incremental && ([ -d node_modules ] || npm ci --no-audit"
-            " --no-fund)) && "
+            "([ -d node_modules ] || npm ci --no-audit --no-fund) && "
             + HTTP_LOADGEN_BUILD,
             (
                 "node bench.mjs && node incremental/bench.mjs &&"
@@ -431,7 +427,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "ws 8.18.3 and graphql-ws 6.4.1 (Node.js)",
+            "ws 8.18.3 and graphql-ws 6.5.0 (Node.js)",
             "bench/baselines/js-ws",
             "([ -d node_modules ] || npm ci --no-audit --no-fund) && "
             + WS_LOAD_BUILD,
@@ -446,7 +442,7 @@ def baselines() -> List[Baseline]:
     # gql_http.
     out.append(
         Baseline(
-            "graphql-sse 2.6.3 and meros 1.3.2 (Node.js)",
+            "graphql-sse 2.6.4 and meros 1.3.2 (Node.js)",
             "bench/baselines/js-sse",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs sse && node bench.mjs multipart",

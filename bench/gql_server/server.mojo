@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Time `ApolloServer.execute_operation` against Apollo Server 5.5.1.
+"""Time `ApolloServer.execute_operation` against Apollo Server 6.0.1.
 
     mojo build -I . -o .cache/bin/server bench/gql_server/server.mojo
     .cache/bin/server

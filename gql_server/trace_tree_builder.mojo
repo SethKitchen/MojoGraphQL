@@ -5,7 +5,7 @@
 
 """The tree of a trace: one node for each resolved field and each error.
 
-Port of Apollo Server 5.5.1 `plugin/traceTreeBuilder.ts`
+Port of Apollo Server 6.0.1 `plugin/traceTreeBuilder.ts`
 (`TraceTreeBuilder`, `dateToProtoTimestamp`) and the `SendErrorsOptions`
 type of `plugin/usageReporting/options.ts`.
 

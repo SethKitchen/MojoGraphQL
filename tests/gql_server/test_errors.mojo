@@ -30,6 +30,7 @@ from gql_server.errors import (
     operation_resolution_error,
     persisted_query_not_found_error,
     persisted_query_not_supported_error,
+    request_aborted_error,
     syntax_error,
     user_input_error,
     validation_error,
@@ -181,7 +182,13 @@ def test_error_classes() raises:
         Error("boom"), "Context creation failed: "
     )
     assert_equal(wrapped.message, "Context creation failed: boom")
-    assert_equal(wrapped.stack, "Error: boom")
+    # `cause`, and not `originalError`: the error has its own stack.
+    assert_equal(wrapped.stack, "GraphQLError: Context creation failed: boom")
+    assert_equal(wrapped.cause, "Error: boom")
+    var aborted = request_aborted_error("gone")
+    assert_true(has_code(aborted, ApolloServerErrorCode.REQUEST_ABORTED))
+    assert_equal(aborted.message, "The request was aborted before it finished.")
+    assert_equal(aborted.cause, "AbortError: gone")
     assert_equal(String(wrapped), "Context creation failed: boom")
 
 
@@ -234,9 +241,12 @@ def test_codes() raises:
         "OPERATION_RESOLUTION_FAILURE",
     )
     assert_equal(ApolloServerErrorCode.BAD_REQUEST.text(), "BAD_REQUEST")
-    assert_true(ApolloServerErrorCode.BAD_REQUEST.is_valid())
-    assert_false(ApolloServerErrorCode(8).is_valid())
-    assert_equal(ApolloServerErrorCode(8).text(), "<invalid>")
+    assert_equal(
+        ApolloServerErrorCode.REQUEST_ABORTED.text(), "REQUEST_ABORTED"
+    )
+    assert_true(ApolloServerErrorCode.REQUEST_ABORTED.is_valid())
+    assert_false(ApolloServerErrorCode(9).is_valid())
+    assert_equal(ApolloServerErrorCode(9).text(), "<invalid>")
     assert_equal(
         String(ApolloServerValidationErrorCode.INTROSPECTION_DISABLED),
         "INTROSPECTION_DISABLED",

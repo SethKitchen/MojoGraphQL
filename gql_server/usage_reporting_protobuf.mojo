@@ -5,7 +5,7 @@
 
 """The `Trace` protobuf message of a federated trace, and its encoding.
 
-Port of the `Trace` message of Apollo Server 5.5.1
+Port of the `Trace` message of Apollo Server 6.0.1
 `packages/usage-reporting-protobuf/src/reports.proto` (MIT), with
 `google.protobuf.Timestamp`. Upstream generates the code of the message
 with protobufjs; this module writes the encoding of the protobuf wire

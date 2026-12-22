@@ -9,7 +9,7 @@ A message is an event, `next` or `complete`, and a JSON value as its data.
 `print_message` writes one message in the `text/event-stream` format.
 `EventParser` reads messages incrementally from the bytes of a stream.
 
-Ports graphql-sse 2.6.3 `src/common.ts` (`print`, `validateStreamEvent`,
+Ports graphql-sse 2.6.4 `src/common.ts` (`print`, `validateStreamEvent`,
 `parseStreamData`) and `src/parser.ts` (`createParser`).
 """
 

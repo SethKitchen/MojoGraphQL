@@ -315,8 +315,8 @@ def test_can_include_optional_arguments_in_a_key_args_policy() raises:
     assert_extract_exact(
         cache,
         '{"Author:{\\"name\\":\\"Nadia'
-        ' Eghbal\\"}":{"__typename":"Author","name":"Nadia'
-        ' Eghbal","writings:{\\"type\\":\\"Book\\"}":'
+        ' Eghbal\\"}":{"name":"Nadia'
+        ' Eghbal","__typename":"Author","writings:{\\"type\\":\\"Book\\"}":'
         + book
         + ',"writings:{\\"a\\":1,\\"b\\":2,\\"type\\":\\"Book\\"}":'
         + book

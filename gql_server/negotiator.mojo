@@ -6,7 +6,7 @@
 """Media types: the content negotiation and the `Content-Type` checks of
 Apollo Server.
 
-Apollo Server 5.5.1 uses three MIT packages for this, and this module
+Apollo Server 6.0.1 uses three MIT packages for this, and this module
 ports the parts it calls:
 
 - `negotiator` 1.1.0 `lib/mediaType.js` and `lib/accept.js`:
@@ -14,7 +14,7 @@ ports the parts it calls:
   `preferred_media_type(accept, available)`.
 - `content-type` 2.1.0 `parse`, which `negotiator` uses to read the
   `Accept` ranges and the available types.
-- `whatwg-mimetype` 4.0.0 `MIMEType.parse(text).essence`, which
+- `whatwg-mimetype` 5.0.0 `MIMEType.parse(text).essence`, which
   `runHttpQuery.ts` and `preventCsrf.ts` use: `mime_essence(text)`.
 
 **Differences from upstream.** The text is UTF-8, and the parsers work on
@@ -381,6 +381,27 @@ def preferred_media_type(
     if not best:
         return None
     return available[best.value().i].copy()
+
+
+def accepts_media_type(accept: String, essence: StringSpan) -> Bool:
+    """Return whether an `Accept` value names a media type, in any case and
+    with any parameters: a match of `essence` in negotiator `mediaTypes()`.
+
+    Args:
+        accept: The `Accept` value.
+        essence: The media type in lowercase, such as `multipart/mixed`.
+
+    Returns:
+        True when a range with a weight above 0 is that type. A wildcard
+        such as `*/*` is not.
+    """
+    for ref range in _parse_accept(accept):
+        if (
+            range.q > 0
+            and lower_ascii(range.type + "/" + range.subtype) == essence
+        ):
+            return True
+    return False
 
 
 def _is_http_whitespace(byte: UInt8) -> Bool:

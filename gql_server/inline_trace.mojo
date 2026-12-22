@@ -5,7 +5,7 @@
 
 """The inline trace plugin: federated traces in `extensions.ftv1`.
 
-Port of Apollo Server 5.5.1 `plugin/inlineTrace/index.ts`
+Port of Apollo Server 6.0.1 `plugin/inlineTrace/index.ts`
 (`ApolloServerPluginInlineTrace`), `plugin/disabled/index.ts`
 (`ApolloServerPluginInlineTraceDisabled`) and
 `plugin/schemaIsSubgraph.ts` (`schemaIsSubgraph`).

@@ -5,34 +5,31 @@
 
 """Tests for the small helpers of `gql_server`: `HeaderMap.delete`,
 `new_http_graphql_head`, `GraphQLRequest.set_extensions`,
-`GraphQLResponse.to_json`, `js_string`, `is_bad_user_input_error` and
-`remove_suggestions`.
+`GraphQLResponse.to_json`, `is_sha256_hash`, `accepts_media_type`,
+`search_from_request_url` and `remove_suggestions`.
 
 Apollo Server 5.5.1 tests these through whole requests. Each expected
 value here is what the upstream JavaScript expression gives in Node.js:
-`String(value)` for `js_string`, `isBadUserInputGraphQLError` and the
-regular expression of the `DisableSuggestions` plugin.
+the regular expression of the persisted query hash, `url.parse`, and the
+messages of graphql-js 17.1.0 with `hideSuggestions`.
 """
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from gql_json.parser import parse as parse_json
-from gql_json.value import NO_NODE as NO_JSON
-from gql_language.error import PathSegment
-from gql_language.source import SourceLocation
 from gql_server.error_normalize import FormattedError
-from gql_server.errors import ServerError, set_extension
 from gql_execution.value import Values
 from gql_server.http_types import (
     HTTPGraphQLRequest,
     HeaderMap,
     new_http_graphql_head,
 )
+from gql_server.negotiator import accepts_media_type
 from gql_server.request_pipeline import (
-    is_bad_user_input_error,
-    js_string,
+    is_sha256_hash,
     remove_suggestions,
 )
 from gql_server.server import ServerPhase, default_context
+from gql_server.standalone import search_from_request_url
 from gql_server.types import GraphQLRequest, GraphQLResponse
 
 
@@ -72,62 +69,13 @@ def test_response_with_errors() raises:
     )
 
 
-def _js(json: String) raises -> String:
-    var doc = parse_json(json)
-    return js_string(doc, doc.root)
-
-
-def test_js_string() raises:
-    assert_equal(_js('"x"'), "x")
-    assert_equal(_js("1.50"), "1.5")
-    assert_equal(_js("{}"), "[object Object]")
-    assert_equal(_js("[1, null, [2, 3], {}]"), "1,,2,3,[object Object]")
-    assert_equal(_js("[]"), "")
-    assert_equal(_js("true"), "true")
-    assert_equal(_js("false"), "false")
-    assert_equal(_js("null"), "null")
-    var empty = parse_json("{}")
-    assert_equal(js_string(empty, NO_JSON), "undefined")
-
-
-def _input_error(message: String) -> ServerError:
-    var error = ServerError(message, "GraphQLError")
-    error.locations.append(SourceLocation(1, 7))
-    return error^
-
-
-def test_is_bad_user_input_error() raises:
-    assert_true(
-        is_bad_user_input_error(
-            _input_error('Variable "$x" got invalid value 1; bad')
-        )
-    )
-    assert_true(
-        is_bad_user_input_error(_input_error('Variable "$x" has invalid value'))
-    )
-    assert_true(
-        is_bad_user_input_error(
-            _input_error('Variable "$x" of required type "Int!" was not')
-        )
-    )
-    assert_true(
-        is_bad_user_input_error(
-            _input_error('Variable "$x" of non-null type "Int!" must not')
-        )
-    )
-    assert_false(
-        is_bad_user_input_error(_input_error('Variable "$x" is unused'))
-    )
-    assert_false(is_bad_user_input_error(_input_error('Variable "$x')))
-    assert_false(is_bad_user_input_error(_input_error("Other message")))
-    var coded = _input_error('Variable "$x" has invalid value')
-    set_extension(coded.extensions, "code", '"BAD"')
-    assert_false(is_bad_user_input_error(coded))
-    var no_location = ServerError('Variable "$x" has invalid value')
-    assert_false(is_bad_user_input_error(no_location))
-    var with_path = _input_error('Variable "$x" has invalid value')
-    with_path.path.append(PathSegment.of_key("a"))
-    assert_false(is_bad_user_input_error(with_path))
+def test_is_sha256_hash() raises:
+    assert_true(is_sha256_hash("0123456789abcdef" * 4))
+    assert_true(is_sha256_hash("0123456789ABCDEF" * 4))
+    assert_false(is_sha256_hash("abc"))
+    var digits = String("0" * 63)
+    for bad in ["/", ":", "@", "g", "`", "é"]:
+        assert_false(is_sha256_hash(digits + bad))
 
 
 def test_remove_suggestions() raises:
@@ -135,13 +83,56 @@ def test_remove_suggestions() raises:
         remove_suggestions('Cannot query field "a". Did you mean "b"?'),
         'Cannot query field "a".',
     )
-    assert_equal(remove_suggestions('Did you mean "b"?'), "")
-    assert_equal(remove_suggestions("No suggestion."), "No suggestion.")
+    # The last question is the suggestion.
     assert_equal(
-        remove_suggestions('Did you mean "b"? No.'), 'Did you mean "b"? No.'
+        remove_suggestions('Unknown " Did you mean ". Did you mean "b"?'),
+        'Unknown " Did you mean ".',
     )
-    assert_equal(remove_suggestions("x Did you mean?"), "x Did you mean?")
-    assert_equal(remove_suggestions("x.Did you mean b?"), "x.")
+    for text in [
+        "No suggestion.",
+        'Did you mean "b"? No.',
+        "Is it?",
+        'Field "q" must have subfields. Did you mean "q { ... }"?',
+    ]:
+        assert_equal(remove_suggestions(String(text)), text)
+
+
+def test_accepts_media_type() raises:
+    comptime MIXED = "multipart/mixed"
+    assert_true(accepts_media_type("a/b, Multipart/Mixed; x=1", MIXED))
+    assert_false(accepts_media_type("multipart/mixed; q=0", MIXED))
+    assert_false(accepts_media_type("*/*, multipart/*", MIXED))
+
+
+def test_search_from_request_url() raises:
+    # The answers of `url.parse(url).search` in Node.js.
+    for pair in [
+        ("/a", ""),
+        ("/a?", "?"),
+        ("/a?b=[&c=http://[", "?b=[&c=http://["),
+        ("/a://[?b", "?b"),
+        ("*", ""),
+        ("a?b=http://[", "?b=http://["),
+        ("http://a", ""),
+        ("http://a/b?c", "?c"),
+        ("http://[::1]/?a", "?a"),
+        ("http://[::1]:80/", ""),
+        ("http://u@[::1]?a", "?a"),
+        ("http://a/[?b", "?b"),
+    ]:
+        assert_equal(search_from_request_url(pair[0]).value(), pair[1])
+    for url in [
+        "http://[",
+        "http://]/",
+        "http://a@[/",
+        "http://a[b]/",
+        "http://[::1/",
+        "http://[::1]x/",
+        "http://[::1]:x/",
+        "http://[::1/x]?y",
+        "http://[:80/",
+    ]:
+        assert_false(search_from_request_url(url))
 
 
 def test_server_phase_and_default_context() raises:

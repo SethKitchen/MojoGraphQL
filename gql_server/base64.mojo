@@ -5,7 +5,7 @@
 
 """Base64, for the `ftv1` extension of the inline trace plugin.
 
-Apollo Server 5.5.1 `plugin/inlineTrace/index.ts` writes the trace as
+Apollo Server 6.0.1 `plugin/inlineTrace/index.ts` writes the trace as
 `Buffer.from(bytes).toString('base64')`. This module implements the
 base64 alphabet with padding of RFC 4648 section 4, and ports no code.
 

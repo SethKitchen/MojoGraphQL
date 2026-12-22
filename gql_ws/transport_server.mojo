@@ -22,7 +22,7 @@ executor refuses the connection, 4401 for a `subscribe` before the
 acknowledgement, 4409 for an id in use, 4400 for an invalid message, and
 4500 when the executor fails.
 
-This module ports graphql-ws 6.4.1 `src/server.ts` (`makeServer`,
+This module ports graphql-ws 6.5.0 `src/server.ts` (`makeServer`,
 `handleProtocols`) and the `ws` adapter of `src/use/ws.ts`, with
 `tests/server.test.ts` and `tests/use.test.ts`.
 
@@ -33,7 +33,9 @@ Differences from upstream:
   `GraphQLExecutor`. Parsing, validation and execution are the work of
   the executor; `gql_ws_execution` has one on gql_execution.
 - **Synchronous execution.** The executor returns at once. An operation
-  that a `complete` cancels before it returns does not exist here.
+  that a `complete` cancels before it returns does not exist here. So an
+  id needs no reservation: a `complete` ends the stream of its id before
+  a later `subscribe` can use the id.
 - **Back pressure.** A `next` that does not fit in the output of a slow
   client closes the socket with 1013 `Write buffer full`. graphql-ws
   buffers without a limit in `ws`.

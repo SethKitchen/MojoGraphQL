@@ -5,9 +5,8 @@
 
 """The request pipeline: from a GraphQL request to its response.
 
-Port of Apollo Server 5.5.1 `requestPipeline.ts`
-(`processGraphQLRequest`), with `validationRules/NoIntrospection.ts`, the
-`DisableSuggestions` plugin of `plugin/disableSuggestions/index.ts` and
+Port of Apollo Server 6.0.1 `requestPipeline.ts`
+(`processGraphQLRequest`), with `validationRules/NoIntrospection.ts` and
 `APQ_CACHE_PREFIX`.
 
 The steps are those of upstream: persisted queries, the document store,
@@ -31,9 +30,16 @@ codes and the HTTP status.
   among theirs.
 - The `MaxRecursiveSelections` rule and custom validation rules are not
   ported: `gql_validation` rules are values, not functions.
-- A variable coercion error is `BAD_USER_INPUT` when it has no path, one
-  location and the upstream message prefix. Upstream also checks that its
-  node is a variable definition; `gql_execution` errors have no nodes.
+- Upstream calls `validateExecutionArgs` before the execution, to find
+  the coercion errors. Here one call does both, and a result with no
+  `data` key has only those errors. So a request with an aborted signal
+  gives `REQUEST_ABORTED` and not its coercion errors.
+- Execution is one step that does not wait, so a signal that aborts in a
+  resolver does not stop it. The pipeline reads the signal before each
+  phase and before each subsequent payload.
+- `validationOptions.hideSuggestions` removes the suggestions from the
+  messages of `gql_validation` and `gql_execution`: they have no such
+  option.
 - The document store holds parsed documents by query hash. The size of an
   entry is the size of the query text and of its nodes; upstream uses the
   length of the JSON of the document.
@@ -49,9 +55,10 @@ from gql_execution.incremental import (
     ExperimentalIncrementalExecutionResults,
     experimental_execute_incrementally,
 )
+from gql_execution.incremental_results import (
+    SubsequentIncrementalExecutionResult,
+)
 from gql_execution.value import Values
-from gql_server.negotiator import preferred_media_type
-from gql_stream.poll import PollState
 from gql_stream.waker import Waker
 from gql_json.value import NO_NODE as NO_JSON
 from gql_json.value import JsonDocument, JsonKind
@@ -60,7 +67,6 @@ from gql_language.error import GraphQLError, quote_json_string
 from gql_language.get_operation_ast import get_operation_ast
 from gql_language.parser import ParseOptions, parse
 from gql_schema.definition import Schema
-from gql_schema.values import js_number_to_string
 from gql_server.cache_policy import CalculateHttpHeaders, cache_control_header
 from gql_server.error_normalize import (
     FormatErrorFunction,
@@ -74,6 +80,7 @@ from gql_server.errors import (
     ensure_graphql_error,
     find_extension,
     operation_resolution_error,
+    request_aborted_error,
     persisted_query_not_found_error,
     persisted_query_not_supported_error,
     set_extension,
@@ -83,12 +90,8 @@ from gql_server.errors import (
 )
 from gql_server.http_types import HTTPGraphQLHead, merge_http_graphql_head
 from gql_server.incremental import (
-    LEGACY_NOT_SUPPORTED_MESSAGE,
-    MULTIPART_MIXED_EXPERIMENTAL_ALPHA_2,
-    MULTIPART_MIXED_EXPERIMENTAL_ALPHA_9,
     IncrementalResults,
     SubsequentPayload,
-    TestingIncrementalResults,
     uses_incremental_delivery,
     write_entry,
 )
@@ -147,8 +150,8 @@ struct ServerInternals(Movable):
     """The parsed and validated documents, by query hash."""
     var introspection: Bool
     """The `introspection` option."""
-    var hide_schema_details: Bool
-    """The `hideSchemaDetailsFromClientErrors` option."""
+    var hide_suggestions: Bool
+    """The `validationOptions.hideSuggestions` option."""
     var dangerously_disable_validation: Bool
     """The `dangerouslyDisableValidation` option."""
     var validation_rules: List[ValidationRule]
@@ -163,8 +166,6 @@ struct ServerInternals(Movable):
     """The `allowBatchedHttpRequests` option."""
     var csrf_prevention_request_headers: Optional[List[String]]
     """The headers of CSRF prevention, or None when it is off."""
-    var status400_for_variable_coercion_errors: Bool
-    """The `status400ForVariableCoercionErrors` option."""
     var calculate_http_headers: CalculateHttpHeaders
     """The `calculateHttpHeaders` option of the cache control plugin."""
     var accept_memo: Optional[String]
@@ -180,8 +181,6 @@ struct ServerInternals(Movable):
     var shared_resolvers: Optional[ArcPointer[Resolvers]]
     """A copy of `resolvers` that incremental results share; made with
     `shared_schema`."""
-    var testing_incremental: Optional[TestingIncrementalResults]
-    """The `__testing_incrementalExecutionResults` option."""
 
     def __init__(out self, var schema: Schema, var resolvers: Resolvers):
         """Make the internals of a server with the upstream defaults of
@@ -202,7 +201,7 @@ struct ServerInternals(Movable):
         self.document_store_enabled = True
         self.document_store = InMemoryLRUCache[ArcPointer[Document]]()
         self.introspection = False
-        self.hide_schema_details = False
+        self.hide_suggestions = False
         self.dangerously_disable_validation = False
         self.validation_rules = specified_rules()
         self.validation_options = ValidationOptions()
@@ -213,7 +212,6 @@ struct ServerInternals(Movable):
         self.csrf_prevention_request_headers = List[String](
             ["x-apollo-operation-name", "apollo-require-preflight"]
         )
-        self.status400_for_variable_coercion_errors = True
         self.calculate_http_headers = CalculateHttpHeaders.ON
         self.accept_memo = None
         self.accept_memo_result = None
@@ -222,7 +220,6 @@ struct ServerInternals(Movable):
         )
         self.shared_schema = None
         self.shared_resolvers = None
-        self.testing_incremental = None
 
 
 def js_truthy(json: JsonDocument, node: Int) -> Bool:
@@ -249,93 +246,43 @@ def js_truthy(json: JsonDocument, node: Int) -> Bool:
     return True
 
 
-def js_string(json: JsonDocument, node: Int) -> String:
-    """Return a JSON value as JavaScript `String(value)` writes it.
+def is_sha256_hash(text: StringSpan) -> Bool:
+    """Return whether text is 64 hexadecimal digits, in any case: the
+    upstream `/^[0-9a-f]{64}$/i`.
 
     Args:
-        json: The document.
-        node: The value, or `NO_JSON` for `undefined`.
+        text: The text.
 
     Returns:
-        The text, such as `undefined`, `1` or `[object Object]`.
+        Whether it can be a SHA-256 hash.
     """
-    if node == NO_JSON:
-        return String("undefined")
-    var kind = json.kind(node)
-    if kind == JsonKind.STRING:
-        return json.string_value(node)
-    if kind == JsonKind.NUMBER:
-        return js_number_to_string(json.as_float64(node))
-    if kind == JsonKind.OBJECT:
-        return String("[object Object]")
-    if kind == JsonKind.ARRAY:
-        return _js_array_string(json, node)
-    if kind == JsonKind.BOOLEAN:
-        return String("true") if json.bool_value(node) else String("false")
-    return String("null")
-
-
-def _js_array_string(json: JsonDocument, node: Int) -> String:
-    """`String(array)`: the items, joined by commas; `null` is empty."""
-    var out = String("")
-    var item = json.first(node)
-    while item != NO_JSON:
-        if item != json.first(node):
-            out += ","
-        if json.kind(item) != JsonKind.NULL:
-            out += js_string(json, item)
-        item = json.next(item)
-    return out^
-
-
-def is_bad_user_input_error(error: ServerError) -> Bool:
-    """Return True for an error of variable coercion: upstream
-    `isBadUserInputGraphQLError`.
-
-    Args:
-        error: An error of execution.
-
-    Returns:
-        Whether the error has no path, one location, no `code`, and a
-        message such as `Variable "$x" got invalid value ...`.
-    """
-    if len(error.path) > 0 or len(error.locations) != 1:
+    var bytes = text.as_bytes()
+    if len(bytes) != 64:
         return False
-    if find_extension(error.extensions, "code") >= 0:
-        return False
-    var prefix = StaticString('Variable "$')
-    if not error.message.startswith(prefix):
-        return False
-    var rest = error.message[byte = prefix.byte_length() :]
-    var quote = rest.find('"').or_else(-1)
-    if quote < 0:
-        return False
-    var after = rest[byte = quote + 1 :]
-    return (
-        after.startswith(" has invalid value")
-        or after.startswith(" got invalid value ")
-        or after.startswith(" of required type ")
-        or after.startswith(" of non-null type ")
-    )
+    for byte in bytes:  # pragma: no branch: 64 bytes
+        var lower = byte | 32
+        if not ((byte >= 48 and byte <= 57) or (lower >= 97 and lower <= 102)):
+            return False
+    return True
 
 
 def remove_suggestions(message: String) -> String:
-    """Remove the suggestions from a validation message, as the
-    `DisableSuggestions` plugin removes the regular expression
-    `/ ?Did you mean(.+?)[?]$/`.
+    """Remove the suggestions from the message of a validation or coercion
+    error: the message that graphql-js gives with `hideSuggestions`.
 
     Args:
         message: The message.
 
     Returns:
         The message without its last sentence when that sentence is a
-        `Did you mean` question.
+        `Did you mean` question. graphql-js keeps the question `Did you
+        mean "field { ... }"?`, which names nothing from the schema.
     """
-    var at = message.find("Did you mean").or_else(-1)
-    if at < 0 or not message.endswith("?") or message.byte_length() < at + 14:
+    if not message.endswith("?") or message.endswith(' { ... }"?'):
         return message
-    if at > 0 and message.as_bytes()[at - 1] == 32:
-        at -= 1
+    var at = message.rfind(" Did you mean ").or_else(-1)
+    if at < 0:
+        return message
     return String(message[byte=:at])
 
 
@@ -469,8 +416,8 @@ def _execute(
 def _execute_incrementally(
     mut internals: ServerInternals, mut ctx: GraphQLRequestContext
 ) raises -> ExperimentalIncrementalExecutionResults:
-    """Execute with `@defer` and `@stream`: upstream
-    `executeIncrementally` with graphql-js 17.
+    """Execute with `@defer` and `@stream`: graphql-js
+    `experimentalExecuteRootSelectionSet`.
 
     The results keep the arena of the request context, and share one copy
     of the schema and of the resolvers. In a batch, the arena is shared by the other operations:
@@ -485,6 +432,8 @@ def _execute_incrementally(
         args.context_value = ctx.context_value
     args.assume_valid_schema = True
     args.max_coercion_errors = internals.max_coercion_errors
+    if ctx.request.http:
+        args.abort_signal = ctx.request.http.value().signal.copy()
     args.operation_name = ctx.request.operation_name
     if ctx.request.variables != NO_JSON:
         args.variable_values = args.values.add_json(
@@ -504,20 +453,14 @@ def _execute_incrementally(
     )
 
 
-def _wants_legacy(ctx: GraphQLRequestContext) -> Bool:
-    """Whether `accept` prefers the legacy format: upstream
-    `useLegacyIncremental`."""
-    var accept: Optional[String] = None
-    if ctx.request.http:
-        accept = ctx.request.http.value().headers.get("accept")
-    var available: List[String] = [
-        MULTIPART_MIXED_EXPERIMENTAL_ALPHA_9,
-        MULTIPART_MIXED_EXPERIMENTAL_ALPHA_2,
-    ]
-    var chosen = preferred_media_type(accept, available)
-    return (
-        Bool(chosen) and chosen.value() == MULTIPART_MIXED_EXPERIMENTAL_ALPHA_2
-    )
+def _abort_error(ctx: GraphQLRequestContext) -> Optional[ServerError]:
+    """A `RequestAbortedError` when the signal of the request aborted."""
+    if not ctx.request.http:
+        return None
+    ref signal = ctx.request.http.value().signal
+    if not signal or not signal.value().aborted():
+        return None
+    return request_aborted_error(signal.value().reason())
 
 
 def process_graphql_request[
@@ -578,7 +521,24 @@ def process_graphql_request[
             error.http = HTTPGraphQLHead(400)
             _send_error_response(internals, plugin, ctx, _one(error^))
             return
-        query_hash = js_string(json, hash)
+        if (
+            hash == NO_JSON
+            or json.kind(hash) != JsonKind.STRING
+            or not is_sha256_hash(json.text(hash))
+        ):
+            _send_error_response(
+                internals,
+                plugin,
+                ctx,
+                _one(
+                    bad_request_error(
+                        "Persisted query `sha256Hash` must be a 64-character"
+                        " hexadecimal string"
+                    )
+                ),
+            )
+            return
+        query_hash = json.string_value(hash)
         if not query:
             var cached = internals.cache.get(APQ_CACHE_PREFIX + query_hash, now)
             if cached and cached.value().byte_length() > 0:
@@ -594,8 +554,6 @@ def process_graphql_request[
                 return
         else:
             var computed = sha256_hex(query.value())
-            # A hash that is not a string never equals the computed one,
-            # and `String(hash)` of one cannot be 64 hexadecimal digits.
             if query_hash != computed:
                 var error = ServerError(
                     "provided sha does not match query", "GraphQLError"
@@ -642,6 +600,10 @@ def _resolve_document[
     if internals.document_store_enabled:
         ctx.document = internals.document_store.get(ctx.query_hash, now)
     if not ctx.document:
+        var aborted = _abort_error(ctx)
+        if aborted:
+            _send_error_response(internals, plugin, ctx, _one(aborted.take()))
+            return
         plugin.parsing_did_start(ctx)
         var document: Document
         try:
@@ -655,6 +617,10 @@ def _resolve_document[
             return
         plugin.parsing_did_end(ctx, None)
         ctx.document = ArcPointer(document^)
+        aborted = _abort_error(ctx)
+        if aborted:
+            _send_error_response(internals, plugin, ctx, _one(aborted.take()))
+            return
         if not internals.dangerously_disable_validation:
             plugin.validation_did_start(ctx)
             var found = validate(
@@ -668,7 +634,7 @@ def _resolve_document[
                 errors.append(ServerError.from_graphql_error(error))
             if not internals.introspection:
                 errors.extend(no_introspection_errors(ctx.document.value()[]))
-            if internals.hide_schema_details:
+            if internals.hide_suggestions:
                 for ref error in errors:
                     error.message = remove_suggestions(error.message)
             var failed = len(errors) > 0
@@ -745,21 +711,11 @@ def _run_operation[
         _will_send_response(internals, plugin, ctx)
         return
     plugin.execution_did_start(ctx)
-    if internals.testing_incremental:
-        _complete_testing(internals, plugin, ctx)
+    var aborted = _abort_error(ctx)
+    if aborted:
+        _fail_execution(internals, plugin, ctx, aborted.take())
         return
-    var incremental = uses_incremental_delivery(document)
-    if incremental and _wants_legacy(ctx):
-        _fail_execution(
-            internals,
-            plugin,
-            ctx,
-            bad_request_error(
-                LEGACY_NOT_SUPPORTED_MESSAGE, HTTPGraphQLHead(406)
-            ),
-        )
-        return
-    if not incremental:
+    if not uses_incremental_delivery(document):
         # The hot path: no wrapper of incremental results.
         var result: ExecutionResult
         try:
@@ -851,26 +807,14 @@ def _complete_incremental[
         initial.pending[index].write_json(pending)
         index += 1
     ctx.response.pending = pending + "]"
+    var pending_ids: Optional[List[String]] = None
+    if ctx.request.http and ctx.request.http.value().signal:
+        var ids: List[String] = [
+            entry.id.copy() for ref entry in initial.pending
+        ]
+        pending_ids = ids^
     ctx.response.subsequent_results = ArcPointer(
-        IncrementalResults(full.take_subsequent_results())
-    )
-    plugin.execution_did_end(ctx, None)
-    _will_send_response(internals, plugin, ctx)
-
-
-def _complete_testing[
-    P: ServerPlugin
-](
-    mut internals: ServerInternals,
-    mut plugin: P,
-    mut ctx: GraphQLRequestContext,
-) raises:
-    """Answer with the results of the testing option: upstream
-    `__testing_incrementalExecutionResults`."""
-    ref testing = internals.testing_incremental.value()
-    ctx.response.initial_json = testing.initial_result
-    ctx.response.subsequent_results = ArcPointer(
-        IncrementalResults(testing.subsequent_results())
+        IncrementalResults(full.take_subsequent_results(), pending_ids^)
     )
     plugin.execution_did_end(ctx, None)
     _will_send_response(internals, plugin, ctx)
@@ -892,8 +836,12 @@ def _record_errors[
         var converted = ServerError.from_graphql_error(
             error, "Error" if len(error.path) > 0 else "GraphQLError"
         )
-        if is_bad_user_input_error(converted):
-            converted = user_input_error(converted^)
+        if not has_data:
+            # The execution did not begin: these are coercion errors.
+            if internals.hide_suggestions:
+                converted.message = remove_suggestions(converted.message)
+            if find_extension(converted.extensions, "code") < 0:
+                converted = user_input_error(converted^)
         errors.append(converted^)
     var http_from_errors = HTTPGraphQLHead()
     if len(errors) > 0:
@@ -904,11 +852,7 @@ def _record_errors[
         swap(ctx.response.errors, normalized.formatted_errors)
         ctx.response.has_errors = True
         swap(http_from_errors, normalized.http_from_errors)
-    if (
-        internals.status400_for_variable_coercion_errors
-        and len(errors) > 0
-        and not has_data
-    ):
+    if not has_data:
         # Upstream also needs `httpFromErrors.status` to be unset. An error
         # of execution has no `http` extension here, so it always is.
         http_from_errors.status = 400
@@ -985,6 +929,13 @@ def _format_subsequent_errors(
     # with errors, so the list is never empty.
     for ref error in errors:  # pragma: no branch
         originals.append(ServerError.from_graphql_error(error, "Error"))
+    return _write_errors(internals, originals)
+
+
+def _write_errors(
+    internals: ServerInternals, originals: List[ServerError]
+) -> String:
+    """Format errors and write them as a JSON array."""
     var normalized = _format_errors(internals, originals)
     var out = String("[")
     var index = 0
@@ -996,6 +947,34 @@ def _format_subsequent_errors(
     return out + "]"
 
 
+def _aborted_payload[
+    P: ServerPlugin
+](
+    internals: ServerInternals,
+    mut plugin: P,
+    mut results: IncrementalResults,
+    reason: String,
+) raises -> SubsequentPayload:
+    """The last payload of a request that aborted: each fragment and stream
+    that is still pending completes with a `REQUEST_ABORTED` error."""
+    results.finished = True
+    var out = String('{"hasNext":false,"completed":[')
+    var index = 0
+    # Only a request with a signal aborts, so `pending_ids` is set.
+    ref ids = results.pending_ids.value()
+    while index < len(ids):
+        if index > 0:
+            out += ","
+        var originals = _one(request_aborted_error(reason))
+        out += '{"id":' + quote_json_string(ids[index])
+        out += ',"errors":' + _write_errors(internals, originals) + "}"
+        plugin.did_encounter_subsequent_errors(originals)
+        index += 1
+    var payload = SubsequentPayload(out + "]}", False)
+    plugin.will_send_subsequent_payload(payload)
+    return payload^
+
+
 def next_subsequent_payload[
     P: ServerPlugin
 ](
@@ -1005,13 +984,14 @@ def next_subsequent_payload[
     mut waker: Waker,
 ) raises -> Optional[SubsequentPayload]:
     """Poll the next subsequent payload, formatted: upstream
-    `formatErrorsInSubsequentResultsAlpha9`.
+    `formatSubsequentResult`, with `completePendingOnAbort`.
 
     The errors of each `incremental` and `completed` entry are formatted
     as the errors of a response. Their `http` extensions have no effect,
     because the head has gone out. `did_encounter_subsequent_errors` gets
     the errors of each entry, and `will_send_subsequent_payload` gets the
-    payload.
+    payload. When the signal of the request aborts, the last payload
+    completes each pending entry with a `REQUEST_ABORTED` error.
 
     Parameters:
         P: The type of the plugins.
@@ -1028,34 +1008,21 @@ def next_subsequent_payload[
         `results.finished` tells which.
 
     Raises:
-        Error: When the stream of the testing option fails, or a plugin
-            hook raises.
+        Error: When a plugin hook raises.
     """
     if results.finished:
         return None
-    if results.testing:
-        var poll = results.testing.value().poll_next(waker)
-        if poll.state == PollState.PENDING:
-            return None
-        if poll.state != PollState.READY:
-            results.finished = True
-            if poll.state == PollState.ERROR:
-                raise Error(poll.message)
-            return None
-        ref event = poll.event.value()
-        var has_next = event.document[].find(event.root(), "hasNext")
-        var payload = SubsequentPayload(
-            event.to_json(),
-            has_next != NO_JSON and event.document[].bool_value(has_next),
-        )
-        plugin.will_send_subsequent_payload(payload)
-        return payload^
-    ref stream = results.stream.value()
-    var polled = stream.poll_payload(waker)
+    var polled: Optional[SubsequentIncrementalExecutionResult]
+    try:
+        polled = results.stream.poll_payload(waker)
+    except reason:
+        # The stream raises only the reason of an abort.
+        return _aborted_payload(internals, plugin, results, String(reason))
     if not polled:
-        results.finished = stream.is_done()
+        results.finished = results.stream.is_done()
         return None
     ref result = polled.value()
+    results.track(result)
     var out = String('{"hasNext":')
     out += "true" if result.has_next else "false"
     var index = 0

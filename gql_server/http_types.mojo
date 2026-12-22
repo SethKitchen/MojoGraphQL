@@ -6,7 +6,7 @@
 """The HTTP types of the server: header maps, heads, requests and
 responses.
 
-Port of Apollo Server 5.5.1 `utils/HeaderMap.ts`, `externalTypes/http.ts`,
+Port of Apollo Server 6.0.1 `utils/HeaderMap.ts`, `externalTypes/http.ts`,
 and `newHTTPGraphQLHead` and `mergeHTTPGraphQLHead` of `runHttpQuery.ts`.
 
 **Differences from upstream.**
@@ -21,6 +21,7 @@ and `newHTTPGraphQLHead` and `mergeHTTPGraphQLHead` of `runHttpQuery.ts`.
 
 from std.memory import ArcPointer
 
+from gql_execution.abort import AbortSignal
 from gql_json.value import JsonDocument
 from gql_server.incremental import IncrementalResults
 
@@ -210,6 +211,9 @@ struct HTTPGraphQLRequest(Copyable, Movable):
     """The query string with its `?`, or empty."""
     var body: JsonDocument
     """The parsed JSON content; no root when there is none."""
+    var signal: Optional[AbortSignal]
+    """The abort signal of the integration, if it gives one. The server
+    stops the request when the signal aborts."""
 
     def __init__(out self, method: StringSpan):
         """Make a request with no fields, no query string and no content.
@@ -221,6 +225,7 @@ struct HTTPGraphQLRequest(Copyable, Movable):
         self.headers = HeaderMap()
         self.search = String("")
         self.body = JsonDocument()
+        self.signal = None
 
 
 struct HTTPGraphQLResponse(Movable):

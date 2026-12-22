@@ -9,7 +9,8 @@ These cases have no upstream test file: `keyArgs` paths of directives and
 variables, `keyFields` paths through arrays, `null`, a read function and a
 pending entity, the root type options, deep supertypes, the compaction of
 the arena, and calls on removed entities. Each expected `extract()` is the
-output of Apollo Client 4.3.3 in Node.js for the same operations.
+output of Apollo Client 4.3.12 in Node.js for the same operations, except
+for the list in a nested key field.
 """
 
 from gql_client.cache import (
@@ -28,7 +29,13 @@ from std.testing import (
     assert_true,
 )
 
-from _helpers import assert_extract_exact, gql, json, write
+from _helpers import (
+    assert_extract_exact,
+    assert_read_exact,
+    gql,
+    json,
+    write,
+)
 
 
 def test_key_args_paths_of_directives_and_variables() raises:
@@ -80,7 +87,7 @@ def test_a_key_path_through_a_read_function_reference() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Person:1":{"__typename":"Person","name":"P"},"Book:{\\"owner\\":{\\"name\\":\\"P\\"}}":{"__typename":"Book","title":"t","owner":{"name":"P"}},"ROOT_QUERY":{"__typename":"Query","book":{"__ref":"Book:{\\"owner\\":{\\"name\\":\\"P\\"}}"}}}',
+        '{"Person:1":{"__typename":"Person","name":"P"},"Book:{\\"owner\\":{\\"name\\":\\"P\\"}}":{"owner":{"name":"P"},"__typename":"Book","title":"t"},"ROOT_QUERY":{"__typename":"Query","book":{"__ref":"Book:{\\"owner\\":{\\"name\\":\\"P\\"}}"}}}',
     )
 
 
@@ -105,11 +112,14 @@ def test_a_key_path_through_a_pending_entity_reads_the_store() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Author:1":{"__typename":"Author","id":1,"name":"N"},"ROOT_QUERY":{"__typename":"Query","author":{"__ref":"Author:1"},"book":{"__ref":"Book:{\\"author\\":{\\"name\\":\\"N\\"}}"}},"Book:{\\"author\\":{\\"name\\":\\"N\\"}}":{"__typename":"Book","title":"t","author":{"__ref":"Author:1","name":"N"}}}',
+        '{"Author:1":{"id":1,"__typename":"Author","name":"N"},"ROOT_QUERY":{"__typename":"Query","author":{"__ref":"Author:1"},"book":{"__ref":"Book:{\\"author\\":{\\"name\\":\\"N\\"}}"}},"Book:{\\"author\\":{\\"name\\":\\"N\\"}}":{"author":{"name":"N","__ref":"Author:1"},"__typename":"Book","title":"t"}}',
     )
 
 
 def test_key_paths_through_arrays_and_null_and_no_paths() raises:
+    # A difference from upstream: Apollo Client 4.3.12 stores `tags` as
+    # `{"0":{"name":"a"},"1":{"name":"b"},"name":["a","b"]}` and reads it as
+    # an object. The list is kept here, as in 4.3.3.
     var config = InMemoryCacheConfig()
     var tag = TypePolicy()
     tag.key_fields = KeyFields.parse('["tags", ["name"], "owner", ["name"]]')
@@ -128,7 +138,12 @@ def test_key_paths_through_arrays_and_null_and_no_paths() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Tag:{\\"tags\\":{\\"name\\":[\\"a\\",\\"b\\"]},\\"owner\\":{\\"name\\":null}}":{"__typename":"Tag","tags":[{"name":"a"},{"name":"b"}],"owner":{"name":null}},"E:{}":{"__typename":"E","x":1},"ROOT_QUERY":{"__typename":"Query","t":{"__ref":"Tag:{\\"tags\\":{\\"name\\":[\\"a\\",\\"b\\"]},\\"owner\\":{\\"name\\":null}}"},"e":{"__ref":"E:{}"}}}',
+        '{"Tag:{\\"tags\\":{\\"name\\":[\\"a\\",\\"b\\"]},\\"owner\\":{\\"name\\":null}}":{"tags":[{"name":"a"},{"name":"b"}],"owner":null,"__typename":"Tag"},"E:{}":{"__typename":"E","x":1},"ROOT_QUERY":{"__typename":"Query","t":{"__ref":"Tag:{\\"tags\\":{\\"name\\":[\\"a\\",\\"b\\"]},\\"owner\\":{\\"name\\":null}}"},"e":{"__ref":"E:{}"}}}',
+    )
+    assert_read_exact(
+        cache,
+        gql("{ t { tags { name } } }"),
+        '{"t":{"__typename":"Tag","tags":[{"name":"a"},{"name":"b"}]}}',
     )
 
 
@@ -211,7 +226,7 @@ def test_the_arena_is_compacted_and_keeps_the_data() raises:
     assert_true(cache.live > 0)
     assert_true(len(cache.values.nodes) < 4200 + 2 * cache.live)
     var text = cache.extract()
-    assert_true(text.startswith('{"I:0":{"__typename":"I","id":0,"v":[1,2,3]}'))
+    assert_true(text.startswith('{"I:0":{"id":0,"__typename":"I","v":[1,2,3]}'))
 
 
 def test_calls_on_removed_entities() raises:

@@ -1403,10 +1403,10 @@ def test_can_alter_the_root_query_typename() raises:
             ' {"__typename": "Query", "id": 3}}]}'
         ),
     )
-    # The expected texts are the Node.js output of Apollo Client 4.3.3.
+    # The expected texts are the Node.js output of Apollo Client 4.3.12.
     assert_extract_exact(
         cache,
-        '{"Query:0":{"__typename":"Query","id":0},"Query:1":{"__typename":"Query","id":1},"Query:2":{"__typename":"Query","id":2},"Query:3":{"__typename":"Query","id":3},"ROOT_QUERY":{"__typename":"RootQuery","items":[{"id":0,"query":{"__ref":"Query:0"}},{"id":1,"query":{"__ref":"Query:1"}},{"id":2,"query":{"__ref":"Query:2"}},{"id":3,"query":{"__ref":"Query:3"}}]}}',
+        '{"Query:0":{"id":0,"__typename":"Query"},"Query:1":{"id":1,"__typename":"Query"},"Query:2":{"id":2,"__typename":"Query"},"Query:3":{"id":3,"__typename":"Query"},"ROOT_QUERY":{"__typename":"RootQuery","items":[{"id":0,"query":{"__ref":"Query:0"}},{"id":1,"query":{"__ref":"Query:1"}},{"id":2,"query":{"__ref":"Query:2"}},{"id":3,"query":{"__ref":"Query:3"}}]}}',
     )
     assert_read_exact(
         cache,

@@ -9,7 +9,7 @@ part 1: type policies, keyFields and inheritance.
 The cases continue in `test_policies_2.mojo` and `test_policies_3.mojo`.
 `extract(true)` of upstream is `extract()` here: there are no optimistic
 layers. The expected texts that upstream keeps in snapshots are the
-Node.js output of Apollo Client 4.3.3.
+Node.js output of Apollo Client 4.3.12.
 
 Upstream cases that are not ported, for the three files:
 
@@ -367,11 +367,11 @@ def test_supports_inheritance() raises:
     assert_extract_exact(
         cache,
         (
-            '{"Turtle:{\\"tagId\\":\\"RedEaredSlider42\\"}":{"__typename":"Turtle","tagId":"RedEaredSlider42","scientificName":"trachemys'
+            '{"Turtle:{\\"tagId\\":\\"RedEaredSlider42\\"}":{"tagId":"RedEaredSlider42","__typename":"Turtle","scientificName":"trachemys'
             " scripta"
-            ' elegans"},"Python:{\\"tagId\\":\\"BigHug4U\\"}":{"__typename":"Python","tagId":"BigHug4U","scientificName":"malayopython'
-            ' reticulatus","venomous":false},"Cobra:{\\"tagId\\":\\"Egypt30BC\\"}":{"__typename":"Cobra","tagId":"Egypt30BC","scientificName":"naja'
-            ' haje","venomous":true},"Cottonmouth:{\\"tagId\\":\\"CM420\\"}":{"__typename":"Cottonmouth","tagId":"CM420","scientificName":"agkistrodon'
+            ' elegans"},"Python:{\\"tagId\\":\\"BigHug4U\\"}":{"tagId":"BigHug4U","__typename":"Python","scientificName":"malayopython'
+            ' reticulatus","venomous":false},"Cobra:{\\"tagId\\":\\"Egypt30BC\\"}":{"tagId":"Egypt30BC","__typename":"Cobra","scientificName":"naja'
+            ' haje","venomous":true},"Cottonmouth:{\\"tagId\\":\\"CM420\\"}":{"tagId":"CM420","__typename":"Cottonmouth","scientificName":"agkistrodon'
             ' piscivorus","venomous":true},"ROOT_QUERY":{"__typename":"Query","reptiles":[{"__ref":"Turtle:{\\"tagId\\":\\"RedEaredSlider42\\"}"},{"__ref":"Python:{\\"tagId\\":\\"BigHug4U\\"}"},{"__ref":"Cobra:{\\"tagId\\":\\"Egypt30BC\\"}"},{"__ref":"Cottonmouth:{\\"tagId\\":\\"CM420\\"}"}]}}'
         ),
     )

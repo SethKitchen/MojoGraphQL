@@ -22,7 +22,7 @@ error text, as graphql-ws does: a first message that is not
 acknowledgement comes within `ack_timeout_ms`, the socket closes with
 4504.
 
-This module ports the protocol part of graphql-ws 6.4.1 `src/client.ts`
+This module ports the protocol part of graphql-ws 6.5.0 `src/client.ts`
 (`createClient`: `connect`, `socket.onmessage`, `subscribe`, the
 `generateID` UUID), with `tests/client.test.ts`.
 

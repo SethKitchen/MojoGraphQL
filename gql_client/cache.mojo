@@ -5,7 +5,7 @@
 
 """The normalized cache: `InMemoryCache`.
 
-Port of Apollo Client 4.3.3 `src/cache/inmemory/inMemoryCache.ts`, of the
+Port of Apollo Client 4.3.12 `src/cache/inmemory/inMemoryCache.ts`, of the
 `ApolloCache` methods of `src/cache/core/cache.ts` that it uses, and of the
 parts of `policies.ts` and `entityStore.ts` that read the store:
 `identify`, `readField`, `getStoreFieldName`, `runMergeFunction`,

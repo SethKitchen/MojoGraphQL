@@ -107,6 +107,25 @@ def test_results() raises:
     assert_true(text.find('data: {"data":{"a":"A"}}').or_else(-1) > 0, text)
 
 
+def test_result_without_data() raises:
+    # graphql-sse 2.6.4: a result with `errors` and no `data` is a result.
+    # A variable with no value gives one. The npm package has no tests.
+    for incremental in [False, True]:
+        var server = sse_server(incremental)
+        var text = exchange(
+            server,
+            request(
+                "POST",
+                "/",
+                "text/event-stream",
+                body='{"query":"query Q($b: Boolean!) { a @skip(if: $b) }"}',
+            ),
+        )
+        assert_equal(_status(text), "200")
+        assert_true('event: next\ndata: {"errors":[{"message":' in text, text)
+        assert_true("event: complete" in text, text)
+
+
 def test_subscription() raises:
     var text = _stream("subscription { greetings }")
     var hi = text.find(

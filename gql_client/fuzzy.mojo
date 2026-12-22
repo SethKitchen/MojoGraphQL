@@ -5,7 +5,7 @@
 
 """The patterns of fuzzy `possibleTypes` subtypes.
 
-Apollo Client 4.3.3 `Policies.addPossibleTypes` reads a subtype that is
+Apollo Client 4.3.12 `Policies.addPossibleTypes` reads a subtype that is
 not a plain name, such as `".*Entity"`, as `new RegExp(subtype)`. A
 `__typename` is that subtype when `typename.match(regExp)[0] === typename`.
 This module matches the part of the ECMAScript `RegExp` syntax that a type

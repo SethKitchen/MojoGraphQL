@@ -6,7 +6,7 @@
 """The GraphQL server: its options, its start and stop, and the two ways
 to run an operation.
 
-Port of Apollo Server 5.5.1 `ApolloServer.ts`: the constructor and its
+Port of Apollo Server 6.0.1 `ApolloServer.ts`: the constructor and its
 defaults, `start`, `stop`, `executeOperation`,
 `executeHTTPGraphQLRequest`, `errorResponse` and the landing page check.
 
@@ -45,7 +45,10 @@ from gql_language.parser import ParseOptions
 from gql_schema.build import build_schema
 from gql_schema.definition import Schema
 from gql_schema.validate import assert_valid_schema
-from gql_server.cache_policy import CalculateHttpHeaders
+from gql_server.cache_policy import (
+    CalculateHttpHeaders,
+    check_directive_definition,
+)
 from gql_server.error_normalize import (
     FormatErrorFunction,
     normalize_and_format_errors,
@@ -64,7 +67,6 @@ from gql_server.http_types import (
 from gql_server.incremental import (
     IncrementalResults,
     SubsequentPayload,
-    TestingIncrementalResults,
     next_part,
 )
 from gql_server.inline_trace import InlineTraceOptions, InlineTracePlugin
@@ -179,8 +181,9 @@ struct ApolloServerOptions(Copyable, Movable):
     """False for upstream `documentStore: null`."""
     var document_store_max_size: Int
     """The size limit of the document store."""
-    var hide_schema_details_from_client_errors: Bool
-    """`hideSchemaDetailsFromClientErrors`."""
+    var hide_suggestions: Bool
+    """`validationOptions.hideSuggestions`: leave the `Did you mean`
+    suggestions out of the validation and coercion errors."""
     var dangerously_disable_validation: Bool
     """`dangerouslyDisableValidation`."""
     var validation_options: ValidationOptions
@@ -195,17 +198,13 @@ struct ApolloServerOptions(Copyable, Movable):
     """False for upstream `csrfPrevention: false`."""
     var csrf_prevention_request_headers: Optional[List[String]]
     """`csrfPrevention.requestHeaders`; None for the recommended ones."""
-    var status400_for_variable_coercion_errors: Bool
-    """`status400ForVariableCoercionErrors`."""
     var calculate_http_headers: CalculateHttpHeaders
     """`calculateHttpHeaders` of the cache control plugin."""
+    var validate_directive_definition: Bool
+    """`validateDirectiveDefinition` of the cache control plugin: `start`
+    refuses a schema whose `@cacheControl` is not the documented one."""
     var landing_page_html: Optional[String]
     """The HTML to answer a `GET` that prefers HTML with; None for none."""
-    var testing_incremental_execution_results: Optional[
-        TestingIncrementalResults
-    ]
-    """`__testing_incrementalExecutionResults`: the results of every
-    operation, for the tests of the transport."""
     var inline_trace: Optional[InlineTraceOptions]
     """The inline trace plugin. The default traces only a subgraph, as
     the plugin that upstream installs; set `InlineTraceOptions()` to trace
@@ -224,7 +223,7 @@ struct ApolloServerOptions(Copyable, Movable):
         self.cache_max_size = DEFAULT_MAX_SIZE
         self.document_store = True
         self.document_store_max_size = DEFAULT_MAX_SIZE
-        self.hide_schema_details_from_client_errors = False
+        self.hide_suggestions = False
         self.dangerously_disable_validation = False
         self.validation_options = ValidationOptions()
         self.parse_options = ParseOptions()
@@ -232,10 +231,9 @@ struct ApolloServerOptions(Copyable, Movable):
         self.allow_batched_http_requests = False
         self.csrf_prevention = True
         self.csrf_prevention_request_headers = None
-        self.status400_for_variable_coercion_errors = True
         self.calculate_http_headers = CalculateHttpHeaders.ON
+        self.validate_directive_definition = True
         self.landing_page_html = None
-        self.testing_incremental_execution_results = None
         self.inline_trace = InlineTraceOptions.only_if_subgraph()
 
 
@@ -270,6 +268,9 @@ struct ApolloServer[P: ServerPlugin = NoPlugin](Movable):
     """The phase."""
     var landing_page_html: Optional[String]
     """The landing page, if any."""
+    var validate_directive_definition: Bool
+    """The `validateDirectiveDefinition` option of the cache control
+    plugin."""
 
     def __init__(
         out self,
@@ -308,9 +309,7 @@ struct ApolloServer[P: ServerPlugin = NoPlugin](Movable):
         internals.document_store_enabled = options.document_store
         internals.document_store.max_size = options.document_store_max_size
         internals.introspection = options.introspection.or_else(is_dev)
-        internals.hide_schema_details = (
-            options.hide_schema_details_from_client_errors
-        )
+        internals.hide_suggestions = options.hide_suggestions
         internals.dangerously_disable_validation = (
             options.dangerously_disable_validation
         )
@@ -327,13 +326,7 @@ struct ApolloServer[P: ServerPlugin = NoPlugin](Movable):
             internals.csrf_prevention_request_headers = (
                 options.csrf_prevention_request_headers.copy()
             )
-        internals.status400_for_variable_coercion_errors = (
-            options.status400_for_variable_coercion_errors
-        )
         internals.calculate_http_headers = options.calculate_http_headers
-        internals.testing_incremental = (
-            options.testing_incremental_execution_results.copy()
-        )
         if options.inline_trace:
             internals.inline_trace = InlineTracePlugin(
                 options.inline_trace.value().copy()
@@ -343,6 +336,9 @@ struct ApolloServer[P: ServerPlugin = NoPlugin](Movable):
         self.plugin = plugin^
         self.phase = ServerPhase.INITIALIZED
         self.landing_page_html = options.landing_page_html.copy()
+        self.validate_directive_definition = (
+            options.validate_directive_definition
+        )
 
     @staticmethod
     def from_type_defs(
@@ -373,8 +369,9 @@ struct ApolloServer[P: ServerPlugin = NoPlugin](Movable):
         """Start the server: run the `server_will_start` hooks.
 
         Raises:
-            Error: When the server is not new, or when a hook raises; the
-                server then fails every operation.
+            Error: When the server is not new; when a hook raises; or
+                when the `@cacheControl` directive of the schema is not the
+                documented one. The server then fails every operation.
         """
         if self.phase != ServerPhase.INITIALIZED:
             raise Error(
@@ -384,6 +381,8 @@ struct ApolloServer[P: ServerPlugin = NoPlugin](Movable):
             )
         try:
             self.plugin.server_will_start()
+            if self.validate_directive_definition:
+                check_directive_definition(self.internals.schema)
             self.internals.inline_trace.server_will_start(self.internals.schema)
         except e:
             self.phase = ServerPhase.FAILED_TO_START
@@ -485,8 +484,8 @@ struct ApolloServer[P: ServerPlugin = NoPlugin](Movable):
             follows: `finished` of `subsequent_results` tells which.
 
         Raises:
-            Error: For a response that is not `incremental`, when the
-                results fail, or when a plugin hook raises.
+            Error: For a response that is not `incremental`, or when a
+                plugin hook raises.
         """
         if not response.subsequent_results:
             raise Error("The response is not incremental")
@@ -511,7 +510,7 @@ struct ApolloServer[P: ServerPlugin = NoPlugin](Movable):
 
         Returns:
             `READY` after a part, `PENDING` when no part is ready, `DONE`
-            at the end, and `ERROR` when the results or a hook fail.
+            at the end, and `ERROR` when a hook fails.
         """
         try:
             var waker = Waker.noop()

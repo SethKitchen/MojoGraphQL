@@ -7,7 +7,7 @@
 reach.
 
 These cases have no upstream test file. Each expected `extract()` and diff
-is the output of Apollo Client 4.3.3 in Node.js for the same operations.
+is the output of Apollo Client 4.3.12 in Node.js for the same operations.
 """
 
 from gql_client.cache import (
@@ -68,7 +68,7 @@ def test_an_entity_under_a_merge_type_with_a_merge_field() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Book:1":{"__typename":"Book","id":1,"title":"b","tags":["x","y"]},"ROOT_QUERY":{"__typename":"Query","book":{"__ref":"Book:1"}}}',
+        '{"Book:1":{"id":1,"__typename":"Book","title":"b","tags":["x","y"]},"ROOT_QUERY":{"__typename":"Query","book":{"__ref":"Book:1"}}}',
     )
 
 

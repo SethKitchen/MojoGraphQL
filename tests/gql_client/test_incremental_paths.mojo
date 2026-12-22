@@ -9,7 +9,7 @@ do not reach: the document helpers (`hasDirectives`,
 `DeepMerger` at a path with malformed targets, and the payloads with
 extensions, numeric ids and unknown ids.
 
-Apollo Client 4.3.3 has no upstream test file for these helpers. The
+Apollo Client 4.3.12 has no upstream test file for these helpers. The
 expected values are what the upstream functions give.
 """
 
@@ -252,7 +252,7 @@ def test_pending_that_comes_again_and_members_that_are_not_arrays() raises:
     """A `pending` id that comes again keeps its place, a member that is
     not an array has no items, and a defer that completes at the path of
     a stream marks the stream as complete."""
-    var request = GraphQL17Alpha9Handler().start_request()
+    var request = GraphQL17Alpha9Handler().start_request(gql("{ a }"))
     _ = request.handle(
         None,
         json(
@@ -267,19 +267,19 @@ def test_pending_that_comes_again_and_members_that_are_not_arrays() raises:
             '"completed":[{"id":"1"}],"hasNext":true}'
         ),
     )
-    assert_equal(len(request.pending_with_info()), 2)
+    assert_equal(len(request.slots), 2)
     assert_true(result.has_stream_info)
     var key = String()
     path_key_append(key, "list", False)
     assert_true(request.stream_info.peek(key).value().current.is_last_chunk)
     _ = request.handle(None, json('{"pending":{},"hasNext":false}'))
-    assert_equal(len(request.pending_with_info()), 2)
+    assert_equal(len(request.slots), 2)
 
 
 def test_payloads_with_extensions_and_numeric_ids() raises:
     """Extensions merge as `Object.assign`, an id can be a number, and a
     path can have a `subPath`."""
-    var request = GraphQL17Alpha9Handler().start_request()
+    var request = GraphQL17Alpha9Handler().start_request(gql("{ a }"))
     _ = request.handle(
         None,
         json(
@@ -287,11 +287,12 @@ def test_payloads_with_extensions_and_numeric_ids() raises:
             '"hasNext":true,"extensions":{"x":1,"y":2}}'
         ),
     )
-    var pending = request.pending_with_info()
-    assert_equal(len(pending), 1)
-    assert_false(pending[0].is_stream)
-    assert_false(pending[0].delivered)
-    assert_equal(request.acc.values.stringify(pending[0].label), '"L"')
+    assert_equal(len(request.slots), 1)
+    assert_equal(request.slots[0].position, -1)
+    assert_false(request.slots[0].delivered)
+    assert_equal(request.acc.values.stringify(request.slots[0].label), '"L"')
+    # The label is not one of the query.
+    assert_false(request.is_defer_pending())
     var result = request.handle(
         None,
         json(
@@ -314,8 +315,7 @@ def test_payloads_with_extensions_and_numeric_ids() raises:
         '{"data":{"a":{"b":{"c":1}}},"extensions":{"x":1,"y":3,"z":4}}',
     )
     assert_equal(text_of(request.data_json(result)), '{"a":{"b":{"c":1}}}')
-    assert_true(request.pending_with_info()[0].delivered)
-    assert_false(request.is_streaming(gql("{ a }")))
+    assert_true(request.slots[0].delivered)
     assert_false(request.chunk_has_errors(json('{"data":{}}')))
     assert_false(Bool(request.current_stream_info()))
 
@@ -323,7 +323,7 @@ def test_payloads_with_extensions_and_numeric_ids() raises:
 def test_unknown_ids_raise() raises:
     """An `incremental` or `completed` id that no `pending` announced
     raises, and so does a stream whose data is not an array."""
-    var request = GraphQL17Alpha9Handler().start_request()
+    var request = GraphQL17Alpha9Handler().start_request(gql("{ a }"))
     with assert_raises(contains="Could not find pending chunk"):
         _ = request.handle(
             None, json('{"incremental":[{"data":{}}],"hasNext":true}')
@@ -332,7 +332,7 @@ def test_unknown_ids_raise() raises:
         _ = request.handle(
             None, json('{"completed":[{"id":"9"}],"hasNext":false}')
         )
-    var stream = GraphQL17Alpha9Handler().start_request()
+    var stream = GraphQL17Alpha9Handler().start_request(gql("{ a }"))
     _ = stream.handle(
         None,
         json(
@@ -340,8 +340,7 @@ def test_unknown_ids_raise() raises:
             '"hasNext":true}'
         ),
     )
-    var info = stream.pending_with_info()
-    assert_true(info[0].is_stream)
+    assert_equal(stream.slots[0].position, 0)
     with assert_raises(contains="dataAtPath.slice is not a function"):
         _ = stream.handle(
             json('{"list":{}}'),
@@ -352,7 +351,7 @@ def test_unknown_ids_raise() raises:
 def test_deferred_data_without_a_pending_array() raises:
     """Deferred data that is not an object reads as `undefined` for the
     streams that it does not have."""
-    var request = GraphQL17Alpha9Handler().start_request()
+    var request = GraphQL17Alpha9Handler().start_request(gql("{ a }"))
     _ = request.handle(
         None,
         json(
@@ -369,7 +368,7 @@ def test_deferred_data_without_a_pending_array() raises:
 
 def test_paths_that_are_not_arrays() raises:
     """A `path` or a `subPath` that is not an array has no segments."""
-    var request = GraphQL17Alpha9Handler().start_request()
+    var request = GraphQL17Alpha9Handler().start_request(gql("{ a }"))
     _ = request.handle(
         None, json('{"data":{"a":1},"pending":[{"id":"0"}],"hasNext":true}')
     )
@@ -386,7 +385,9 @@ def test_paths_that_are_not_arrays() raises:
 def test_defer20220824_items_and_paths() raises:
     """`Defer20220824Handler`: `items: null` stops a stream path, items
     merge at their indices, and `data: null` of a defer is not merged."""
-    var request = Defer20220824Handler().start_request()
+    var request = Defer20220824Handler().start_request(
+        gql("{ ... @defer { a } }")
+    )
     _ = request.handle(
         None, json('{"data":{"list":[1],"o":{"p":1}},"hasNext":true}')
     )
@@ -406,7 +407,8 @@ def test_defer20220824_items_and_paths() raises:
     )
     assert_equal(request.stringify(result), full)
     assert_false(request.has_next)
-    assert_false(request.is_streaming(gql("{ ... @defer { a } }")))
+    # A `@defer` with `data: null` never comes, so it stays pending.
+    assert_true(request.is_defer_pending())
     assert_true(
         request.chunk_has_errors(json('{"hasNext":true,"errors":[{}]}'))
     )
@@ -417,7 +419,9 @@ def test_defer20220824_items_and_paths() raises:
 def test_defer20220824_object_items() raises:
     """Items whose last path segment is a number merge one by one; other
     items merge at the path as a whole."""
-    var request = Defer20220824Handler().start_request()
+    var request = Defer20220824Handler().start_request(
+        gql("{ ... @defer { a } }")
+    )
     _ = request.handle(None, json('{"data":{"list":[{"a":1}]},"hasNext":true}'))
     var result = request.handle(
         None,
@@ -431,8 +435,53 @@ def test_defer20220824_object_items() raises:
         request.stringify(result),
         '{"data":{"list":[{"a":1,"b":2},{"c":3},null,null,null,{"d":4}],"x":{"e":5}}}',
     )
-    assert_true(request.is_streaming(gql("{ ... @defer { a } }")))
+    assert_true(request.is_defer_pending())
+    _ = request.handle(None, json('{"hasNext":false}'))
+    assert_false(request.is_defer_pending())
+    assert_false(
+        Defer20220824Handler().start_request(gql("{ a }")).is_defer_pending()
+    )
     assert_false(Bool(request.current_stream_info()))
+
+
+def test_defer_pending_by_label() raises:
+    """Apollo Client 4.3.12: the labels of the query tell which pending
+    results are `@defer` fragments. A fragment with errors stays pending."""
+    var handler = GraphQL17Alpha9Handler()
+    var query = handler.transform_document(
+        gql(
+            '{ a @include(if: true) ... @defer { b } ... @defer(label: "L") {'
+            " c } }"
+        )
+    )
+    var request = handler.start_request(query)
+    assert_false(request.is_defer_pending())
+    _ = request.handle(
+        None,
+        json(
+            '{"data":{},"pending":[{"id":"0","path":[],"label":"ac_0"},{"id":'
+            '"1","path":[],"label":"L"},{"id":"2","path":[],"label":"x"},'
+            '{"id":"3","path":[]}],"hasNext":true}'
+        ),
+    )
+    assert_equal(request.pending_defer_count, 2)
+    _ = request.handle(
+        None,
+        json(
+            '{"completed":[{"id":"0"},{"id":"1","errors":[{"message":"e"}]},'
+            '{"id":"2"},{"id":"3"}],"hasNext":false}'
+        ),
+    )
+    assert_equal(request.pending_defer_count, 1)
+    assert_true(request.is_defer_pending())
+
+
+def test_request_needs_a_label_on_each_defer() raises:
+    """A `@defer` without a `label` string raises, as the upstream
+    invariant."""
+    for text in ["{ ... @defer { a } }", "{ ... @defer(label: 1) { a } }"]:
+        with assert_raises(contains="Expected a label for @defer directive"):
+            _ = GraphQL17Alpha9Handler().start_request(gql(String(text)))
 
 
 def main() raises:

@@ -6,84 +6,83 @@
 """Incremental delivery: the results of `@defer` and `@stream`, and their
 `multipart/mixed` body.
 
-Port of Apollo Server 5.5.1 `incrementalDeliveryPolyfill.ts`
-(`executeIncrementally`), the `formatErrorsInSubsequentResultsAlpha9` part
-of `requestPipeline.ts`, `writeMultipartBody` of `runHttpQuery.ts`, and the
-`__testing_incrementalExecutionResults` option of `ApolloServer.ts`.
+Port of the incremental parts of Apollo Server 6.0.1: `formatSubsequentResult`
+of `requestPipeline.ts`, `utils/completePendingOnAbort.ts`, and
+`writeMultipartBody` and the 406 errors of `runHttpQuery.ts`.
 
-The execution is `gql_execution.incremental`, a port of graphql-js
-17.0.0-alpha.14. Its payloads have the format of graphql-js
-17.0.0-alpha.9, which Apollo Server calls the current format:
-`multipart/mixed; incrementalSpec=v0.2`.
+The execution is `gql_execution.incremental`, a port of graphql-js 17. The
+format of the payloads is `multipart/mixed; incrementalSpec=v0.2`.
 
 **Differences from upstream.**
-- Upstream runs every operation with `experimentalExecuteIncrementally`
-  when graphql-js 17.0.0-alpha.9 is installed. Here an operation runs
+- Upstream runs every operation with
+  `experimentalExecuteRootSelectionSet`. Here an operation runs
   incrementally only when its document has a `@defer` or a `@stream`
   directive. Another document gives the same single result either way.
-- The keys of a deferred entry are in the graphql-js 17.0.0-alpha.14
-  order, `{"id":...,"data":...}`. graphql-js 17.0.0-alpha.9 writes
-  `{"data":...,"id":...}`.
-- `legacyExperimentalExecuteIncrementally` is not ported: no executor of
-  the graphql-js 17.0.0-alpha.2 format exists here. A request that asks
-  for `deferSpec=20220824` gets the upstream 406 error for a server
-  without that executor.
 - A `SubsequentPayload` is the JSON text of the payload. A plugin can read
   or replace the text. Upstream gives the payload object.
 """
 
 from gql_execution.incremental import SubsequentResultStream
-from gql_execution.incremental_results import IncrementalResult, write_path
+from gql_execution.incremental_results import (
+    IncrementalResult,
+    SubsequentIncrementalExecutionResult,
+    write_path,
+)
 from gql_json.writer import stringify
 from gql_language.ast import Document, Kind
 from gql_language.error import quote_json_string
-from gql_stream.stream import AnyStream
 
-comptime MULTIPART_MIXED_NO_DEFER_SPEC = "multipart/mixed"
-"""`MEDIA_TYPES.MULTIPART_MIXED_NO_DEFER_SPEC`."""
-comptime MULTIPART_MIXED_EXPERIMENTAL_ALPHA_2 = (
+comptime MULTIPART_MIXED_NO_INCREMENTAL_SPEC = "multipart/mixed"
+"""`MEDIA_TYPES.MULTIPART_MIXED_NO_INCREMENTAL_SPEC`."""
+comptime MULTIPART_MIXED_INCREMENTAL = "multipart/mixed; incrementalSpec=v0.2"
+"""`MEDIA_TYPES.MULTIPART_MIXED_INCREMENTAL`: the format that the server
+writes."""
+comptime MULTIPART_MIXED_LEGACY_DEFER_SPEC = (
     "multipart/mixed; deferSpec=20220824"
 )
-"""`MEDIA_TYPES.MULTIPART_MIXED_EXPERIMENTAL_ALPHA_2`: the legacy format."""
-comptime MULTIPART_MIXED_EXPERIMENTAL_ALPHA_9 = (
-    "multipart/mixed; incrementalSpec=v0.2"
-)
-"""`MEDIA_TYPES.MULTIPART_MIXED_EXPERIMENTAL_ALPHA_9`: the current
-format."""
+"""`MEDIA_TYPES.MULTIPART_MIXED_LEGACY_DEFER_SPEC`: the format of Apollo
+Server 4 and 5. It is here only to tell a client that it is gone."""
 
-comptime LEGACY_NOT_SUPPORTED_MESSAGE = (
+comptime _NOT_ACCEPTED_PREFIX = (
     "Apollo Server received an operation that uses incremental delivery"
-    " (@defer or @stream) with the legacy incremental format, but the server"
-    " does not support the legacy incremental delivery format. Add the HTTP"
-    " header: 'Accept: "
-    + MULTIPART_MIXED_EXPERIMENTAL_ALPHA_9
-    + "' to use the current incremental delivery format"
+    " (@defer or @stream), but "
 )
-"""The 406 error of `executeIncrementally` for the legacy format."""
-
+comptime _NOT_ACCEPTED_SUFFIX = (
+    " To enable incremental delivery support, add the HTTP header 'Accept: "
+    + MULTIPART_MIXED_INCREMENTAL
+    + "'."
+)
+comptime LEGACY_FORMAT_MESSAGE = (
+    _NOT_ACCEPTED_PREFIX
+    + "the client asked for the legacy incremental delivery format ('"
+    + MULTIPART_MIXED_LEGACY_DEFER_SPEC
+    + "'), which is no longer supported by Apollo Server."
+    + _NOT_ACCEPTED_SUFFIX
+)
+"""The 406 error for a client that accepts only the legacy format."""
+comptime OTHER_SPEC_MESSAGE = (
+    _NOT_ACCEPTED_PREFIX
+    + "the client accepts multipart/mixed HTTP responses only without the"
+    " 'incrementalSpec=v0.2' parameter or with a different"
+    " 'incrementalSpec' version, and Apollo Server only supports"
+    " 'incrementalSpec=v0.2'."
+    + _NOT_ACCEPTED_SUFFIX
+)
+"""The 406 error for a client that accepts another `multipart/mixed`."""
 comptime NOT_ACCEPTED_MESSAGE = (
-    "Apollo server received an operation that uses incremental delivery"
-    " (@defer or @stream), but the client does not accept multipart/mixed"
-    " HTTP responses. To enable incremental delivery support, add the HTTP"
-    " header 'Accept: "
-    + MULTIPART_MIXED_EXPERIMENTAL_ALPHA_9
-    + "' if your client supports the current incremental format or 'Accept: "
-    + MULTIPART_MIXED_EXPERIMENTAL_ALPHA_2
-    + "' if your client supports the legacy incremental format"
+    _NOT_ACCEPTED_PREFIX
+    + "the client does not accept multipart/mixed HTTP responses."
+    + _NOT_ACCEPTED_SUFFIX
 )
-"""The 406 error of `runHttpQuery` for a client that takes no multipart."""
+"""The 406 error for a client that takes no multipart."""
 
 comptime BATCH_NOT_SUPPORTED_MESSAGE = (
     "Incremental delivery is not implemented for batch requests"
 )
-"""The error of `runBatchedHttpQuery` for an incremental response."""
+"""The error of `runHttpQuery` for an incremental response in a batch."""
 
 comptime PART_HEAD = "content-type: application/json; charset=utf-8\r\n\r\n"
 """The field of each part, and the empty line after it."""
-
-comptime SubsequentFactory = def() raises thin -> AnyStream
-"""A function that makes the stream of the subsequent payloads of the
-`testing_incremental_execution_results` option."""
 
 
 def uses_incremental_delivery(document: Document) -> Bool:
@@ -105,34 +104,9 @@ def uses_incremental_delivery(document: Document) -> Bool:
     return False
 
 
-struct TestingIncrementalResults(Copyable, Movable):
-    """The results that execution gives for each operation: upstream
-    `__testing_incrementalExecutionResults`. The tests use it to check the
-    transport without execution."""
-
-    var initial_result: String
-    """The JSON text of the initial result, sent as it is."""
-    var subsequent_results: SubsequentFactory
-    """Makes the stream of the subsequent payloads. Each event is the
-    JSON of one payload, sent as it is."""
-
-    def __init__(
-        out self, initial_result: String, subsequent_results: SubsequentFactory
-    ):
-        """Make the results.
-
-        Args:
-            initial_result: The JSON text of the initial result.
-            subsequent_results: The function that makes the payloads.
-        """
-        self.initial_result = initial_result
-        self.subsequent_results = subsequent_results
-
-
 struct SubsequentPayload(Movable):
-    """One subsequent payload, formatted: upstream
-    `GraphQLExperimentalFormattedSubsequentIncrementalExecutionResultAlpha9`.
-    """
+    """One subsequent payload, formatted: graphql-js
+    `FormattedSubsequentIncrementalExecutionResult`."""
 
     var json: String
     """The JSON text of the payload. A plugin can replace it."""
@@ -151,43 +125,55 @@ struct SubsequentPayload(Movable):
 
 
 struct IncrementalResults(Movable):
-    """The subsequent results of a response: the stream of an incremental
-    execution, or the stream of the testing option."""
+    """The subsequent results of a response."""
 
-    var stream: Optional[SubsequentResultStream]
+    var stream: SubsequentResultStream
     """The subsequent results of `experimental_execute_incrementally`."""
-    var testing: Optional[AnyStream]
-    """The payloads of `testing_incremental_execution_results`."""
+    var pending_ids: Optional[List[String]]
+    """For a request with an abort signal: the ids of the deferred
+    fragments and the streams that are not complete."""
     var finished: Bool
     """Whether the last payload is out, or the results are closed."""
 
-    def __init__(out self, var stream: SubsequentResultStream):
+    def __init__(
+        out self,
+        var stream: SubsequentResultStream,
+        var pending_ids: Optional[List[String]] = None,
+    ):
         """Hold the results of an execution.
 
         Args:
             stream: The stream of the subsequent results.
+            pending_ids: The ids of the `pending` of the initial result,
+                for a request with an abort signal.
         """
         self.stream = stream^
-        self.testing = None
-        self.finished = False
-
-    def __init__(out self, var testing: AnyStream):
-        """Hold the payloads of the testing option.
-
-        Args:
-            testing: The stream of the JSON of each payload.
-        """
-        self.stream = None
-        self.testing = testing^
+        self.pending_ids = pending_ids^
         self.finished = False
 
     def close(mut self):
         """Stop the results, as upstream `return()` of the generator."""
-        if self.stream:
-            self.stream.value().close()
-        if self.testing:
-            self.testing.value().close()
+        self.stream.close()
         self.finished = True
+
+    def track(mut self, result: SubsequentIncrementalExecutionResult):
+        """Update `pending_ids` for a payload: upstream
+        `completePendingOnAbort`. Without a signal, do nothing.
+
+        Args:
+            result: The payload.
+        """
+        if not self.pending_ids:
+            return
+        ref ids = self.pending_ids.value()
+        for ref pending in result.pending:
+            ids.append(pending.id)
+        for ref completed in result.completed:
+            var index = 0
+            # Each id that completes is pending, so the search ends.
+            while ids[index] != completed.id:
+                index += 1
+            _ = ids.pop(index)
 
 
 def write_entry(

@@ -4,7 +4,7 @@
 // The Node.js baselines of the gql_sse and gql_http streaming benchmarks.
 //
 //   node bench.mjs sse         `sse/subscribe-1000-next`: the handler of
-//                              graphql-sse 2.6.3, distinct connections mode,
+//                              graphql-sse 2.6.4, distinct connections mode,
 //                              on graphql-js 16; one POST of a subscription
 //                              whose root field yields 1000 events, and the
 //                              text of every message is read

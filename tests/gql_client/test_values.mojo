@@ -257,8 +257,23 @@ def test_merge_into_a_reference_keeps_the_extra_members() raises:
         values.merge(merged, _value(values, '{"__ref": "Gene:1"}')), merged
     )
     var plain = _value(values, '{"a": 1}')
-    var replaced = values.merge(plain, reference)
-    assert_equal(replaced, reference)
+    # The key fields of a nested object stay beside the reference.
+    var keyed = values.merge(plain, reference)
+    assert_true(values.is_reference(keyed))
+    assert_equal(values.stringify(keyed), '{"a":1,"__ref":"Gene:1"}')
+    var both_keyed = values.merge(
+        plain, _value(values, '{"b": 2, "__ref": "Gene:1"}')
+    )
+    assert_equal(values.stringify(both_keyed), '{"a":1,"b":2,"__ref":"Gene:1"}')
+
+
+def test_merge_an_object_into_an_array_keeps_the_array() raises:
+    # Upstream adds `name` as a property of the array, and `JSON.stringify`
+    # does not show it.
+    var values = Values()
+    var array = _value(values, '[{"name": "a"}]')
+    var merged = values.merge(array, _value(values, '{"name": ["a"]}'))
+    assert_equal(values.stringify(merged), '[{"name":"a"}]')
 
 
 def test_references_with_extra_members_round_trip() raises:
@@ -271,6 +286,11 @@ def test_references_with_extra_members_round_trip() raises:
     var document = JsonDocument()
     document.root = values.to_json(document, value)
     assert_equal(stringify(document, document.root), '{"__ref":"T:1","id":1}')
+    var last = _value(values, '{"id": 1, "__ref": "T:1"}')
+    assert_true(values.equal(last, value))
+    assert_equal(values.stringify(last), '{"id":1,"__ref":"T:1"}')
+    document.root = values.to_json(document, last)
+    assert_equal(stringify(document, document.root), '{"id":1,"__ref":"T:1"}')
     var plain = _value(values, '{"__ref": "T:2"}')
     assert_equal(values.ref_extras(plain), NO_VALUE)
     var not_a_reference = _value(values, '{"__ref": 3}')
