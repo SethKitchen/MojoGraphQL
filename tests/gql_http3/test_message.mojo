@@ -5,7 +5,7 @@
 
 """Tests for `gql_http3.message`: the frames of a request stream and the
 mapping to and from HTTP/1.1. The malformed requests are those of
-hyperium/h3 h3-v0.0.8 h3/src/proto/headers.rs (its `Header::request`
+hyperium/h3 h3-v0.0.9 h3/src/proto/headers.rs (its `Header::request`
 tests) and RFC 9114 section 4.1.2 and 4.2."""
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -14,7 +14,7 @@ from gql_http.headers import Headers
 from gql_http.parser import Limits
 from gql_http.status import Method
 from gql_http3.error import H3Error, H3ErrorCode
-from gql_http3.frame import FrameType, write_frame_header
+from gql_http3.frame import FrameType, IgnoredFrames, write_frame_header
 from gql_http3.message import (
     MessageReader,
     from_http1_response,
@@ -110,7 +110,10 @@ def test_reader_errors() raises:
     assert_equal(code_of(empty), H3ErrorCode.H3_REQUEST_INCOMPLETE.value)
     var cut = message(get_fields(), "abc")
     cut.resize(len(cut) - 1, 0)
-    assert_equal(code_of(cut), H3ErrorCode.H3_REQUEST_INCOMPLETE.value)
+    assert_equal(code_of(cut), H3ErrorCode.H3_FRAME_ERROR.value)
+    var long = List[UInt8]()
+    write_frame_header(long, FrameType.HEADERS, (1 << 20) + 1)
+    assert_equal(code_of(long), H3ErrorCode.H3_EXCESSIVE_LOAD.value)
     # A field section that needs the dynamic table cannot be decoded.
     var blocked = List[UInt8]()
     write_frame_header(blocked, FrameType.HEADERS, 3)
@@ -118,6 +121,41 @@ def test_reader_errors() raises:
     blocked.append(0x00)
     blocked.append(0x80)
     assert_true(code_of(blocked) != 0)
+
+
+def test_reader_drops_unknown_frames() raises:
+    # frame.rs incomplete_unknown_frame_is_drained_across_polls and
+    # unknown_frame_budget_is_shared_across_streams.
+    var decoder = QpackDecoder()
+    var ignored = IgnoredFrames()
+    var reader = MessageReader(100)
+    var head = List[UInt8]()
+    write_frame_header(head, FrameType.grease(1), 9 << 20)
+    reader.feed(head, 0, decoder, ignored)
+    var part = List[UInt8](length=1 << 20, fill=0)
+    for _ in range(8):
+        reader.feed(part, 0, decoder, ignored)
+        assert_equal(len(reader._buffer), 0)
+    assert_equal(reader._skip, 1 << 20)
+    var code = UInt64(0)
+    try:
+        reader.finish()
+    except e:
+        code = e.code.value
+    assert_equal(code, H3ErrorCode.H3_FRAME_ERROR.value)
+    # The end of the unknown frame and the message come together.
+    part.extend(Span(message(get_fields(), "abc")))
+    reader.feed(part, 0, decoder, ignored)
+    reader.finish()
+    assert_equal(String(unsafe_from_utf8=Span(reader.body)), "abc")
+    var second = MessageReader(100)
+    code = 0
+    try:
+        second.feed(head, 4, decoder, ignored)
+    except e:
+        code = e.code.value
+    assert_equal(code, H3ErrorCode.H3_EXCESSIVE_LOAD.value)
+    assert_false(second.too_large)
 
 
 def request_text(fields: FieldList, body: String = "") raises H3Error -> String:
@@ -137,7 +175,7 @@ def request_code(fields: FieldList, body: String = "") -> UInt64:
 def test_to_http1_request() raises:
     var fields = get_fields()
     fields.add_text("accept", "*/*")
-    fields.add_text("host", "ignored")
+    fields.add_text("host", "example.com")
     fields.add_text("te", "trailers")
     fields.add_text("content-length", "2")
     assert_equal(
@@ -208,6 +246,17 @@ def test_malformed_requests() raises:
     empty_path.add_text(":scheme", "https")
     empty_path.add_text(":path", "")
     assert_equal(request_code(empty_path), M)
+
+
+def test_host_fields() raises:
+    # headers.rs rejects_duplicate_host_in_requests, and the contradiction
+    # of `Header::into_request_parts`.
+    comptime M = H3ErrorCode.H3_MESSAGE_ERROR.value
+    var same = bad(get_fields(), "host", "example.com")
+    assert_equal(request_code(same), 0)
+    assert_equal(request_code(bad(same^, "host", "example.com")), M)
+    assert_equal(request_code(bad(get_fields(), "host", "example.org")), M)
+    assert_equal(request_code(bad(get_fields(), "host", "other")), M)
 
 
 def test_connection_fields() raises:
@@ -292,6 +341,15 @@ def response_code(fields: FieldList) -> Int:
     except e:
         return Int(e.code.value)
     return 0
+
+
+def test_connect_has_no_scheme_and_path() raises:
+    # `Pseudo::request` of h3 0.0.9; the crate has no test of it.
+    var fields = FieldList()
+    request_fields(Method.CONNECT, "a:443", "a:443", Headers(), 0, fields)
+    assert_equal(fields.count(), 2)
+    assert_equal(String(fields.value_text(0)), "CONNECT")
+    assert_equal(String(fields.name_text(1)), ":authority")
 
 
 def test_to_http1_response() raises:

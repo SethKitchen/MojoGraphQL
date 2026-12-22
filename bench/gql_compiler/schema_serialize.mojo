@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""The apollo-compiler schema printer, against apollo-compiler 1.33.0.
+"""The apollo-compiler schema printer, against apollo-compiler 1.34.0.
 
 `apollo-compiler/schema-serialize` times what the Rust baseline times:
 `schema.to_string()` on the GitHub schema. The schema is built once,

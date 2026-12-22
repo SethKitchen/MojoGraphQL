@@ -6,7 +6,7 @@
 """Tests for the decoder of `gql_http2.hpack`: the examples of RFC 7541
 Appendix C, the errors, the list size limit and `HeaderList`.
 
-Ports the tests of `src/hpack/decoder.rs` of hyperium/h2 v0.4.20. The
+Ports the tests of `src/hpack/decoder.rs` of hyperium/h2 v0.4.21. The
 decoder takes whole blocks, so the test of a block that ends inside a
 string checks a `NEED_MORE` error, and then decodes the whole block.
 """

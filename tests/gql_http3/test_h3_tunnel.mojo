@@ -6,7 +6,7 @@
 """Tests of the tunnels of the extended `CONNECT` (RFC 9220) in
 `H3Server`, over real QUIC on the loopback address.
 
-The cases follow hyperium/h3 h3-v0.0.8: `enable_extended_connect` of
+The cases follow hyperium/h3 h3-v0.0.9: `enable_extended_connect` of
 h3/src/server/builder.rs and h3/src/config.rs sends the setting, and
 h3/src/server/request.rs gives a request with `:protocol` to the
 application with the `Protocol` extension, with its stream open.

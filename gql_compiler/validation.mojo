@@ -5,7 +5,7 @@
 
 """The entry points of apollo-compiler validation.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `src/schema/validation.rs`
+Port of apollo-compiler 1.34.0 (`1cef434`) `src/schema/validation.rs`
 (`validate_schema`), `src/executable/validation.rs`
 (`validate_executable_document`), `Schema::parse_and_validate`,
 `ExecutableDocument::parse_and_validate` and

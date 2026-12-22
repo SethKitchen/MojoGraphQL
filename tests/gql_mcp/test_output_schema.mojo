@@ -5,7 +5,7 @@
 
 """Tests for `gql_mcp.output_schema`.
 
-Ports the tests of Apollo MCP Server 2.0.0 (04e4e6e)
+Ports the tests of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/operations/schema_walker/output.rs` that do
 not use `@private`. The upstream checks two of them with the `jsonschema`
 validator; here each case compares the whole schema with the upstream's

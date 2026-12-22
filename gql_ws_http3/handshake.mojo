@@ -14,10 +14,10 @@ extended `CONNECT`. RFC 9220 uses the fields of RFC 8441, so
 `to_header_list` and `to_field_list` let the checks of
 `gql_ws_http2.handshake` serve HTTP/3 too.
 
-This module ports the extended `CONNECT` rules of hyperium/h3 h3-v0.0.8
+This module ports the extended `CONNECT` rules of hyperium/h3 h3-v0.0.9
 (MIT): `enable_extended_connect` of h3/src/config.rs, and the `:protocol`
-pseudo-header field of `Pseudo::request` and `Header::into_request_parts`
-in h3/src/proto/headers.rs.
+pseudo-header field of `Pseudo::request`, `Header::try_from` and
+`Header::into_request_parts` in h3/src/proto/headers.rs.
 
 Differences from upstream: h3 keeps `:protocol` on a request with
 another method than `CONNECT`, and drops it. Here such a request is
@@ -33,6 +33,7 @@ from gql_http3.frame import (
     StreamType,
     write_frame_header,
 )
+from gql_http3.message import equal_bytes
 from gql_http3.qpack_field import FieldList
 from gql_http3.varint import encode_varint
 
@@ -123,6 +124,33 @@ def is_extended_connect(fields: FieldList) -> Bool:
     return fields.find(":protocol") >= 0
 
 
+def _check_order(fields: FieldList) raises H3Error:
+    """Refuse an unknown, repeated or late pseudo-header field, and a
+    repeated `host` (RFC 9114 section 4.3)."""
+    var regular = False
+    var index = 0
+    while index < fields.count():
+        var name = fields.name_text(index)
+        if name.startswith(":"):
+            if regular:
+                raise _message_error("a pseudo-header field after a field")
+            if not (
+                name == ":method"
+                or name == ":protocol"
+                or name == ":scheme"
+                or name == ":authority"
+                or name == ":path"
+            ):
+                raise _message_error("an unknown pseudo-header field")
+            if fields.find(name) != index:
+                raise _message_error("a repeated pseudo-header field")
+        else:
+            regular = True
+            if name == "host" and fields.find(name) != index:
+                raise _message_error("a repeated host field")
+        index += 1
+
+
 def check_connect(fields: FieldList, enabled: Bool) raises H3Error:
     """Check the pseudo-header fields of an extended `CONNECT`.
 
@@ -134,11 +162,14 @@ def check_connect(fields: FieldList, enabled: Bool) raises H3Error:
     Raises:
         H3Error: `H3_MESSAGE_ERROR` when the server did not allow the
             extended `CONNECT`, for `:protocol` with another method than
-            `CONNECT`, and for a missing `:scheme`, `:path` or
-            `:authority`.
+            `CONNECT`, for a missing `:scheme`, `:path` or `:authority`, for
+            an unknown or repeated pseudo-header field, for one after a
+            regular field, for more than one `host`, and for a `host` that
+            differs from `:authority`.
     """
     if not enabled:
         raise _message_error("the extended CONNECT is not enabled")
+    _check_order(fields)
     var method = fields.find(":method")
     if method < 0 or String(fields.value_text(method)) != "CONNECT":
         raise _message_error(":protocol without CONNECT")
@@ -148,3 +179,8 @@ def check_connect(fields: FieldList, enabled: Bool) raises H3Error:
         or fields.find(":authority") < 0
     ):
         raise _message_error("a missing pseudo-header field")
+    var host = fields.find("host")
+    if host >= 0 and not equal_bytes(
+        fields.value(host), fields.value(fields.find(":authority"))
+    ):
+        raise _message_error("host differs from :authority")

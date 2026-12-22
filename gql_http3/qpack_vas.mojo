@@ -12,8 +12,8 @@ encoder instruction names one relative to the insert count.
 entry, 0 for the oldest, and refuses an index of an evicted entry or of an
 entry that does not exist.
 
-This module ports `h3/src/qpack/vas.rs` of hyperium/h3 h3-v0.0.8
-(22c1aa3), MIT.
+This module ports `h3/src/qpack/vas.rs` of hyperium/h3 h3-v0.0.9
+(e67c880), MIT.
 
 Differences from upstream: the methods raise `H3Error` in place of
 returning a `Result`. The absolute indexes stay 1-based, as upstream's are.

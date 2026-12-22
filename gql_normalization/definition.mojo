@@ -18,6 +18,7 @@ place:
 | `extend_interface_type_definition` | `interface_type_extending.go` |
 | `extend_scalar_type_definition` | `scalar_type_extending.go` |
 | `extend_union_type_definition` | `union_type_extending.go` |
+| `extend_schema_definition` | `schema_extending.go` |
 | `remove_merged_type_extensions` | `remove_type_extensions.go` |
 | `implicit_schema_definition` | `implicit_schema_definition.go` |
 | `implicit_extend_root_operation` | `implicit_extend_root_operation.go` |
@@ -271,6 +272,77 @@ def extend_union_type_definition(
     _extend(document, _UNION, keep_orphans)
 
 
+def _schema_definition(document: Document) -> Int:
+    """Return the first schema definition, or `NO_NODE`:
+    `SchemaDefinitionRef`."""
+    var current = document.first_child(document.root)
+    while current != NO_NODE:
+        if document.kind(current) == Kind.SCHEMA_DEFINITION:
+            return current
+        current = document.next_sibling(current)
+    return NO_NODE
+
+
+def _has_operation_type(
+    document: Document, schema: Int, type: OperationType
+) -> Bool:
+    """Return True if a schema definition has a root operation type:
+    `SchemaDefinitionHasRootOperationType`."""
+    var operation = document.child(schema, Role.OPERATION_TYPE)
+    while operation != NO_NODE:
+        if document.operation(operation) == type:
+            return True
+        operation = document.next_with_role(operation)
+    return False
+
+
+def extend_schema_definition(
+    mut document: Document, keep_orphans: Bool = False
+):
+    """Merge each schema extension into the schema definition:
+    `extendSchemaDefinition`, or `extendSchemaDefinitionKeepingOrphans` with
+    `keep_orphans`.
+
+    Without a schema definition, a new one goes last. It takes the members
+    of the extensions, and then the object types named `Query`, `Mutation`
+    and `Subscription` for the operations that no extension defines.
+
+    Args:
+        document: The SDL document.
+        keep_orphans: Keep an extension without a definition as it is.
+    """
+    var schema = _schema_definition(document)
+    var created = False
+    var nodes = root_definitions(document)
+    var at = 0
+    while at < len(nodes):
+        var node = nodes[at]
+        at += 1
+        if document.kind(node) != Kind.SCHEMA_EXTENSION:
+            continue
+        if schema == NO_NODE:
+            if keep_orphans:
+                continue
+            schema = document.add_child(
+                document.root, Kind.SCHEMA_DEFINITION, Role.DEFINITION
+            )
+            created = True
+        _append_members(document, schema, node)
+        document.nodes[node].flags |= FLAG_MERGED
+    if not created:
+        return
+    var query = _object_definition_named(document, "Query")
+    if _has_operation_type(document, schema, OperationType.QUERY):
+        query = String()
+    var mutation = _object_definition_named(document, "Mutation")
+    if _has_operation_type(document, schema, OperationType.MUTATION):
+        mutation = String()
+    var subscription = _object_definition_named(document, "Subscription")
+    if _has_operation_type(document, schema, OperationType.SUBSCRIPTION):
+        subscription = String()
+    _add_operation_types(document, schema, query, mutation, subscription)
+
+
 def remove_merged_type_extensions(mut document: Document):
     """Remove each type extension that a pass merged:
     `removeMergedTypeExtensions`.
@@ -361,13 +433,7 @@ def implicit_schema_definition(mut document: Document):
     var query = _object_definition_named(document, "Query")
     var mutation = _object_definition_named(document, "Mutation")
     var subscription = _object_definition_named(document, "Subscription")
-    var schema = NO_NODE
-    var current = document.first_child(document.root)
-    while current != NO_NODE:
-        if document.kind(current) == Kind.SCHEMA_DEFINITION:
-            schema = current
-            break
-        current = document.next_sibling(current)
+    var schema = _schema_definition(document)
     if schema == NO_NODE:
         schema = document.add(Kind.SCHEMA_DEFINITION, Role.DEFINITION)
         _add_operation_types(document, schema, query, mutation, subscription)
@@ -490,7 +556,7 @@ struct DefinitionNormalizer(Copyable, Movable):
         return normalizer^
 
     def normalize_definition(self, mut definition: Document):
-        """Merge the type extensions into their definitions, remove the
+        """Merge the extensions into their definitions, remove the
         merged extensions and add the implied schema definition:
         `NormalizeDefinition`.
 
@@ -498,6 +564,7 @@ struct DefinitionNormalizer(Copyable, Movable):
             definition: The SDL document, changed in place.
         """
         _extend(definition, _ALL, self.keep_orphans)
+        extend_schema_definition(definition, self.keep_orphans)
         remove_merged_type_extensions(definition)
         if not self.keep_orphans:
             implicit_schema_definition(definition)

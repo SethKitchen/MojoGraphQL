@@ -5,7 +5,7 @@
 
 """The JSON Schemas of custom scalars, from a configuration file.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/custom_scalar_map.rs`.
 
 The file is a JSON object. Each member names a custom scalar, and its

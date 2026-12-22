@@ -22,7 +22,7 @@ handshake and the whole response; the handshake also has
 `connect_timeout_ms`. A short `connect_timeout_ms` makes HTTP/3 fail fast,
 so that `gql_http3.fallback` can use TCP when UDP is blocked.
 
-This module ports the request rules of hyperium/h3 h3-v0.0.8
+This module ports the request rules of hyperium/h3 h3-v0.0.9
 h3/src/client/connection.rs and h3/src/client/stream.rs (MIT): one
 HEADERS frame and DATA frames per request, and the end of the stream after
 the content.
@@ -54,7 +54,7 @@ from gql_http3.qpack_decoder import QpackDecoder
 from gql_http3.qpack_encoder import QpackEncoder
 from gql_http3.qpack_field import FieldList
 from gql_http3.quic import Quic, QuicContext, ReadState
-from gql_http3.frame import SettingId
+from gql_http3.frame import IgnoredFrames, SettingId
 from gql_http3.server import ControlReader, StreamRole, control_preface
 
 
@@ -113,6 +113,7 @@ struct _Connection(Movable):
     var roles: List[StreamRole]
     var peer: ControlReader
     var peer_failed: Bool
+    var ignored: IgnoredFrames
 
     def __init__(out self, key: Int, fd: Int, ssl: Int):
         self.key = key
@@ -125,6 +126,7 @@ struct _Connection(Movable):
         self.roles = List[StreamRole]()
         self.peer = ControlReader()
         self.peer_failed = False
+        self.ignored = IgnoredFrames()
 
 
 @fieldwise_init
@@ -528,6 +530,7 @@ struct H3Client(Movable):
                         Span(self._buffer)[0 : result.count],
                         id,
                         self._conns[index].decoder,
+                        self._conns[index].ignored,
                     )
                 except e:
                     raise h3_error(e)
@@ -591,7 +594,9 @@ struct H3Client(Movable):
                 start = 1
             if conn.roles[at] == StreamRole.CONTROL:
                 try:
-                    conn.peer.feed(Span(self._buffer)[start : result.count])
+                    conn.peer.feed(
+                        Span(self._buffer)[start : result.count], conn.ignored
+                    )
                 except:
                     conn.peer_failed = True
 

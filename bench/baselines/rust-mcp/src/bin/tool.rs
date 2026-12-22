@@ -26,6 +26,7 @@ fn once(text: &str, schema: &apollo_compiler::validation::Valid<Schema>) -> usiz
         true,
         &HashMap::new(),
         &HashMap::new(),
+        &HashMap::new(),
     )
     .expect("the operation loads")
     .expect("the operation is a query");

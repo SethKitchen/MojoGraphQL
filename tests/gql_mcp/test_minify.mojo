@@ -5,7 +5,7 @@
 
 """Tests for `gql_mcp.minify`.
 
-Ported from Apollo MCP Server 2.0.0 (04e4e6e)
+Ported from Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/introspection/minify.rs` (`mod tests`, 3
 tests), with the snapshot
 `introspection/snapshots/apollo_mcp_server__introspection__minify__tests__minify_schema.snap`.

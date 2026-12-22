@@ -27,10 +27,10 @@ The baselines need Node.js and npm, Cargo, and Go. `tools/bench.mojo` looks for 
 
 | Baseline | Language | Directory |
 | --- | --- | --- |
+| apollo-parser 0.8.8, from apollo-rs | Rust, a concrete syntax tree | `bench/baselines/rust` |
+| apollo-compiler 1.34.0, from apollo-rs | Rust, an AST | `bench/baselines/rust` |
+| graphql-go-tools 2.38.0 | Go | `bench/baselines/go` |
 | graphql-js 16.15.0 | JavaScript, on Node.js | `bench/baselines/js` |
-| apollo-parser 0.8.6, from apollo-rs | Rust, a concrete syntax tree | `bench/baselines/rust` |
-| apollo-compiler 1.33.0, from apollo-rs | Rust, an AST | `bench/baselines/rust` |
-| graphql-go-tools 2.28.0 | Go | `bench/baselines/go` |
 | graphql-js 16.15.0 `subscribe` and graphql-subscriptions 3.1.0 `PubSub`, for `gql_stream` and `gql_execution` | JavaScript, on Node.js | `bench/baselines/js-stream` |
 | Apollo Client 4.3.12 `InMemoryCache`, for `gql_client` | JavaScript, on Node.js, the production build | `bench/baselines/js-client` |
 

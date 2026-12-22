@@ -5,10 +5,10 @@
 
 """Send a GraphQL operation to the endpoint, and make the tool result.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/graphql.rs`, `Executable::execute`. The
 request is a `POST` with the JSON body `{"variables", "query",
-"extensions": {"clientLibrary": {"name": "mcp", "version": "2.0.0"}},
+"extensions": {"clientLibrary": {"name": "mcp", "version": "2.4.0"}},
 "operationName"}`, in that order, and `operationName` only when the
 operation has a name. The response is any JSON document, whatever its HTTP
 status. It is an error result when it has an `errors` member that is not
@@ -44,7 +44,7 @@ from gql_mcp.schema_walker import ryu_text
 
 comptime CLIENT_NAME = "mcp"
 """The `clientLibrary.name` of each request."""
-comptime CLIENT_VERSION = "2.0.0"
+comptime CLIENT_VERSION = "2.4.0"
 """The `clientLibrary.version` of each request: the upstream version."""
 
 

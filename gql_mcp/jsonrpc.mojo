@@ -7,7 +7,7 @@
 
 The rules are those of JSON-RPC 2.0 and of the MCP specification
 (2025-06-18, "Base Protocol"), with the choices that Apollo MCP Server
-2.0.0 makes through its SDK. The project observed these choices on the
+2.4.0 makes through its SDK. The project observed these choices on the
 upstream binary, because the SDK (`rmcp`) is Apache-2.0 only: this module
 ports no code.
 

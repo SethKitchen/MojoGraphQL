@@ -16,7 +16,7 @@ ALPN chose `h2`. `serve_transport` serves one connection over any
 transport until it ends. An event loop can drive a `ServerSession` with
 `receive` and `out` instead.
 
-This module ports the request and response parts of h2 v0.4.20
+This module ports the request and response parts of h2 v0.4.21
 `src/server.rs` (`Connection`, `SendResponse`, the preface handshake) and
 the h2c upgrade of RFC 7540 section 3.2.
 

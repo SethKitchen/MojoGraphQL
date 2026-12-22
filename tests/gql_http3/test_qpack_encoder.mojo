@@ -13,7 +13,7 @@ Upstream: `h3/src/qpack/encoder.rs` (`encode_static`,
 and the encoder tests of `h3/src/qpack/dynamic.rs`
 (`encoder_does_not_evict_referenced`, `encoder_can_evict_unreferenced`,
 `no_insert_when_max_blocked_0`, `no_insert_after_max_blocked_reached`,
-`insert_again_after_encoder_ack`) of hyperium/h3 h3-v0.0.8. Each block is
+`insert_again_after_encoder_ack`) of hyperium/h3 h3-v0.0.9. Each block is
 checked byte for byte against the writers of `qpack_block`.
 """
 

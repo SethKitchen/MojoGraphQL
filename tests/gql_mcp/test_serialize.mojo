@@ -7,7 +7,7 @@
 
 apollo-compiler 2.0.0-beta.1 `src/ast/serialize.rs` has no tests of its
 own for these forms. The expected texts are the output of the Apollo MCP
-Server 2.0.0 (04e4e6e) `introspect` tool
+Server 2.4.0 (4f4e239) `introspect` tool
 (`crates/apollo-mcp-server/src/introspection/tools/introspect.rs`), which
 prints `ExtendedType::serialize().to_string()`, for the schema of
 `_serialize_fixture.mojo` with `depth: 1`.

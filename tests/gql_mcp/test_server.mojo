@@ -5,7 +5,7 @@
 
 """Tests for `gql_mcp.server`: the lifecycle and the dispatch.
 
-Ports the protocol-level tests of Apollo MCP Server 2.0.0
+Ports the protocol-level tests of Apollo MCP Server 2.4.0
 `crates/apollo-mcp-server/src/server/states/running.rs` that apply to
 phase 1 (`get_info_*`, `excludes_output_schema_when_protocol_predates_it`,
 `includes_output_schema_when_protocol_supports_it`, tool not found). The
@@ -37,7 +37,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 comptime _INIT = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}'
 comptime _INFO = (
     '"serverInfo":{"name":"Apollo MCP Server","title":"Apollo MCP'
-    ' Server","version":"2.0.0","description":"A Model Context Protocol (MCP)'
+    ' Server","version":"2.4.0","description":"A Model Context Protocol (MCP)'
     " server for exposing GraphQL APIs as"
     ' tools.","websiteUrl":"https://www.apollographql.com/docs/apollo-mcp-server"}'
 )
@@ -347,7 +347,7 @@ def test_calls_send_operations_to_the_endpoint() raises:
         '{"variables":{"state":"CO"},"query":"query GetAlerts($state: String!) '
         + "{\\n  alerts(state: $state) {\\n    severity\\n    description\\n"
         + '    instruction\\n  }\\n}\\n","extensions":{"clientLibrary":{"name":'
-        + '"mcp","version":"2.0.0"}},"operationName":"GetAlerts"}',
+        + '"mcp","version":"2.4.0"}},"operationName":"GetAlerts"}',
     )
     assert_equal(_sent(alerts, "content-type"), "application/json")
     assert_true('"isError":false}}' in alerts)
@@ -356,7 +356,7 @@ def test_calls_send_operations_to_the_endpoint() raises:
     assert_equal(
         _sent(execute, "body"),
         '{"variables":{"b":100000.0},"query":"{ a }","extensions":'
-        + '{"clientLibrary":{"name":"mcp","version":"2.0.0"}}}',
+        + '{"clientLibrary":{"name":"mcp","version":"2.4.0"}}}',
     )
     assert_true('"text":"Invalid operation type"}],"isError":true' in refused)
     assert_true('"text":"number out of range"}],"isError":true' in huge, huge)
@@ -425,6 +425,57 @@ def test_mutation_mode_all() raises:
 
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
+
+
+def _names(server: McpServer) -> String:
+    var out = String()
+    for tool in server.builtin:
+        out += tool.name + " "
+    return out^
+
+
+def _execute_server(mode: MutationMode, split: Bool) raises -> McpServer:
+    var config = ServerConfig()
+    config.endpoint = "http://127.0.0.1:1/graphql"
+    config.execute_enabled = True
+    config.execute_split = split
+    config.mutation_mode = mode
+    return McpServer(
+        config^,
+        build_schema("type Query { a: Int } type Mutation { m: Int }"),
+        List[RawOperation](),
+    )
+
+
+def test_split_execute_takes_the_place_of_execute() raises:
+    var session = Session()
+    var one = _execute_server(MutationMode.ALL, False)
+    _ = one.handle(session, _INIT)
+    assert_equal(_names(one), "execute ")
+    var both = _execute_server(MutationMode.ALL, True)
+    assert_equal(_names(both), "execute_query execute_mutation ")
+    var reads = _execute_server(MutationMode.EXPLICIT, True)
+    assert_equal(_names(reads), "execute_query ")
+    var query = '{"query":"{ a }"}'
+    assert_true(
+        "Tool execute_query not found"
+        in _reply(one, session, _call("execute_query", query))
+    )
+    assert_true(
+        "Tool execute not found"
+        in _reply(both, session, _call("execute", query))
+    )
+    assert_true(
+        "Failed to send" in _reply(both, session, _call("execute_query", query))
+    )
+    assert_true(
+        "`execute_mutation` runs mutations only."
+        in _reply(both, session, _call("execute_mutation", query))
+    )
+    assert_true(
+        "Tool execute_mutation not found"
+        in _reply(reads, session, _call("execute_mutation", query))
+    )
 
 
 def test_disabled_tools_are_not_found() raises:

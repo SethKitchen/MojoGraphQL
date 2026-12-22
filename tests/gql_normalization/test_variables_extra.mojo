@@ -8,7 +8,7 @@
 They reach each case of `variablesExtractionVisitor`,
 `inputCoercionForListVisitor`, `inputFieldDefaultInjectionVisitor` and
 `variablesDefaultValueExtractionVisitor`, with the behavior of
-graphql-go-tools v2 at 9ef6e24.
+graphql-go-tools v2 at 82a7f59.
 """
 
 from _norm import *

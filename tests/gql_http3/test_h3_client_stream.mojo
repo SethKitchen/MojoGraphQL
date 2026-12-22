@@ -5,7 +5,7 @@
 
 """Tests for the streams of `gql_http3.client` that stay open: the tunnel
 of an extended `CONNECT` (RFC 9220 section 3), over real QUIC on loopback.
-hyperium/h3 h3-v0.0.8 has no client test of the extended `CONNECT`; the
+hyperium/h3 h3-v0.0.9 has no client test of the extended `CONNECT`; the
 cases follow RFC 9220 sections 3 and 4 (SETTINGS_ENABLE_CONNECT_PROTOCOL,
 a tunnel that ends with FIN or a reset)."""
 

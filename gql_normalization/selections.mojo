@@ -59,6 +59,7 @@ from gql_normalization.schema_lookup import (
     type_condition_name,
     union_intersects_interface,
 )
+from gql_normalization.limits import Limits, SelectionBudget
 from gql_normalization.variables_json import (
     delete_member,
     members,
@@ -635,6 +636,7 @@ def _spread_inline_set(
     schema: Schema,
     selection_set: Int,
     enclosing: Int,
+    mut budget: SelectionBudget,
 ) raises:
     """Inline the spreads of a selection set, then walk its selections."""
     var changed = True
@@ -652,12 +654,21 @@ def _spread_inline_set(
                     _inline_spread(
                         document, selection_set, selection, definition
                     )
+                    budget.check(document)
                     changed = True
                     break
             selection = document.next_sibling(selection)
-    _walk_children[_spread_inline_set](
-        document, schema, selection_set, enclosing
-    )
+    var child = document.first_child(selection_set)
+    while child != NO_NODE:
+        var inner = document.child(child, Role.SELECTION_SET)
+        if inner != NO_NODE:
+            var type: Int
+            if document.kind(child) == Kind.FIELD:
+                type = field_type(schema, document, enclosing, child)
+            else:
+                type = type_condition(schema, document, child, enclosing)
+            _spread_inline_set(document, schema, inner, type, budget)
+        child = document.next_sibling(child)
 
 
 @always_inline
@@ -694,9 +705,9 @@ def _walk_children[
 @always_inline
 def _walk_operations[
     visit: SetVisitor, typed: Bool = True
-](mut document: Document, schema: Schema, fragments: Bool) raises:
-    """Run `visit` on the selection set of each operation, and of each
-    fragment definition when `fragments` is True."""
+](mut document: Document, schema: Schema) raises:
+    """Run `visit` on the selection set of each operation and each fragment
+    definition."""
     var pending_5 = document.first_child(document.root)
     while pending_5 != NO_NODE:
         var definition = pending_5
@@ -709,7 +720,7 @@ def _walk_operations[
                 document.child(definition, Role.SELECTION_SET),
                 root_type(schema, document, definition) if typed else NO_TYPE,
             )
-        elif fragments and kind == Kind.FRAGMENT_DEFINITION:
+        elif kind == Kind.FRAGMENT_DEFINITION:
             visit(
                 document,
                 schema,
@@ -735,7 +746,36 @@ def fragment_spread_inline(mut document: Document, schema: Schema) raises:
         Error: `fragment: <name> undefined` for a spread of an unknown
             fragment, or `Unknown type "<name>".`.
     """
-    _walk_operations[_spread_inline_set](document, schema, False)
+    var budget = SelectionBudget(Limits())
+    fragment_spread_inline(document, schema, budget)
+
+
+def fragment_spread_inline(
+    mut document: Document, schema: Schema, mut budget: SelectionBudget
+) raises:
+    """Replace each fragment spread as `fragment_spread_inline(document,
+    schema)`, and check the selection limit after each one.
+
+    Args:
+        document: The operation document.
+        schema: The schema.
+        budget: The count of the selections, with its limit.
+
+    Raises:
+        Error: The errors without a limit, or the error of
+            `SelectionBudget.check`.
+    """
+    var definition = document.first_child(document.root)
+    while definition != NO_NODE:
+        if document.kind(definition) == Kind.OPERATION_DEFINITION:
+            _spread_inline_set(
+                document,
+                schema,
+                document.child(definition, Role.SELECTION_SET),
+                root_type(schema, document, definition),
+                budget,
+            )
+        definition = document.next_sibling(definition)
 
 
 def operations_have_spread(document: Document) -> Bool:
@@ -799,7 +839,7 @@ def remove_self_aliasing(mut document: Document, schema: Schema) raises:
     Raises:
         Error: `Unknown type "<name>".`, as the walker of upstream.
     """
-    _walk_operations[_self_aliasing_set, False](document, schema, True)
+    _walk_operations[_self_aliasing_set, False](document, schema)
 
 
 @always_inline
@@ -896,7 +936,7 @@ def inline_selections_from_inline_fragments(
     Raises:
         Error: `Unknown type "<name>".`, as the walker of upstream.
     """
-    _walk_operations[_inline_selections_set](document, schema, True)
+    _walk_operations[_inline_selections_set](document, schema)
 
 
 @always_inline
@@ -934,31 +974,31 @@ def _can_merge(document: Document, left: Int, right: Int) -> Bool:
 def _merge_here(
     mut document: Document, schema: Schema, selection_set: Int, enclosing: Int
 ) raises:
-    """Merge the inline fragments and the fields of a selection set."""
-    var changed = True
-    while changed:
-        changed = False
-        var left = document.first_child(selection_set)
-        while left != NO_NODE and not changed:
-            var kind = document.kind(left)
-            if kind == Kind.INLINE_FRAGMENT or kind == Kind.FIELD:
-                var right = document.next_sibling(left)
-                while right != NO_NODE:
-                    if document.kind(right) == kind and _can_merge(
-                        document, left, right
-                    ):
-                        move_children(
-                            document,
-                            document.child(left, Role.SELECTION_SET),
-                            document.child(right, Role.SELECTION_SET),
-                        )
-                        if kind == Kind.FIELD:
-                            merge_fields_defer(document, left, right)
-                        remove_child(document, selection_set, right)
-                        changed = True
-                        break
-                    right = document.next_sibling(right)
-            left = document.next_sibling(left)
+    """Merge the inline fragments and the fields of a selection set.
+
+    A merge adds selections under `left`, and changes only its
+    `@__defer_internal`. `_can_merge` reads neither, so the earlier pairs do
+    not need another check."""
+    var left = document.first_child(selection_set)
+    while left != NO_NODE:
+        var kind = document.kind(left)
+        if kind == Kind.INLINE_FRAGMENT or kind == Kind.FIELD:
+            var right = document.next_sibling(left)
+            while right != NO_NODE:
+                var after = document.next_sibling(right)
+                if document.kind(right) == kind and _can_merge(
+                    document, left, right
+                ):
+                    move_children(
+                        document,
+                        document.child(left, Role.SELECTION_SET),
+                        document.child(right, Role.SELECTION_SET),
+                    )
+                    if kind == Kind.FIELD:
+                        merge_fields_defer(document, left, right)
+                    remove_child(document, selection_set, right)
+                right = after
+        left = document.next_sibling(left)
 
 
 def _merge_set(
@@ -985,7 +1025,7 @@ def merge_inline_fragment_selections(
     Raises:
         Error: `Unknown type "<name>".`, as the walker of upstream.
     """
-    _walk_operations[_merge_set, False](document, schema, True)
+    _walk_operations[_merge_set, False](document, schema)
 
 
 def _collect_spreads(
@@ -1066,24 +1106,24 @@ def _is_leaf_field(document: Document, node: Int) -> Bool:
 def _deduplicate_here(
     mut document: Document, schema: Schema, selection_set: Int, enclosing: Int
 ) raises:
-    """Remove the duplicate leaf fields of a selection set."""
-    var changed = True
-    while changed:
-        changed = False
-        var left = document.first_child(selection_set)
-        while left != NO_NODE and not changed:
-            if _is_leaf_field(document, left):
-                var right = document.next_sibling(left)
-                while right != NO_NODE:
-                    if _is_leaf_field(document, right) and _fields_equal_flat(
-                        document, left, right
-                    ):
-                        merge_fields_defer(document, left, right)
-                        remove_child(document, selection_set, right)
-                        changed = True
-                        break
-                    right = document.next_sibling(right)
-            left = document.next_sibling(left)
+    """Remove the duplicate leaf fields of a selection set.
+
+    The merge changes only the `@__defer_internal` of `left`, which
+    `_fields_equal_flat` does not read, so the earlier pairs do not need
+    another check."""
+    var left = document.first_child(selection_set)
+    while left != NO_NODE:
+        if _is_leaf_field(document, left):
+            var right = document.next_sibling(left)
+            while right != NO_NODE:
+                var after = document.next_sibling(right)
+                if _is_leaf_field(document, right) and _fields_equal_flat(
+                    document, left, right
+                ):
+                    merge_fields_defer(document, left, right)
+                    remove_child(document, selection_set, right)
+                right = after
+        left = document.next_sibling(left)
 
 
 def _deduplicate_set(
@@ -1107,7 +1147,7 @@ def deduplicate_fields(mut document: Document, schema: Schema) raises:
     Raises:
         Error: `Unknown type "<name>".`, as the walker of upstream.
     """
-    _walk_operations[_deduplicate_set, False](document, schema, True)
+    _walk_operations[_deduplicate_set, False](document, schema)
 
 
 def _other_set(
@@ -1133,7 +1173,7 @@ def inline_selections_and_remove_self_aliasing(
     Raises:
         Error: `Unknown type "<name>".`, as the walker of upstream.
     """
-    _walk_operations[_other_set](document, schema, True)
+    _walk_operations[_other_set](document, schema)
 
 
 def _cleanup_set(
@@ -1162,7 +1202,7 @@ def merge_and_deduplicate(mut document: Document, schema: Schema) raises:
     Raises:
         Error: Never; the signature matches the other passes.
     """
-    _walk_operations[_cleanup_set, False](document, schema, True)
+    _walk_operations[_cleanup_set, False](document, schema)
 
 
 def merge_inline_and_deduplicate_set(

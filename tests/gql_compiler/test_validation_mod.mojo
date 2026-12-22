@@ -5,7 +5,7 @@
 
 """Tests for the validation entry points and the diagnostics.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `tests/validation/mod.rs`. A
+Port of apollo-compiler 1.34.0 (`1cef434`) `tests/validation/mod.rs`. A
 test checks the `Error:` line and the `╭─[ file:line:column ]` line of each
 diagnostic. Upstream checks the JSON form and the line and column range;
 the JSON form is not ported.
@@ -252,7 +252,7 @@ def test_diagnostic_messages() raises:
         "fragment `a` must have a composite type in its type condition",
         "fragment `a` with type condition `c` cannot be applied to `b`",
         "fragment `a` must be used in an operation",
-        "variable `$a` of type `b` cannot be used for argument `c` of type `d`",
+        "variable `$a` of type `b` cannot be used for c of type `d`",
         "`a` directive definition cannot reference itself",
         "interface a cannot implement itself",
         "`a` input object cannot reference itself",
@@ -288,13 +288,14 @@ def test_diagnostic_messages() raises:
         "syntax error: a",
         "too much recursion",
         "a",
+        "the input field `a` is provided multiple times",
     ]
     var kind = 0
     while kind < len(expected):
         assert_true(DiagnosticKind(UInt8(kind)).is_valid())
         assert_equal(_message(UInt8(kind)), expected[kind], String(kind))
         kind += 1
-    assert_false(DiagnosticKind(62).is_valid())
+    assert_false(DiagnosticKind(63).is_valid())
     assert_equal(String(DiagnosticKind(3)), "DiagnosticKind(3)")
     var inline = Diagnostic(DiagnosticKind.INVALID_FRAGMENT_TARGET, -1, 0)
     assert_equal(

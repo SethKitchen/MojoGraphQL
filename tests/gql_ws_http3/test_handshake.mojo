@@ -6,7 +6,7 @@
 """Tests for `gql_ws_http3.handshake`: SETTINGS_ENABLE_CONNECT_PROTOCOL and
 the checks of the extended `CONNECT`.
 
-The settings cases follow hyperium/h3 h3-v0.0.8 h3/src/config.rs
+The settings cases follow hyperium/h3 h3-v0.0.9 h3/src/config.rs
 (`enable_extended_connect`, default off). The field cases follow RFC 9220
 section 3 and RFC 8441 section 4.
 """
@@ -101,6 +101,42 @@ def test_check_connect() raises:
     get.add_text(":protocol", "websocket")
     assert_equal(_code(get, True), error)
     assert_false(is_extended_connect(_without(":protocol")))
+
+
+def _with(name: StringSpan, value: StringSpan) -> FieldList:
+    """The extended CONNECT with one field more."""
+    var fields = _connect()
+    fields.add_text(name, value)
+    return fields^
+
+
+def test_check_connect_fields() raises:
+    # headers.rs of h3 0.0.9: rejects_duplicate_pseudo_headers,
+    # rejects_duplicate_host_in_requests, rejects_undefined_pseudo_header
+    # and rejects_pseudo_header_after_regular_header.
+    var error = Int(H3ErrorCode.H3_MESSAGE_ERROR.value)
+    var names: List[String] = [
+        ":method",
+        ":protocol",
+        ":scheme",
+        ":authority",
+        ":path",
+        ":status",
+        ":unknown",
+    ]
+    for name in names:
+        assert_equal(_code(_with(name, "x"), True), error)
+    assert_equal(_code(_with("host", "localhost"), True), 0)
+    assert_equal(_code(_with("host", "other"), True), error)
+    var twice = _with("host", "localhost")
+    twice.add_text("origin", "a")
+    assert_equal(_code(twice, True), 0)
+    twice.add_text("host", "localhost")
+    assert_equal(_code(twice, True), error)
+    var late = _without(":path")
+    late.add_text("origin", "a")
+    late.add_text(":path", "/")
+    assert_equal(_code(late, True), error)
 
 
 def test_field_conversions() raises:

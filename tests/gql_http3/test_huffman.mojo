@@ -6,7 +6,7 @@
 """Tests for `gql_http3.huffman`.
 
 Upstream: `h3/src/qpack/prefix_string/encode.rs` and `decode.rs` of
-hyperium/h3 h3-v0.0.8 (`test_encode_single_value`,
+hyperium/h3 h3-v0.0.9 (`test_encode_single_value`,
 `test_decode_single_value`, `test_encode_all_code_joined`,
 `test_decode_all_code_joined`, `byte_count_exact_when_bit_count_multiple_of_8`
 and `byte_`). The single-value tests are generated here from the code table

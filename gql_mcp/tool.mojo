@@ -5,7 +5,7 @@
 
 """The MCP `Tool` definition, its annotations, and the mutation mode.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/operations/mutation_mode.rs` and
 `operations/annotation_overrides.rs`. The JSON form of `Tool` and
 `ToolAnnotations` is the one of the MCP specification (2025-06-18,
@@ -128,6 +128,8 @@ struct Tool(Copyable, Movable):
 
     var name: String
     """The name that `tools/call` uses."""
+    var title: Optional[String]
+    """The display name, when there is one."""
     var description: Optional[String]
     """The description for the model."""
     var input_schema: JsonTree
@@ -151,6 +153,7 @@ struct Tool(Copyable, Movable):
             input_schema: The JSON Schema of the arguments.
         """
         self.name = name^
+        self.title = None
         self.description = description^
         self.input_schema = input_schema^
         self.output_schema = None
@@ -165,6 +168,9 @@ struct Tool(Copyable, Movable):
         writer.begin_object()
         writer.key("name")
         writer.string(self.name)
+        if self.title:
+            writer.key("title")
+            writer.string(self.title.value())
         if self.description:
             writer.key("description")
             writer.string(self.description.value())

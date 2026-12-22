@@ -6,7 +6,7 @@
 """Tests for `gql_mcp.operation_source`.
 
 `test_deduplication_of_overlapping_paths` is ported from Apollo MCP Server
-2.0.0 (04e4e6e) `crates/apollo-mcp-server/src/operations/operation_source.rs`.
+2.4.0 (4f4e239) `crates/apollo-mcp-server/src/operations/operation_source.rs`.
 Its manifest tests and the collection tests of `operations/raw_operation.rs`
 are phase 2, with those sources.
 """

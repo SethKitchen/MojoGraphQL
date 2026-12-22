@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 //! The h2 baseline of `http2/hpack-encode` and `http2/hpack-decode`: the
-//! HPACK encoder and decoder of h2 0.4.20 on the header block of a typical
+//! HPACK encoder and decoder of h2 0.4.21 on the header block of a typical
 //! GraphQL request. Each operation is cold, as on the first request of a
 //! connection: a new encoder or decoder, Huffman coding and table
 //! insertions. The method is that of the Mojo benchmark: a warm-up, then

@@ -17,8 +17,8 @@ The other modules are the parts: `qpack_prefix` (prefixed integers and
 strings), `qpack_static` (the static table), `qpack_vas` and
 `qpack_table` (the dynamic table), and `qpack_block` (the wire forms).
 
-This module ports `h3/src/qpack/mod.rs` of hyperium/h3 h3-v0.0.8
-(22c1aa3), MIT.
+This module ports `h3/src/qpack/mod.rs` of hyperium/h3 h3-v0.0.9
+(e67c880), MIT.
 
 Differences from upstream: upstream's `encode_stateless` and
 `decode_stateless` are an encoder and a decoder of capacity 0.

@@ -14,8 +14,8 @@ The size of a field is the length of its name, plus the length of its
 value, plus 32 (RFC 9204 section 3.2.1). The field section size limit and
 the dynamic table use it.
 
-This module ports `h3/src/qpack/field.rs` of hyperium/h3 h3-v0.0.8
-(22c1aa3), MIT.
+This module ports `h3/src/qpack/field.rs` of hyperium/h3 h3-v0.0.9
+(e67c880), MIT.
 
 Differences from upstream: upstream has one `HeaderField` value of two
 `Cow` byte strings for each field. Here a list holds all of them in one

@@ -5,7 +5,7 @@
 
 """Tests for validation, over the upstream fixtures.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `tests/snapshot_tests.rs`
+Port of apollo-compiler 1.34.0 (`1cef434`) `tests/snapshot_tests.rs`
 `validation`. A case of `test_data/ok/` must have no diagnostic. For a
 case of `test_data/diagnostics/`, the `Error:` lines and the
 `╭─[ file:line:column ]` lines must be the lines of the upstream `.txt`

@@ -32,6 +32,9 @@ stops at the first error:
     `enable_defer`, when step 5 expanded a defer.
 12. `variables_processing`, with `extract_variables`.
 
+With `limits`, the normalizer checks the number of selections before step
+1, after each spread of step 4, and after step 12.
+
 The operation document and the variables JSON change in place. The
 schema does not change.
 
@@ -64,7 +67,7 @@ from gql_normalization.inline_arguments import (
     RunOptions,
     find_inline_arguments,
 )
-
+from gql_normalization.limits import Limits, SelectionBudget
 from gql_normalization.selections import (
     delete_unused_variables,
     detect_variable_usage,
@@ -130,6 +133,8 @@ struct NormalizerOptions(Copyable, Movable):
     var enable_defer: Bool
     """Expand `@defer` into `@__defer_internal` on the fields:
     `WithEnableDefer`. Without it, `@defer` is removed."""
+    var limits: Limits
+    """The limit on the selections of the document: `WithLimits`."""
 
     def __init__(out self):
         """Make the options of `NewWithOpts()` without an option: all off."""
@@ -143,6 +148,7 @@ struct NormalizerOptions(Copyable, Movable):
         self.prevalidation_rules = List[PrevalidationRule]()
         self.inline_arguments_validation = None
         self.enable_defer = False
+        self.limits = Limits()
 
 
 struct OperationNormalizer(Copyable, Movable):
@@ -293,6 +299,8 @@ struct OperationNormalizer(Copyable, Movable):
     ) raises:
         """Run the stages."""
         ref options = self.options
+        var budget = SelectionBudget(options.limits)
+        budget.check(operation)
         if options.remove_not_matching_operation_definitions:
             remove_operation_definitions(operation, name)
         if len(options.prevalidation_rules) > 0 or Bool(
@@ -306,7 +314,7 @@ struct OperationNormalizer(Copyable, Movable):
         if options.inline_fragment_spreads and operations_have_spread(
             operation
         ):
-            fragment_spread_inline(operation, schema)
+            fragment_spread_inline(operation, schema, budget)
         # Without a `@defer` in the document, the stage changes nothing.
         var has_defers = False
         if first[1]:
@@ -328,6 +336,7 @@ struct OperationNormalizer(Copyable, Movable):
             defer_populate_parent_ids(operation)
         if options.extract_variables:
             variables_processing(operation, schema, variables)
+        budget.check(operation)
 
     def prepare_definition(self, mut definition: Document) raises -> Schema:
         """Normalize an SDL document when the options say so, and build

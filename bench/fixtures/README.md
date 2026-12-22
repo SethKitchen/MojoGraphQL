@@ -11,19 +11,19 @@ Each file is a byte-for-byte copy of an upstream file or of a string literal in 
 | `kitchen-sink.graphql` | graphql-js 16.14.2 | `benchmark/kitchen-sink.graphql` | `dca5b4d` (tag `v16.14.2`) | MIT |
 | `github-schema.graphql` | graphql-js 16.14.2 | `benchmark/github-schema.graphql` | `dca5b4d` (tag `v16.14.2`) | MIT |
 | `graphql-js-introspection-query.graphql` | graphql-js 16.14.2 | `getIntrospectionQuery()` of `src/utilities/getIntrospectionQuery.ts`, as `benchmark/parser-benchmark.js` calls it | `dca5b4d` (tag `v16.14.2`) | MIT |
-| `apollo-parser-query.graphql` | apollo-parser 0.8.6 | the `query` string literal in `crates/apollo-parser/benches/query.rs` | `b7eee5c` | MIT OR Apache-2.0, used under MIT |
-| `apollo-parser-alias.graphql` | apollo-parser 0.8.6 | `crates/apollo-parser/benches/testdata/alias.graphql` | `b7eee5c` | MIT OR Apache-2.0, used under MIT |
-| `apollo-parser-supergraph.graphql` | apollo-parser 0.8.6 | `crates/apollo-parser/test_data/parser/ok/0032_supergraph.graphql` | `b7eee5c` | MIT OR Apache-2.0, used under MIT |
-| `apollo-compiler-simple-schema.graphql` | apollo-compiler 1.33.0 | `crates/apollo-compiler/benches/testdata/simple_schema.graphql` | `b7eee5c` | MIT OR Apache-2.0, used under MIT |
-| `apollo-compiler-simple-query.graphql` | apollo-compiler 1.33.0 | `crates/apollo-compiler/benches/testdata/simple_query.graphql` | `b7eee5c` | MIT OR Apache-2.0, used under MIT |
-| `apollo-compiler-supergraph-query.graphql` | apollo-compiler 1.33.0 | `crates/apollo-compiler/benches/testdata/supergraph_query.graphql` | `b7eee5c` | MIT OR Apache-2.0, used under MIT |
-| `go-tools-starwars.schema.graphql` | graphql-go-tools v2.28.0 | `v2/pkg/astparser/testdata/starwars.schema.graphql` | `9ef6e24` | MIT |
-| `go-tools-github.schema.graphql` | graphql-go-tools v2.28.0 | `v2/pkg/astparser/testdata/github.schema.graphql` | `9ef6e24` | MIT |
-| `go-tools-selection-set.graphql` | graphql-go-tools v2.28.0 | the `selectionSet` literal in `v2/pkg/astparser/parser_test.go` | `9ef6e24` | MIT |
-| `go-tools-introspection-query.graphql` | graphql-go-tools v2.28.0 | the `introspectionQuery` literal in `v2/pkg/astparser/parser_test.go`; the literal of the same name in `v2/pkg/lexer/lexer_test.go` is the same text | `9ef6e24` | MIT |
-| `go-tools-kitchen-sink.graphql` | graphql-go-tools v2.28.0 | the `kitchenSinkData` literal in `v2/pkg/astparser/parser_test.go` | `9ef6e24` | MIT |
-| `go-tools-parse-input.graphql` | graphql-go-tools v2.28.0 | the `inputBytes` literal in `v2/pkg/astparser/parser_test.go` | `9ef6e24` | MIT |
-| `go-tools-print-operation.graphql` | graphql-go-tools v2.28.0 | the `benchmarkTestOperation` literal in `v2/pkg/astprinter/astprinter_test.go` | `9ef6e24` | MIT |
+| `apollo-parser-query.graphql` | apollo-parser 0.8.8 | the `query` string literal in `crates/apollo-parser/benches/query.rs` | `c48e421` | MIT OR Apache-2.0, used under MIT |
+| `apollo-parser-alias.graphql` | apollo-parser 0.8.8 | `crates/apollo-parser/benches/testdata/alias.graphql` | `c48e421` | MIT OR Apache-2.0, used under MIT |
+| `apollo-parser-supergraph.graphql` | apollo-parser 0.8.8 | `crates/apollo-parser/test_data/parser/ok/0032_supergraph.graphql` | `c48e421` | MIT OR Apache-2.0, used under MIT |
+| `apollo-compiler-simple-schema.graphql` | apollo-compiler 1.34.0 | `crates/apollo-compiler/benches/testdata/simple_schema.graphql` | `1cef434` | MIT OR Apache-2.0, used under MIT |
+| `apollo-compiler-simple-query.graphql` | apollo-compiler 1.34.0 | `crates/apollo-compiler/benches/testdata/simple_query.graphql` | `1cef434` | MIT OR Apache-2.0, used under MIT |
+| `apollo-compiler-supergraph-query.graphql` | apollo-compiler 1.34.0 | `crates/apollo-compiler/benches/testdata/supergraph_query.graphql` | `1cef434` | MIT OR Apache-2.0, used under MIT |
+| `go-tools-starwars.schema.graphql` | graphql-go-tools v2.38.0 | `v2/pkg/astparser/testdata/starwars.schema.graphql` | `82a7f59` | MIT |
+| `go-tools-github.schema.graphql` | graphql-go-tools v2.38.0 | `v2/pkg/astparser/testdata/github.schema.graphql` | `82a7f59` | MIT |
+| `go-tools-selection-set.graphql` | graphql-go-tools v2.38.0 | the `selectionSet` literal in `v2/pkg/astparser/parser_test.go` | `82a7f59` | MIT |
+| `go-tools-introspection-query.graphql` | graphql-go-tools v2.38.0 | the `introspectionQuery` literal in `v2/pkg/astparser/parser_test.go`; the literal of the same name in `v2/pkg/lexer/lexer_test.go` is the same text | `82a7f59` | MIT |
+| `go-tools-kitchen-sink.graphql` | graphql-go-tools v2.38.0 | the `kitchenSinkData` literal in `v2/pkg/astparser/parser_test.go` | `82a7f59` | MIT |
+| `go-tools-parse-input.graphql` | graphql-go-tools v2.38.0 | the `inputBytes` literal in `v2/pkg/astparser/parser_test.go` | `82a7f59` | MIT |
+| `go-tools-print-operation.graphql` | graphql-go-tools v2.38.0 | the `benchmarkTestOperation` literal in `v2/pkg/astprinter/astprinter_test.go` | `82a7f59` | MIT |
 | `github-schema.json` | graphql-js 16.14.2 | `benchmark/github-schema.json`, the introspection result of the GitHub schema | `dca5b4d` (tag `v16.14.2`) | MIT |
 | `hive-huge-schema/*.graphql` | Hive Federation Composition v0.27.0 | `__tests__/fixtures/huge-schema/*.graphql` (191 files, one subgraph each) | `6272ad8` (tag `v0.27.0`) | MIT |
 | `hive-dgs/*.graphql` | Hive Federation Composition v0.27.0 | `__tests__/fixtures/dgs/*.graphql` (11 files, one subgraph each) | `6272ad8` (tag `v0.27.0`) | MIT |
@@ -32,8 +32,8 @@ Each file is a byte-for-byte copy of an upstream file or of a string literal in 
 
 Notes:
 
-- The apollo-rs clone is at `main`. The copied files are the same as in the published crates `apollo-parser` 0.8.6 and `apollo-compiler` 1.33.0.
-- The graphql-go-tools clone is at `master`. The copied files are the same as in the module `github.com/wundergraph/graphql-go-tools/v2` v2.28.0.
+- The apollo-rs clone is at `main`. The copied files are the same as in the published crates `apollo-parser` 0.8.8 and `apollo-compiler` 1.34.0.
+- The graphql-go-tools clone is at `master`. The copied files are the same as in the module `github.com/wundergraph/graphql-go-tools/v2` v2.38.0.
 - apollo-compiler `benches/testdata/supergraph.graphql` is the same file as `apollo-parser-supergraph.graphql`, so there is one copy.
 - `graphql-js-introspection-query.graphql` is the output of `getIntrospectionQuery()` with no options, from the `graphql` package 16.14.2.
 - `apollo-parser-query.graphql` is the Rust string literal with its `\n` escapes decoded. `query_parser` and `query_lexer` use the same literal.
@@ -86,7 +86,7 @@ If you change it, validate it again against the schema. Then run `make bench` ag
 - `mcp-operations.graphql` has 200 named queries: 20 copies of 10 query shapes, with the numbers `01` to `20` in their names. A blank line separates two operations. The benchmark driver writes each operation to its own file, because Apollo MCP Server reads one operation from each file.
 - `mcp-large-operation.graphql` is one query with 38 variables, input objects, enums, lists, default values, a fragment, aliases, inline fragments on a union and on interfaces, and nesting of up to five levels.
 
-Both files are valid against `github-schema.graphql`: the `validate` tool of Apollo MCP Server 2.0.0 reports `Operation is valid` for each operation.
+Both files are valid against `github-schema.graphql`: the `validate` tool of Apollo MCP Server 2.4.0 reports `Operation is valid` for each operation.
 
 ## The MojoGraphQL JSON files
 

@@ -11,8 +11,8 @@
 # quinn 0.11 and tokio (MIT). The server runs on its own thread with a
 # current-thread tokio runtime; the client runs on the main thread.
 #
-# `h3-interop-server` and `h3-interop-client` use h3 0.0.8 and h3-quinn
-# 0.0.10 (MIT). They are test peers, not measurements.
+# `h3-interop-server` and `h3-interop-client` use h3 0.0.9 and h3-quinn
+# 0.0.12 (MIT). They are test peers, not measurements.
 #
 # rustls 0.23 with ring (MIT OR Apache-2.0, used under MIT) does the TLS,
 # and rcgen (MIT OR Apache-2.0, used under MIT) makes the benchmark
@@ -28,8 +28,8 @@ license = "PolyForm-Noncommercial-1.0.0"
 [dependencies]
 bytes = "1"
 futures = "0.3"
-h3 = "=0.0.8"
-h3-quinn = "=0.0.10"
+h3 = "=0.0.9"
+h3-quinn = "=0.0.12"
 http = "1"
 quinn = { version = "=0.11.12", default-features = false, features = ["runtime-tokio", "rustls", "ring"] }
 quinn-proto = { version = "=0.11.19", default-features = false, features = ["rustls-ring"] }

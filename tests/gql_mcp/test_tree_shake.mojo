@@ -5,7 +5,7 @@
 
 """Tests for `gql_mcp.tree_shake`.
 
-Ported from Apollo MCP Server 2.0.0 (04e4e6e)
+Ported from Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/schema_tree_shake.rs` (`mod test`, 17
 tests). The tests after them cover the branches that the upstream tests do
 not reach.

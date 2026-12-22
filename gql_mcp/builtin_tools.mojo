@@ -6,7 +6,7 @@
 """The definitions of the built-in tools: `introspect`, `search`,
 `execute` and `validate`.
 
-Port of the tool definitions of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of the tool definitions of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/introspection/tools/introspect.rs`,
 `search.rs`, `execute.rs`, `validate.rs`, `description.rs` and
 `introspection/tools.rs` (`schema_lookup_annotations`). The names, the
@@ -27,6 +27,11 @@ comptime SEARCH_TOOL_NAME = "search"
 """The name of the tool that searches the schema."""
 comptime EXECUTE_TOOL_NAME = "execute"
 """The name of the tool that runs an ad hoc operation."""
+comptime EXECUTE_QUERY_TOOL_NAME = "execute_query"
+"""The name of the tool that runs an ad hoc query when `execute` is split."""
+comptime EXECUTE_MUTATION_TOOL_NAME = "execute_mutation"
+"""The name of the tool that runs an ad hoc mutation when `execute` is
+split."""
 comptime VALIDATE_TOOL_NAME = "validate"
 """The name of the tool that validates an operation."""
 
@@ -38,7 +43,7 @@ comptime _SCHEMA_PREFIX = (
     " for the "
 )
 
-comptime _INTROSPECT_INPUT = _SCHEMA_PREFIX + 'introspect tool.","type":"object","properties":{"type_name":{"description":"The name of the type to get information about.","type":"string"},"depth":{"description":"How far to recurse the type hierarchy. Use 0 for no limit. Defaults to 1.","type":"integer","format":"uint","minimum":0,"default":1}},"required":["type_name"]}'
+comptime _INTROSPECT_INPUT = _SCHEMA_PREFIX + 'introspect tool.","type":"object","properties":{"type_name":{"description":"The name of the type to get information about.","type":"string"},"depth":{"description":"How far to recurse the type hierarchy, up to 100. Use 0 for the maximum. Defaults to 1.","type":"integer","format":"uint","minimum":0,"default":1}},"required":["type_name"]}'
 """The input schema of `introspect`."""
 comptime _SEARCH_INPUT = _SCHEMA_PREFIX + 'search tool.","type":"object","properties":{"terms":{"description":"The search terms","type":"array","items":{"type":"string"}}},"required":["terms"]}'
 """The input schema of `search`."""
@@ -46,6 +51,15 @@ comptime _EXECUTE_INPUT = _SCHEMA_PREFIX + 'execute tool.","type":"object","prop
 """The input schema of `execute`."""
 comptime _VALIDATE_INPUT = _SCHEMA_PREFIX + 'validate tool","type":"object","properties":{"operation":{"description":"The GraphQL operation","type":"string"}},"required":["operation"]}'
 """The input schema of `validate`."""
+
+
+comptime _EXECUTE_USAGE = (
+    " Use the `introspect` tool to get information about the GraphQL schema."
+    " Always use the schema to create operations - do not try arbitrary"
+    " operations. If available, first use the `validate` tool to validate"
+    " operations. DO NOT try to execute introspection queries."
+)
+"""The part of the description that each execute tool has."""
 
 
 def append_description_hint(
@@ -74,6 +88,17 @@ def _schema(text: StringSpan) raises -> JsonTree:
     var document = parse(text)
     tree.root = tree.add_document(document, document.root)
     return tree^
+
+
+def _titled(var tool: Tool, title: String) -> Tool:
+    """Give a tool its display name, as upstream `titled`. The name is also
+    in the annotations, because a client older than protocol 2025-06-18
+    reads only those."""
+    tool.title = title.copy()
+    var annotations = tool.annotations.take()
+    annotations.title = title.copy()
+    tool.annotations = annotations^
+    return tool^
 
 
 def schema_lookup_annotations() -> ToolAnnotations:
@@ -128,7 +153,7 @@ def introspect_tool(
         _schema(_INTROSPECT_INPUT),
     )
     tool.annotations = schema_lookup_annotations()
-    return tool^
+    return _titled(tool^, "Introspect GraphQL schema")
 
 
 def search_tool(minify: Bool, hint: Optional[String]) raises -> Tool:
@@ -161,7 +186,7 @@ def search_tool(minify: Bool, hint: Optional[String]) raises -> Tool:
         _schema(_SEARCH_INPUT),
     )
     tool.annotations = schema_lookup_annotations()
-    return tool^
+    return _titled(tool^, "Search GraphQL schema")
 
 
 def execute_tool(
@@ -180,25 +205,75 @@ def execute_tool(
     Raises:
         Error: Never; the input schema is a constant.
     """
-    var permits_mutation = mutation_mode == MutationMode.ALL
-    var tool = Tool(
+    return _execute(
         EXECUTE_TOOL_NAME,
-        append_description_hint(
-            (
-                "Execute a GraphQL operation. Use the `introspect` tool to get"
-                " information about the GraphQL schema. Always use the schema"
-                " to create operations - do not try arbitrary operations. If"
-                " available, first use the `validate` tool to validate"
-                " operations. DO NOT try to execute introspection queries."
-            ),
-            hint,
-        ),
+        "Execute GraphQL operation",
+        "Execute a GraphQL operation.",
+        mutation_mode == MutationMode.ALL,
+        hint,
+    )
+
+
+def execute_query_tool(hint: Optional[String]) raises -> Tool:
+    """Return the `execute_query` tool, which runs queries only.
+
+    Args:
+        hint: The configured description hint.
+
+    Returns:
+        The tool.
+
+    Raises:
+        Error: Never; the input schema is a constant.
+    """
+    return _execute(
+        EXECUTE_QUERY_TOOL_NAME,
+        "Execute GraphQL query",
+        "Execute a GraphQL query. Mutations are not allowed.",
+        False,
+        hint,
+    )
+
+
+def execute_mutation_tool(hint: Optional[String]) raises -> Tool:
+    """Return the `execute_mutation` tool, which runs mutations only. A
+    server has it only in the mode `MutationMode.ALL`.
+
+    Args:
+        hint: The configured description hint.
+
+    Returns:
+        The tool.
+
+    Raises:
+        Error: Never; the input schema is a constant.
+    """
+    return _execute(
+        EXECUTE_MUTATION_TOOL_NAME,
+        "Execute GraphQL mutation",
+        "Execute a GraphQL mutation. Queries are not allowed.",
+        True,
+        hint,
+    )
+
+
+def _execute(
+    name: String,
+    title: String,
+    summary: String,
+    permits_mutation: Bool,
+    hint: Optional[String],
+) raises -> Tool:
+    """Make an execute tool."""
+    var tool = Tool(
+        name,
+        append_description_hint(summary + _EXECUTE_USAGE, hint),
         _schema(_EXECUTE_INPUT),
     )
     tool.annotations = ToolAnnotations(
         None, not permits_mutation, permits_mutation, not permits_mutation, True
     )
-    return tool^
+    return _titled(tool^, title)
 
 
 def validate_tool(hint: Optional[String]) raises -> Tool:
@@ -227,4 +302,4 @@ def validate_tool(hint: Optional[String]) raises -> Tool:
         _schema(_VALIDATE_INPUT),
     )
     tool.annotations = schema_lookup_annotations()
-    return tool^
+    return _titled(tool^, "Validate GraphQL operation")

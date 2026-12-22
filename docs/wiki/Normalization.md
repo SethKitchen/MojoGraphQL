@@ -5,12 +5,13 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Normalization
 
-`gql_normalization` normalizes, minifies and checks GraphQL operations. It is a port of the operation tooling of graphql-go-tools v2 at `9ef6e24`: `v2/pkg/astnormalization`, `v2/pkg/astminify` and `v2/pkg/variablesvalidation`. It needs `gql_language`, `gql_schema` and `gql_json`.
+`gql_normalization` normalizes, minifies and checks GraphQL operations. It is a port of the operation tooling of graphql-go-tools v2 at `82a7f59`: `v2/pkg/astnormalization`, `v2/pkg/astminify` and `v2/pkg/variablesvalidation`. It needs `gql_language`, `gql_schema` and `gql_json`.
 
 | Module | Contents | graphql-go-tools source |
 | --- | --- | --- |
 | `gql_normalization.normalize` | `OperationNormalizer`, `NormalizerOptions`, `VariablesNormalizer`, `normalize_operation`, `normalize_named_operation` | `astnormalization/astnormalization.go` |
 | `gql_normalization.selections` | The selection passes | `directive_include_skip.go`, `fragment_spread_inlining.go` and the others |
+| `gql_normalization.limits` | `Limits`, `SelectionBudget`: the limit on the selections of a document | `limits.go` |
 | `gql_normalization.variables` | The variable passes | `variables_extraction.go`, `input_coercion_for_list.go` and the others |
 | `gql_normalization.defer` | The `@defer` stages | `defer_expand_into_internal.go`, `defer_ensure_typename.go`, `defer_align_typename_scope.go`, `defer_populate_parent_ids.go` |
 | `gql_normalization.definition` | `DefinitionNormalizer`, `SubgraphSDLNormalizer`, `normalize_definition`, `normalize_subgraph_sdl` and the SDL passes | `definition_normalization.go`, `subgraph_sdl_normalization.go`, the `*_type_extending.go` files and the others |
@@ -64,6 +65,7 @@ print(variables)             # {"a":"1"}
 | `remove_unused_variables` | `WithRemoveUnusedVariables` |
 | `remove_not_matching_operation_definitions` | `WithRemoveNotMatchingOperationDefinitions` |
 | `ignore_skip_include` | `WithIgnoreSkipInclude` |
+| `limits` | `WithLimits`: `Limits(max_selections)` stops the normalization of a document that gets too many selections. 0 sets no limit |
 
 ### Stages
 
@@ -109,6 +111,7 @@ The passes edit the JSON as the libraries of upstream do, so the bytes are the s
 | `apollo_compatibility_flags` | `ApolloCompatibilityFlags`, with `replace_invalid_var_error` |
 | `apollo_router_compatibility_flags` | `ApolloRouterCompatibilityFlags`, with `replace_invalid_var_error` and `skip_null_variables_error` |
 | `disable_exposing_variables_content` | `DisableExposingVariablesContent` |
+| `allow_int64_values` | `AllowInt64Values`: an `Int` can have 64 bits. By default it must be in the range of 32 bits, as the GraphQL specification says |
 
 `validate_with_remap(operation, schema, variables, variables_map)` is upstream `ValidateWithRemap`. As upstream, the validator keeps the map for the next calls.
 
@@ -119,6 +122,7 @@ The passes edit the JSON as the libraries of upstream do, so the bytes are the s
 - **The definition.** The operation passes take a `gql_schema` `Schema`, not an `ast.Document`. A `Schema` holds the built-in types and the merged type extensions, so `MergeDefinitionWithBaseSchema` has no counterpart. The `normalize_definition` option is upstream `WithNormalizeDefinition`: it runs `DefinitionNormalizer` on the SDL document first.
 - **Default root types.** When the schema definition leaves out a root, the type with the default name is the root, as `MergeDefinitionWithBaseSchema` makes it.
 - **Errors.** A stage raises an `Error` with the message of the upstream external error. Upstream adds the error to an `operationreport.Report`.
+- **Schema extensions.** `extend schema` merges into the schema definition, as in `DefinitionNormalizer`. The root types of a `Schema` can differ when a document has schema extensions but no schema definition. Then a type with a default root name, such as `Mutation`, is the root, and not the type that the extension names. `gql_schema` does this as graphql-js does it. `normalize_definition` keeps the type of the extension, as upstream does.
 - **The other graphql-go-tools packages.** This package ports `astnormalization`, `astminify`, `variablesvalidation`, the upload finder and the fragment spread depth calculator. The parser, the printer and the validation of graphql-go-tools are not ported. `gql_language` and `gql_validation` port graphql-js, and do the same work. The engine of graphql-go-tools, its federation planner and resolver, is not ported. `gql_router` ports Hive Router, which does that work.
 - **Fewer walks.** Stage 5 and stage 6 each walk the document once. Upstream merges and deduplicates in two stages, with stage 7 between them. The result is the same.
 - **The first walk.** Stage 2 checks the fragment cycles before it removes a selection. Upstream walks the removed selections too, so it sees the same spreads.
@@ -153,7 +157,7 @@ The tests are in `tests/gql_normalization/`. They port `astnormalization_test.go
 
 ## Benchmarks
 
-`bench/gql_normalization/` runs the upstream Go benchmarks with the same inputs. `bench/baselines/go-normalization` runs them with graphql-go-tools v2 at `9ef6e24`.
+`bench/gql_normalization/` runs the upstream Go benchmarks with the same inputs. `bench/baselines/go-normalization` runs them with graphql-go-tools v2 at `82a7f59`.
 
 | Workload | Upstream benchmark |
 | --- | --- |

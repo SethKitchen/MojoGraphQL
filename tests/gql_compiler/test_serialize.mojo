@@ -5,7 +5,7 @@
 
 """Tests for the schema and type system serializer.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `tests/schema.rs`
+Port of apollo-compiler 1.34.0 (`1cef434`) `tests/schema.rs`
 `test_schema_reserialize`, and of `tests/snapshot_tests.rs`
 `serialize_and_reparse_ast` for the fixtures of
 `test_data/serializer/` that hold only type system definitions. The

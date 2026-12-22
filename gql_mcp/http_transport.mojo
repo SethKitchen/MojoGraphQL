@@ -7,7 +7,7 @@
 
 The MCP specification (2025-06-18, "Transports") defines the transport.
 The status codes, the texts and the event framing are those of the
-Apollo MCP Server 2.0.0 binary, whose transport is the SDK's (`rmcp`,
+Apollo MCP Server 2.4.0 binary, whose transport is the SDK's (`rmcp`,
 Apache-2.0 only); this module ports no code.
 
 A `POST` carries one JSON-RPC message. Its `Accept` must name both

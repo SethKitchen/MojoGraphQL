@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # The Rust baseline of WebSockets over HTTP/2 (RFC 8441). `ws-h2-server`
-# is an h2 0.4.20 server with `enable_connect_protocol`, with h2c prior
+# is an h2 0.4.21 server with `enable_connect_protocol`, with h2c prior
 # knowledge, on a tokio runtime with one thread. The frames of each
 # WebSocket go through tungstenite 0.30.0. h2, tokio, http and bytes are
 # MIT; tungstenite is MIT OR Apache-2.0, used under MIT.
@@ -15,7 +15,7 @@ publish = false
 license = "PolyForm-Noncommercial-1.0.0"
 
 [dependencies]
-h2 = "=0.4.20"
+h2 = "=0.4.21"
 tungstenite = { version = "=0.30.0", default-features = false }
 tokio = { version = "1", features = ["rt", "net", "macros"] }
 http = "1"

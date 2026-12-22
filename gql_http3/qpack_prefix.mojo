@@ -17,7 +17,7 @@ end too soon. The instruction streams wait for more bytes then; a field
 section treats it as an error.
 
 This module ports `h3/src/qpack/prefix_int.rs` and
-`h3/src/qpack/prefix_string/mod.rs` of hyperium/h3 h3-v0.0.8 (22c1aa3),
+`h3/src/qpack/prefix_string/mod.rs` of hyperium/h3 h3-v0.0.9 (e67c880),
 MIT.
 
 Differences from upstream: upstream always Huffman codes a string. Here

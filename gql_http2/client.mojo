@@ -15,7 +15,7 @@ it a transport after ALPN chose `h2`.
 answer the preface with `SETTINGS` speaks HTTP/1.1: the client remembers
 that, and sends the request, and later ones, with the gql_http client.
 
-This module ports the request parts of h2 v0.4.20 `src/client.rs`
+This module ports the request parts of h2 v0.4.21 `src/client.rs`
 (`handshake`, `SendRequest`, `ResponseFuture`).
 
 Differences from upstream: h2 sends a request and returns a future of its

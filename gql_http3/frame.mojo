@@ -11,7 +11,7 @@ payload. `parse_frame_head` reads the two integers at an offset.
 `FrameReader` takes the bytes of a stream as they arrive, and hands out
 one frame at a time: a whole payload for a control frame, and DATA
 payloads in pieces, as upstream's `FrameStream` does. It skips frames of
-unknown and reserved types (section 9), and refuses the HTTP/2 frame types
+unknown and reserved types (section 9), up to a budget, and refuses the HTTP/2 frame types
 0x2, 0x6, 0x8 and 0x9 with `H3_FRAME_UNEXPECTED` (section 7.2.8).
 
 `Settings` holds the parameters of a SETTINGS frame. Decoding ignores
@@ -19,18 +19,20 @@ unknown identifiers, and refuses the HTTP/2 identifiers 0x0 and 0x2 to 0x5
 and a repeated identifier with `H3_SETTINGS_ERROR` (section 7.2.4.1).
 
 This module ports `h3/src/proto/frame.rs`, `h3/src/proto/stream.rs` and
-`h3/src/frame.rs` of hyperium/h3 h3-v0.0.8 (22c1aa3), MIT.
+`h3/src/frame.rs` of hyperium/h3 h3-v0.0.9 (e67c880), MIT.
 
 Differences from upstream: the stream reader is a buffer that the caller
-feeds, in place of a poll function over a QUIC stream. It skips an unknown
-frame as its bytes arrive, where upstream waits for the whole frame. It
-refuses a control frame larger than `max_frame_size` with
-`H3_EXCESSIVE_LOAD`; upstream has no limit. A setting value of
+feeds, in place of a poll function over a QUIC stream, so it does not
+yield after a count of steps. `max_frame_size` can lower the limits of
+upstream. A `FrameReader` has an `IgnoredFrames` budget of its own; the
+readers of a connection share one. A setting value of
 ENABLE_CONNECT_PROTOCOL or H3_DATAGRAM other than 0 or 1 is
 `H3_SETTINGS_ERROR` (RFC 9220 section 3, RFC 9297 section 2.1.1). The
 WebTransport frame and stream types are not ported. A grease value takes
 its `N` from the caller in place of a random number.
 """
+
+from std.time import perf_counter_ns
 
 from gql_http3.error import H3Error, H3ErrorCode
 from gql_http3.varint import (
@@ -487,7 +489,9 @@ struct FrameHead(ImplicitlyCopyable, Writable):
 def parse_frame_head(data: Span[UInt8, _], start: Int) -> FrameHead:
     """Read the type and the length of a frame.
 
-    The payload need not be there yet.
+    The payload need not be there yet. An HTTP/2 frame type is an error
+    whatever its length is, so its head is complete, with the length 0,
+    before the length arrives.
 
     Args:
         data: The bytes.
@@ -505,6 +509,10 @@ def parse_frame_head(data: Span[UInt8, _], start: Int) -> FrameHead:
                 FrameType(type.value),
                 length.end,
                 Int(length.value),
+            )
+        if FrameType(type.value).is_http2_only():
+            return FrameHead(
+                Progress.COMPLETE, FrameType(type.value), type.end, 0
             )
     return FrameHead(Progress.INCOMPLETE, FrameType.DATA, start, 0)
 
@@ -633,7 +641,107 @@ def parse_push_promise(
 
 
 comptime DEFAULT_MAX_FRAME_SIZE = 1 << 20
-"""The default limit of a frame that `FrameReader` buffers: 1 MiB."""
+"""The largest payload of a HEADERS or PUSH_PROMISE frame: 1 MiB. It is also
+the default limit of a frame that `FrameReader` buffers."""
+
+comptime MAX_SETTINGS_SIZE = 64 * 1024
+"""The largest payload of a SETTINGS frame: 64 KiB."""
+
+
+def check_frame_length(type: FrameType, length: Int) raises H3Error:
+    """Check the length of a frame at its head, before its payload arrives.
+
+    Args:
+        type: The type of the frame.
+        length: The length that the head gives.
+
+    Raises:
+        H3Error: `H3_EXCESSIVE_LOAD` for HEADERS or PUSH_PROMISE above
+            `DEFAULT_MAX_FRAME_SIZE` and SETTINGS above
+            `MAX_SETTINGS_SIZE`; `H3_FRAME_ERROR` for CANCEL_PUSH, GOAWAY
+            or MAX_PUSH_ID that cannot hold one integer.
+    """
+    if type == FrameType.HEADERS or type == FrameType.PUSH_PROMISE:
+        if length > DEFAULT_MAX_FRAME_SIZE:
+            raise _frame_too_large(type)
+    elif type == FrameType.SETTINGS:
+        if length > MAX_SETTINGS_SIZE:
+            raise _frame_too_large(type)
+    elif (
+        type == FrameType.CANCEL_PUSH
+        or type == FrameType.GOAWAY
+        or type == FrameType.MAX_PUSH_ID
+    ):
+        if length < 1 or length > 8:
+            raise frame_error("frame payload is not one integer")
+
+
+def _frame_too_large(type: FrameType) -> H3Error:
+    """Make the error of a frame above its limit."""
+    return H3Error(
+        H3ErrorCode.H3_EXCESSIVE_LOAD,
+        String("frame ", type, " is larger than the limit"),
+    )
+
+
+struct IgnoredFrames(ImplicitlyCopyable):
+    """The budget of the unknown frames of a connection (RFC 9114 section
+    10.5): 16 MiB of payload and 4096 frames in each second, over all of its
+    streams."""
+
+    comptime WINDOW_NS = 1_000_000_000
+    """The length of a window: one second."""
+    comptime MAX_BYTES = 16 * 1024 * 1024
+    """The most payload in a window."""
+    comptime MAX_FRAMES = 4096
+    """The most frames in a window. It limits the cost of empty frames."""
+
+    var _start: Int
+    var _bytes: Int
+    var _frames: Int
+
+    def __init__(out self):
+        """Make a budget before the first frame."""
+        self._start = 0
+        self._bytes = 0
+        self._frames = 0
+
+    def allow(mut self, length: Int, now_ns: Int) -> Bool:
+        """Charge a frame when its head arrives.
+
+        Args:
+            length: The length that the head gives.
+            now_ns: The time of a monotonic clock, in nanoseconds.
+
+        Returns:
+            False when the frame passes the budget.
+        """
+        if self._frames == 0 or now_ns - self._start >= Self.WINDOW_NS:
+            self._start = now_ns
+            self._bytes = 0
+            self._frames = 0
+        if (
+            length > Self.MAX_BYTES - self._bytes
+            or self._frames == Self.MAX_FRAMES
+        ):
+            return False
+        self._bytes += length
+        self._frames += 1
+        return True
+
+    def charge(mut self, length: Int) raises H3Error:
+        """Charge a frame that arrives now.
+
+        Args:
+            length: The length that the head gives.
+
+        Raises:
+            H3Error: `H3_EXCESSIVE_LOAD` when the frame passes the budget.
+        """
+        if not self.allow(length, Int(perf_counter_ns())):
+            raise H3Error(
+                H3ErrorCode.H3_EXCESSIVE_LOAD, "too many unknown frames"
+            )
 
 
 struct FrameReader(Movable):
@@ -662,6 +770,7 @@ struct FrameReader(Movable):
     """The bytes of the current DATA frame still to deliver."""
     var _skip: Int
     """The bytes of an unknown frame still to drop."""
+    var _ignored: IgnoredFrames
     var _finished: Bool
 
     def __init__(out self, max_frame_size: Int = DEFAULT_MAX_FRAME_SIZE):
@@ -678,6 +787,7 @@ struct FrameReader(Movable):
         self._end = 0
         self._data = 0
         self._skip = 0
+        self._ignored = IgnoredFrames()
         self._finished = False
 
     def feed(mut self, data: Span[UInt8, _]):
@@ -757,8 +867,10 @@ struct FrameReader(Movable):
 
         Raises:
             H3Error: `H3_FRAME_UNEXPECTED` for an HTTP/2 frame type;
-                `H3_EXCESSIVE_LOAD` for a frame above `max_frame_size`;
-                `H3_FRAME_ERROR` when the stream ends inside a frame.
+                `H3_EXCESSIVE_LOAD` for a frame above `max_frame_size`, and
+                for unknown frames above the budget of `IgnoredFrames`; the
+                errors of `check_frame_length`; `H3_FRAME_ERROR` when the
+                stream ends inside a frame.
         """
         while True:
             var available = len(self._buffer) - self._pos
@@ -791,14 +903,13 @@ struct FrameReader(Movable):
                     return self._emit(type, self._pos, self._pos)
                 continue
             if not type.is_valid():
+                self._ignored.charge(head.length)
                 self._pos = head.payload_start
                 self._skip = head.length
                 continue
+            check_frame_length(type, head.length)
             if head.length > self.max_frame_size:
-                raise H3Error(
-                    H3ErrorCode.H3_EXCESSIVE_LOAD,
-                    String("frame ", type, " is larger than the limit"),
-                )
+                raise _frame_too_large(type)
             if head.payload_end() > len(self._buffer):
                 return self._wait()
             return self._emit(type, head.payload_start, head.payload_end())

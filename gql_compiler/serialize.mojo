@@ -5,7 +5,7 @@
 
 """The GraphQL serializer of apollo-compiler.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `src/schema/serialize.rs` and
+Port of apollo-compiler 1.34.0 (`1cef434`) `src/schema/serialize.rs` and
 the type system part of `src/ast/serialize.rs`, under the MIT arm of its
 MIT OR Apache-2.0 license.
 

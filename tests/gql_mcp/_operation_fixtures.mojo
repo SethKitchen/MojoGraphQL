@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """Shared fixtures of the `gql_mcp.operation` tests: the `SCHEMA` of the
-tests of Apollo MCP Server 2.0.0 `operations/operation.rs`, and helpers
+tests of Apollo MCP Server 2.4.0 `operations/operation.rs`, and helpers
 that make a tool and print JSON as the upstream assertions do."""
 
 from gql_json.parser import parse as parse_json
@@ -12,6 +12,7 @@ from gql_json.value import JsonKind
 from gql_mcp.custom_scalar_map import CustomScalarMap
 from gql_mcp.json_tree import JsonTree
 from gql_mcp.operation import Operation, RawOperation
+from gql_mcp.param_headers import ParamHeaders
 from gql_mcp.tool import AnnotationOverrides, MutationMode
 from gql_schema.build import build_schema
 from gql_schema.definition import Schema
@@ -91,6 +92,7 @@ def make_operation(
     disable_schema_description: Bool = False,
     enable_output_schema: Bool = True,
     custom_scalars: CustomScalarMap = CustomScalarMap(),
+    param_headers: Dict[String, ParamHeaders] = Dict[String, ParamHeaders](),
 ) raises -> Operation:
     """Make the operation of a source text, as the upstream tests do.
 
@@ -102,6 +104,7 @@ def make_operation(
         disable_schema_description: Upstream `disable_schema_description`.
         enable_output_schema: Upstream `enable_output_schema`.
         custom_scalars: The custom scalar map.
+        param_headers: The header names of the variables.
 
     Returns:
         The operation.
@@ -119,6 +122,7 @@ def make_operation(
         enable_output_schema,
         Dict[String, AnnotationOverrides](),
         Dict[String, String](),
+        param_headers,
     )
     if not found:
         raise Error("no operation")

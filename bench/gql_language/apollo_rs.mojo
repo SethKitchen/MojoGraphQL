@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""The apollo-rs benchmarks: apollo-parser 0.8.6 and apollo-compiler 1.x.
+"""The apollo-rs benchmarks: apollo-parser 0.8.8 and apollo-compiler 1.x.
 
 - apollo-parser `benches/query.rs`: `query_parser` and `many_aliases` run
   `parse_query`, which parses and then visits the selection set of each

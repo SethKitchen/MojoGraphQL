@@ -6,7 +6,7 @@
 """Tests for `gql_http2.huffman`: the Huffman code of RFC 7541.
 
 Ports the tests of `src/hpack/huffman/mod.rs`, `encode.rs` and `decode.rs`
-of hyperium/h2 v0.4.20. The random inputs come from a fixed xorshift
+of hyperium/h2 v0.4.21. The random inputs come from a fixed xorshift
 generator, in place of the seeded `StdRng` of h2. The reference decoder
 reads one bit at a time, in place of the string prefix search of h2; it
 gives the same results. The long random tests are split in parts, so each

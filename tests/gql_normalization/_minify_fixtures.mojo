@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""The fixtures of graphql-go-tools v2 `v2/pkg/astminify` at 9ef6e24.
+"""The fixtures of graphql-go-tools v2 `v2/pkg/astminify` at 82a7f59.
 
 `simpleschema.graphql`, `operation1.graphql` to `operation10.graphql`,
 `simpleoperation.graphql` and `fixtures/operation<N>.min.graphql.golden`,

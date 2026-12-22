@@ -5,10 +5,11 @@
 
 """Tests for the limits of the recovering parser and the AST it recovers.
 
-Port of apollo-parser 0.8.6 (apollo-rs `b7eee5c`) `src/parser/mod.rs`
+Port of apollo-parser 0.8.8 (apollo-rs `c48e421`) `src/parser/mod.rs`
 tests: `limited_mid_node`, `multiple_limits`, `syntax_errors_and_limits`,
-`tree_with_syntax_errors`, `token_limit`, `recursion_limit` and
-`no_infinite_loop`. The tree dump of `syntax_errors_and_limits` is a CST
+`tree_with_syntax_errors`, `token_limit`, `recursion_limit`,
+`no_infinite_loop`, `nested_errors_at_one_long_token_are_reported_once` and
+`unexpected_token_in_type_position_stays_in_the_tree`. The tree dump of `syntax_errors_and_limits` is a CST
 dump, and is not compared. `parse_field_set` is not ported, because
 `parse_selection_set` is not. The last tests check the AST that each
 recovery leaves, as apollo-compiler `from_cst` converts it, and that the
@@ -404,6 +405,43 @@ def test_recover_types() raises:
             "--\ntype T {\n  g: [Int]\n}"
         ),
     )
+
+
+def test_unexpected_token_in_type_position_stays_in_the_tree() raises:
+    # Upstream compares the source of the tree. Here the definition ends
+    # after the unexpected token.
+    for source in ['type T { f: [""', "type T { f: [", 'type T { f: "" }']:
+        var tree = _parse(source)
+        var definition = tree.document.definitions()[0]
+        assert_equal(
+            tree.document.end(definition), len(source.as_bytes()), source
+        )
+
+
+def test_nested_errors_at_one_long_token_are_reported_once() raises:
+    var source = String("{ a { b { c ", '"', _repeat("é", 5_000), '"')
+    var tree = _parse(source)
+    assert_equal(len(tree.errors), 2)
+    # 256 bytes would end inside a character.
+    assert_equal(
+        tree.errors[0].message,
+        String('expected R_CURLY, got "', _repeat("é", 127), "…"),
+    )
+    assert_equal(tree.errors[0].length(), 10_002)
+    assert_equal(tree.errors[1].message, "expected definition")
+
+
+def test_token_text_in_a_message() raises:
+    for size, cut in [(256, False), (257, True)]:
+        var tree = _parse(String('{ a "', _repeat("a", size - 2), '" }'))
+        assert_equal(
+            tree.errors[0].message,
+            String(
+                'expected R_CURLY, got "',
+                _repeat("a", 255 if cut else 254),
+                "…" if cut else '"',
+            ),
+        )
 
 
 def test_recover_directive_definitions() raises:

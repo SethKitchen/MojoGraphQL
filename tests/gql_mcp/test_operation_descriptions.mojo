@@ -6,7 +6,7 @@
 """Tests for `gql_mcp.operation`: tool descriptions, variable descriptions
 from the schema, the operation text and its comments, and fixed variables.
 
-Ported from Apollo MCP Server 2.0.0 (04e4e6e)
+Ported from Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/operations/operation.rs` (the tests from
 `tool_description` to `input_schema_include_properties_field_even_when_
 operation_has_no_input_args`). The expected JSON and text are the upstream
@@ -22,6 +22,7 @@ from _operation_fixtures import (
 from gql_mcp.custom_scalar_map import CustomScalarMap
 from gql_mcp.json_tree import JsonTree
 from gql_mcp.operation import Operation, RawOperation
+from gql_mcp.param_headers import ParamHeaders
 from gql_mcp.tool import AnnotationOverrides, MutationMode
 from gql_schema.build import build_schema
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -296,13 +297,13 @@ def test_recursive_inputs() raises:
         (
             '{"name":"Test","description":"","inputSchema":{"type":"object","properties":{"filter":{"description":"the'
             " filter"
-            ' argument","anyOf":[{"$ref":"#/definitions/Filter"},{"type":"null"}]}},"definitions":{"Filter":{"description":"the'
+            ' argument","anyOf":[{"type":"object","$ref":"#/definitions/Filter"},{"type":"null"}]}},"definitions":{"Filter":{"description":"the'
             " filter"
             ' input","type":"object","properties":{"field":{"description":"the'
             " filter.field"
             ' field","anyOf":[{"type":"string"},{"type":"null"}]},"filter":{"description":"the'
             " filter.filter"
-            ' field","anyOf":[{"$ref":"#/definitions/Filter"},{"type":"null"}]}}}}},"outputSchema":{"type":"object","properties":{"data":{"type":"object","properties":{"field":{"description":"the'
+            ' field","anyOf":[{"type":"object","$ref":"#/definitions/Filter"},{"type":"null"}]}}}}},"outputSchema":{"type":"object","properties":{"data":{"type":"object","properties":{"field":{"description":"the'
             " Query.field"
             ' field","anyOf":[{"type":"string"},{"type":"null"}]}}},"errors":{"type":"array","items":{"type":"object","properties":{"message":{"type":"string"},"locations":{"type":"array","items":{"type":"object","properties":{"line":{"type":"integer"},"column":{"type":"integer"}}}},"path":{"type":"array","items":{"oneOf":[{"type":"string"},{"type":"integer"}]}},"extensions":{"type":"object"}},"required":["message"]}},"extensions":{"type":"object"}}},"annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":true}}'
         ),
@@ -327,6 +328,7 @@ def test_with_variable_overrides() raises:
         True,
         Dict[String, AnnotationOverrides](),
         Dict[String, String](),
+        Dict[String, ParamHeaders](),
     )
     assert_equal(
         found.value().tool.to_json(),
