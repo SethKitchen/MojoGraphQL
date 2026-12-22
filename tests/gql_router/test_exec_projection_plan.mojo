@@ -5,8 +5,8 @@
 
 """Projection plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/executor/projection/plan/merge.rs`. Each test prints the
+Ports the tests of Hive Router `0.6.2`
+`executor/projection/plan/merge.rs`. Each test prints the
 merged projection plan and compares it with the upstream `insta`
 snapshot.
 """
@@ -304,6 +304,57 @@ fragment AnimalBits on Animal {
     nickname: {
       type guard: Exact(Dog)
       conditions: (Include(if: $withName) OR Skip(if: $deep))
+    }
+}""",
+    )
+
+
+def test_scope_of_every_type_merges_with_no_scope() raises:
+    assert_equal(
+        projection_plan_text(
+            schema_1(),
+            "query($a: Boolean!) {"
+            + " ... on Query @include(if: $a) { feed { id } } feed { id } }",
+        ),
+        """feed: {
+  conditions: ((Include(if: $a) AND FieldType(OneOf(Article, Content, Photo, Video))) OR FieldType(OneOf(Article, Content, Photo, Video)))
+  selections:
+    id: {
+    }
+}""",
+    )
+
+
+def test_scope_of_every_type_stays_for_a_field_the_interface_lacks() raises:
+    # Without its scope, `inner` would be read on `Node`.
+    var schema = (
+        schema_1()
+        .replace(
+            "concrete: ConcreteType", "concrete: ConcreteType\n  node: Node"
+        )
+        .replace(
+            "type ConcreteType @join__type(graph: LOCAL) {",
+            "type ConcreteType implements Node @join__type(graph: LOCAL)"
+            + ' @join__implements(graph: LOCAL, interface: "Node") {',
+        )
+        + "\ninterface Node @join__type(graph: LOCAL) { id: ID! }\n"
+    )
+    assert_equal(
+        projection_plan_text(
+            schema,
+            "query($a: Boolean!) { node {"
+            + " ... on ConcreteType { inner @skip(if: $a) { __typename } }"
+            + " ... on ConcreteType { inner { ... on InnerType { __typename } }"
+            + " } } }",
+        ),
+        """node: {
+  conditions: FieldType(OneOf(ConcreteType, Node))
+  selections:
+    inner: {
+      type guard: Exact(ConcreteType)
+      selections:
+        __typename: {
+        }
     }
 }""",
     )

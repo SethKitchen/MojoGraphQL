@@ -5,8 +5,8 @@
 
 """The join directives of a supergraph.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/federation_spec/`: `join_type.rs`,
+Port of Hive Router `0.6.2`
+`query_planner/federation_spec/`: `join_type.rs`,
 `join_field.rs`, `join_graph.rs`, `join_implements.rs`, `join_union.rs`,
 `join_enum_value.rs`, and the `TypeNode` of
 `state/supergraph_state.rs`.
@@ -99,6 +99,22 @@ struct TypeNode(Copyable, Equatable, Movable):
             Whether the type starts with `[`.
         """
         return self.shape.startswith("[")
+
+    def list_depth(self) -> Int:
+        """Return how many lists are around the named type.
+
+        Returns:
+            `0` for `Name!`, and `2` for `[[Name]!]`.
+        """
+        return self.shape.count("[")
+
+    def is_non_null(self) -> Bool:
+        """Return True if the outermost type is non-null.
+
+        Returns:
+            Whether the type ends with `!`.
+        """
+        return self.shape.endswith("!")
 
     def text(self, store: Store) -> String:
         """Return the type as upstream `Display`, such as `[Name!]!`.
@@ -306,6 +322,61 @@ def parse_join_type(
 
 
 @fieldwise_init
+struct JoinFieldContextArgument(Copyable, Movable):
+    """One entry of `contextArguments`, as upstream
+    `JoinFieldContextArgument`."""
+
+    var name: String
+    """The argument name."""
+    var type_in_graph: TypeNode
+    """The argument type in the subgraph."""
+    var context: Int
+    """The context name, as a symbol."""
+    var selection: String
+    """The selection that reads the value."""
+
+
+def _parse_context_arguments(
+    mut store: Store, document: Document, directive: Int
+) raises -> List[JoinFieldContextArgument]:
+    """Read the `contextArguments` of a `@join__field`."""
+    var out = List[JoinFieldContextArgument]()
+    var value = directive_arg(document, directive, "contextArguments")
+    if value == NO_NODE or document.kind(value) != Kind.LIST:
+        return out^
+    var entry = document.first_child(value)
+    while entry != NO_NODE:
+        if document.kind(entry) != Kind.OBJECT:
+            raise Error("contextArguments entries must be objects")
+        var type_text = _context_text(document, entry, "type")
+        out.append(
+            JoinFieldContextArgument(
+                _context_text(document, entry, "name"),
+                type_node_from_text(store, type_text),
+                store.sym(_context_text(document, entry, "context")),
+                _context_text(document, entry, "selection"),
+            )
+        )
+        entry = document.next_sibling(entry)
+    return out^
+
+
+def _context_text(
+    document: Document, entry: Int, name: StaticString
+) raises -> String:
+    """Return a string member of a `contextArguments` entry."""
+    var field = document.child(entry, Role.FIELD)
+    while field != NO_NODE:
+        if document.name(field) == name:
+            var value = document.child(field, Role.VALUE)
+            if document.kind(value) != Kind.STRING:
+                break
+            return document.string_value(value)
+        field = document.next_with_role(field)
+    raise Error("contextArguments." + name + " must be a string")
+
+
+@fieldwise_init
 struct JoinFieldDirective(Copyable, Movable):
     """One `@join__field`, as upstream `JoinFieldDirective`."""
 
@@ -325,6 +396,8 @@ struct JoinFieldDirective(Copyable, Movable):
     """The `overrideLabel` argument."""
     var used_overridden: Bool
     """The `usedOverridden` argument."""
+    var context_arguments: List[JoinFieldContextArgument]
+    """The `contextArguments`: the arguments that `@fromContext` sets."""
 
 
 def parse_join_field(
@@ -362,6 +435,7 @@ def parse_join_field(
         _text_arg(document, directive, "override", False),
         label^,
         _bool_arg(document, directive, "usedOverridden", False),
+        _parse_context_arguments(store, document, directive),
     )
 
 

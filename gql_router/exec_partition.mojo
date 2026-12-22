@@ -6,8 +6,8 @@
 """The split of an operation into a part for the subgraphs and a part for
 introspection.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/introspection/partition.rs`.
+Port of Hive Router `0.6.2`
+`executor/introspection/partition.rs`.
 
 `partition_operation` walks the selections of a normalized operation. A
 field whose name starts with `__`, other than `__typename`, goes to the
@@ -16,6 +16,10 @@ All other selections go to the downstream part, which the subgraphs
 resolve. A field or an inline fragment that has selections of both kinds
 goes to both parts, each with its own selections. A fragment spread goes
 to the downstream part.
+
+`__typename` of the root type needs no subgraph, because the projection
+writes the name of the root type. It is in neither part. A subscription
+still sends it: its one field must come from a subgraph.
 
 The introspection part keeps only the variable definitions that it uses:
 in arguments, and in `@skip` and `@include` conditions.
@@ -29,6 +33,7 @@ selection set is empty.
 """
 
 from gql_router.ast import NONE, ItemKind
+from gql_router.federation_spec import OperationKind
 from gql_router.operation import OperationDefinition, VariableDefinition
 from gql_router.store import Store
 
@@ -89,7 +94,11 @@ def _is_introspection_field(store: Store, item: Int) -> Bool:
 
 
 def partition_selection_set(
-    mut store: Store, source: Int, downstream: Int, introspection: Int
+    mut store: Store,
+    source: Int,
+    downstream: Int,
+    introspection: Int,
+    drop_typename: Bool,
 ):
     """Split the children of a set, as upstream `partition_selection_set`.
 
@@ -98,6 +107,8 @@ def partition_selection_set(
         source: The set, field or fragment whose children are split.
         downstream: The set that gets the selections for the subgraphs.
         introspection: The set that gets the introspection selections.
+        drop_typename: Whether the source is on the root type, and its
+            `__typename` is left out.
     """
     var child = store.items[source].first
     while child != NONE:
@@ -106,10 +117,22 @@ def partition_selection_set(
             store.append(downstream, _new_like(store, child))
         elif kind == ItemKind.FIELD and _is_introspection_field(store, child):
             store.append(introspection, store.copy_item(child))
+        elif (
+            drop_typename
+            and kind == ItemKind.FIELD
+            and store.name(store.items[child].name) == "__typename"
+        ):
+            pass
         else:
             var down = _new_like(store, child)
             var intro = _new_like(store, child)
-            partition_selection_set(store, child, down, intro)
+            partition_selection_set(
+                store,
+                child,
+                down,
+                intro,
+                drop_typename and kind != ItemKind.FIELD,
+            )
             var need_down = not store.is_empty(down)
             if kind == ItemKind.FIELD and store.is_empty(child):
                 # A leaf field goes downstream.
@@ -179,7 +202,11 @@ def partition_operation(
     var downstream_set = store.new_set()
     var introspection_set = store.new_set()
     partition_selection_set(
-        store, operation.selection_set, downstream_set, introspection_set
+        store,
+        operation.selection_set,
+        downstream_set,
+        introspection_set,
+        operation.kind != OperationKind.SUBSCRIPTION,
     )
     var downstream = OperationDefinition(operation.kind, downstream_set)
     downstream.name = operation.name

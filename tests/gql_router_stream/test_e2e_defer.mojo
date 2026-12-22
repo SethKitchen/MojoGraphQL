@@ -6,14 +6,14 @@
 """End-to-end `@defer` through the router: the initial payload, then the
 deferred fields, as `multipart/mixed`, as SSE, and as one response.
 
-Hive Router `1a29df9` has no `@defer` execution and no test of it. The
+Hive Router `0.6.2` has no `@defer` execution and no test of it. The
 payloads follow the incremental delivery RFC and graphql-js
 17.0.0-alpha.14 `defer-test.ts`.
 """
 
 from _client import post
 from _e2e import start_router, start_subgraphs
-from std.testing import TestSuite, assert_equal
+from std.testing import TestSuite, assert_equal, assert_true
 
 comptime QUERY = '{ topProducts { upc ... @defer(label: "late") { name } } }'
 comptime INITIAL = (
@@ -31,6 +31,7 @@ def test_defer_over_multipart_sse_and_json() raises:
     var router = start_router(subgraphs.port, "{}")
     var multipart = post(router.port, QUERY, "multipart/mixed")
     var sse = post(router.port, QUERY, "text/event-stream")
+    var legacy = post(router.port, QUERY, "multipart/mixed;deferSpec=20220824")
     var single = post(router.port, QUERY, "application/json")
     var inactive = post(
         router.port,
@@ -40,7 +41,11 @@ def test_defer_over_multipart_sse_and_json() raises:
     router.stop()
     subgraphs.stop()
     var head = "---\r\nContent-Type: application/json\r\n\r\n"
-    assert_equal(multipart.content_type, 'multipart/mixed;boundary="-"')
+    assert_equal(
+        multipart.content_type,
+        'multipart/mixed;boundary="-";incrementalSpec=v0.2',
+    )
+    assert_equal(inactive.content_type, 'multipart/mixed;boundary="-"')
     assert_equal(
         multipart.body,
         head + INITIAL + "\r\n" + head + LATER + "\r\n-----",
@@ -53,10 +58,19 @@ def test_defer_over_multipart_sse_and_json() raises:
         + LATER
         + "\n\nevent: complete\n\n",
     )
-    assert_equal(single.content_type, "application/json")
     assert_equal(
-        single.body, '{"data":{"topProducts":[{"upc":"1","name":"Table"}]}}'
+        legacy.content_type, 'multipart/mixed;boundary="-";deferSpec=20220824'
     )
+    assert_equal(
+        legacy.body,
+        head
+        + '{"data":{"topProducts":[{"upc":"1"}]},"hasNext":true}\r\n'
+        + head
+        + '{"hasNext":false,"incremental":[{"path":["topProducts",0],'
+        + '"label":"late","data":{"name":"Table"}}]}\r\n-----',
+    )
+    assert_equal(single.status, 406)
+    assert_true("DEFER_TRANSPORT_NOT_SUPPORTED" in single.body)
     assert_equal(
         inactive.body,
         head

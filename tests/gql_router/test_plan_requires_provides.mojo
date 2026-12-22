@@ -5,8 +5,8 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/requires_provides.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/requires_provides.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
@@ -117,7 +117,6 @@ def test_provides_fieldset_with_typename_and_requires() raises:
             }
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -156,8 +155,8 @@ def test_provides_fieldset_with_typename_and_requires() raises:
         {
           ... on Review {
             author {
-              username
               __typename
+              username
             }
           }
         }
@@ -650,9 +649,7 @@ def test_requires_partly_provided_after_entity_hop() raises:
               name @include(if: $x)
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -683,40 +680,36 @@ def test_requires_partly_provided_after_entity_hop() raises:
         }
       },
     },
-    Include(if: $x) {
-      Sequence {
-        Flatten(path: \"user.orders.@\") {
-          Fetch(service: \"catalog\") {
-            {
-              ... on Order {
-                __typename
-                id
-              }
-            } =>
-            {
-              ... on Order {
-                weight
-              }
-            }
-          },
-        },
-        Flatten(path: \"user.orders.@\") {
-          Fetch(service: \"orders\") {
-            {
-              ... on Order {
-                __typename
-                sku
-                weight
-                id
-              }
-            } =>
-            {
-              ... on Order {
-                name
-              }
-            }
-          },
-        },
+    Flatten(path: \"user.orders.@\") {
+      Fetch(service: \"catalog\", if: $x) {
+        {
+          ... on Order {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Order {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"user.orders.@\") {
+      Fetch(service: \"orders\", if: $x) {
+        {
+          ... on Order {
+            __typename
+            sku
+            weight
+            id
+          }
+        } =>
+        {
+          ... on Order {
+            name
+          }
+        }
       },
     },
   },

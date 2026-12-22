@@ -6,7 +6,7 @@
 """Tests for the schema facts of the executor, `gql_router.schema_metadata`.
 
 The cases follow `SchemaMetadata` and `PossibleTypes` of Hive Router
-`1a29df9` `bin/router/src/executor/introspection/schema.rs`: the root
+`0.6.2` `executor/introspection/schema.rs`: the root
 types, the fields of each type, the enum values, and the possible types of
 each abstract type. The schemas here have empty definitions, which a
 consumer schema does not have, so that each read also works on nothing.

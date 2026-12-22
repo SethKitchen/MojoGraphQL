@@ -5,11 +5,13 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/overrides.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/overrides.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import progressive_override_root_reentry
+from _fixtures import override_root_reentry
 from _fixtures import simple_overrides
 from _fixtures import override_type_interface
 from _fixtures import simple_progressive_overrides
@@ -114,17 +116,15 @@ def test_override_object_field_but_interface_is_requested() raises:
             id
             createdAt
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
     Fetch(service: \"a\") {
       {
         feed {
-          id
           __typename
+          id
           ... on ImagePost {
             __typename
             id
@@ -561,6 +561,243 @@ def test_progressive_override_of_provides_union_field() raises:
               }
             }
           }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_override_of_field_that_reenters_root() raises:
+    assert_equal(
+        _plan(
+            override_root_reentry.sdl(),
+            """{ admin { scope { version } } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"first\") {
+      {
+        admin {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"admin\") {
+      Fetch(service: \"third\") {
+        {
+          ... on Admin {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Admin {
+            scope {
+              __typename
+            }
+          }
+        }
+      },
+    },
+    Flatten(path: \"admin.scope\") {
+      Fetch(service: \"fourth\") {
+        {
+          version
+        }
+      },
+    },
+  },
+},""",
+    )
+    assert_equal(
+        _plan(
+            override_root_reentry.sdl(),
+            """{ accounts { scope { version } } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"first\") {
+      {
+        accounts {
+          __typename
+          ... on Admin {
+            __typename
+            id
+          }
+          ... on Moderator {
+            scope {
+              __typename
+            }
+          }
+        }
+      }
+    },
+    Parallel {
+      Flatten(path: \"accounts.@|[Moderator].scope\") {
+        Fetch(service: \"fourth\") {
+          {
+            version
+          }
+        },
+      },
+      Flatten(path: \"accounts.@|[Admin]\") {
+        Fetch(service: \"third\") {
+          {
+            ... on Admin {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Admin {
+              scope {
+                __typename
+              }
+            }
+          }
+        },
+      },
+    },
+    Flatten(path: \"accounts.@|[Admin].scope\") {
+      Fetch(service: \"fourth\") {
+        {
+          version
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_progressive_override_of_field_that_reenters_root() raises:
+    assert_equal(
+        _plan(
+            progressive_override_root_reentry.sdl(),
+            """{ admin { scope { version } } }""",
+            PlannerOverrideContext.from_percentage(0.0),
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"first\") {
+      {
+        admin {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"admin\") {
+      Fetch(service: \"third\") {
+        {
+          ... on Admin {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Admin {
+            scope {
+              __typename
+            }
+          }
+        }
+      },
+    },
+    Flatten(path: \"admin.scope\") {
+      Fetch(service: \"fourth\") {
+        {
+          version
+        }
+      },
+    },
+  },
+},""",
+    )
+    assert_equal(
+        _plan(
+            progressive_override_root_reentry.sdl(),
+            """{ admin { scope { version } } }""",
+            PlannerOverrideContext.from_percentage(90.0),
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"first\") {
+      {
+        admin {
+          scope {
+            __typename
+          }
+        }
+      }
+    },
+    Flatten(path: \"admin.scope\") {
+      Fetch(service: \"fourth\") {
+        {
+          version
+        }
+      },
+    },
+  },
+},""",
+    )
+    assert_equal(
+        _plan(
+            progressive_override_root_reentry.sdl(),
+            """{ accounts { scope { version } } }""",
+            PlannerOverrideContext.from_percentage(0.0),
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"first\") {
+      {
+        accounts {
+          __typename
+          ... on Admin {
+            __typename
+            id
+          }
+          ... on Moderator {
+            scope {
+              __typename
+            }
+          }
+        }
+      }
+    },
+    Parallel {
+      Flatten(path: \"accounts.@|[Moderator].scope\") {
+        Fetch(service: \"fourth\") {
+          {
+            version
+          }
+        },
+      },
+      Flatten(path: \"accounts.@|[Admin]\") {
+        Fetch(service: \"third\") {
+          {
+            ... on Admin {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Admin {
+              scope {
+                __typename
+              }
+            }
+          }
+        },
+      },
+    },
+    Flatten(path: \"accounts.@|[Admin].scope\") {
+      Fetch(service: \"fourth\") {
+        {
+          version
         }
       },
     },

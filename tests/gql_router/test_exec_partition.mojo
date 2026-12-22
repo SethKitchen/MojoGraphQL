@@ -6,8 +6,8 @@
 """Tests for the split of an operation into its downstream and
 introspection parts.
 
-Upstream Hive Router `1a29df9`
-`bin/router/src/executor/introspection/partition.rs` has no tests. These
+Upstream Hive Router `0.6.2`
+`executor/introspection/partition.rs` has no tests. These
 tests check the rules of upstream `partition_selection_set`. The expected
 texts are upstream `OperationDefinition` `Display`.
 """
@@ -66,10 +66,17 @@ def test_root_type_field_goes_to_introspection() raises:
     )
 
 
-def test_typename_stays_downstream() raises:
+def test_the_root_typename_needs_no_subgraph() raises:
     _check(
         "{ __typename products { __typename upc } }",
-        "{__typename products{__typename upc}}",
+        "{products{__typename upc}}",
+        "",
+        "no",
+    )
+    _check("{ __typename }", "", "", "no")
+    _check(
+        "query ($a: Boolean!) { ... @include(if: $a) { t: __typename } }",
+        "",
         "",
         "no",
     )

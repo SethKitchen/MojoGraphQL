@@ -5,8 +5,8 @@
 
 """The fetch graph optimizer.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/fetch/optimize/mod.rs`,
+Port of Hive Router `0.6.2`
+`query_planner/planner/fetch/optimize/mod.rs`,
 `FetchGraph::optimize`. The passes are in `fetch_optimize_merge`,
 `fetch_optimize_batch`, `fetch_optimize_types` and `fetch_optimize_fold`.
 
@@ -21,14 +21,18 @@ out of the supergraph once, and `optimize_fetch_graph_with_subgraphs`
 takes them from the caller.
 """
 
-from gql_router.fetch_optimize_batch import batch_multi_type
+from gql_router.fetch_optimize_batch import (
+    batch_multi_type,
+    strip_exhaustive_type_conditions,
+)
 from gql_router.fetch_optimize_fold import (
     fold_concrete_selections_to_interfaces,
 )
 from gql_router.fetch_optimize_merge import (
     deduplicate_and_prune_fetch_steps,
+    drop_passthrough_steps,
     merge_children_with_parents,
-    merge_leafs,
+    merge_without_delaying_children,
     merge_passthrough_child,
     merge_siblings,
     turn_mutations_into_sequence,
@@ -37,7 +41,7 @@ from gql_router.fetch_optimize_types import (
     fix_conflicting_type_mismatches,
     normalize_selection_sets,
 )
-from gql_router.fetch_optimize_utils import edge_count
+from gql_router.fetch_optimize_utils import edge_count, merge_context_producers
 from gql_router.fetch_step import FetchGraph, QueryPlannerOptions
 from gql_router.store import Store
 from gql_router.subgraph_state import SubgraphState, decompose_all
@@ -70,10 +74,12 @@ def optimize_fetch_graph_with_subgraphs(
         var node_count_before = fetch_graph.step_count
         var edge_count_before = edge_count(fetch_graph)
 
+        merge_context_producers(store, fetch_graph)
         merge_passthrough_child(store, fetch_graph)
+        drop_passthrough_steps(store, fetch_graph)
         merge_children_with_parents(store, fetch_graph)
         merge_siblings(store, fetch_graph)
-        merge_leafs(store, fetch_graph)
+        merge_without_delaying_children(store, fetch_graph)
         deduplicate_and_prune_fetch_steps(store, fetch_graph)
         batch_multi_type(store, state, fetch_graph)
         normalize_selection_sets(store, state, fetch_graph)
@@ -87,6 +93,7 @@ def optimize_fetch_graph_with_subgraphs(
             and not abstract_type_converted
         ):
             break
+    strip_exhaustive_type_conditions(store, state, fetch_graph)
     fix_conflicting_type_mismatches(store, state, subgraphs, fetch_graph)
 
 

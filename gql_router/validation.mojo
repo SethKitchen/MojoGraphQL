@@ -5,12 +5,12 @@
 
 """Validate an operation against the consumer schema.
 
-Port of Hive Router `1a29df9` `bin/router/src/pipeline/validation/mod.rs`
+Port of Hive Router `0.6.2` `pipeline/validation/mod.rs`
 (`validate_operation_with_cache`), with the rule list of
 `lib/graphql-tools/src/validation/rules/defaults.rs`
 (`default_rules_validation_plan`) and the error shape of
 `lib/graphql-tools/src/validation/utils.rs` and
-`bin/router/src/executor/response/graphql_error.rs`.
+`executor/response/graphql_error.rs`.
 
 `validation_schema` builds a `gql_schema` schema once per supergraph, from
 the consumer schema: the supergraph without its `@inaccessible` elements
@@ -47,7 +47,7 @@ as upstream `validate_cache`.
   example `KnownTypeNames` reports a variable definition at its `$`, where
   graphql-js reports the type name.
 - The rules `max_depth`, `max_directives` and `max_aliases` of
-  `bin/router/src/pipeline/validation/` are not ported. Upstream adds them
+  `pipeline/validation/` are not ported. Upstream adds them
   only when the `limits` configuration sets them, and it sets none by
   default.
 - There are no plugin hooks. The cache key is the document text. Upstream
@@ -56,7 +56,11 @@ as upstream `validate_cache`.
 
 from gql_language.ast import Document
 from gql_language.error import GraphQLError as ValidationError
-from gql_router.consumer_schema import PruneInaccessible, StripSchemaInternals
+from gql_router.consumer_schema import (
+    PruneInaccessible,
+    StripSchemaInternals,
+    add_defer_directive,
+)
 from gql_router.graphql_error import GraphQLError, error_json, error_with_code
 from gql_schema.build import BuildOptions, build_ast_schema
 from gql_schema.definition import Schema
@@ -269,7 +273,9 @@ def hive_message(rule: ValidationRule, message: String) -> Optional[String]:
     return _strip_suggestion(message)
 
 
-def validation_schema(supergraph: Document) raises -> Schema:
+def validation_schema(
+    supergraph: Document, defer: Bool = False
+) raises -> Schema:
     """Build the schema that operations are validated against, once per
     supergraph, as upstream `planner.consumer_schema`.
 
@@ -279,6 +285,7 @@ def validation_schema(supergraph: Document) raises -> Schema:
 
     Args:
         supergraph: The supergraph.
+        defer: Whether to add the `@defer` directive.
 
     Returns:
         The consumer schema, built with `assume_valid`.
@@ -287,12 +294,13 @@ def validation_schema(supergraph: Document) raises -> Schema:
         Error: When the supergraph has a type extension, or refers to a
             type that it does not define.
     """
-    var documents = List[Document]()
-    documents.append(
-        StripSchemaInternals.strip_schema_internals(
-            PruneInaccessible.prune(supergraph)
-        )
+    var consumer = StripSchemaInternals.strip_schema_internals(
+        PruneInaccessible.prune(supergraph)
     )
+    if defer:
+        add_defer_directive(consumer)
+    var documents = List[Document]()
+    documents.append(consumer^)
     var options = BuildOptions()
     options.assume_valid = True
     return build_ast_schema(documents^, options)

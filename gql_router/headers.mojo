@@ -5,8 +5,8 @@
 
 """HTTP response headers for the router.
 
-Port of `append_vary` in Hive Router `1a29df9`
-`bin/router/src/http_utils/headers.rs`.
+Port of `append_vary` in Hive Router `0.6.2`
+`http_utils/headers.rs`.
 
 A `Vary` token that is already present, ignoring ASCII case, is left
 alone. A new token is appended after a comma and a space.

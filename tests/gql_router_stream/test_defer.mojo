@@ -5,9 +5,9 @@
 
 """Tests of streamed `@defer` through the router.
 
-Hive Router `1a29df9` has no `@defer` execution and no test of it. The
-payloads follow the incremental delivery RFC and graphql-js
-17.0.0-alpha.14 `defer-test.ts`. The subgraphs answer in the same process,
+The payloads follow the incremental delivery RFC, graphql-js
+17.0.0-alpha.14 `defer-test.ts`, and the two formats of hive-router 0.6.2
+`executor/projection/defer.rs`. The subgraphs answer in the same process,
 in the order of their requests.
 """
 
@@ -17,6 +17,7 @@ from gql_http.body import BodyPoll
 from gql_json.parser import parse
 from gql_json.value import NO_NODE, JsonDocument
 from gql_router.exec_http import SubgraphHttpResponse, SubgraphTransport
+from gql_router.exec_variables import CoerceVariablesPayload
 from gql_router.pipeline import Router, RouterSchema
 from gql_router.schema_metadata import PossibleTypes
 from std.collections import Set
@@ -60,7 +61,7 @@ struct Queue(SubgraphTransport):
 
 
 def _router(var bodies: List[String]) raises -> Router[Queue]:
-    return Router(RouterSchema(sdl("http://x")), Queue(bodies^))
+    return Router(RouterSchema(sdl("http://x"), max_defers=4), Queue(bodies^))
 
 
 def _text(bytes: List[UInt8]) -> String:
@@ -68,13 +69,16 @@ def _text(bytes: List[UInt8]) -> String:
 
 
 def _plan(query: String) raises -> DeferPlan:
-    return plan_defer(query, None, JsonDocument(), NO_NODE)
+    return plan_defer(query, None, CoerceVariablesPayload())
 
 
 def _plan_with(query: String, variables: String) raises -> DeferPlan:
-    var document = parse(variables)
-    var root = document.root
-    return plan_defer(query, None, document, root)
+    var payload = CoerceVariablesPayload()
+    payload.document = parse(variables)
+    var root = payload.document.root
+    for member in payload.document.children(root):
+        payload.insert(String(payload.document.key(member)), member)
+    return plan_defer(query, None, payload)
 
 
 def test_has_defer() raises:
@@ -92,7 +96,7 @@ def test_plan_without_defer() raises:
     assert_equal(len(fragment.sites), 0)
     assert_equal(fragment.full, "fragment F on T { ...  { a } }")
     var missing = plan_defer(
-        "query A { a ... @defer { b } }", String("B"), JsonDocument(), NO_NODE
+        "query A { a ... @defer { b } }", String("B"), CoerceVariablesPayload()
     )
     assert_equal(len(missing.sites), 0)
 
@@ -119,8 +123,7 @@ def test_plan_named_operation() raises:
             " c } }"
         ),
         String("B"),
-        JsonDocument(),
-        NO_NODE,
+        CoerceVariablesPayload(),
     )
     assert_equal(len(plan.sites), 1)
     assert_equal(plan.sites[0].condition, "Q")
@@ -130,12 +133,10 @@ def test_plan_named_operation() raises:
 def test_plan_if_argument() raises:
     assert_equal(len(_plan("{ ... @defer(if: false) { a } }").sites), 0)
     assert_equal(len(_plan("{ ... @defer(if: true) { a } }").sites), 1)
-    assert_equal(len(_plan("{ ... @defer(if: 1) { a } }").sites), 1)
     var query = "query($v: Boolean) { ... @defer(if: $v) { a } }"
     assert_equal(len(_plan(query).sites), 1)
     assert_equal(len(_plan_with(query, '{"v": false}').sites), 0)
     assert_equal(len(_plan_with(query, '{"v": true}').sites), 1)
-    assert_equal(len(_plan_with(query, '{"v": "x"}').sites), 1)
     assert_equal(len(_plan_with(query, "{}").sites), 1)
     # A label that is not a string is no label.
     var plan = _plan("query($l: String) { ... @defer(label: $l) { a } }")
@@ -291,7 +292,63 @@ def test_payloads_when_the_objects_are_gone() raises:
     )
     assert_equal(
         _next(response),
-        '{"hasNext":false,"completed":[{"id":"0"}]}',
+        '{"hasNext":false,"completed":[{"id":"0","errors":[{"message":'
+        + '"Cannot return null for non-nullable field.","path":'
+        + '["list",0,0]}]}]}',
+    )
+    # The errors below the fragment say why it is gone.
+    var known = _response(
+        "{ a { b ... @defer { c } } }",
+        '{"data":{"a":{"b":1}}}',
+        '{"data":{"a":null},"errors":[{"message":"m","path":["a","c"]},'
+        + '{"message":"n","path":["b"]}]}',
+    )
+    known.write_initial(PossibleTypes())
+    assert_equal(
+        _next(known),
+        '{"hasNext":false,"completed":[{"id":"0","errors":['
+        + '{"message":"m","path":["a","c"]}]}]}',
+    )
+
+
+def _legacy(query: String, first: String, full: String) raises -> String:
+    var response = _response(query, first, full)
+    response.legacy = True
+    response.write_initial(PossibleTypes())
+    var out = _text(response.initial)
+    if not response.done:
+        out += "\n" + _next(response)
+    return out
+
+
+def test_legacy_payloads() raises:
+    assert_equal(
+        _legacy(
+            '{ a { b ... @defer(label: "l") { c } } d { ... @defer { e } } }',
+            '{"data":{"a":{"b":1},"d":{"x":2}}}',
+            '{"data":{"a":{"b":1,"c":2},"d":null},"errors":['
+            + '{"message":"m","path":["a","c"]}]}',
+        ),
+        '{"data":{"a":{"b":1},"d":{"x":2}},"hasNext":true}\n'
+        + '{"hasNext":false,"incremental":[{"path":["a"],"label":"l",'
+        + '"data":{"c":2},"errors":[{"message":"m","path":["a","c"]}]},'
+        + '{"path":["d"],"data":null,"errors":[{"message":'
+        + '"Cannot return null for non-nullable field.","path":["d"]}]}]}',
+    )
+    # An entry with no field of its own is there too.
+    assert_equal(
+        _legacy(
+            "{ a { b ... @defer { b } } }",
+            '{"data":{"a":{"b":1}}}',
+            '{"data":{"a":{"b":1}}}',
+        ),
+        '{"data":{"a":{"b":1}},"hasNext":true}\n'
+        + '{"hasNext":false,"incremental":[{"path":["a"],"data":{}}]}',
+    )
+    # A response that nothing follows still has `hasNext`.
+    assert_equal(
+        _legacy("{ a { ... @defer { b } } }", '{"data":{"a":null}}', "{}"),
+        '{"data":{"a":null},"hasNext":false}',
     )
 
 
@@ -335,13 +392,10 @@ def test_payloads_without_data() raises:
     response.write_initial(PossibleTypes())
     assert_equal(
         _text(response.initial),
-        '{"errors":[{"message":"e"}],"pending":[],"hasNext":false}',
+        '{"errors":[{"message":"e"}]}',
     )
     assert_true(response.done)
     assert_equal(_next(response), "DONE")
-    var empty = _response("{ a { ... @defer { x } } }", "{}", "{}")
-    empty.write_initial(PossibleTypes())
-    assert_equal(_text(empty.initial), '{"pending":[],"hasNext":false}')
     var broken = _response("{ a { ... @defer { x } } }", "{", "{}")
     with assert_raises():
         broken.write_initial(PossibleTypes())
@@ -443,11 +497,11 @@ def test_one_response_and_inactive_defer() raises:
 
 def test_mutation_runs_once() raises:
     var bodies = List[String]()
-    bodies.append('{"data":{"upload":"a","u":"b"}}')
+    bodies.append('{"data":{"reentryTest":{"ok":true,"o":false}}}')
     var router = _router(bodies^)
     var response = DeferredResponse.start(
         router,
-        "mutation { upload ... @defer { u: upload } }",
+        "mutation { reentryTest { ok ... @defer { o: ok } } }",
         None,
         JsonDocument(),
         NO_NODE,
@@ -456,14 +510,15 @@ def test_mutation_runs_once() raises:
     response.write_initial(router.schema.metadata.possible_types)
     assert_equal(
         _text(response.initial),
-        '{"data":{"upload":"a"},"pending":[{"id":"0","path":[]}],'
+        '{"data":{"reentryTest":{"ok":true}},"pending":['
+        + '{"id":"0","path":["reentryTest"]}],'
         + '"hasNext":true}',
     )
     var out = List[UInt8]()
     _ = response.next(router, out)
     assert_equal(
         _text(out),
-        '{"hasNext":false,"incremental":[{"id":"0","data":{"u":"b"}}],'
+        '{"hasNext":false,"incremental":[{"id":"0","data":{"o":false}}],'
         + '"completed":[{"id":"0"}]}',
     )
     assert_equal(len(router.executor.transport.queries), 1)
@@ -487,7 +542,9 @@ def test_a_failed_full_document_completes_with_errors() raises:
     bodies.append(
         '{"data":{"review":{"__typename":"Ghost","product":{"id":"1"}}}}'
     )
-    var router = Router(RouterSchema(abstract_sdl()), Queue(bodies^))
+    var router = Router(
+        RouterSchema(abstract_sdl(), max_defers=4), Queue(bodies^)
+    )
     var response = DeferredResponse.start(
         router,
         "{ review(id: 1) { product { ... on Book @defer { sku } } } }",

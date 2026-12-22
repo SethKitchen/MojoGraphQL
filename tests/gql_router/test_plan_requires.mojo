@@ -5,11 +5,19 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/requires.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/requires.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import requirement_key_from_another_fetch_no_entity_call
+from _fixtures import requirement_key_from_another_fetch
+from _fixtures import requires_from_fetched_subgraph
+from _fixtures import requires_in_unenterable_subgraph
+from _fixtures import requires_or_plain
+from _fixtures import requires_reentry_key_from_elsewhere
+from _fixtures import requires_reentry_key_two_keys
+from _fixtures import requires_reentry_key_split
 from _fixtures import two_same_service_calls
 from _fixtures import simplest_requires
 from _fixtures import requires_local_sibling
@@ -321,7 +329,6 @@ def test_two_fields_same_subgraph_same_requirement() raises:
             shippingEstimate2
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -347,8 +354,8 @@ def test_two_fields_same_subgraph_same_requirement() raises:
         } =>
         {
           ... on Product {
-            shippingEstimate2
             shippingEstimate
+            shippingEstimate2
           }
         }
       },
@@ -576,7 +583,6 @@ def test_requires_reentry_selects_entity_typename() raises:
             }
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -585,8 +591,8 @@ def test_requires_reentry_selects_entity_typename() raises:
         productSearchResult(partialCriteria: \"partialCriteria\") {
           __typename
           searchCriteria {
-            partialCriteria
             __typename
+            partialCriteria
           }
         }
       }
@@ -869,6 +875,738 @@ def test_requires_after_two_entity_hops() raises:
         {
           ... on Order {
             name
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_reenters_with_a_key_from_more_than_one_subgraph() raises:
+    assert_equal(
+        _plan(
+            requires_reentry_key_split.sdl(),
+            """{ product { carrier shippingEstimate } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        product {
+          __typename
+          id
+        }
+      }
+    },
+    Parallel {
+      Flatten(path: \"product\") {
+        Fetch(service: \"regions\") {
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Product {
+              region
+            }
+          }
+        },
+      },
+      Flatten(path: \"product\") {
+        Fetch(service: \"catalog\") {
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Product {
+              sku
+            }
+          }
+        },
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"inventory\") {
+        {
+          ... on Product {
+            __typename
+            sku
+          }
+        } =>
+        {
+          ... on Product {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"shipping\") {
+        {
+          ... on Product {
+            __typename
+            id
+            sku
+            region
+            weight
+          }
+        } =>
+        {
+          ... on Product {
+            carrier
+            shippingEstimate
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_reenters_with_a_key_its_source_has() raises:
+    assert_equal(
+        _plan(
+            requires_reentry_key_two_keys.sdl(),
+            """{ product { shippingEstimate } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        product {
+          __typename
+          upc
+        }
+      }
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"inventory\") {
+        {
+          ... on Product {
+            __typename
+            upc
+          }
+        } =>
+        {
+          ... on Product {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"shipping\") {
+        {
+          ... on Product {
+            __typename
+            weight
+            upc
+          }
+        } =>
+        {
+          ... on Product {
+            shippingEstimate
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_reenters_with_a_key_its_source_lacks() raises:
+    assert_equal(
+        _plan(
+            requires_reentry_key_from_elsewhere.sdl(),
+            """{ product { shippingEstimate } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        product {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"catalog\") {
+        {
+          ... on Product {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            sku
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"inventory\") {
+        {
+          ... on Product {
+            __typename
+            sku
+          }
+        } =>
+        {
+          ... on Product {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"shipping\") {
+        {
+          ... on Product {
+            __typename
+            id
+            sku
+            weight
+          }
+        } =>
+        {
+          ... on Product {
+            shippingEstimate
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_reenters_with_a_key_its_source_lacks_from_a_call_of_its_own() raises:
+    assert_equal(
+        _plan(
+            requires_reentry_key_from_elsewhere.sdl(),
+            """{ product { carrier shippingEstimate } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        product {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"catalog\") {
+        {
+          ... on Product {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            sku
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"inventory\") {
+        {
+          ... on Product {
+            __typename
+            sku
+          }
+        } =>
+        {
+          ... on Product {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"shipping\") {
+        {
+          ... on Product {
+            __typename
+            id
+            sku
+            weight
+          }
+        } =>
+        {
+          ... on Product {
+            carrier
+            shippingEstimate
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_leaf_skips_requires_when_another_subgraph_has_it_plain() raises:
+    assert_equal(
+        _plan(
+            requires_or_plain.sdl(),
+            """
+        query {
+          products {
+            shipping
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"a\") {
+      {
+        products {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"products.@\") {
+      Fetch(service: \"c\") {
+        {
+          ... on Product {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            shipping
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_field_in_a_subgraph_without_a_resolvable_key() raises:
+    assert_equal(
+        _plan(
+            requires_in_unenterable_subgraph.sdl(),
+            """{ orders { id total shippingCost } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"orders\") {
+      {
+        orders {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"orders.@\") {
+      Fetch(service: \"shipping\") {
+        {
+          ... on Order {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Order {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"orders.@\") {
+      Fetch(service: \"pricing\") {
+        {
+          ... on Order {
+            __typename
+            id
+            weight
+          }
+        } =>
+        {
+          ... on Order {
+            total
+            shippingCost
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+    assert_equal(
+        _plan(
+            requires_in_unenterable_subgraph.sdl(),
+            """{ orders { id shippingCost } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"orders\") {
+      {
+        orders {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"orders.@\") {
+      Fetch(service: \"shipping\") {
+        {
+          ... on Order {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Order {
+            weight
+          }
+        }
+      },
+    },
+    Flatten(path: \"orders.@\") {
+      Fetch(service: \"pricing\") {
+        {
+          ... on Order {
+            __typename
+            weight
+            id
+          }
+        } =>
+        {
+          ... on Order {
+            shippingCost
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_from_subgraph_the_object_comes_from() raises:
+    assert_equal(
+        _plan(
+            requires_from_fetched_subgraph.sdl(),
+            """
+        {
+          t {
+            t1
+            u {
+              u4
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"root\") {
+      {
+        t {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"t\") {
+      Fetch(service: \"a\") {
+        {
+          ... on T {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on T {
+            u {
+              __typename
+              id
+              u3
+            }
+            t1
+          }
+        }
+      },
+    },
+    Flatten(path: \"t.u\") {
+      Fetch(service: \"b\") {
+        {
+          ... on U {
+            __typename
+            u3
+            id
+          }
+        } =>
+        {
+          ... on U {
+            u4
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_requires_reenters_with_a_key_its_source_lacks_next_to_a_conditional_field() raises:
+    assert_equal(
+        _plan(
+            requires_reentry_key_from_elsewhere.sdl(),
+            """query ($a: Boolean!) { product { carrier @include(if: $a) shippingEstimate } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        product {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"catalog\") {
+        {
+          ... on Product {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            sku
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"inventory\") {
+        {
+          ... on Product {
+            __typename
+            sku
+          }
+        } =>
+        {
+          ... on Product {
+            weight
+          }
+        }
+      },
+    },
+    BatchFetch(service: \"shipping\") {
+      {
+        _e0 {
+          paths: [
+            \"product\"
+          ]
+          {
+            ... on Product {
+              __typename
+              weight
+              id
+              sku
+            }
+          }
+        }
+        _e1(if: $a) {
+          paths: [
+            \"product\"
+          ]
+          {
+            ... on Product {
+              __typename
+              id
+              sku
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on Product {
+            shippingEstimate
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_1) {
+          ... on Product {
+            carrier
+          }
+        }
+      }
+    },
+  },
+},""",
+    )
+
+
+def test_requires_waits_for_the_fetch_with_its_key() raises:
+    assert_equal(
+        _plan(
+            requirement_key_from_another_fetch.sdl(),
+            """{ products { reviewCount sellerRating seller { reviewsUrl username } } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        products {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"products.@\") {
+      Fetch(service: \"accounts\") {
+        {
+          ... on Product {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            sellerRating
+            seller {
+              __typename
+              id
+              username
+            }
+          }
+        }
+      },
+    },
+    BatchFetch(service: \"reviews\") {
+      {
+        _e0 {
+          paths: [
+            \"products.@.seller\"
+          ]
+          {
+            ... on User {
+              __typename
+              username
+              id
+            }
+          }
+        }
+        _e1 {
+          paths: [
+            \"products.@\"
+          ]
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on User {
+            reviewsUrl
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_1) {
+          ... on Product {
+            reviewCount
+          }
+        }
+      }
+    },
+  },
+},""",
+    )
+
+
+def test_requires_waits_for_the_fetch_with_its_key_from_the_same_subgraph() raises:
+    assert_equal(
+        _plan(
+            requirement_key_from_another_fetch_no_entity_call.sdl(),
+            """{ products { reviewCount sellerRating seller { reviewsUrl username } } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        products {
+          __typename
+          id
+        }
+      }
+    },
+    Parallel {
+      Flatten(path: \"products.@\") {
+        Fetch(service: \"accounts\") {
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Product {
+              sellerRating
+              seller {
+                username
+              }
+            }
+          }
+        },
+      },
+      Flatten(path: \"products.@\") {
+        Fetch(service: \"reviews\") {
+          {
+            ... on Product {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Product {
+              reviewCount
+              seller {
+                __typename
+                id
+              }
+            }
+          }
+        },
+      },
+    },
+    Flatten(path: \"products.@.seller\") {
+      Fetch(service: \"reviews\") {
+        {
+          ... on User {
+            __typename
+            username
+            id
+          }
+        } =>
+        {
+          ... on User {
+            reviewsUrl
           }
         }
       },

@@ -5,8 +5,8 @@
 
 """Find fields that share a response key with fields of another shape.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/ast/mismatch_finder.rs`.
+Port of Hive Router `0.6.2`
+`query_planner/ast/mismatch_finder.rs`.
 
 At one level of a selection set, inline fragments included, two fields
 with one response key must have the same response shape in the subgraph.
@@ -34,6 +34,32 @@ struct Mismatch(Copyable, Movable):
     """The type of the step's selection set, as a symbol."""
     var path: MergePath
     """The path to the field, from that selection set."""
+    var group: Int
+    """The first mismatch of the same field: the fields of one group share an
+    alias."""
+
+
+@fieldwise_init
+struct _Seen(Copyable, Movable):
+    """A field with a response key, as upstream `Seen`."""
+
+    var parent: Int
+    """The parent type."""
+    var field: Int
+    """The field item."""
+    var in_subgraph: Optional[TypeNode]
+    """The type in the subgraph, when the subgraph lists the field."""
+    var group: Int
+    """The group of a field with an alias, or `NONE`."""
+
+    def same_field(self, store: Store, other: Self) -> Bool:
+        """Return True for the same field of the same type with the same
+        arguments: one value in the response."""
+        return (
+            self.parent == other.parent
+            and store.items[self.field].name == store.items[other.field].name
+            and store.items[self.field].args == store.items[other.field].args
+        )
 
 
 def same_response_shape(
@@ -84,7 +110,8 @@ def find_mismatches_in_node(
         The mismatches, in visit order.
 
     Raises:
-        Error: When the subgraph lacks a type or a field of the selections.
+        Error: When the subgraph lacks a type of the selections, or a set has
+            a fragment spread.
     """
     var out = List[Mismatch]()
     for index in range(len(selections.types)):
@@ -120,8 +147,8 @@ def _handle_selection_set(
     mut out: List[Mismatch],
 ) raises:
     """Visit one level of a set, its inline fragments flattened."""
-    var keys = List[Int]()
-    var key_types = List[TypeNode]()
+    # The first field of each response key, and the fields with an alias.
+    var level = List[_Seen]()
     var queue_defs: List[Int] = [parent_def]
     var queue_paths = List[MergePath]()
     queue_paths.append(parent_path^)
@@ -155,8 +182,7 @@ def _handle_selection_set(
                     type_def,
                     item,
                     next_path,
-                    keys,
-                    key_types,
+                    level,
                     out,
                 )
                 if next_type != NONE:
@@ -176,13 +202,11 @@ def _handle_selection_set(
                 raise Error("fragment spread is not expected at this stage")
             else:
                 # An inline fragment: a set has no `ROOT` child.
+                # A type that the subgraph does not have has nothing to check.
                 var fragment_def = subgraph.definition(found.name)
                 if fragment_def == NONE:
-                    raise Error(
-                        "Missing definition '"
-                        + store.name(found.name)
-                        + "' in the subgraph"
-                    )
+                    item = found.next
+                    continue
                 queue_defs.append(fragment_def)
                 queue_paths.append(
                     path.push(
@@ -204,8 +228,7 @@ def _handle_field(
     parent_def: Int,
     field: Int,
     field_path: MergePath,
-    mut keys: List[Int],
-    mut key_types: List[TypeNode],
+    mut level: List[_Seen],
     mut out: List[Mismatch],
 ) raises -> Int:
     """Check one field against the fields seen with its response key, and
@@ -213,32 +236,65 @@ def _handle_field(
     ref definition = subgraph.definitions[parent_def]
     var name = store.items[field].name
     var index = definition.field(name)
-    if index == NONE:
-        raise Error(
-            "Missing field '"
-            + store.name(name)
-            + "' in type '"
-            + store.name(definition.name)
-            + "' of the subgraph"
-        )
-    ref subgraph_field = definition.fields[index]
-    var field_type = subgraph_field.field_type.copy()
-    if subgraph_field.join_field:
-        ref join_field = subgraph_field.join_field.value()
-        if join_field.type_in_graph:
-            field_type = join_field.type_in_graph.value().copy()
-    var key = store.response_key(field)
-    var seen = NONE
-    for at in range(len(keys)):
-        if keys[at] == key:
-            seen = at
-            break
-    if seen != NONE:
-        if not same_response_shape(supergraph, key_types[seen], field_type):
-            out.append(Mismatch(root_type, field_path.copy()))
+    var in_subgraph: Optional[TypeNode] = None
+    var field_type: TypeNode
+    if index != NONE:
+        ref subgraph_field = definition.fields[index]
+        field_type = subgraph_field.field_type.copy()
+        if subgraph_field.join_field:
+            ref join_field = subgraph_field.join_field.value()
+            if join_field.type_in_graph:
+                field_type = join_field.type_in_graph.value().copy()
+        in_subgraph = field_type.copy()
     else:
-        keys.append(key)
-        key_types.append(field_type.copy())
+        # A supergraph can leave out the `external: true` entry of a provided
+        # field. Its type in the supergraph is good enough to walk into, but it
+        # does not say what the subgraph declares. So the field matches only
+        # the same field.
+        var owner = supergraph.definition(definition.name)
+        if owner == NONE:
+            return NONE
+        var known = supergraph.field(definition.name, name)
+        if known == NONE:
+            return NONE
+        field_type = (
+            supergraph.definitions[owner].fields[known].field_type.copy()
+        )
+    var this = _Seen(definition.name, field, in_subgraph^, NONE)
+    var key = store.response_key(field)
+    var first = NONE
+    for at in range(len(level)):
+        if (
+            level[at].group == NONE
+            and store.response_key(level[at].field) == key
+        ):
+            first = at
+            break
+    if first == NONE:
+        level.append(this^)
+    elif not (
+        Bool(level[first].in_subgraph)
+        and Bool(this.in_subgraph)
+        and same_response_shape(
+            supergraph,
+            level[first].in_subgraph.value(),
+            this.in_subgraph.value(),
+        )
+    ) and not level[first].same_field(store, this):
+        var group = NONE
+        for seen in level:
+            if (
+                seen.group != NONE
+                and store.response_key(seen.field) == key
+                and seen.same_field(store, this)
+            ):
+                group = seen.group
+                break
+        if group == NONE:
+            group = len(out)
+            this.group = group
+            level.append(this^)
+        out.append(Mismatch(root_type, field_path.copy(), group))
     if store.items[field].first == NONE:
         return NONE
     return field_type.inner_type()

@@ -5,9 +5,9 @@
 
 """Tests of the response values of the executor.
 
-Port of the tests of Hive Router `1a29df9`
-`bin/router/src/executor/response/merge.rs` and
-`bin/router/src/executor/response/value.rs`. The tests after the ported
+Port of the tests of Hive Router `0.6.2`
+`executor/response/merge.rs` and
+`executor/response/value.rs`. The tests after the ported
 ones cover the arena operations that this port adds: `copy_value`,
 `take_member`, `import_document`, `set_key`, `set_string` and
 `hash_value`.

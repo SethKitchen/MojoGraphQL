@@ -7,8 +7,8 @@
 variables: exactly one field must be given, and its value must not be
 `null`.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/variables/tests/oneof.rs`. Upstream marks no test
+Port of Hive Router `0.6.2`
+`executor/variables/tests/oneof.rs`. Upstream marks no test
 `#[ignore]`. The defaults helper `test_one_of_with_default` is
 `nullable_one_of_with_default` here, so that the suite does not run it.
 

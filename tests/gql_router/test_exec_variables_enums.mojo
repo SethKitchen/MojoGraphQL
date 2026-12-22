@@ -6,8 +6,8 @@
 """Input coercion of enums (spec §3.9) for JSON variables. An enum value
 is sent as a JSON string that holds the value's name.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/variables/tests/enums.rs`. Upstream marks no test
+Port of Hive Router `0.6.2`
+`executor/variables/tests/enums.rs`. Upstream marks no test
 `#[ignore]`.
 """
 

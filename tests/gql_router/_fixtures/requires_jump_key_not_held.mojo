@@ -1,0 +1,79 @@
+# Copyright (c) 2026 Seth Kitchen, PE
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Noncommercial use is free; commercial use requires a paid license.
+# See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
+
+"""Hive Router `0.6.2` `fixture/issues/requires-jump-key-not-held.supergraph.graphql` (MIT)."""
+
+
+def sdl() -> String:
+    """Return the fixture text.
+
+    Returns:
+        The text.
+    """
+    return String(
+        """schema @link(url: \"https://specs.apollo.dev/link/v1.0\") @link(url: \"https://specs.apollo.dev/join/v0.3\", for: EXECUTION) {
+  query: Query
+}
+
+directive @join__enumValue(graph: join__Graph!) repeatable on ENUM_VALUE
+
+directive @join__graph(name: String!, url: String!) on ENUM_VALUE
+
+directive @join__field(
+  graph: join__Graph
+  requires: join__FieldSet
+  provides: join__FieldSet
+  type: String
+  external: Boolean
+  override: String
+  usedOverridden: Boolean
+) repeatable on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+
+directive @join__implements(graph: join__Graph!, interface: String!) repeatable on OBJECT | INTERFACE
+
+directive @join__type(
+  graph: join__Graph!
+  key: join__FieldSet
+  extension: Boolean! = false
+  resolvable: Boolean! = true
+  isInterfaceObject: Boolean! = false
+) repeatable on OBJECT | INTERFACE | UNION | ENUM | INPUT_OBJECT | SCALAR
+
+directive @join__unionMember(graph: join__Graph!, member: String!) repeatable on UNION
+
+scalar join__FieldSet
+
+directive @link(url: String, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
+
+scalar link__Import
+
+enum link__Purpose {
+  \"\"\"
+  `SECURITY` features provide metadata necessary to securely resolve fields.
+  \"\"\"
+  SECURITY
+  \"\"\"
+  `EXECUTION` features provide metadata necessary for operation execution.
+  \"\"\"
+  EXECUTION
+}
+
+enum join__Graph {
+  HEAD @join__graph(name: \"head\", url: \"http://localhost:4200/requires-jump-key-not-held/head\")
+  OTHER @join__graph(name: \"other\", url: \"http://localhost:4200/requires-jump-key-not-held/other\")
+  SOURCE @join__graph(name: \"source\", url: \"http://localhost:4200/requires-jump-key-not-held/source\")
+}
+
+type Item @join__type(graph: HEAD, key: \"code\") @join__type(graph: OTHER, key: \"id\") @join__type(graph: SOURCE, key: \"code\") {
+  code: String! @join__field(graph: HEAD) @join__field(graph: SOURCE)
+  id: ID! @join__field(graph: HEAD) @join__field(graph: OTHER)
+  weight: Int @join__field(graph: HEAD, external: true) @join__field(graph: OTHER)
+  price: Int @join__field(graph: HEAD, requires: \"weight\")
+}
+
+type Query @join__type(graph: HEAD) @join__type(graph: OTHER) @join__type(graph: SOURCE) {
+  items: [Item!]! @join__field(graph: SOURCE)
+}"""
+    )

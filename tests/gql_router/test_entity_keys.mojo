@@ -6,8 +6,8 @@
 """Tests for the entity keys of each subgraph, `gql_router.entity_keys`.
 
 The keys follow `SupergraphState` and the `@join__type` keys that upstream
-Hive Router `1a29df9` reads for `project_requires` in
-`bin/router/src/executor/projection/request.rs`. A key that is not
+Hive Router `0.6.2` reads for `project_requires` in
+`executor/projection/request.rs`. A key that is not
 resolvable is left out, and `__typename` is not a key field.
 """
 

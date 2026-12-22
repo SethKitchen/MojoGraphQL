@@ -6,8 +6,8 @@
 """Tests for the subgraph requests and transports, `gql_router.exec_http`.
 
 The cases follow `build_request_body`, `is_valid_graphql_content_type` and
-the error kinds of `HTTPSubgraphExecutor` in Hive Router `1a29df9`
-`bin/router/src/executor/executors/http.rs`.
+the error kinds of `HTTPSubgraphExecutor` in Hive Router `0.6.2`
+`executor/executors/http.rs`.
 """
 
 from gql_http.error import ErrorKind, HttpError
@@ -110,6 +110,10 @@ def test_http_transport_failures() raises:
     # Port 9 on the loopback interface has no listener.
     var urls: List[String] = ["http://127.0.0.1:9/graphql"]
     var transport = HttpTransport(names, urls)
+    assert_equal(
+        transport.headers.get("accept").value(),
+        "application/graphql-response+json, application/json;q=0.9",
+    )
     var unknown = transport.send("other", "{ a }", List[UInt8]())
     assert_true(unknown.failure == SubgraphFailure.UNKNOWN_SUBGRAPH)
     var refused = transport.send("closed", "{ a }", List[UInt8]())

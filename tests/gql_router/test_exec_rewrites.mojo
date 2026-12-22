@@ -7,8 +7,8 @@
 `gql_router.exec_rewrites`.
 
 The cases follow `FetchRewriteExt::rewrite`, `KeyRenamer::apply_path` and
-`ValueSetter::apply_path` of Hive Router `1a29df9`
-`bin/router/src/executor/execution/rewrites.rs`, which has no tests of its
+`ValueSetter::apply_path` of Hive Router `0.6.2`
+`executor/execution/rewrites.rs`, which has no tests of its
 own: a key renamer, a value setter, lists, type conditions and missing
 fields.
 """

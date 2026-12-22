@@ -18,7 +18,6 @@ from gql_router.selection_set import (
     entities_field,
     fields_of_same_type,
     fields_through_fragments,
-    find_arguments_conflicts,
     find_by_path,
     items_are_subset_of,
     items_equal,
@@ -53,8 +52,18 @@ def test_items_equal_and_sets_equal() raises:
     var fragment = _child(store, set, 1)
     var spread = _child(store, set, 2)
     assert_false(items_equal(store, a, fragment))
-    assert_false(items_equal(store, spread, _child(store, set, 3)))
-    assert_true(items_equal(store, a, _child(store, set, 4)))
+    assert_true(items_equal(store, spread, _child(store, set, 3)))
+    assert_false(items_equal(store, a, _child(store, set, 4)))
+    for text in [
+        "{ b }",
+        "{ a(x: 1) }",
+        "{ a @skip(if: $x) }",
+        "{ a @include(if: $x) }",
+        "{ a { b } }",
+    ]:
+        var other = _child(store, _set(store, text), 0)
+        assert_true(items_equal(store, other, other))
+        assert_false(items_equal(store, a, other))
     var longer = _set(store, "{ a b }")
     var shorter = _set(store, "{ a }")
     assert_false(sets_equal(store, longer, shorter))
@@ -220,19 +229,6 @@ def test_segment_selects_and_find_by_path() raises:
     )
     assert_equal(find_by_path(store, set, MergePath([field_x])), NONE)
     assert_equal(find_by_path(store, set, MergePath([field_a, field_x])), NONE)
-
-
-def test_find_arguments_conflicts() raises:
-    var store = Store()
-    var other = _set(store, "{ ...F a(x: 1) b }")
-    var conflicts = find_arguments_conflicts(store, store.new_set(), other)
-    assert_equal(len(conflicts), 0)
-    conflicts = find_arguments_conflicts(
-        store, _set(store, "{ ... on T { c } b a(x: 2) }"), other
-    )
-    assert_equal(len(conflicts), 1)
-    assert_equal(conflicts[0][0], 2)
-    assert_equal(conflicts[0][1], 1)
 
 
 def test_fields_through_fragments_and_conflicts() raises:

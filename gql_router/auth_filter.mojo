@@ -6,7 +6,7 @@
 """Which fields of an operation survive authorization.
 
 Port of the field decision in `apply_authorization_to_operation` in Hive
-Router `1a29df9` `bin/router/src/pipeline/authorization/mod.rs`.
+Router `0.6.2` `pipeline/authorization/mod.rs`.
 
 A field stays when its parent type, the field, and its output type are
 all allowed. A parent type marked as having no authorization rules keeps

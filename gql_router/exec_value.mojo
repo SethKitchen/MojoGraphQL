@@ -5,8 +5,8 @@
 
 """The response data of the executor, kept in one JSON arena.
 
-Port of the operations of `Value` of Hive Router `1a29df9`
-`bin/router/src/executor/response/value.rs` (`object_position_from`,
+Port of the operations of `Value` of Hive Router `0.6.2`
+`executor/response/value.rs` (`object_position_from`,
 `object_get`, `take_entities_by_key`, `to_hash`), of `deep_merge` of
 `response/merge.rs`, and of `serialize_value_to_buffer` of
 `projection/response.rs`.

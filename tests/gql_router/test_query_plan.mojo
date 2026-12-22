@@ -5,8 +5,8 @@
 
 """Tests for plan nodes, the query plan and its optimizer.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/query_plan/optimize.rs`,
+Ports the tests of Hive Router `0.6.2`
+`query_planner/planner/query_plan/optimize.rs`,
 `ast/minification/mod.rs`, `ast/minification/transform.rs` and
 `planner/plan_nodes/path.rs`. The fetch graphs are built by hand from the
 fetch graphs that upstream prints for the snapshot tests of
@@ -65,8 +65,7 @@ from gql_router.query_plan_optimize import (
     entity_fetch_from_node,
     merge_variable_definitions,
     next_unique_representations_var_name,
-    optimize_plan_sequence,
-    optimize_root_node,
+    optimize_parallel_node,
     partition_by_shape,
     partition_by_variables_compatibility,
     representations_variable_name,
@@ -850,58 +849,10 @@ def test_build_errors() raises:
     )
 
 
-def test_condition_node_text_errors() raises:
+def test_text_of_an_empty_plan() raises:
     var store = Store()
-    var plan = QueryPlan()
-    var flag = store.sym("flag")
-    var both = plan.add_condition(
-        flag,
-        plan.add_list(PlanNodeKind.SEQUENCE, []),
-        plan.add_list(PlanNodeKind.SEQUENCE, []),
-    )
-    var message = String()
-    try:
-        _ = plan.node_text(store, both)
-    except error:
-        message = String(error)
-    assert_equal(
-        message,
-        "not yet implemented: Implement pretty_fmt for ConditionNode with"
-        + " both if and else clauses",
-    )
-    plan.node = plan.add_condition(flag, NONE, NONE)
-    message = String()
-    try:
-        _ = plan.text(store)
-    except error:
-        message = String(error)
-    assert_equal(message, "Invalid condition node")
     var empty = QueryPlan()
     assert_equal(empty.text(store), "QueryPlan {\n  None,\n},\n")
-
-
-def test_merges_adjacent_skip_conditions() raises:
-    var store = Store()
-    var plan = QueryPlan()
-    var flag = store.sym("flag")
-    var a = plan.add_list(PlanNodeKind.PARALLEL, [])
-    var b = plan.add_list(PlanNodeKind.PARALLEL, [])
-    var first = plan.under_condition(a, Cond(flag, NONE))
-    var second = plan.under_condition(b, Cond(flag, NONE))
-    var other = plan.under_condition(b, Cond(NONE, flag))
-    assert_true(plan.can_merge_with(first, second))
-    assert_true(not plan.can_merge_with(first, other))
-    assert_true(
-        not plan.can_merge_with(
-            first, plan.add_condition(store.sym("x"), NONE, a)
-        )
-    )
-    plan.merge_condition(first, second)
-    assert_equal(plan.nodes[first].if_clause, NONE)
-    assert_equal(len(plan.nodes[plan.nodes[first].else_clause].nodes), 2)
-    assert_equal(plan.into_nodes(first), [first])
-    assert_equal(len(plan.into_nodes(a)), 0)
-    assert_equal(plan.nodes[a].kind.name(), "Parallel")
 
 
 def test_flatten_node_path_text() raises:
@@ -964,22 +915,6 @@ def test_inline_fragment_spread_errors() raises:
     except error:
         message = String(error)
     assert_equal(message, "Detected cycle while expanding fragment spread 'A'")
-
-
-def test_optimize_flatten_must_wrap_fetch() raises:
-    var f = _Fixture()
-    var inner = f.plan.add_list(PlanNodeKind.SEQUENCE, [])
-    var flatten = f.plan.add_flatten(FlattenNodePath(), inner)
-    var message = String()
-    try:
-        _ = optimize_root_node(f.store, f.plan, flatten, f.state)
-    except error:
-        message = String(error)
-    assert_equal(
-        message,
-        "Internal Error: FlattenNode is expected to wrap a FetchNode, got"
-        + " Sequence",
-    )
 
 
 def test_generate_fragment_name() raises:
@@ -1161,10 +1096,10 @@ struct _Fixture(Movable):
         Returns:
             The plan text.
         """
-        var root = self.plan.parallel(nodes^)
-        self.plan.node = optimize_root_node(
-            self.store, self.plan, root, self.state
+        var optimized = optimize_parallel_node(
+            self.store, self.plan, nodes, self.state
         )
+        self.plan.node = self.plan.parallel(optimized^)
         return self.plan.text(self.store)
 
 
@@ -1640,10 +1575,9 @@ def test_plan_node_helpers() raises:
     assert_equal(plan.into_nodes(parallel), [a, b])
     assert_equal(plan.flatten_sequence(sequence), [a, b])
     assert_equal(plan.flatten_sequence(a), [a])
-    assert_equal(plan.flatten_parallel([parallel, a]), [a, b, a])
     # A service of `NONE` prints as `*`.
     assert_true('Fetch(service: "*")' in plan.node_text(store, a))
-    var batch = plan.add_batch_fetch(
+    _ = plan.add_batch_fetch(
         BatchFetchNode(
             3,
             store.sym("b"),
@@ -1654,13 +1588,6 @@ def test_plan_node_helpers() raises:
             List[EntityBatchAlias](),
         )
     )
-    assert_true(plan.is_fetching_node(batch))
-    # A condition with no clause adds nothing to a merge.
-    var variable = store.sym("v")
-    var with_if = plan.add_condition(variable, a, NONE)
-    var without = plan.add_condition(variable, NONE, NONE)
-    plan.merge_condition(with_if, without)
-    assert_equal(plan.nodes[with_if].if_clause, a)
     # A `Defer` node prints nothing.
     plan.node = plan.add(PlanNode.of(PlanNodeKind.DEFER))
     assert_equal(plan.text(store), "QueryPlan {\n},\n")
@@ -1938,7 +1865,7 @@ def test_batch_builder_edge_cases() raises:
     bad.add_shape_group(f.store, 0, [_candidate(f, 0, "{ upc }", "{ upc }")])
     message = String()
     try:
-        _ = bad.finish(f.store, first, f.state)
+        _ = bad.finish(f.store, first, f.state, 100)
     except error:
         message = String(error)
     assert_equal(
@@ -1948,33 +1875,6 @@ def test_batch_builder_edge_cases() raises:
             " Unsupported field in `_entities`: Query.upc"
         ),
     )
-
-
-def test_optimize_plan_sequence_and_batch_nodes() raises:
-    var f = _Fixture()
-    var a = f.non_entity(1, "a")
-    var b = f.non_entity(2, "b")
-    var c = f.non_entity(3, "c")
-    var d = f.non_entity(4, "d")
-    var nested = f.plan.add_list(PlanNodeKind.SEQUENCE, [a, b])
-    var first = f.plan.add_condition(f.store.sym("x"), c, NONE)
-    var second = f.plan.add_condition(f.store.sym("y"), d, NONE)
-    assert_equal(
-        optimize_plan_sequence(f.plan, [nested, first, second]),
-        [a, b, first, second],
-    )
-    var batch = f.plan.add_batch_fetch(
-        BatchFetchNode(
-            5,
-            f.store.sym("b"),
-            List[Int](),
-            False,
-            OperationKind.QUERY,
-            PlanningFetchOperation(_document(f.store, "{ b }"), f.store),
-            List[EntityBatchAlias](),
-        )
-    )
-    assert_equal(optimize_root_node(f.store, f.plan, batch, f.state), batch)
 
 
 def main() raises:

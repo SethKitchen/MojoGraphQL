@@ -5,8 +5,8 @@
 
 """Projection plan cases beyond the upstream snapshots.
 
-Covers Hive Router `1a29df9`
-`bin/router/src/executor/projection/plan/`: `ir.rs` (type sets and
+Covers Hive Router `0.6.2`
+`executor/projection/plan/`: `ir.rs` (type sets and
 conditions), `collect.rs` (`Collector`), `merge.rs` (`Merger`),
 `tables.rs` and `display.rs`. Upstream has no test for most of these
 cases. The plan tests print the plan of a normalized operation on a small
@@ -330,7 +330,6 @@ def test_fragment_directive_is_inherited_by_children() raises:
       conditions: (Include(if: $y) AND FieldType(OneOf(ItemA, ItemX)))
       selections:
         id: {
-          type guard: OneOf(ItemA, ItemX)
           conditions: Include(if: $y)
         }
     }
@@ -363,7 +362,8 @@ def test_merged_child_keeps_either_directive() raises:
 
 
 def test_unconditional_variant_absorbs_conditional_one() raises:
-    var expected = String(
+    assert_equal(
+        _plan(_VARIABLES + "{ node { id ... on A @include(if: $y) { id } } }"),
         """node: {
   conditions: FieldType(OneOf(A, B, Node))
   selections:
@@ -373,18 +373,19 @@ def test_unconditional_variant_absorbs_conditional_one() raises:
     id: {
       type guard: Exact(B)
     }
-}"""
+}""",
     )
-    assert_equal(
-        _plan(_VARIABLES + "{ node { id ... on A @include(if: $y) { id } } }"),
-        expected,
-    )
-    # The variant with a multi-type scope comes first.
+    # A fragment on the parent type itself has every type, so nothing splits.
     assert_equal(
         _plan(
             _VARIABLES + "{ node { ... on Node @include(if: $y) { id } id } }"
         ),
-        expected,
+        """node: {
+  conditions: FieldType(OneOf(A, B, Node))
+  selections:
+    id: {
+    }
+}""",
     )
 
 
@@ -409,7 +410,6 @@ def test_two_ambiguous_keys_share_the_object_types() raises:
       conditions: (FieldType(OneOf(Item, ItemA, ItemB, ItemX)) OR (Include(if: $y) AND FieldType(OneOf(ItemA, ItemX))))
       selections:
         id: {
-          type guard: Exact(ItemA)
         }
     }
     item: {
@@ -433,11 +433,9 @@ def test_mixed_outputs_resolve_to_the_declared_type() raises:
   conditions: FieldType(OneOf(A, B, Node))
   selections:
     item: {
-      type guard: OneOf(A, B, Node)
       conditions: (Include(if: $y) AND FieldType(OneOf(Item, ItemA, ItemB, ItemX)))
       selections:
         id: {
-          type guard: OneOf(Item, ItemA, ItemB, ItemX)
           conditions: Include(if: $y)
         }
     }
@@ -487,7 +485,6 @@ def test_mismatched_shapes_keep_the_kept_value() raises:
       type guard: Exact(Dog)
       selections:
         name: {
-          type guard: OneOf(Animal, Cat, Dog, Pet)
         }
     }
 }""",

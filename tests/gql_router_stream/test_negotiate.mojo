@@ -5,18 +5,18 @@
 
 """Tests of the response mode negotiation.
 
-Ports `negotiate_content_types` of Hive Router `1a29df9`
-`bin/router/src/pipeline/header.rs`, without the Laboratory cases, and
-the `negotiate` and `parse` tests of headers-accept 0.3.0 `src/lib.rs`.
+Ports the tests of hive-router 0.6.2 `pipeline/header.rs`, without the
+Laboratory cases, and the `parse` tests of headers-accept 0.3.0
+`src/lib.rs`.
 """
 
+from gql_router_stream.encode import StreamFormat
 from gql_router_stream.negotiate import (
     MediaRange,
     ResponseMode,
     SingleContentType,
     StreamContentType,
     negotiate,
-    negotiate_types,
     parse_accept,
     parse_media_range,
 )
@@ -101,8 +101,8 @@ def test_refusals() raises:
         _ = negotiate("text/html")
     except error:
         failed = True
-        assert_equal(error.status, 415)
-        assert_equal(error.code, "UNSUPPORTED_CONTENT_TYPE")
+        assert_equal(error.status, 406)
+        assert_equal(error.code, "NOT_ACCEPTABLE")
     assert_true(failed)
     for bad in [
         "application",
@@ -124,12 +124,15 @@ def test_refusals() raises:
 
 
 def test_edges_of_the_parser() raises:
-    # A suffix, and parameters, must be the same to match.
+    # The suffix, and each parameter of the range, must match.
     var suffixed = parse_media_range("application/x+json")
-    assert_false(suffixed.matches(parse_media_range("application/x")))
-    assert_false(
-        parse_media_range("a/b;x=1").matches(parse_media_range("a/b;y=1"))
-    )
+    assert_equal(suffixed.compared(parse_media_range("application/x")), -1)
+    var plain = parse_media_range("a/b;x=1")
+    assert_equal(plain.compared(parse_media_range("a/b;y=1")), -1)
+    assert_equal(plain.compared(parse_media_range("a/b;x=2")), -1)
+    assert_equal(plain.compared(parse_media_range("a/b;y=1;x=1")), 1)
+    assert_equal(plain.compared(parse_media_range("a/c;x=1")), -1)
+    assert_equal(plain.compared(parse_media_range("c/b;x=1")), -1)
     # Semicolons in quotes do not split; a value that only starts with a
     # quote keeps it.
     var quoted = parse_media_range('a/b; x="1;2"; y=3')
@@ -158,7 +161,7 @@ def test_edges_of_the_negotiation() raises:
         _ = negotiate(",")
     except error:
         failed = True
-        assert_equal(error.status, 415)
+        assert_equal(error.status, 406)
     assert_true(failed)
     assert_equal(
         _mode("application/json, application/graphql-response+json;q=0.5"),
@@ -169,7 +172,7 @@ def test_edges_of_the_negotiation() raises:
         _ = negotiate("multipart/form-data")
     except error:
         failed = True
-        assert_equal(error.status, 415)
+        assert_equal(error.status, 406)
     assert_true(failed)
 
 
@@ -190,20 +193,7 @@ def test_quality_values() raises:
     )
 
 
-def test_headers_accept_negotiate() raises:
-    var accept = parse_accept(
-        "text/html, application/xhtml+xml, application/xml;q=0.9,"
-        " text/*;q=0.7, text/csv;q=0"
-    )
-    var html = parse_media_range("text/html")
-    var json = parse_media_range("application/json")
-    var xhtml = parse_media_range("application/xhtml+xml")
-    var plain = parse_media_range("text/plain")
-    var csv = parse_media_range("text/csv")
-    assert_equal(negotiate_types(accept, [html.copy(), json.copy()]), 0)
-    assert_equal(negotiate_types(accept, [xhtml.copy(), html.copy()]), 1)
-    assert_equal(negotiate_types(accept, [json.copy(), plain.copy()]), 1)
-    assert_equal(negotiate_types(accept, [csv.copy(), json.copy()]), -1)
+def test_the_order_of_a_list() raises:
     # A sorted list: specificity first, then quality, stable.
     var sorted = parse_accept("*/*;q=0.1, text/*, text/plain;q=0.2, a/b;c=d")
     assert_equal(sorted[0].subtype, "b")
@@ -214,18 +204,140 @@ def test_headers_accept_negotiate() raises:
     var quoted = parse_accept('a/b; c="x\\"y,z", d/e')
     assert_equal(len(quoted), 2)
     assert_equal(quoted[0].values[0], 'x"y,z')
-    # A different parameter value or count does not match.
-    var spec = parse_accept("multipart/mixed;subscriptionSpec=2.0")
-    assert_false(spec[0].matches(parse_media_range("multipart/mixed")))
-    assert_false(
-        spec[0].matches(parse_media_range("multipart/mixed;subscriptionSpec=1"))
-    )
-    assert_false(spec[0].matches(parse_media_range("multipart/other")))
-    assert_false(
-        parse_media_range("application/json").matches(
-            parse_media_range("application/graphql-response+json")
+
+
+def _refused(accept: String) raises:
+    var status = 200
+    try:
+        _ = negotiate(accept)
+    except error:
+        status = error.status
+        assert_equal(
+            error.message,
+            "None of the response types in the Accept header can be sent",
         )
+    assert_equal(status, 406, accept)
+
+
+def test_negotiation_follows_rfc_9110() raises:
+    # A version turned off leaves the other one.
+    assert_equal(
+        _mode("multipart/mixed;deferSpec=20220824;q=0, multipart/mixed"),
+        "StreamOnly(multipart/mixed)",
     )
+    var legacy = "StreamOnly(multipart/mixed;deferSpec=20220824)"
+    var spec = "StreamOnly(multipart/mixed;incrementalSpec=v0.2)"
+    var no_multipart = "Dual(application/json, text/event-stream)"
+    for accept in [
+        # Plain `multipart/mixed` takes the older format too.
+        "multipart/mixed;incrementalSpec=v0.2;q=0, multipart/mixed",
+        (
+            "multipart/mixed;incrementalSpec=v0.2;q=0,"
+            " multipart/mixed;deferSpec=20220824"
+        ),
+        # Names are not case-sensitive.
+        "Multipart/Mixed;DeferSpec=20220824",
+        # The higher `q` wins, and the earlier range on a tie.
+        (
+            "multipart/mixed;deferSpec=20220824,"
+            " multipart/mixed;incrementalSpec=v0.2"
+        ),
+        (
+            "multipart/mixed;incrementalSpec=v0.2;q=0.5,"
+            " multipart/mixed;deferSpec=20220824"
+        ),
+        # `boundary` does not count.
+        'multipart/mixed;boundary="abc";deferSpec=20220824',
+        # A version that the router does not know does not count.
+        (
+            "multipart/mixed;incrementalSpec=v0.3,"
+            " multipart/mixed;deferSpec=20220824;q=0.1"
+        ),
+        (
+            "multipart/mixed;deferSpec=20230101;q=1,"
+            " multipart/mixed;deferSpec=20220824;q=0.1"
+        ),
+    ]:
+        assert_equal(_mode(accept), legacy, accept)
+    for accept in [
+        "multipart/mixed;incrementalSpec=v0.2",
+        (
+            "multipart/mixed;deferSpec=20220824;q=0.5,"
+            " multipart/mixed;incrementalSpec=v0.2;q=0.9"
+        ),
+    ]:
+        assert_equal(_mode(accept), spec, accept)
+    # A more specific `q=0` wins over a wildcard.
+    for accept in [
+        "multipart/mixed;q=0, */*",
+        "multipart/mixed;q=0, application/json, */*;q=0.5",
+        (
+            "multipart/mixed;deferSpec=20220824;q=0,"
+            " multipart/mixed;incrementalSpec=v0.2;q=0, */*"
+        ),
+    ]:
+        assert_equal(_mode(accept), no_multipart, accept)
+    assert_equal(
+        _mode("multipart/mixed;incrementalSpec=v0.2;q=0, */*"),
+        "Dual(application/json, multipart/mixed;deferSpec=20220824)",
+    )
+    for accept in [
+        "multipart/mixed;incrementalSpec=v0.2;q=0",
+        "multipart/mixed;q=0",
+        "multipart/mixed;q=0, multipart/*",
+        # Versions that the router does not know, or both on one range.
+        "multipart/mixed;deferSpec=20230101",
+        "multipart/mixed;incrementalSpec=v0.3",
+        "multipart/mixed;deferSpec=20220824;incrementalSpec=v0.2",
+    ]:
+        _refused(accept)
+    assert_equal(
+        _mode("multipart/mixed, text/event-stream"),
+        "StreamOnly(multipart/mixed)",
+    )
+    assert_equal(
+        _mode("text/event-stream, multipart/mixed"),
+        "StreamOnly(text/event-stream)",
+    )
+    assert_equal(
+        _mode("application/json;charset=utf-8"), "SingleOnly(application/json)"
+    )
+
+
+def test_multipart_with_a_defer_version_we_dont_speak_is_left_out() raises:
+    assert_equal(
+        _mode("multipart/mixed;incrementalSpec=v0.3, application/json"),
+        "SingleOnly(application/json)",
+    )
+    assert_equal(
+        _mode("multipart/mixed;deferSpec=20230101, text/event-stream"),
+        "StreamOnly(text/event-stream)",
+    )
+
+
+def _content_type(accept: String, deferred: Bool) raises -> String:
+    var format = StreamFormat(negotiate(accept).stream)
+    return String(format.defer_content_type(deferred))
+
+
+def test_the_content_type_keeps_the_version() raises:
+    # `single_part_keeps_the_version`, and the type of a deferred response.
+    var legacy = 'multipart/mixed;boundary="-";deferSpec=20220824'
+    var spec = 'multipart/mixed;boundary="-";incrementalSpec=v0.2'
+    var plain = 'multipart/mixed;boundary="-"'
+    var old = "multipart/mixed;deferSpec=20220824"
+    var new = "multipart/mixed;incrementalSpec=v0.2"
+    assert_equal(_content_type(old, False), legacy)
+    assert_equal(_content_type(old, True), legacy)
+    assert_equal(_content_type(new, False), spec)
+    assert_equal(_content_type(new, True), spec)
+    assert_equal(_content_type("multipart/mixed", False), plain)
+    assert_equal(_content_type("multipart/mixed", True), spec)
+    assert_equal(_content_type("*/*", False), plain)
+    assert_equal(_content_type("text/event-stream", True), "text/event-stream")
+    assert_true(StreamContentType.INCREMENTAL_DELIVERY_LEGACY.is_valid())
+    assert_false(StreamContentType(5).is_valid())
+    assert_false(StreamContentType.APOLLO_MULTIPART_HTTP.carries_defer())
 
 
 def test_response_mode() raises:

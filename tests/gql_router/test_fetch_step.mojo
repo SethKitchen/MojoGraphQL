@@ -5,8 +5,8 @@
 
 """Tests for fetch steps and the fetch graph.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/fetch/selections.rs`. The fetch
+Ports the tests of Hive Router `0.6.2`
+`query_planner/planner/fetch/selections.rs`. The fetch
 graph tests check the `petgraph` `StableDiGraph` behavior the planner
 depends on.
 """
@@ -109,7 +109,9 @@ def test_does_not_lift_when_top_level_fragments_have_different_types() raises:
     )
 
 
-def _step(mut store: Store, graph: FetchGraph, name: String) -> FetchStepData:
+def _step(
+    mut store: Store, mut graph: FetchGraph, name: String
+) -> FetchStepData:
     return FetchStepData(
         graph.create_fetch_id(),
         store.sym(name),
@@ -154,7 +156,7 @@ def test_kinds_and_flags_are_valid() raises:
         FetchStepFlags.USED_FOR_TYPE_CONDITION
     )
     assert_true(flags.is_valid())
-    assert_false(FetchStepFlags(4).is_valid())
+    assert_false(FetchStepFlags(16).is_valid())
 
 
 def _single(
@@ -174,9 +176,7 @@ def test_selections_of_a_missing_type() raises:
     assert_false(selections.contains(store, store.sym("Film"), other))
     var message = String()
     try:
-        selections.add_at_path_inner(
-            store, store.sym("Film"), MergePath(), other, False
-        )
+        selections.add_to(store, store.sym("Film"), other)
     except e:
         message = String(e)
     assert_equal(message, "Unexpected missing definition: Film")
@@ -184,12 +184,12 @@ def test_selections_of_a_missing_type() raises:
         [Segment.field(store.sym("author"), NONE, NONE, Cond.none())]
     )
     try:
-        selections.add_at_path(store, path, other)
+        selections.add_at_path(store, NONE, path, other)
     except e:
         message = String(e)
     assert_equal(
         message,
-        "Path 'author' cannot be found in selection set of type Book",
+        "Path 'author' cannot be found in selection set of type ",
     )
 
 
@@ -203,7 +203,7 @@ def test_empty_selections() raises:
     var copy = empty.copy_into(store)
     assert_equal(len(copy.sets), 0)
     var target = _single(store, "Book", "{ id }")
-    target.migrate_from_another(store, empty, MergePath())
+    target.migrate(store, empty, MergePath())
     target.wrap_with_condition_for_types(
         store, Cond(store.sym("x"), NONE), List[Int]()
     )

@@ -5,7 +5,7 @@
 
 """Tests for cutting a subgraph out of the supergraph.
 
-Upstream `bin/router/src/query_planner/state/subgraph_state.rs` has no tests
+Upstream `query_planner/state/subgraph_state.rs` has no tests
 of its own. The cases follow its `decompose_from_supergraph`.
 """
 

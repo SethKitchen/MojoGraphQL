@@ -5,8 +5,8 @@
 
 """A GraphQL error returned by a subgraph.
 
-Port of `GraphQLError` in Hive Router `1a29df9`
-`bin/router/src/executor/response/graphql_error.rs`.
+Port of `GraphQLError` in Hive Router `0.6.2`
+`executor/response/graphql_error.rs`.
 
 `error_json` writes the error as JSON. Empty locations and empty
 extensions are left out. `service` is the subgraph name. Extra extension

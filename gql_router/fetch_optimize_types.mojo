@@ -5,8 +5,8 @@
 
 """The fetch graph optimizer passes that work on the types of selections.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/fetch/optimize/`:
+Port of Hive Router `0.6.2`
+`query_planner/planner/fetch/optimize/`:
 `normalize_selection_sets.rs` and `type_mismatches.rs`.
 
 **Differences from upstream.** Upstream reads the subgraph of a step from
@@ -231,65 +231,74 @@ def fix_conflicting_type_mismatches(
     var rewrites = List[FetchRewrite]()
     for patch in range(len(patch_steps)):
         ref found = patches[patch]
-        # A step is patched only when it has a mismatch.
-        var at = 0
-        while at < len(found):
-            alias_mismatch(
+        # The deepest fields get their aliases first: a path reads the fields
+        # above it by their keys in the fetch. The keys of the client come back
+        # the other way around, top first, as the finder lists them.
+        var order = List[Int]()
+        for at in range(len(found)):
+            var place = len(order)
+            while place > 0 and _field_count(
+                found[order[place - 1]].path
+            ) < _field_count(found[at].path):
+                place -= 1
+            order.insert(place, at)
+        var aliases = Dict[Int, Int]()
+        var own = Dict[Int, FetchRewrite]()
+        for at in order:
+            own[at] = alias_mismatch(
                 store,
                 fetch_graph.steps[patch_steps[patch]].output,
                 found[at],
-                patch_steps[patch],
-                rewrite_steps,
-                rewrites,
+                aliases,
             )
-            at += 1
-
+        for at in range(len(found)):
+            rewrite_steps.append(patch_steps[patch])
+            rewrites.append(own[at].copy())
     for index in range(len(rewrite_steps)):
         fetch_graph.steps[rewrite_steps[index]].add_output_rewrite(
             rewrites[index].copy()
         )
 
 
+def _field_count(path: MergePath) -> Int:
+    """Return the number of fields on a path."""
+    var count = 0
+    for segment in path.segments:
+        if segment.kind == SegmentKind.FIELD:
+            count += 1
+    return count
+
+
 def alias_mismatch(
     mut store: Store,
     output: FetchStepSelections,
     mismatch: Mismatch,
-    step_index: Int,
-    mut rewrite_steps: List[Int],
-    mut rewrites: List[FetchRewrite],
-) raises:
-    """Alias one mismatched field and record the output rewrite that renames
-    it back, as the loop body of upstream `fix_conflicting_type_mismatches`.
-
-    Nothing changes when the path does not end with a field, or when the
-    field is not there.
+    mut aliases: Dict[Int, Int],
+) raises -> FetchRewrite:
+    """Alias one mismatched field, as the loop body of upstream
+    `fix_conflicting_type_mismatches`.
 
     Args:
         store: The store.
         output: The step's output.
-        mismatch: The type and the path of the field.
-        step_index: The step.
-        rewrite_steps: The steps of the recorded rewrites.
-        rewrites: The recorded rewrites.
+        mismatch: The field, which the finder found in this output.
+        aliases: The alias of each group so far.
+
+    Returns:
+        The output rewrite that renames the field back.
 
     Raises:
-        Error: When the output does not have the mismatch's type.
+        Error: When the field is not there.
     """
-    var length = len(mismatch.path.segments)
-    if length == 0:
-        return
-    var last = mismatch.path.segments[length - 1]
-    if last.kind != SegmentKind.FIELD:
-        return
+    var last = mismatch.path.segments[len(mismatch.path) - 1]
     var lookup_path = mismatch.path.without_last()
     var root_selections = output.selections_for_definition(mismatch.root_type)
-    if root_selections == NONE:
-        raise Error("missing definition in step")
-    var next_alias = free_alias(store, root_selections, lookup_path)
-    var set = find_by_path(store, root_selections, lookup_path)
-    if set == NONE:
-        return
-    var item = store.items[set].first
+    var set = NONE
+    if root_selections != NONE:
+        set = find_by_path(store, root_selections, lookup_path)
+    var item = NONE
+    if set != NONE:
+        item = store.items[set].first
     while item != NONE:
         if (
             store.items[item].kind == ItemKind.FIELD
@@ -300,13 +309,20 @@ def alias_mismatch(
             break
         item = store.items[item].next
     if item == NONE:
-        return
+        raise Error(
+            "Internal Error: type mismatch at "
+            + mismatch.path.text(store)
+            + " isn't in the step"
+        )
+    var next_alias = aliases.get(mismatch.group).or_else(NONE)
+    if next_alias == NONE:
+        next_alias = free_alias(store, root_selections, lookup_path)
+        aliases[mismatch.group] = next_alias
     var original_response_key = store.response_key(item)
     var path = fetch_node_path(store, lookup_path)
     path.append(fetch_node_path_key(next_alias))
-    rewrite_steps.append(step_index)
-    rewrites.append(FetchRewrite(False, path^, original_response_key))
     store.items[item].alias = next_alias
+    return FetchRewrite(False, path^, original_response_key)
 
 
 def fetch_node_path_key(key: Int) -> FetchNodePathSegment:

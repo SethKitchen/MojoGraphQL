@@ -5,8 +5,8 @@
 
 """Tests for operation normalization.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/ast/normalization/mod.rs`. Upstream prints
+Ports the tests of Hive Router `0.6.2`
+`query_planner/ast/normalization/mod.rs`. Upstream prints
 the result with `graphql-parser`; these tests print it with
 `gql_language.printer`, which has the same layout, except one thing:
 `graphql-parser` prints `query($v: T)` for an anonymous operation with

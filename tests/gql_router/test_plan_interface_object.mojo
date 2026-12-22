@@ -5,8 +5,8 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/interface_object.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/interface_object.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
@@ -276,9 +276,7 @@ def test_interface_object_with_inline_fragment_resolving_remote_interface_field(
             id
             name
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -304,6 +302,7 @@ def test_interface_object_with_inline_fragment_resolving_remote_interface_field(
             ... on User {
               age
               name
+              id
             }
             name
           }
@@ -320,7 +319,6 @@ def test_interface_object_with_inline_fragment_resolving_remote_interface_field(
         } =>
         {
           ... on NodeWithName {
-            id
             username
           }
         }
@@ -347,9 +345,7 @@ def test_interface_field_with_inline_fragment_resolving_remote_interface_object_
             id
             name
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -360,8 +356,8 @@ def test_interface_field_with_inline_fragment_resolving_remote_interface_object_
           ... on User {
             __typename
             age
-            id
             name
+            id
           }
           id
           name
@@ -758,6 +754,70 @@ def test_interface_object_type_condition_on_root_field() raises:
         }
       },
     },
+  },
+},""",
+    )
+
+
+def test_conditional_same_type_fragment_under_a_type_condition_on_an_interface_object() raises:
+    assert_equal(
+        _plan(
+            simple_interface_object.sdl(),
+            """
+        query($v: Boolean!) {
+          users {
+            ... on User {
+              ... @skip(if: $v) {
+                age
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    query ($v:Boolean!) {
+      users {
+        __typename
+        ... on User {
+          ... on User @skip(if: $v) {
+            age
+          }
+        }
+      }
+    }
+  },
+},""",
+    )
+
+
+def test_included_same_type_fragment_under_a_type_condition_on_an_interface_object() raises:
+    assert_equal(
+        _plan(
+            simple_interface_object.sdl(),
+            """
+        query($v: Boolean!) {
+          users {
+            ... on User {
+              ... on User @include(if: $v) {
+                age
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    query ($v:Boolean!) {
+      users {
+        __typename
+        ... on User {
+          ... on User @include(if: $v) {
+            age
+          }
+        }
+      }
+    }
   },
 },""",
     )

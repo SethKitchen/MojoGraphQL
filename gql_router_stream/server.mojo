@@ -5,8 +5,8 @@
 
 """Serve a router that streams: HTTP streams and WebSocket.
 
-Port of the transports of Hive Router `1a29df9`: the streamed responses of
-`bin/router/src/pipeline/mod.rs` and `shared_state.rs`, and the
+Port of the transports of Hive Router `0.6.2`: the streamed responses of
+`pipeline/mod.rs` and `shared_state.rs`, and the
 `graphql-transport-ws` server of `pipeline/websocket_server.rs`.
 
 `RouterStreamHandler` is a `gql_http` handler. It answers the GraphQL path

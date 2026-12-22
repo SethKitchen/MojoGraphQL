@@ -5,8 +5,8 @@
 
 """The `@policy` names an operation depends on.
 
-Port of `collect_required_policies` in Hive Router `1a29df9`
-`bin/router/src/pipeline/authorization/mod.rs`.
+Port of `collect_required_policies` in Hive Router `0.6.2`
+`pipeline/authorization/mod.rs`.
 
 A field contributes the policies of its parent type, of the field, and of
 its output type. A fragment contributes the policies of its type

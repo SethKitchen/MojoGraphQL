@@ -5,8 +5,8 @@
 
 """Tests of the subscription steps of the router.
 
-Follows the subscription part of Hive Router `1a29df9`
-`bin/router/src/executor/execution/plan.rs` `execute_query_plan`: the
+Follows the subscription part of Hive Router `0.6.2`
+`executor/execution/plan.rs` `execute_query_plan`: the
 `Subscription` node is the root, or the first node of a root `Sequence`;
 the rest of the sequence runs for each event. The subgraphs answer in the
 same process.

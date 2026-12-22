@@ -5,7 +5,7 @@
 
 """Paths into a response: fields, lists and type conditions.
 
-Port of Hive Router `1a29df9` `bin/router/src/query_planner/ast/merge_path.rs`.
+Port of Hive Router `0.6.2` `query_planner/ast/merge_path.rs`.
 
 A `Segment` holds only symbols and ids, so a `MergePath` is a list of
 plain values. A field segment keeps the field name, the alias, the
@@ -251,6 +251,52 @@ struct MergePath(Copyable, Equatable, Movable, Sized):
             if segment.kind != SegmentKind.LIST and segment.cond.is_some():
                 out.append(segment.cond)
         return out^
+
+    def with_segment_at(self, slot: Int, segment: Segment) -> MergePath:
+        """Return the path with another step at an index.
+
+        Args:
+            slot: The index of the step to replace.
+            segment: The new step.
+
+        Returns:
+            A new path.
+        """
+        var out = self.segments.copy()
+        out[slot] = segment
+        return MergePath(out^)
+
+    def with_only_type_at(
+        self, mut store: Store, slot: Int, type_name: Int
+    ) -> MergePath:
+        """Return the path with one type in the type condition at an index.
+
+        Args:
+            store: The store; it receives the new type set.
+            slot: The index of the type condition.
+            type_name: The type, as a symbol.
+
+        Returns:
+            A new path.
+        """
+        return self.with_segment_at(
+            slot,
+            Segment.type_condition(
+                store.single_type_set(type_name), self.segments[slot].cond
+            ),
+        )
+
+    def ends_with_type_condition(self) -> Bool:
+        """Return True if the last step is a type condition.
+
+        Returns:
+            Whether the path ends with a type condition.
+        """
+        return (
+            len(self.segments) > 0
+            and self.segments[len(self.segments) - 1].kind
+            == SegmentKind.TYPE_CONDITION
+        )
 
     def without_type_castings(self) -> MergePath:
         """Return the path without its type condition steps.

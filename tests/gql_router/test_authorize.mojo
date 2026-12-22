@@ -88,12 +88,27 @@ def test_a_type_and_its_extension_join_their_rules() raises:
     assert_equal(rule.policy_groups[0][0], "p")
     assert_equal(rule.policy_groups[1][1], "r")
     # A missing argument, another argument and items that are not
-    # strings give empty groups.
+    # strings give no group, so no request satisfies the rule.
     ref field = rules.fields["U.f"]
     assert_true(field.has_scopes)
     assert_equal(len(field.scope_groups), 0)
-    assert_equal(len(field.policy_groups), 2)
-    assert_equal(len(field.policy_groups[0]), 0)
+    assert_equal(len(field.policy_groups), 0)
+    assert_true(field.has_policies)
+
+
+def test_empty_groups_require_nothing() raises:
+    # Upstream `empty_scope_groups` of `pipeline/authorization/tests.rs`.
+    var rules = AuthRules.from_supergraph(
+        parse(
+            "type Query { a: Int @requiresScopes(scopes: [[]])"
+            + " b: Int @requiresScopes(scopes: [])"
+            + ' c: Int @requiresScopes(scopes: [[], ["admin"]])'
+            + " d: Int @policy(policies: [[]]) e: Int @policy(policies: [])"
+            + " f: Int @requiresScopes(scopes: [[1]]) }"
+            + " type User @requiresScopes(scopes: [[]]) { id: ID }"
+        )
+    )
+    assert_equal(denied_elements(rules, anonymous(), True).signature, "Query.f")
 
 
 def test_what_a_request_cannot_see() raises:

@@ -5,8 +5,8 @@
 
 """Tests for the router's introspection resolver.
 
-Upstream Hive Router `1a29df9`
-`bin/router/src/executor/introspection/resolve.rs` has no unit tests. These
+Upstream Hive Router `0.6.2`
+`executor/introspection/resolve.rs` has no unit tests. These
 tests check the rules of upstream `resolve_introspection` on the consumer
 schema of a small supergraph: the operation is normalized against the
 supergraph, partitioned, and resolved.

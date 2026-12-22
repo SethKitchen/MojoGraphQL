@@ -6,22 +6,21 @@
 //! The Hive Router query planner baseline of gql_router.
 //!
 //! `hive-router/query_plan` is the `query_plan` benchmark of upstream
-//! `bin/router/benches/qp_benches.rs`: the supergraph state, the graph and
-//! the normalized `TestQuery` are built once, and one operation walks the
-//! operation, finds the best combination, builds the fetch graph and builds
-//! the query plan. The fixtures are upstream `bench/supergraph.graphql` and
+//! `benches/qp_benches.rs`: the planner and the normalized `TestQuery` are
+//! built once, and one operation is one `plan_from_normalized_operation`.
+//! Entity reuse is off, as in the default options of the router. The
+//! fixtures are upstream `bench/supergraph.graphql` and
 //! `bench/operation.graphql`, copied to `bench/fixtures/hive-router-qp/`.
 //!
 //! `hive-router/execute` is one upstream `execute_query_plan` call
-//! (`bin/router/src/executor/execution/plan.rs`) for the plan of the same
+//! (`src/executor/execution/plan.rs`) for the plan of the same
 //! `TestQuery`. It prepares the fetches and the entity representations,
 //! builds each subgraph request body, turns canned response bytes into a
-//! `SubgraphResponse` with `SubgraphResponse::deserialize_from_bytes`,
-//! merges, and projects the final response with the projection plan. The
+//! `SubgraphResponse` with the shape of the selection, merges, and projects the final response with the projection plan. The
 //! subgraphs answer in-process, with no network. The planner, the
 //! normalized operation, the query plan, the projection plan, the schema
 //! metadata, the executor map and the plugin state are built once, in the
-//! style of upstream `bin/router/benches/executor_benches.rs`. See
+//! style of upstream `benches/executor_benches.rs`. See
 //! `execute.rs` for how a plugin injects the canned responses. Before the
 //! timing, the program checks once that the body equals
 //! `bench/fixtures/hive-router-exec/expected_response.json` byte for byte.
@@ -35,14 +34,8 @@
 //! `execute_query_plan_with_data`, and projects. `build.sh` makes that
 //! function public; upstream keeps it private.
 //!
-//! `--record` regenerates `bench/fixtures/hive-router-exec/` from the real
-//! upstream bench subgraphs (`upstream/bench/subgraphs`, port 4200):
-//!
-//! ```sh
-//! (cd upstream && cargo build --release -p subgraphs --features hive-router/graphiql \
-//!   && ./target/release/subgraphs &)
-//! ./target/release/mojographql-bench-router-rust --record
-//! ```
+//! `--record` regenerates `bench/fixtures/hive-router-exec/` from live
+//! subgraphs. See `record` in `execute.rs`.
 //!
 //! The timing method is the one of bench/gql_language/_harness.mojo: warm
 //! up, then rounds of at least `ROUND_NS` each, and report the fastest
@@ -55,14 +48,8 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use hive_router::query_planner::ast::normalization::normalize_operation;
-use hive_router::query_planner::graph::Graph;
 use hive_router::query_planner::graph::PlannerOverrideContext;
-use hive_router::query_planner::planner::best::find_best_combination;
-use hive_router::query_planner::planner::fetch::fetch_graph::build_fetch_graph_from_query_tree;
-use hive_router::query_planner::planner::query_plan::build_query_plan_from_fetch_graph;
-use hive_router::query_planner::planner::walker::walk_operation;
-use hive_router::query_planner::planner::QueryPlannerOptions;
-use hive_router::query_planner::state::supergraph_state::SupergraphState;
+use hive_router::query_planner::planner::{Planner, QueryPlannerOptions};
 use hive_router::query_planner::utils::cancellation::CancellationToken;
 use hive_router::query_planner::utils::parsing::{parse_operation, parse_schema};
 
@@ -166,41 +153,23 @@ fn main() {
 /// The `hive-router/query_plan` workload.
 fn query_plan() {
     let schema = parse_schema(&fixture("hive-router-qp/supergraph.graphql"));
-    let supergraph_state = SupergraphState::new(&schema);
-    let graph = Graph::graph_from_supergraph_state(&supergraph_state).expect("graph");
+    let planner =
+        Planner::new_from_supergraph(&schema, QueryPlannerOptions::default()).expect("planner");
     let document = parse_operation(&fixture("hive-router-qp/operation.graphql"));
-    let operation = normalize_operation(&supergraph_state, &document, Some("TestQuery"))
+    let operation = normalize_operation(&planner.supergraph(), &document, Some("TestQuery"))
         .expect("normalize")
         .operation;
-    let override_context = PlannerOverrideContext::default();
     let cancellation_token = CancellationToken::new();
-    let options = QueryPlannerOptions::default();
 
     measure("hive-router/query_plan", || {
-        let best_paths_per_leaf = walk_operation(
-            black_box(&graph),
-            black_box(&supergraph_state),
-            black_box(&override_context),
-            black_box(&operation),
-            &cancellation_token,
-        )
-        .expect("walk_operation");
-        let query_tree =
-            find_best_combination(&graph, best_paths_per_leaf, &cancellation_token).unwrap();
-        let fetch_graph = build_fetch_graph_from_query_tree(
-            &graph,
-            &supergraph_state,
-            &override_context,
-            query_tree,
-            &operation,
-            &options,
-            &cancellation_token,
-        )
-        .unwrap();
-        let query_plan =
-            build_query_plan_from_fetch_graph(fetch_graph, &supergraph_state, &cancellation_token)
-                .unwrap();
-        let nodes = query_plan.node.is_some() as usize;
+        let query_plan = black_box(&planner)
+            .plan_from_normalized_operation(
+                black_box(&operation),
+                PlannerOverrideContext::default(),
+                &cancellation_token,
+            )
+            .unwrap();
+        let nodes = query_plan.node().is_some() as usize;
         black_box(query_plan);
         nodes
     });

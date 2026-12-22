@@ -31,7 +31,7 @@ the Elastic License 2.0. The exclusions are listed with each project.
 | apollo-federation-types | [apollographql/federation-rs](https://github.com/apollographql/federation-rs) | crate `0.18.0-rc.1` | MIT | Copyright (c) 2021 Apollo Graph, Inc. |
 | Rover | [apollographql/rover](https://github.com/apollographql/rover) | `1.0.0` (`39a041a`) | MIT (the repository default) | Copyright (c) 2021 Apollo Graph, Inc. |
 | Hive Federation Composition | [the-guild-org/federation](https://github.com/the-guild-org/federation) | `v0.30.0` (npm package `@theguild/federation-composition`) | MIT | Copyright (c) 2023 The Guild |
-| Hive Router | [graphql-hive/router](https://github.com/graphql-hive/router) | `1a29df9` | MIT | Copyright (c) 2018 Dotan Simha <dotan@the-guild.dev> |
+| Hive Router | [graphql-hive/router](https://github.com/graphql-hive/router) | crate `hive-router` `0.6.2`, crate `graphql-tools` `0.5.15`; `1a29df9` for `bench/` and `e2e/` | MIT | Copyright (c) 2018 Dotan Simha <dotan@the-guild.dev> |
 | graphql-go-tools | [wundergraph/graphql-go-tools](https://github.com/wundergraph/graphql-go-tools) | `82a7f59` | MIT | Copyright (c) 2022 WunderGraph UG (haftungsbeschränkt) |
 | Apollo Federation subgraph compatibility | [apollographql/apollo-federation-subgraph-compatibility](https://github.com/apollographql/apollo-federation-subgraph-compatibility) | `f9520a4` | MIT | Copyright (c) 2022 Apollo Graph |
 | hyperium/h3 | [hyperium/h3](https://github.com/hyperium/h3), `h3/src/qpack`, `h3/src/proto` and `enable_extended_connect` of `h3/src/config.rs` only | `h3-v0.0.9` (`e67c880`) | MIT | Copyright (c) 2020 h3 authors |
@@ -133,36 +133,42 @@ the values of the public OpenSSL headers. A program that does not import
   other part of federation-rs.
 - **Hive Router.** `apollo-router-workspace/` is a plugin for Apollo Router,
   which is Elastic License 2.0. MojoGraphQL does not port it. `gql_router`
-  ports these MIT parts of `1a29df9`: the query planner of
-  `bin/router/src/query_planner/` (`ast/`, `federation_spec/`, `graph/`,
+  ports these MIT parts of the crate `hive-router` `0.6.2`: the query planner of
+  `src/query_planner/` (`ast/`, `federation_spec/`, `graph/`,
   `planner/`, `state/` and `utils/`), and its tests in `tests/` with the
-  supergraph fixtures of `bin/router/fixture/` and `bench/`; `cache_state.rs`
+  supergraph fixtures of `fixture/`, and of `bench/` at `1a29df9`; `cache_state.rs`
   and `config/cache.rs`; `http_utils/headers.rs`; `pipeline/authorization/`;
   and `executor/operation_filter.rs`. It also ports the executor of
-  `bin/router/src/executor/` (`execution/`, `projection/`, `variables/`,
+  `src/executor/` (`execution/`, `projection/`, `variables/`,
   `response/`, `utils/traverse.rs`, `introspection/` and
   `executors/http.rs`) with the tests of `variables/tests/`,
   `projection/`, `response/`, `utils/traverse.rs` and `execution/plan.rs`,
   `query_planner/consumer_schema/`, and these files of
-  `bin/router/src/pipeline/`: `mod.rs`, `parser.rs`, `normalize.rs`,
+  `src/pipeline/`: `mod.rs`, `parser.rs`, `normalize.rs`,
   `coerce_variables.rs`, `query_plan.rs`, `execution.rs`, `error.rs`,
   `execution_request.rs`, `header.rs` and `validation/mod.rs`; and
-  `http_utils/probes.rs`. From the MIT crate `lib/graphql-tools/` it
+  `http_utils/probes.rs`. From the MIT crate `graphql-tools` `0.5.15` it
   ports the rule list of `src/validation/rules/defaults.rs`, and the
   error codes, messages and locations of the rules in
   `src/validation/rules/`; the checks are those of `gql_validation`. The
   rules `max_depth`, `max_directives` and `max_aliases` of
-  `pipeline/validation/` are not ported. The executor plugins,
+  `pipeline/validation/` are not ported; `defer_in_subscription_rule.rs`
+  and `max_defers_rule.rs` are, with the two `@defer` rules of
+  `graphql-tools`. Of the planner, `walker/fragment_groups.rs`, entity
+  reuse, `ast/normalization/arguments_to_variables.rs` and the plan parts of
+  `@defer` are not ported. The executor plugins,
   extensions, header propagation, error masking and operation name
   forwarding are not ported. `gql_router_stream` ports the streaming parts
-  of `1a29df9`: `config/subscriptions.rs`, `config/websocket.rs`, the
+  of `0.6.2`: `config/subscriptions.rs`, `config/websocket.rs`, the
   WebSocket fields of `config/traffic_shaping.rs`, the response modes of
   `pipeline/header.rs`, `pipeline/sse.rs`, `pipeline/multipart_subscribe.rs`,
   `pipeline/websocket_server.rs`, `executor/executors/sse.rs`,
   `multipart_subscribe.rs`, `websocket_pool.rs`, `websocket_client.rs` and
   the subscribe part of `http.rs`, the subscription part of
-  `executor/execution/plan.rs`, and the cases of `e2e/src/subscriptions.rs`,
-  `websocket.rs` and `websocket_pool.rs`, with `e2e/supergraph.graphql`. It
+  `executor/execution/plan.rs`, the payload formats of
+  `executor/projection/defer.rs`, and, at `1a29df9`, the cases of
+  `e2e/src/subscriptions.rs`, `websocket.rs` and `websocket_pool.rs`, with
+  `e2e/supergraph.graphql`. It
   also ports the `Accept` parser of headers-accept `0.3.0` (MIT), which
   upstream calls. The HTTP callback protocol of subscriptions is not
   ported. The benchmark baseline makes the upstream

@@ -5,7 +5,7 @@
 
 """Tests for the response shape mismatch finder.
 
-Upstream `bin/router/src/query_planner/ast/mismatch_finder.rs` has no tests
+Upstream `query_planner/ast/mismatch_finder.rs` has no tests
 of its own. Upstream panics where this port raises; the messages are the
 upstream panic messages.
 """
@@ -54,10 +54,11 @@ def test_mismatches_and_missing_parts() raises:
     assert_equal(_find(store, supergraph, a, "Query", "{ name { x } }"), 0)
     with assert_raises(contains="Missing definition 'Nope'"):
         _ = _find(store, supergraph, a, "Nope", "{ a }")
-    with assert_raises(contains="Missing definition 'Nope'"):
-        _ = _find(store, supergraph, a, "Query", "{ ... on Nope { a } }")
-    with assert_raises(contains="Missing field 'nope'"):
-        _ = _find(store, supergraph, a, "Query", "{ nope }")
+    # A type or a field that the subgraph does not have has nothing to check.
+    assert_equal(
+        _find(store, supergraph, a, "Query", "{ ... on Nope { a } }"), 0
+    )
+    assert_equal(_find(store, supergraph, a, "Query", "{ nope }"), 0)
     with assert_raises(contains="fragment spread is not expected"):
         _ = _find(store, supergraph, a, "Query", "{ ...F }")
 

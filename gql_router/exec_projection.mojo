@@ -5,8 +5,8 @@
 
 """Write the client response from the merged data and a projection plan.
 
-Port of `project_by_operation` and `Projector` of Hive Router `1a29df9`
-`bin/router/src/executor/projection/response.rs`.
+Port of `project_by_operation` and `Projector` of Hive Router `0.6.2`
+`executor/projection/response.rs`.
 
 The projector walks the plan in query order. It writes each field that its
 conditions allow, under its response key. A `null` in a non-null position
@@ -59,7 +59,12 @@ from gql_router.exec_value import (
     write_value,
 )
 from gql_router.exec_variables import CoerceVariablesPayload
-from gql_router.graphql_error import GraphQLError, error_json, graphql_error
+from gql_router.graphql_error import (
+    ErrorSegmentKind,
+    GraphQLError,
+    error_json,
+    graphql_error,
+)
 from gql_router.schema_metadata import (
     SHAPE_LIST,
     SHAPE_NON_NULL,
@@ -177,6 +182,7 @@ def project_by_operation(
     else:
         out.put("null")
     if len(state.errors) > 0:
+        trim_error_paths(state.errors, plan)
         out.put(',"errors":[')
         var index = 0
         while index < len(state.errors):
@@ -189,6 +195,100 @@ def project_by_operation(
     if state.failure.byte_length() > 0:
         raise Error(state.failure)
     return state^.take_buffer()
+
+
+def done_root_fields_null_data(
+    document: JsonDocument,
+    data: Int,
+    done: List[String],
+    operation_type_name: String,
+    plan: ProjectionPlan,
+    variables: CoerceVariablesPayload,
+    schema: SchemaMetadata,
+) -> Bool:
+    """Tell whether the root fields that ran make `data` `null`, as upstream
+    `done_root_fields_null_data`.
+
+    One of them is `null` or missing, and that goes up to the root through
+    non-null fields, as `project_by_operation` writes it. The other root
+    fields did not run, so they do not count. A mutation stops there.
+
+    Args:
+        document: The response data arena.
+        data: The data object.
+        done: The response keys of the root fields that ran.
+        operation_type_name: The root type of the operation.
+        plan: The projection plan.
+        variables: The coerced variables.
+        schema: The metadata of the consumer schema.
+
+    Returns:
+        Whether `data` is `null`. False when the projection fails: the
+        response then fails with that error.
+    """
+    var state = _Output(
+        Pointer(to=plan.key_table).unsafe_origin_cast[ImmUntrackedOrigin](),
+        len(plan.fields),
+        List[GraphQLError](),
+        256,
+    )
+    var out = _Projector(
+        document,
+        plan,
+        schema,
+        variables,
+        Pointer(to=state).unsafe_origin_cast[MutUntrackedOrigin](),
+    )
+    state.cells.append(_TypeCell(True, operation_type_name, -1, data, -1))
+    for field in plan.roots:  # pragma: no branch - an operation has a field.
+        if plan.fields[field].response_key not in done:
+            continue
+        state.buffer.clear()
+        var first = True
+        if out.object_fields(data, [field], 0, first):
+            return state.failure.byte_length() == 0
+    return False
+
+
+def trim_error_paths(mut errors: List[GraphQLError], plan: ProjectionPlan):
+    """Cut error paths at the first key that the client did not ask for, as
+    upstream `trim_error_paths`.
+
+    A subgraph error can point into a field that the router fetched for
+    itself, such as a `@requires` value under `_internal_qp_alias_0`. That
+    key means nothing to the client, so the error then points at the closest
+    value that the client asked for. The plan has the keys of the client,
+    which can use the name `_internal_qp_alias_0` itself.
+
+    Args:
+        errors: The errors. An error with no key of the client loses its
+            path.
+        plan: The projection plan.
+    """
+    # Without fields to compare with, every path would go.
+    if plan.is_empty():
+        return
+    for ref error in errors:
+        var fields = plan.roots.copy()
+        var keep = 0
+        while keep < len(error.path.segments):
+            ref segment = error.path.segments[keep]
+            if segment.kind == ErrorSegmentKind.FIELD:
+                # A key can have a variant for each type, and the selections
+                # of all of them count.
+                var is_asked = False
+                var next = List[Int]()
+                for field in fields:
+                    if plan.fields[field].response_key == segment.field:
+                        is_asked = True
+                        next.extend(plan.fields[field].children.copy())
+                if not is_asked:
+                    break
+                fields = next^
+            keep += 1
+        if keep < len(error.path.segments):
+            error.path.segments.shrink(keep)
+            error.has_path = keep > 0
 
 
 struct _Output(Movable):

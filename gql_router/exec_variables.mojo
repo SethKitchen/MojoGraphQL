@@ -6,9 +6,9 @@
 """The runtime coercion of the variable values of a request, and the
 coerced values.
 
-Port of `CoerceVariablesPayload` of Hive Router `1a29df9`
-`bin/router/src/executor/execution/plan.rs`, and of
-`bin/router/src/executor/variables/mod.rs`: `VariableCoercionError`,
+Port of `CoerceVariablesPayload` of Hive Router `0.6.2`
+`executor/execution/plan.rs`, and of
+`executor/variables/mod.rs`: `VariableCoercionError`,
 `InvalidValueReason`, `PathSegment`, `ValuePath`, `InvalidValue`,
 `collect_variables` and `validate_runtime_value` (spec "Coercing Variable
 Values"). The messages follow graphql-js.

@@ -5,8 +5,8 @@
 
 """Subgraph subscriptions over HTTP streaming.
 
-Port of `HTTPSubgraphExecutor::subscribe` of Hive Router `1a29df9`
-`bin/router/src/executor/executors/http.rs`, with the errors of
+Port of `HTTPSubgraphExecutor::subscribe` of Hive Router `0.6.2`
+`executor/executors/http.rs`, with the errors of
 `executor/executors/error.rs`.
 
 `HttpSubscription.open` posts the subscription with

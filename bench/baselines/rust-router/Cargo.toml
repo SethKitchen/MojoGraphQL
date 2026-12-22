@@ -1,12 +1,12 @@
 # Copyright (c) 2026 Seth Kitchen, PE
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
-# The Hive Router baseline of gql_router. build.sh clones Hive Router
-# (MIT) at the pinned revision 1a29df9 into upstream/, and this program
-# links its query planner from upstream/bin/router. It times the
-# `query_plan` workload of upstream bin/router/benches/qp_benches.rs, and
-# the `execute` workload: one `execute_query_plan` with canned subgraphs.
-# The toolchain is the upstream pin, 1.98.1.
+# The Hive Router baseline of gql_router. build.sh puts the crate
+# hive-router 0.6.2 (MIT) of crates.io into upstream/, and this program
+# links its query planner from there. It times the `query_plan` workload of
+# upstream benches/qp_benches.rs, and the `execute` workload: one
+# `execute_query_plan` with canned subgraphs. Cargo.lock has the versions
+# that the crate locks.
 
 [package]
 name = "mojographql-bench-router-rust"
@@ -18,7 +18,7 @@ license = "PolyForm-Noncommercial-1.0.0"
 [dependencies]
 # The `graphiql` feature embeds the static GraphiQL page instead of running
 # `npm install` for the Laboratory page. The query planner is the same.
-hive-router = { path = "upstream/bin/router", features = ["graphiql"] }
+hive-router = { path = "upstream", features = ["graphiql"] }
 # The `hive-router/execute` workload needs the two types that hive-router
 # does not re-export: `Bytes` (subgraph response bytes) and `BoxStream` (the
 # `SubgraphExecutor::subscribe` signature). The requirements are the ones

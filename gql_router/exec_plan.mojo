@@ -6,7 +6,7 @@
 """Run a query plan against the subgraphs.
 
 Port of `execute_query_plan`, `Executor` and `ExecutionJob` of Hive Router
-`1a29df9` `bin/router/src/executor/execution/plan.rs`, and of
+`0.6.2` `executor/execution/plan.rs`, and of
 `ExecutionContext::handle_errors` of `executor/execution_context.rs`.
 
 A `Sequence` runs its children in order. A `Parallel` node prepares every
@@ -26,6 +26,10 @@ errors of a subgraph get its name, the affected path, and the response
 path of each entity. The final response is the projection of the merged
 data by the client operation.
 
+The root fields of a mutation run one after the other. When the fields that
+ran make `data` `null`, the next ones do not run, as in a GraphQL server
+that runs the operation on its own.
+
 **Differences from upstream.** Upstream merges each child of a `Parallel`
 node as its response arrives. This port reads and merges the responses in
 plan order, so the errors are in plan order. The requests are still in
@@ -42,8 +46,15 @@ extensions or error masking. The operation name is never forwarded.
 """
 
 from gql_json.value import NO_NODE, JsonDocument, JsonKind
-from gql_router.ast import NONE
-from gql_router.entity_keys import EntityKeys, KeysByType
+from gql_router.ast import NONE, ItemKind
+from gql_router.context_template import ContextAliasTemplate
+from gql_router.entity_keys import EntityKeys
+from gql_router.exec_context import (
+    ContextEntities,
+    Representations,
+    collect_representations,
+    unalias_response,
+)
 from gql_router.exec_http import (
     SubgraphFailure,
     SubgraphHttpResponse,
@@ -51,9 +62,11 @@ from gql_router.exec_http import (
     build_request_body,
     is_valid_graphql_content_type,
 )
-from gql_router.exec_projection import project_by_operation
+from gql_router.exec_projection import (
+    done_root_fields_null_data,
+    project_by_operation,
+)
 from gql_router.exec_projection_plan import ProjectionPlan
-from gql_router.exec_requires import project_requires, requires_hash
 from gql_router.exec_rewrites import apply_rewrite
 from gql_router.exec_subgraph_response import (
     SubgraphResponse,
@@ -62,7 +75,8 @@ from gql_router.exec_subgraph_response import (
 from gql_router.exec_traverse import TraverseTargets, traverse
 from gql_router.exec_value import copy_value, deep_merge, take_member
 from gql_router.exec_variables import CoerceVariablesPayload
-from gql_router.fetch_step import FetchRewrite
+from gql_router.federation_spec import OperationKind
+from gql_router.fetch_operation import FetchDocument
 from gql_router.graphql_error import (
     ErrorPath,
     ErrorSegmentKind,
@@ -73,7 +87,13 @@ from gql_router.graphql_error import (
     handle_subgraph_errors,
     http_status_error,
 )
-from gql_router.plan_nodes import FlattenNodePath, PlanNodeKind, QueryPlan
+from gql_router.plan_conditions import ConditionGroup
+from gql_router.plan_nodes import (
+    BatchFetchNode,
+    FlattenNodePath,
+    PlanNodeKind,
+    QueryPlan,
+)
 from gql_router.schema_metadata import SchemaMetadata
 from gql_router.store import Store
 
@@ -85,22 +105,20 @@ struct JobKind(Equatable, ImplicitlyCopyable, Movable):
     var value: UInt8
     """The kind's index; see `is_valid`."""
 
-    comptime NONE = JobKind(0)
-    """Nothing to fetch."""
-    comptime FETCH = JobKind(1)
+    comptime FETCH = JobKind(0)
     """A fetch that merges at the root, or at a re-entry path."""
-    comptime FLATTEN_FETCH = JobKind(2)
+    comptime FLATTEN_FETCH = JobKind(1)
     """An `_entities` fetch under a flatten node."""
-    comptime BATCH_FETCH = JobKind(3)
+    comptime BATCH_FETCH = JobKind(2)
     """A batch of `_entities` fetches to one subgraph."""
 
     def is_valid(self) -> Bool:
-        """Return True if the value names one of the four kinds.
+        """Return True if the value names one of the three kinds.
 
         Returns:
             Whether the value is in range.
         """
-        return self.value <= 3
+        return self.value <= 2
 
 
 struct AliasState(Copyable, Movable):
@@ -151,6 +169,12 @@ struct Job(Movable):
     """For a flatten fetch, the values at the path when it was prepared."""
     var aliases: List[AliasState]
     """For a batch fetch, the state of each alias."""
+    var operation: String
+    """The operation of a request with several groups of context values;
+    empty for the operation of the plan."""
+    var group_counts: List[List[Int]]
+    """For such a request, the number of representations of each group, for
+    each field of the operation."""
 
     def __init__(
         out self, kind: JobKind, subgraph: String, plan_node: Int, fetch: Int
@@ -172,6 +196,8 @@ struct Job(Movable):
         self.entities = List[Int]()
         self.targets = List[Int]()
         self.aliases = List[AliasState]()
+        self.operation = String()
+        self.group_counts = List[List[Int]]()
 
 
 struct PlanExecutionOutput(Movable):
@@ -369,31 +395,73 @@ def select_fetch_variables(
     return True
 
 
-def condition_target(
-    plan: QueryPlan, store: Store, node: Int, variables: CoerceVariablesPayload
-) -> Int:
-    """Pick the branch of a condition node, as upstream
-    `condition_node_by_variables`.
+def runs(
+    store: Store,
+    run_if: List[ConditionGroup],
+    variables: CoerceVariablesPayload,
+) -> Bool:
+    """Return True if a fetch or a batch alias runs, as upstream `runs`.
 
     Args:
-        plan: The query plan.
-        store: The store with the variable name.
-        node: The condition node.
-        variables: The coerced variables.
+        store: The store with the variable names.
+        run_if: The groups of the fetch; an empty list always runs.
+        variables: The coerced variables. A variable counts when it is
+            `true`.
 
     Returns:
-        The `if` branch when the variable is `true`, the `else` branch
-        otherwise, and `NONE` when there is no variable map or no value.
+        Whether one of the groups holds.
     """
-    if not variables.is_some:
+    if len(run_if) == 0:
+        return True
+    for group in run_if:
+        var holds = True
+        for name in group.include_if:
+            holds = holds and variables.variable_equals_true(store.name(name))
+        for name in group.skip_if:
+            holds = holds and not variables.variable_equals_true(
+                store.name(name)
+            )
+        if holds:
+            return True
+    return False
+
+
+def _root_response_keys(
+    store: Store, document: FetchDocument, set: Int, mut keys: List[String]
+):
+    """Add the response keys of the root fields that a set selects, through
+    its fragments, as upstream `root_response_keys`."""
+    var item = store.items[set].first
+    while item != NONE:
+        var kind = store.items[item].kind
+        if kind == ItemKind.FIELD:
+            keys.append(String(store.name(store.response_key(item))))
+        elif kind == ItemKind.FRAGMENT:
+            _root_response_keys(store, document, item, keys)
+        else:
+            for fragment in document.fragments:
+                if fragment.name == store.items[item].name:
+                    _root_response_keys(
+                        store, document, fragment.selection_set, keys
+                    )
+        item = store.items[item].next
+
+
+def _mutation_fetch(plan: QueryPlan, node: Int) -> Int:
+    """Return the fetch of a wave that runs mutation fields, or `NONE`."""
+    ref found = plan.nodes[node]
+    if found.kind == PlanNodeKind.PARALLEL:
+        for child in found.nodes:
+            var fetch = _mutation_fetch(plan, child)
+            if fetch != NONE:
+                return fetch
         return NONE
-    ref condition = plan.nodes[node]
-    var name = store.name(condition.condition)
-    if variables.variable(name) == NO_NODE:
-        return NONE
-    if variables.variable_equals_true(name):
-        return condition.if_clause
-    return condition.else_clause
+    if (
+        found.kind == PlanNodeKind.FETCH
+        and plan.fetches[found.fetch].operation_kind == OperationKind.MUTATION
+    ):
+        return found.fetch
+    return NONE
 
 
 def subscription_node(plan: QueryPlan) -> Int:
@@ -468,121 +536,6 @@ def subscription_request_body(
     )
 
 
-comptime _LINEAR = 16
-"""Up to this many representations, a hash is found by a scan; above it,
-by a dictionary."""
-
-
-struct _Representations(Movable):
-    """The representations of one `_entities` list while it is built."""
-
-    var buffer: List[UInt8]
-    """The JSON array."""
-    var hashes: List[UInt64]
-    """The hash of each representation, by its entity index."""
-    var index: Optional[Dict[UInt64, Int]]
-    """The entity index of each hash, once there are more than `_LINEAR`."""
-    var count: Int
-    """How many representations the array has."""
-
-    def __init__(out self):
-        """Start an empty array."""
-        self.buffer = List[UInt8]()
-        self.buffer.append(UInt8(ord("[")))
-        self.hashes = List[UInt64]()
-        self.index = None
-        self.count = 0
-
-    def find(self, hash: UInt64) -> Int:
-        """Return the entity index of a hash, or -1."""
-        if self.index:
-            return self.index.value().get(hash).or_else(-1)
-        var at = 0
-        while at < len(self.hashes):
-            if self.hashes[at] == hash:
-                return at
-            at += 1
-        return -1
-
-    def add(mut self, hash: UInt64):
-        """Give the next entity index to a hash."""
-        self.hashes.append(hash)
-        self.count += 1
-        if self.index:
-            self.index.value()[hash] = self.count - 1
-        elif self.count > _LINEAR:
-            var index = Dict[UInt64, Int]()
-            var at = 0
-            while at < self.count:
-                index[self.hashes[at]] = at
-                at += 1
-            self.index = index^
-
-    def take(deinit self) -> List[UInt8]:
-        """Return the JSON array."""
-        return self.buffer^
-
-
-def _collect_representations(
-    store: Store,
-    metadata: SchemaMetadata,
-    keys: KeysByType,
-    has_keys: Bool,
-    requires: Int,
-    rewrites: List[FetchRewrite],
-    mut arena: JsonDocument,
-    data: Int,
-    path: FlattenNodePath,
-    mut reps: _Representations,
-    mut entities: List[Int],
-) -> List[Int]:
-    """Write the representation of each entity at a path, once per hash,
-    as upstream does in `prepare_job_future`. Returns the values at the
-    path, which the merge uses again."""
-    var targets = TraverseTargets(False)
-    traverse(arena, data, path, store, metadata.possible_types, targets)
-    for node in targets.nodes:
-        if arena.kind(node) == JsonKind.NULL:
-            entities.append(-1)
-            continue
-        var hash = requires_hash(
-            store, metadata.possible_types, requires, arena, node
-        )
-        var found = reps.find(hash)
-        if found >= 0:
-            entities.append(found)
-            continue
-        var entity = node
-        if len(rewrites) > 0:
-            entity = copy_value(arena, node)
-            var at = 0
-            while at < len(rewrites):
-                apply_rewrite(
-                    store, metadata.possible_types, rewrites[at], arena, entity
-                )
-                at += 1
-        var projected = project_requires(
-            store,
-            metadata.possible_types,
-            requires,
-            arena,
-            entity,
-            reps.buffer,
-            reps.count == 0,
-            "",
-            False,
-            False,
-            keys,
-            has_keys,
-        )
-        if not projected:
-            entities.append(-1)
-            continue
-        entities.append(reps.count)
-        reps.add(hash)
-    return targets^.take_nodes()
-
-
 struct Executor[T: SubgraphTransport](Movable):
     """Runs query plans through a transport, as upstream `Executor`.
 
@@ -640,8 +593,39 @@ struct Executor[T: SubgraphTransport](Movable):
         if start == NO_NODE:
             start = arena.add_object()
         var ctx = ExecutionContext(arena^, start, errors^)
+        var waves = List[Int]()
         if plan.node != NONE:
-            self._run(ctx, store, plan, metadata, keys, variables, plan.node)
+            if plan.nodes[plan.node].kind == PlanNodeKind.SEQUENCE:
+                waves = plan.nodes[plan.node].nodes.copy()
+            else:
+                waves.append(plan.node)
+        # The mutation fields that ran.
+        var done = List[String]()
+        for wave in waves:
+            var mutation = _mutation_fetch(plan, wave)
+            if (
+                mutation != NONE
+                and len(ctx.errors) > 0
+                and len(done) > 0
+                and done_root_fields_null_data(
+                    ctx.arena,
+                    ctx.data,
+                    done,
+                    root_type_name,
+                    projection,
+                    variables,
+                    metadata,
+                )
+            ):
+                break
+            self._run(ctx, store, plan, metadata, keys, variables, wave)
+            if mutation != NONE:
+                ref fetch = plan.fetches[mutation]
+                if runs(store, fetch.run_if, variables):
+                    ref document = fetch.operation.document
+                    _root_response_keys(
+                        store, document, document.operation.selection_set, done
+                    )
         var error_count = len(ctx.errors)
         var body = project_by_operation(
             ctx.arena,
@@ -743,41 +727,39 @@ struct Executor[T: SubgraphTransport](Movable):
             var jobs = List[Job]()
             var position = 0
             while position < len(children):
-                jobs.append(
-                    self._prepare(
-                        ctx,
-                        store,
-                        plan,
-                        metadata,
-                        keys,
-                        variables,
-                        children[position],
-                    )
+                self._prepare(
+                    ctx,
+                    store,
+                    plan,
+                    metadata,
+                    keys,
+                    variables,
+                    children[position],
+                    jobs,
                 )
                 position += 1
-            # Send every request first, so they are in flight at once; then
-            # read and merge each response.
-            var index = 0
-            while index < len(jobs):
-                self._start(plan, jobs[index])
-                index += 1
-            index = 0
-            while index < len(jobs):
-                self._finish(ctx, store, plan, metadata, jobs[index])
-                index += 1
-            return
-        if kind == PlanNodeKind.CONDITION:
-            var next = condition_target(plan, store, node, variables)
-            if next != NONE:
-                self._run(ctx, store, plan, metadata, keys, variables, next)
+            self._run_jobs(ctx, store, plan, metadata, jobs)
             return
         if kind == PlanNodeKind.SUBSCRIPTION or kind == PlanNodeKind.DEFER:
             raise Error("Subscriptions and @defer are not supported")
-        var job = self._prepare(
-            ctx, store, plan, metadata, keys, variables, node
-        )
-        self._start(plan, job)
-        self._finish(ctx, store, plan, metadata, job)
+        var jobs = List[Job]()
+        self._prepare(ctx, store, plan, metadata, keys, variables, node, jobs)
+        self._run_jobs(ctx, store, plan, metadata, jobs)
+
+    def _run_jobs(
+        mut self,
+        mut ctx: ExecutionContext,
+        store: Store,
+        plan: QueryPlan,
+        metadata: SchemaMetadata,
+        jobs: List[Job],
+    ):
+        """Send every request first, so they are in flight at once; then read
+        and merge each response."""
+        for index in range(len(jobs)):
+            self._start(plan, jobs[index])
+        for index in range(len(jobs)):
+            self._finish(ctx, store, plan, metadata, jobs[index])
 
     def _prepare(
         mut self,
@@ -788,20 +770,18 @@ struct Executor[T: SubgraphTransport](Movable):
         keys: EntityKeys,
         variables: CoerceVariablesPayload,
         node: Int,
-    ) -> Job:
-        """Prepare the request of a plan node, as upstream
-        `prepare_job_future`; a `NONE` job when there is nothing to send."""
+        mut jobs: List[Job],
+    ):
+        """Prepare the requests of a plan node, as upstream
+        `prepare_job_future`: none when there is nothing to send, and more
+        than one for more groups of context values than one request
+        carries."""
         ref plan_node = plan.nodes[node]
         var kind = plan_node.kind
-        if kind == PlanNodeKind.CONDITION:
-            var next = condition_target(plan, store, node, variables)
-            if next == NONE:
-                return Job(JobKind.NONE, String(), node, NONE)
-            return self._prepare(
-                ctx, store, plan, metadata, keys, variables, next
-            )
         if kind == PlanNodeKind.FETCH:
             ref fetch = plan.fetches[plan_node.fetch]
+            if not runs(store, fetch.run_if, variables):
+                return
             var job = Job(
                 JobKind.FETCH,
                 String(store.name(fetch.service_name)),
@@ -817,18 +797,22 @@ struct Executor[T: SubgraphTransport](Movable):
                 List[String](),
                 List[List[UInt8]](),
             )
-            return job^
+            jobs.append(job^)
+            return
         if kind == PlanNodeKind.BATCH_FETCH:
-            return _prepare_batch(
-                ctx, store, plan, metadata, keys, variables, node
+            _prepare_batch(
+                ctx, store, plan, metadata, keys, variables, node, jobs
             )
+            return
         if (
             kind != PlanNodeKind.FLATTEN
             or plan.nodes[plan_node.node].kind != PlanNodeKind.FETCH
         ):
-            return Job(JobKind.NONE, String(), node, NONE)
+            return
         var fetch_index = plan.nodes[plan_node.node].fetch
         ref fetch = plan.fetches[fetch_index]
+        if not runs(store, fetch.run_if, variables):
+            return
         var subgraph = String(store.name(fetch.service_name))
         if fetch.requires == NONE:
             var job = Job(JobKind.FETCH, subgraph, node, fetch_index)
@@ -842,11 +826,29 @@ struct Executor[T: SubgraphTransport](Movable):
                 List[String](),
                 List[List[UInt8]](),
             )
-            return job^
+            jobs.append(job^)
+            return
         var key_index = keys.index_of(subgraph)
-        var reps = _Representations()
+        if not fetch.context.is_empty():
+            var entities = ContextEntities(fetch.context)
+            entities.collect(
+                store,
+                metadata,
+                keys.subgraphs[key_index],
+                key_index > 0,
+                fetch.requires,
+                fetch.input_rewrites,
+                ctx.arena,
+                ctx.data,
+                plan_node.path,
+            )
+            _prepare_flatten_groups(
+                store, plan, variables, node, fetch_index, entities, jobs
+            )
+            return
+        var reps = Representations()
         var job = Job(JobKind.FLATTEN_FETCH, subgraph, node, fetch_index)
-        job.targets = _collect_representations(
+        job.targets = collect_representations(
             store,
             metadata,
             keys.subgraphs[key_index],
@@ -860,8 +862,7 @@ struct Executor[T: SubgraphTransport](Movable):
             job.entities,
         )
         if reps.count == 0:
-            return Job(JobKind.NONE, subgraph, node, NONE)
-        reps.buffer.append(UInt8(ord("]")))
+            return
         var raw_names: List[String] = ["representations"]
         var raw_values = List[List[UInt8]]()
         raw_values.append(reps^.take())
@@ -874,13 +875,13 @@ struct Executor[T: SubgraphTransport](Movable):
             raw_names,
             raw_values,
         )
-        return job^
+        jobs.append(job^)
 
     def _start(mut self, plan: QueryPlan, job: Job):
         """Send the request of a job, as upstream `prepare_execution_job`."""
-        if job.kind == JobKind.NONE:
-            return
-        if job.kind == JobKind.BATCH_FETCH:
+        if job.operation.byte_length() > 0:
+            self.transport.start(job.subgraph, job.operation, job.body)
+        elif job.kind == JobKind.BATCH_FETCH:
             self.transport.start(
                 job.subgraph,
                 plan.batches[job.fetch].operation.document_str,
@@ -903,8 +904,6 @@ struct Executor[T: SubgraphTransport](Movable):
     ):
         """Read the response of a job that `_start` sent and merge it, as
         upstream `process_job_result`."""
-        if job.kind == JobKind.NONE:
-            return
         var result = self.transport.finish()
         if result.failure != SubgraphFailure.NONE:
             ctx.errors.append(
@@ -956,6 +955,13 @@ struct Executor[T: SubgraphTransport](Movable):
             return
         if status < 200 or status > 299:
             response.append_error(http_status_error(status, job.subgraph))
+        if len(job.group_counts) > 0:
+            unalias_response(
+                ctx.arena,
+                response,
+                _template(plan, job),
+                job.group_counts,
+            )
         if job.kind == JobKind.FETCH:
             _merge_fetch(ctx, store, plan, metadata, job, response^)
         elif job.kind == JobKind.FLATTEN_FETCH:
@@ -1002,6 +1008,228 @@ def _fetch_body(
     )
 
 
+def has_context(batch: BatchFetchNode) -> Bool:
+    """Return True if an alias of a batch has contextual arguments.
+
+    Args:
+        batch: The batch.
+
+    Returns:
+        Whether one alias has a context variable.
+    """
+    var index = 0
+    while index < len(batch.aliases):
+        if not batch.aliases[index].context.is_empty():
+            return True
+        index += 1
+    return False
+
+
+def _template(plan: QueryPlan, job: Job) -> ContextAliasTemplate:
+    """Return a copy of the template of the operation of a job."""
+    if job.kind == JobKind.BATCH_FETCH:
+        return plan.batches[job.fetch].operation.context_template.copy()
+    return plan.fetches[job.fetch].operation.context_template.copy()
+
+
+def _group_body(
+    store: Store,
+    template: ContextAliasTemplate,
+    document: String,
+    usages: List[Int],
+    has_usages: Bool,
+    variables: CoerceVariablesPayload,
+    names: List[List[Int]],
+    values: List[List[List[UInt8]]],
+    mut job: Job,
+):
+    """Write the request of one or more groups of context values. `names`
+    and `values` hold the variables of each group."""
+    var raw_names = List[String]()
+    var raw_values = List[List[UInt8]]()
+    for group in range(len(names)):
+        for index in range(len(names[group])):
+            var name = names[group][index]
+            if len(names) == 1:
+                raw_names.append(store.name(name))
+            else:
+                raw_names.append(template.variable(store, name, group))
+            raw_values.append(values[group][index].copy())
+    if len(names) > 1:
+        job.operation = template.operation(len(names))
+    job.body = _fetch_body(
+        store,
+        job.operation if len(names) > 1 else document,
+        usages,
+        has_usages,
+        variables,
+        raw_names,
+        raw_values,
+    )
+
+
+def _prepare_flatten_groups(
+    store: Store,
+    plan: QueryPlan,
+    variables: CoerceVariablesPayload,
+    node: Int,
+    fetch_index: Int,
+    entities: ContextEntities,
+    mut jobs: List[Job],
+):
+    """Split the context groups of a flatten fetch into requests, as
+    upstream `prepare_flatten_requests`."""
+    ref fetch = plan.fetches[fetch_index]
+    ref template = fetch.operation.context_template
+    var waves = List[Int]()
+    for group in range(len(entities.groups.values)):
+        if entities.count(group) > 0:
+            waves.append(group)
+    var start = 0
+    while start < len(waves):
+        var end = min(start + min(template.max_groups, len(waves)), len(waves))
+        var chunk = List(waves[start:end])
+        start = end
+        var job = Job(
+            JobKind.FLATTEN_FETCH,
+            store.name(fetch.service_name),
+            node,
+            fetch_index,
+        )
+        var names = List[List[Int]]()
+        var values = List[List[List[UInt8]]]()
+        var counts = List[Int]()
+        for group in chunk:
+            var own = fetch.context.variables.copy()
+            var own_values = entities.groups.values[group].copy()
+            own.append(store.find_sym("representations"))
+            own_values.append(entities.groups.representations[group].array())
+            names.append(own^)
+            values.append(own_values^)
+            counts.append(entities.count(group))
+        _group_body(
+            store,
+            template,
+            fetch.operation.document_str,
+            fetch.variable_usages,
+            fetch.has_variable_usages,
+            variables,
+            names,
+            values,
+            job,
+        )
+        if len(chunk) > 1:
+            job.group_counts.append(counts^)
+        job.entities = entities.chunk_entities(0, chunk)
+        job.targets = entities.path_targets[0].copy()
+        jobs.append(job^)
+
+
+def _prepare_batch_groups(
+    store: Store,
+    plan: QueryPlan,
+    variables: CoerceVariablesPayload,
+    node: Int,
+    prepared: List[ContextEntities],
+    mut jobs: List[Job],
+):
+    """Split the context groups of a batch into requests, as upstream
+    `prepare_batch_fetch_job_state` and `prepare_batch_requests`. The first
+    wave has the first group of each alias, and so on."""
+    var batch_index = plan.nodes[node].fetch
+    ref batch = plan.batches[batch_index]
+    ref template = batch.operation.context_template
+    var waves = List[Int]()
+    var last = 0
+    for entities in prepared:
+        last = max(last, len(entities.groups.values))
+    for wave in range(last):
+        for entities in prepared:
+            if entities.count(wave) > 0:
+                waves.append(wave)
+                break
+    var start = 0
+    while start < len(waves):
+        var end = min(start + min(template.max_groups, len(waves)), len(waves))
+        var chunk = List(waves[start:end])
+        start = end
+        var job = Job(
+            JobKind.BATCH_FETCH,
+            store.name(batch.service_name),
+            node,
+            batch_index,
+        )
+        var names = List[List[Int]]()
+        var values = List[List[List[UInt8]]]()
+        for wave in chunk:
+            var own = List[Int]()
+            var own_values = List[List[UInt8]]()
+            _batch_wave_variables(store, batch, prepared, wave, own, own_values)
+            names.append(own^)
+            values.append(own_values^)
+        _group_body(
+            store,
+            template,
+            batch.operation.document_str,
+            batch.variable_usages,
+            batch.has_variable_usages,
+            variables,
+            names,
+            values,
+            job,
+        )
+        for at in range(len(prepared)):
+            var state = AliasState(at)
+            var counts = List[Int]()
+            for wave in chunk:
+                counts.append(prepared[at].count(wave))
+                state.count += prepared[at].count(wave)
+            for path in range(len(prepared[at].path_groups)):
+                state.path_entities.append(
+                    prepared[at].chunk_entities(path, chunk)
+                )
+                state.path_targets.append(
+                    prepared[at].path_targets[path].copy()
+                )
+            job.aliases.append(state^)
+            if len(chunk) > 1:
+                job.group_counts.append(counts^)
+        jobs.append(job^)
+
+
+def _batch_wave_variables(
+    store: Store,
+    batch: BatchFetchNode,
+    prepared: List[ContextEntities],
+    wave: Int,
+    mut names: List[Int],
+    mut values: List[List[UInt8]],
+):
+    """Collect the variables of one wave of a batch. An alias with fewer
+    groups sends no representations, but the operation still declares its
+    context variables: they get the values of its first group, or null."""
+    for at in range(len(prepared)):
+        ref alias = batch.aliases[at]
+        ref groups = prepared[at].groups
+        for index in range(len(alias.context.variables)):
+            var name = alias.context.variables[index]
+            if name in names:
+                continue
+            names.append(name)
+            if len(groups.values) == 0:
+                values.append(List("null".as_bytes()))
+            else:
+                var group = wave if wave < len(groups.values) else 0
+                values.append(groups.values[group][index].copy())
+        if alias.representations_variable_name in names:
+            continue
+        names.append(alias.representations_variable_name)
+        if wave < len(groups.values):
+            values.append(groups.representations[wave].array())
+        else:
+            values.append(List("[]".as_bytes()))
+
+
 def _prepare_batch(
     mut ctx: ExecutionContext,
     store: Store,
@@ -1010,12 +1238,36 @@ def _prepare_batch(
     keys: EntityKeys,
     variables: CoerceVariablesPayload,
     node: Int,
-) -> Job:
+    mut jobs: List[Job],
+):
     """Prepare a batch fetch, as upstream `prepare_batch_fetch_job_state`."""
     var batch_index = plan.nodes[node].fetch
     ref batch = plan.batches[batch_index]
     var subgraph = String(store.name(batch.service_name))
     var key_index = keys.index_of(subgraph)
+    if has_context(batch):
+        var prepared = List[ContextEntities]()
+        for alias in batch.aliases:
+            var entities = ContextEntities(alias.context)
+            # An alias that is off has no entity.
+            var paths = alias.merge_paths.copy()
+            if not runs(store, alias.run_if, variables):
+                paths.clear()
+            for path in paths:
+                entities.collect(
+                    store,
+                    metadata,
+                    keys.subgraphs[key_index],
+                    key_index > 0,
+                    alias.requires,
+                    alias.input_rewrites,
+                    ctx.arena,
+                    ctx.data,
+                    path,
+                )
+            prepared.append(entities^)
+        _prepare_batch_groups(store, plan, variables, node, prepared, jobs)
+        return
     var job = Job(JobKind.BATCH_FETCH, subgraph, node, batch_index)
     var raw_names = List[String]()
     var raw_values = List[List[UInt8]]()
@@ -1024,8 +1276,11 @@ def _prepare_batch(
     while alias_index < len(batch.aliases):
         ref alias = batch.aliases[alias_index]
         var state = AliasState(alias_index)
-        var reps = _Representations()
+        var reps = Representations()
         var path_index = 0
+        # An alias that is off sends an empty list.
+        if not runs(store, alias.run_if, variables):
+            path_index = len(alias.merge_paths)
         while path_index < len(alias.merge_paths):
             var leader = 0
             while alias.merge_paths[leader] != alias.merge_paths[path_index]:
@@ -1035,7 +1290,7 @@ def _prepare_batch(
                 state.path_targets.append(state.path_targets[leader].copy())
             else:
                 var entities = List[Int]()
-                var targets = _collect_representations(
+                var targets = collect_representations(
                     store,
                     metadata,
                     keys.subgraphs[key_index],
@@ -1051,7 +1306,6 @@ def _prepare_batch(
                 state.path_entities.append(entities^)
                 state.path_targets.append(targets^)
             path_index += 1
-        reps.buffer.append(UInt8(ord("]")))
         state.count = reps.count
         any = any or reps.count > 0
         var name = String(store.name(alias.representations_variable_name))
@@ -1061,7 +1315,7 @@ def _prepare_batch(
         job.aliases.append(state^)
         alias_index += 1
     if not any:
-        return Job(JobKind.NONE, subgraph, node, NONE)
+        return
     job.body = _fetch_body(
         store,
         batch.operation.document_str,
@@ -1071,7 +1325,7 @@ def _prepare_batch(
         raw_names,
         raw_values,
     )
-    return job^
+    jobs.append(job^)
 
 
 def _merge_fetch(

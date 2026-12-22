@@ -6,7 +6,7 @@
 """The resolvable `@key`s of each subgraph, by entity type.
 
 Port of `EntityKeys`, `KeysByType`, `TypeKeys` and `KeyFields` of Hive
-Router `1a29df9` `bin/router/src/query_planner/state/entity_keys.rs`.
+Router `0.6.2` `query_planner/state/entity_keys.rs`.
 
 A key is the list of its top-level fields, without `__typename`: `id` and
 `org` for `@key(fields: "id org { id }")`. A key of `__typename` alone has

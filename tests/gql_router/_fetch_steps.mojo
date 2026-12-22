@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """Builders for fetch steps and fetch graphs made by hand, as the helpers
-of the Hive Router `1a29df9` optimizer tests (`entity_step`, `selections`).
+of the Hive Router `0.6.2` optimizer tests (`entity_step`, `selections`).
 
 A path is a list of names: `@` is a list step, `|A|B` a type condition on
 `A` and `B`, and any other name a field.
@@ -45,7 +45,7 @@ def selections(
         var type_name = store.sym(types[index])
         out.declare_known_type(store, type_name)
         var parsed = selection_set_from_text(store, queries[index])
-        out.add_at_path_inner(store, type_name, MergePath(), parsed, False)
+        out.add_to(store, type_name, parsed)
     return out^
 
 

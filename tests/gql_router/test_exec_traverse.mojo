@@ -5,8 +5,8 @@
 
 """Tests of the walk of a flatten path through the response data.
 
-Port of the tests of Hive Router `1a29df9`
-`bin/router/src/executor/utils/traverse.rs`. The tests after the ported
+Port of the tests of Hive Router `0.6.2`
+`executor/utils/traverse.rs`. The tests after the ported
 ones cover the other branches of `traverse`.
 
 **Differences from upstream.** Upstream calls a closure for each value.

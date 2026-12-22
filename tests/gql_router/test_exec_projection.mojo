@@ -5,9 +5,9 @@
 
 """Response projection tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/executor/projection/response.rs` and
-`bin/router/src/executor/projection/plan/collect.rs`.
+Ports the tests of Hive Router `0.6.2`
+`executor/projection/response.rs` and
+`executor/projection/plan/collect.rs`.
 
 `authorization_rewrite_nulls_single_abstract_variant` is not ported: it
 tests `ProjectionPlan::rewrite`, which this port does not have.

@@ -5,8 +5,8 @@
 
 """One subgraph, cut out of the supergraph.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/state/subgraph_state.rs`.
+Port of Hive Router `0.6.2`
+`query_planner/state/subgraph_state.rs`.
 
 `decompose_from_supergraph` keeps the types that a `@join__type` puts in
 the subgraph, and the fields that have no `@join__field` or one for the

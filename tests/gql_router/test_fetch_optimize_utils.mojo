@@ -5,8 +5,8 @@
 
 """Tests for the merge checks of the fetch graph optimizer.
 
-Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/fetch/optimize/utils.rs` has no
+Hive Router `0.6.2`
+`query_planner/planner/fetch/optimize/utils.rs` has no
 tests for these functions; its query plan tests cover them. Each test here
 checks one rule on a fetch graph built by hand.
 """

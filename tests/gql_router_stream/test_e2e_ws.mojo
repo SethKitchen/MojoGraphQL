@@ -6,7 +6,7 @@
 """End-to-end subscriptions over WebSocket: a `graphql-transport-ws`
 client, the router and the Mojo subgraphs, each in its own process.
 
-Ports the cases of Hive Router `1a29df9` `e2e/src/websocket.rs`
+Ports the cases of Hive Router `0.6.2` `e2e/src/websocket.rs`
 (`query_over_websocket`, `subscription_over_websocket`,
 `multiple_subscriptions_in_parallel`,
 `should_not_steal_non_upgrade_get_requests_on_same_graphql_path`) and
