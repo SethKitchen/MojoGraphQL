@@ -7,6 +7,7 @@
 
 from _fixtures import PRODUCTS_SDL, STAGING_SDL, fresh_directory, seeded_catalog
 from gql_forge.analyze import (
+    Analysis,
     AnalyzeIntent,
     analysis_json,
     analyze,
@@ -216,6 +217,92 @@ def test_analyze_type_edges() raises:
     )
     assert_true("not in" in missing.summary)
     assert_equal(matched_type_name("zzz", List[String]()), "")
+
+
+def test_each_keyword_alone() raises:
+    var types = List[String]()
+    for word in ["allowlist", "register", "connect", "endpoint", "ingest"]:
+        assert_equal(classify_question(word, types), AnalyzeIntent.CONNECT)
+    for word in ["compare", "breaking", "diff", "between", "environment"]:
+        assert_equal(classify_question(word, types), AnalyzeIntent.COMPARE)
+    for word in ["error", "fail", "exception"]:
+        assert_equal(classify_question(word, types), AnalyzeIntent.ERRORS)
+    for word in ["slow", "latency", "p50", "p95", "p99", "duration"]:
+        assert_equal(classify_question(word, types), AnalyzeIntent.LATENCY)
+    for word in ["operation", "query", "mutation"]:
+        assert_equal(classify_question(word, types), AnalyzeIntent.OPERATIONS)
+    # The longest name wins, in each order.
+    types.append("Product")
+    types.append("Pro")
+    assert_equal(matched_type_name("Product please", types), "Product")
+
+
+def test_a_graph_without_variants() raises:
+    var catalog = Catalog(fresh_directory("bare"))
+    catalog.open()
+    _ = catalog.create_organization("acme", "Acme")
+    _ = catalog.create_graph("acme", "shop", "Shop", "")
+    var health = analyze(catalog, "acme", "shop", "", "", "")
+    assert_equal(len(health.findings), 1)
+    assert_equal(health.findings[0], "This graph has 0 environment(s).")
+    # A source that the caller names has no target.
+    var alone = analyze(catalog, "acme", "shop", "compare", "prod", "")
+    assert_equal(alone.title, "No environments to compare")
+
+
+def test_compare_counts_each_severity() raises:
+    var catalog = seeded_catalog("severity")
+    var prod = catalog.get_variant("acme", "shop", "prod")
+    _ = store_schema_sdl(
+        catalog,
+        prod,
+        "type Query { a: Color gone: String }\nenum Color { RED }\n",
+    )
+    var staging = catalog.get_variant("acme", "shop", "staging")
+    var sdl = String("type Query { a: Color }\nenum Color { RED BLUE }\n")
+    for index in range(9):
+        sdl += "type New" + String(index) + " { id: ID }\n"
+    _ = store_schema_sdl(catalog, staging, sdl)
+    var diff = analyze(catalog, "acme", "shop", "compare", "prod", "staging")
+    assert_true(
+        diff.summary.startswith("1 breaking, 1 dangerous, 9 "), diff.summary
+    )
+    # The answer lists the first eight changes only.
+    assert_equal(len(diff.findings), 8)
+    _ = store_schema_sdl(catalog, prod, sdl)
+    var equal = analyze(catalog, "acme", "shop", "compare", "prod", "staging")
+    assert_true(
+        equal.summary.startswith("0 breaking, 0 dangerous, 0 "), equal.summary
+    )
+    assert_equal(len(equal.findings), 0)
+
+
+def test_analyze_type_without_a_schema() raises:
+    var catalog = seeded_catalog("noschema")
+    var missing = analyze_type(
+        catalog, "acme", "shop", "prod", String("Product")
+    )
+    assert_true("is not in the prod schema" in missing.summary)
+
+
+def test_analysis_json_with_empty_lists() raises:
+    var json = analysis_json(
+        Analysis(
+            AnalyzeIntent.TYPE,
+            String("t"),
+            String("s"),
+            String("n"),
+            List[String](),
+            List[String](),
+        )
+    )
+    assert_equal(
+        json,
+        (
+            '{"intent":"TYPE","title":"t","summary":"s","typeName":"n",'
+            '"findings":[],"nextSteps":[]}'
+        ),
+    )
 
 
 def main() raises:

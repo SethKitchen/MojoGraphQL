@@ -169,6 +169,8 @@ def test_an_empty_gateway() raises:
     assert_equal(_call(gateway, Method.POST, "/nothing").status, 404)
     var plan = _call(gateway, Method.POST, "/scorchql/plan", '{"query":"{a}"}')
     assert_equal(plan.status, 503)
+    var refreshed = _call(gateway, Method.POST, "/scorchql/refresh", "{}")
+    assert_true('"subgraphs":[]' in _text(refreshed))
 
 
 def test_publish_plan_and_query() raises:
@@ -338,6 +340,10 @@ def test_bad_requests() raises:
         gateway, Method.POST, "/scorchql/publish", '{"name":"a"}'
     )
     assert_true("'name' and 'url' are required." in _text(missing))
+    var nameless = _call(
+        gateway, Method.POST, "/scorchql/publish", '{"url":"http://x/"}'
+    )
+    assert_true("'name' and 'url' are required." in _text(nameless))
     var null_url = _call(
         gateway, Method.POST, "/scorchql/publish", '{"name":"a","url":null}'
     )

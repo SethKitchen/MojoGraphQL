@@ -156,5 +156,20 @@ def test_paths_refuse_names_that_are_not_slugs() raises:
         _ = store.telemetry_path("acme", "s/..", "prod")
 
 
+def test_members_of_another_kind() raises:
+    var document = parse_object('{"n":12}')
+    var root = document.root
+    with assert_raises(contains="no string n"):
+        _ = read_object_string(document, root, "n")
+    assert_equal(read_object_string_or(document, root, "n", "z"), "z")
+    assert_true(read_object_bool(document, root, "n", True))
+
+
+def test_write_json_without_a_directory() raises:
+    var store = Store(fresh_directory("nodir"))
+    with assert_raises(contains="cannot rename"):
+        store.write_json("", "{}")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

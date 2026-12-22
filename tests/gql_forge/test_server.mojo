@@ -27,11 +27,13 @@ from gql_forge.server import (
 )
 from gql_forge.store import write_file_atomic
 from gql_http.body import BodyPoll
-from gql_http.parser import Limits, ParseState, RequestReader
-from gql_http.server import ResponseWriter, ServerConfig
-from gql_http.socket import Faults, Sys, SysCall
+from gql_http.parser import Limits, ParseState, Request, RequestReader
+from gql_http.server import Handler, ResponseWriter, ServerConfig, start_workers
+from gql_http.socket import Faults, IPv4Address, Sys, SysCall
 from gql_http.status import Method
-from gql_json.writer import JsonWriter
+from gql_json.writer import JsonWriter, stringify
+from gql_schema.build import build_schema
+from gql_schema.introspection import introspection_from_schema
 
 
 def _forge(name: String, token: String = "") raises -> Forge:
@@ -401,6 +403,123 @@ def test_handle_and_serve() raises:
     var http = ServerConfig()
     with assert_raises():
         serve_forge(boom^, http, sys^)
+
+
+def test_a_method_that_a_route_does_not_have() raises:
+    var forge = _forge("methods")
+    for path in ["/", "/favicon.svg", "/health"]:
+        assert_equal(_post(forge, String(path), "").status, 404)
+    for path in ["/forge/telemetry", "/forge/pull", "/forge/analyze"]:
+        var read = forge.answer(Method.GET, path, "", None, "")
+        assert_equal(read.status, 405)
+    for path in [
+        "/forge/orgs",
+        "/forge/graphs",
+        "/forge/variants",
+        "/forge/schema",
+    ]:
+        var put = forge.answer(Method.PUT, path, "", None, "")
+        assert_equal(put.status, 405)
+
+
+def test_state_lists_the_catalog() raises:
+    var forge = _forge("tree")
+    var refused = _post(forge, "/forge/orgs", '{"slug":"9","name":"Nine"}')
+    assert_equal(refused.status, 400)
+    assert_true("Invalid organization name" in refused.body)
+    _ = _post(forge, "/forge/orgs", '{"slug":"acme","name":"Acme"}')
+    var state = forge.answer(Method.GET, "/forge/state", "", None, "")
+    assert_true(
+        '{"slug":"acme","name":"Acme","graphs":[]}' in state.body, state.body
+    )
+    _ = _post(
+        forge, "/forge/graphs", '{"org":"acme","ref":"shop","name":"Shop"}'
+    )
+    state = forge.answer(Method.GET, "/forge/state", "", None, "")
+    assert_true('"ref":"shop"' in state.body)
+    assert_true('"variants":[]' in state.body)
+    _ = _post(
+        forge,
+        "/forge/variants",
+        '{"org":"acme","graph":"shop","name":"prod","endpointUrl":"http://a/g"}',
+    )
+    state = forge.answer(Method.GET, "/forge/state", "", None, "")
+    assert_true(
+        '"name":"prod","endpointUrl":"http://a/g","ingestToken":"frg_'
+        in state.body
+    )
+    # An update can change the URL alone, or the token alone.
+    for change in ['"endpointUrl":"http://b/g"', '"pullToken":"p"']:
+        var patch = forge.answer(
+            Method.PATCH,
+            "/forge/variants",
+            "",
+            None,
+            '{"org":"acme","graph":"shop","name":"prod",' + change + "}",
+        )
+        assert_equal(patch.status, 200)
+    var prod = forge.catalog.get_variant("acme", "shop", "prod")
+    assert_equal(prod.endpoint_url, "http://b/g")
+    assert_equal(prod.pull_token, "p")
+
+
+struct _Graph(Handler):
+    """A customer graph that answers introspection."""
+
+    def __init__(out self):
+        pass
+
+    def handle(mut self, request: Request, mut response: ResponseWriter) raises:
+        var data = introspection_from_schema(build_schema(PRODUCTS_SDL))
+        response.write_text('{"data":' + stringify(data, data.root) + "}")
+
+    def poll_body(mut self, id: Int, mut out: List[UInt8]) raises -> BodyPoll:
+        return BodyPoll.DONE
+
+    def body_closed(mut self, id: Int):
+        pass
+
+
+def test_a_pull_through_the_server() raises:
+    var config = ServerConfig()
+    config.host = IPv4Address.LOOPBACK
+    config.port = 0
+    var pool = start_workers(_Graph(), config)
+    var forge = _forge("pullok")
+    _ = _post(forge, "/forge/orgs", '{"slug":"acme"}')
+    _ = _post(forge, "/forge/graphs", '{"org":"acme","ref":"shop"}')
+    _ = _post(
+        forge,
+        "/forge/variants",
+        '{"org":"acme","graph":"shop","name":"prod","endpointUrl":'
+        '"http://127.0.0.1:'
+        + String(pool.port)
+        + '/graphql"}',
+    )
+    var pull = _post(
+        forge, "/forge/pull", '{"org":"acme","graph":"shop","name":"prod"}'
+    )
+    assert_equal(pull.status, 200)
+    assert_true('"revision":1' in pull.body, pull.body)
+    assert_equal(pool.stop(), 0)
+
+
+def test_the_ingest_token_without_an_admin_token() raises:
+    var forge = _forge("ingest")
+    _ = _post(forge, "/forge/orgs", '{"slug":"acme"}')
+    _ = _post(forge, "/forge/graphs", '{"org":"acme","ref":"shop"}')
+    _ = _post(
+        forge,
+        "/forge/variants",
+        '{"org":"acme","graph":"shop","name":"prod","endpointUrl":"http://a/g"}',
+    )
+    var event = '{"org":"acme","graph":"shop","variant":"prod","name":"Q"}'
+    assert_equal(_post(forge, "/forge/telemetry", event, "wrong").status, 401)
+    # A variant with no ingest token takes every event.
+    var variant = forge.catalog.get_variant("acme", "shop", "prod")
+    variant.ingest_token = String("")
+    forge.catalog.save_variant(variant)
+    assert_equal(_post(forge, "/forge/telemetry", event, "wrong").status, 200)
 
 
 def main() raises:

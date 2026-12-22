@@ -230,7 +230,8 @@ def _error_answer(status: Int, errors: List[String]) -> HttpAnswer:
     writer.bool(False)
     writer.key("errors")
     writer.begin_array()
-    for ref error in errors:
+    # Each caller has one error or more.
+    for ref error in errors:  # pragma: no branch
         writer.string(error)
     writer.end_array()
     writer.end_object()
@@ -581,7 +582,8 @@ struct Gateway(Handler):
             subgraphs = self.registry.value().subgraphs()
         elif len(self.streams) > 0:
             ref schema = self.streams[0].hub[].router.schema
-            for index in range(len(schema.subgraph_names)):
+            # A supergraph has one subgraph or more.
+            for index in range(len(schema.subgraph_names)):  # pragma: no branch
                 subgraphs.append(
                     PublishedSubgraph(
                         schema.subgraph_names[index],

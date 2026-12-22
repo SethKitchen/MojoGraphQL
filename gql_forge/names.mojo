@@ -30,7 +30,8 @@ def is_valid_slug(name: StringSpan) -> Bool:
     var bytes = name.as_bytes()
     if len(bytes) == 0 or len(bytes) > 64:
         return False
-    for index in range(len(bytes)):
+    # An empty name returns above.
+    for index in range(len(bytes)):  # pragma: no branch
         var byte = bytes[index]
         var letter = (byte >= 65 and byte <= 90) or (byte >= 97 and byte <= 122)
         if index == 0 and not letter:

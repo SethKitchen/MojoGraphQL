@@ -83,7 +83,8 @@ def registry_token() -> Optional[String]:
     Returns:
         `APOLLO_KEY`, else `SCORCHQL_TOKEN`; None when neither is set.
     """
-    for name in ["APOLLO_KEY", "SCORCHQL_TOKEN"]:
+    # The list of names is a constant.
+    for name in ["APOLLO_KEY", "SCORCHQL_TOKEN"]:  # pragma: no branch
         var value = getenv(name)
         if value != "":
             return value^
@@ -535,7 +536,8 @@ def _rule(
 ) -> String:
     """Return one horizontal line of a table."""
     var out = String(left)
-    for index in range(len(widths)):
+    # The table has three columns.
+    for index in range(len(widths)):  # pragma: no branch
         if index > 0:
             out += cross
         out += line * (widths[index] + 2)
@@ -561,13 +563,15 @@ def subgraph_table(entries: List[PublishedEntry]) -> String:
         ] if entry.published_at > 0 else String("N/A")
         rows.append([entry.name.copy(), url^, updated^])
     var widths = List[Int]()
-    for column in range(3):
+    # The table has three columns.
+    for column in range(3):  # pragma: no branch
         var width = header[column].byte_length()
         for ref row in rows:
             width = max(width, row[column].byte_length())
         widths.append(width)
     var out = _rule(widths, "┌", "─", "┬", "┐") + "\n│"
-    for column in range(3):
+    # The table has three columns.
+    for column in range(3):  # pragma: no branch
         if column > 0:
             out += "┆"
         out += " " + _pad_center(header[column], widths[column]) + " "
@@ -576,7 +580,8 @@ def subgraph_table(entries: List[PublishedEntry]) -> String:
         if index > 0:
             out += "\n" + _rule(widths, "├", "╌", "┼", "┤")
         out += "\n│"
-        for column in range(3):
+        # The table has three columns.
+        for column in range(3):  # pragma: no branch
             if column > 0:
                 out += "┆"
             ref cell = rows[index][column]

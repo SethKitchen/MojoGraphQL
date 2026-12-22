@@ -12,7 +12,9 @@ It keeps a registry in memory, and answers as `gql_scorchql` does:
 - `POST /scorchql/publish`: `422` for the name `clash` and for an empty
   URL, else `{ok, changed, revision}`;
 - `POST /scorchql/remove`: `{ok, changed, revision}`;
-- the publish and remove of the name `locked` need `Bearer s3cret`.
+- the publish and remove of the name `locked` need `Bearer s3cret`;
+- the publish of the name `odd` answers `200` with text that is not JSON;
+- the publish of the name `hangup` closes the connection with no answer.
 
 `/broken/scorchql/state` answers `500`, and `/other/scorchql/state`
 answers a JSON object that is not a gateway state.
@@ -21,7 +23,7 @@ answers a JSON object that is not a gateway state.
 from gql_http.parser import Request
 from gql_http.server import Handler, ResponseWriter, ServerConfig, WorkerPool
 from gql_http.server import start_workers
-from gql_http.socket import IPv4Address
+from gql_http.socket import IPv4Address, Sys
 from gql_http.status import Status
 from gql_json.parser import parse_bytes
 from gql_json.value import JsonKind, NO_NODE
@@ -98,6 +100,12 @@ struct Gateway(Handler):
         var node = document.find(document.root, "name")
         if node != NO_NODE and document.kind(node) == JsonKind.STRING:
             name = document.string_value(node)
+        if name == "odd":
+            response.send(Status.OK, "text/plain", "not JSON")
+            return
+        if name == "hangup":
+            var sys = Sys()
+            sys.exit_now(0)
         var authorization = request.header("Authorization")
         if name == "locked" and (
             not authorization

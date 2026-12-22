@@ -53,7 +53,8 @@ def read_service_sdl(status: Int, var body: List[UInt8]) raises -> String:
                     "the subgraph answered: " + document.string_value(message)
                 )
     var node = document.find(root, "data")
-    for key in ["_service", "sdl"]:
+    # The list of keys is a constant.
+    for key in ["_service", "sdl"]:  # pragma: no branch
         if node < 0 or document.kind(node) != JsonKind.OBJECT:
             node = -1
             break

@@ -574,7 +574,8 @@ def _analyze_latency(
     var findings = List[String]()
     var slowest = String("")
     var slow_p95 = -1
-    for ref op in log.operations:
+    # An empty log returns above.
+    for ref op in log.operations:  # pragma: no branch
         var p95 = percentile(op.samples, 95)
         findings.append(op.name + " p95 " + String(p95) + " ms.")
         if p95 > slow_p95:

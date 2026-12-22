@@ -219,5 +219,31 @@ def test_operation_names_are_capped() raises:
     assert_equal(log.recent[len(log.recent) - 1].name, "New2")
 
 
+def test_a_later_event_adds_what_is_missing() raises:
+    var log = empty_log()
+    var event = TelemetryEvent("a", "b", "c", "Q", "", 10, True, 0, "", 0)
+    apply_event(log, event, 60)
+    assert_equal(log.operations[0].signature, "")
+    event.duration_ms = 4
+    event.signature = "sig"
+    apply_event(log, event, 60)
+    assert_equal(log.operations[0].min_ms, 4)
+    assert_equal(log.operations[0].signature, "sig")
+
+
+def test_logs_with_members_of_another_kind() raises:
+    var none = parse_telemetry_log('{"operations":{},"recent":{},"windows":{}}')
+    assert_equal(len(none.operations), 0)
+    assert_equal(len(none.recent), 0)
+    assert_equal(len(none.windows), 0)
+    var log = parse_telemetry_log(
+        '{"operations":[{"name":"A"},{"name":"B","samples":{}}]}'
+    )
+    assert_equal(len(log.operations), 2)
+    assert_equal(len(log.operations[1].samples), 0)
+    assert_true('"samples":[]' in telemetry_json(log))
+    assert_true('"p50":0' in insights_json(log))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

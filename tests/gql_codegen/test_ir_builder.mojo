@@ -21,13 +21,14 @@ from gql_codegen.compiler import CodegenDocument, build_codegen_schema, compile
 from gql_codegen.ir import IrOperations
 from gql_codegen.ir_builder import build_ir, const_json
 from gql_codegen.issues import serialize
-from gql_codegen.options import AddTypename, CodegenOptions
+from gql_codegen.options import AddTypename, CodegenModels, CodegenOptions
 
 comptime SDL = """
 directive @defer(label: String, if: Boolean! = true) on INLINE_FRAGMENT | FRAGMENT_SPREAD
 interface Character { name: String }
 interface Unimplemented { name: String }
-type Droid implements Character { name: String id: ID }
+interface Machine { id: ID }
+type Droid implements Character & Machine { name: String id: ID friend: Character }
 input Filter { first: Int tags: [String] nested: Filter }
 type Query { hero: Character droid(filter: Filter, n: Float, s: String, e: Kind, b: Boolean): Droid ghost: Unimplemented }
 enum Kind { A B }
@@ -162,6 +163,42 @@ def test_variables() raises:
     assert_equal(plain.operations[0].variables[0].type.text(), "Int")
     var document = parse("query A { droid(n: 2) { id } }")
     assert_true(const_json(document, 0) != "")
+
+
+def test_response_based_models() raises:
+    var options = CodegenOptions()
+    options.codegen_models = CodegenModels.RESPONSE_BASED
+    # Two fragments on one type make one model, and a fragment on the
+    # field type, or on an interface of it, adds its fields to the model.
+    var ir = ir_of(
+        """
+        query A($a: Boolean!) {
+          hero {
+            ... on Droid { id @include(if: $a) friend { name } }
+            ... on Droid { name }
+            ...Extra
+            ...Extra
+          }
+          droid { ...Base }
+          other: hero @skip(if: $a) { name @include(if: $a) }
+        }
+        fragment Extra on Droid { name }
+        fragment Base on Character { name }
+        """,
+        options,
+    )
+    var droids = 0
+    for ref model in ir.models:
+        if model.model_name == "DroidHero":
+            droids += 1
+    assert_equal(droids, 1)
+    # The interface `Machine` has no field of its own here.
+    var nested = ir_of(
+        "query A { hero { ... on Machine { ... on Droid { id } } } }", options
+    )
+    assert_equal(len(nested.operations), 1)
+    with assert_raises(contains="cannot find fragment Lost"):
+        _ = ir_of("query A { hero { ...Lost } }", options)
 
 
 def main() raises:

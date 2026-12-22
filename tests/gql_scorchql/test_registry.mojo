@@ -157,6 +157,21 @@ def test_compose_published_reports_a_raised_error() raises:
     var composed = compose_published(subgraphs)
     assert_equal(composed[0], "")
     assert_equal(len(composed[1]), 1)
+    # Two subgraphs with one name make the composition raise.
+    var twins = List[PublishedSubgraph]()
+    for _ in range(2):
+        twins.append(
+            PublishedSubgraph("products", PRODUCTS_URL, PRODUCTS_SDL, 0)
+        )
+    var doubled = compose_published(twins)
+    assert_equal(doubled[0], "")
+    assert_equal(doubled[1][0], "A subgraph named products already exists")
+
+
+def test_compose_published_without_subgraphs() raises:
+    var composed = compose_published(List[PublishedSubgraph]())
+    assert_equal(composed[0], "")
+    assert_true(len(composed[1]) > 0)
 
 
 def test_an_empty_registry() raises:
@@ -166,6 +181,9 @@ def test_an_empty_registry() raises:
     assert_equal(len(registry.subgraphs()), 0)
     registry.open()
     assert_true(exists(registry.directory + "/subgraphs"))
+    assert_equal(len(registry.subgraphs()), 0)
+    # A file that is not a registry file is not a subgraph.
+    write_file_atomic(registry.directory + "/subgraphs/notes.txt", "x")
     assert_equal(len(registry.subgraphs()), 0)
     assert_equal(
         registry.subgraph_path("a"), registry.directory + "/subgraphs/a.json"

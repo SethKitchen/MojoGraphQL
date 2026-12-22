@@ -132,5 +132,30 @@ def test_a_pull_stores_the_schema() raises:
     assert_equal(pool.stop(), 0)
 
 
+def test_other_introspection_answers() raises:
+    with assert_raises(contains="HTTP 100"):
+        _ = read_introspection_sdl(100, List[UInt8]("x".as_bytes()))
+    for text in [
+        '{"errors":[]}',
+        '{"errors":[{"code":1}]}',
+        '{"errors":[{"message":2}]}',
+    ]:
+        with assert_raises(contains="GraphQL errors"):
+            _ = read_introspection_sdl(200, List[UInt8](text.as_bytes()))
+    for text in ['{"errors":null}', '{"data":[]}']:
+        with assert_raises(contains="no data object"):
+            _ = read_introspection_sdl(200, List[UInt8](text.as_bytes()))
+
+
+def test_a_new_schema_is_a_new_revision() raises:
+    var catalog = seeded_catalog("revisions")
+    var prod = catalog.get_variant("acme", "shop", "prod")
+    assert_equal(store_schema_sdl(catalog, prod, PRODUCTS_SDL), 1)
+    assert_equal(store_schema_sdl(catalog, prod, "type Query { a: Int }\n"), 2)
+    # The snapshot of the last revision is lost.
+    prod.schema_revision = 5
+    assert_equal(store_schema_sdl(catalog, prod, "type Query { a: Int }\n"), 6)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

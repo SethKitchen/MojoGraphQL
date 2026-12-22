@@ -113,5 +113,32 @@ def test_compare_variants() raises:
     assert_false(current_schema_sdl(catalog, "acme", "shop", "prod"))
 
 
+def test_schemas_without_types_or_fields() raises:
+    var schema = build_schema(PRODUCTS_SDL)
+    var bare = build_schema(PRODUCTS_SDL)
+    bare.type_map.clear()
+    # The newer schema has no types, and then the older one has none.
+    assert_equal(len(additive_changes(schema, bare)), 0)
+    assert_equal(len(additive_changes(bare, schema)), 2)
+    # A type without fields adds none.
+    var old = build_schema("type Query { a: Ghost }\ntype Ghost\n")
+    assert_equal(len(additive_changes(old, old)), 0)
+    # The newer type map lists a name that the newer schema cannot find.
+    var lost = build_schema("type Query { a: Int }\n")
+    var ghost = old.types[old.type_named("Ghost")].copy()
+    lost.types.append(ghost^)
+    lost.type_map.append(Int32(len(lost.types) - 1))
+    assert_equal(len(additive_changes(old, lost)), 0)
+
+
+def test_a_dangerous_change() raises:
+    var changes = compare_schemas(
+        "type Query { a: Color }\nenum Color { RED }\n",
+        "type Query { a: Color }\nenum Color { RED BLUE }\n",
+    )
+    assert_equal(len(changes), 1)
+    assert_equal(changes[0].severity, "dangerous")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

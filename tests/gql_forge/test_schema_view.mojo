@@ -91,5 +91,27 @@ def test_schema_index() raises:
     )
 
 
+def test_types_that_are_not_user_types() raises:
+    var schema = build_schema(SDL)
+    assert_equal(
+        type_ref_text(schema, TypeRef.of(len(schema.types))), "Unknown"
+    )
+    var count = len(user_type_names(schema))
+    # An introspection name that is not marked as built in.
+    var hidden = schema.types[schema.type_named("Product")].copy()
+    hidden.name = String("__Directive")
+    schema.types.append(hidden^)
+    schema.type_map.append(Int32(len(schema.types) - 1))
+    assert_equal(len(user_type_names(schema)), count)
+    var writer = JsonWriter()
+    write_user_types(writer, schema)
+    assert_true("__Directive" not in writer^.take_string())
+    schema.type_map.clear()
+    assert_equal(len(user_type_names(schema)), 0)
+    var empty = JsonWriter()
+    write_user_types(empty, schema)
+    assert_equal(empty^.take_string(), "[]")
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
