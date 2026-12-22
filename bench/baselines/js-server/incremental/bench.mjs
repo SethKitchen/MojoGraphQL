@@ -3,11 +3,9 @@
 // Noncommercial use is free; commercial use requires a paid license.
 // See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-// The Apollo Server 5.5.1 baseline of `server/defer-multipart`.
+// The Apollo Server 6.0.1 baseline of `server/defer-multipart`.
 //
-// Apollo Server runs incremental delivery only with graphql-js
-// 17.0.0-alpha.9, so this baseline has its own node_modules. Each
-// operation is one `server.executeHTTPGraphQLRequest` of a POST of
+// It uses the node_modules of ../bench.mjs. Each operation is one `server.executeHTTPGraphQLRequest` of a POST of
 // `{ books { title ... @defer { author } } }` with 10 books and
 // `accept: multipart/mixed; incrementalSpec=v0.2`, then every chunk of the
 // `multipart/mixed` body. The method is that of ../bench.mjs.

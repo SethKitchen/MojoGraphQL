@@ -9,7 +9,7 @@
     "bench": "node bench.mjs"
   },
   "dependencies": {
-    "@apollo/server": "5.5.1",
-    "graphql": "16.14.2"
+    "@apollo/server": "6.0.1",
+    "graphql": "17.1.0"
   }
 }

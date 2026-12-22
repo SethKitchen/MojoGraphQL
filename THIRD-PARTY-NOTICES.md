@@ -23,8 +23,8 @@ the Elastic License 2.0. The exclusions are listed with each project.
 | graphql-subscriptions | [apollographql/graphql-subscriptions](https://github.com/apollographql/graphql-subscriptions) | `v3.0.0` (`d74107c`) | MIT | Copyright (c) 2015 - 2016 Meteor Development Group, Inc. |
 | apollo-rs | [apollographql/apollo-rs](https://github.com/apollographql/apollo-rs) | `b7eee5c` | MIT (dual MIT OR Apache-2.0) | Copyright 2021 Apollo Graph, Inc. |
 | @apollo/subgraph | [apollographql/federation](https://github.com/apollographql/federation), `subgraph-js/` only | `2.14.4` (`b95c124`) | MIT | Copyright (c) 2020- Apollo Graph, Inc.; Copyright (c) 2019-2020 Meteor Development Group, Inc. |
-| Apollo Server | [apollographql/apollo-server](https://github.com/apollographql/apollo-server) | `5.5.1` (`0c22029`) | MIT | Copyright (c) 2016-2020 Apollo Graph, Inc. (Formerly Meteor Development Group, Inc.) |
-| Apollo Client | [apollographql/apollo-client](https://github.com/apollographql/apollo-client) | `4.3.3` (`ae0dfce`) | MIT | Copyright (c) 2022 Apollo Graph, Inc. (Formerly Meteor Development Group, Inc.) |
+| Apollo Server | [apollographql/apollo-server](https://github.com/apollographql/apollo-server) | `6.0.1` (`e0f069f`) | MIT | Copyright (c) 2016-2020 Apollo Graph, Inc. (Formerly Meteor Development Group, Inc.) |
+| Apollo Client | [apollographql/apollo-client](https://github.com/apollographql/apollo-client) | `4.3.12` (`f653ad4`) | MIT | Copyright (c) 2022 Apollo Graph, Inc. (Formerly Meteor Development Group, Inc.) |
 | Apollo Kotlin | [apollographql/apollo-kotlin](https://github.com/apollographql/apollo-kotlin) | `afe947c` | MIT | Copyright (c) 2016-2024 Apollo Graph, Inc. (Formerly Meteor Development Group, Inc.) |
 | Apollo MCP Server | [apollographql/apollo-mcp-server](https://github.com/apollographql/apollo-mcp-server) | `2.0.0` (`04e4e6e`) | MIT | Copyright (c) 2025 Apollo Graph, Inc. |
 | apollo-federation-types | [apollographql/federation-rs](https://github.com/apollographql/federation-rs) | crate `0.18.0-rc.1` | MIT | Copyright (c) 2021 Apollo Graph, Inc. |
@@ -38,8 +38,8 @@ the Elastic License 2.0. The exclusions are listed with each project.
 | quinn | [quinn-rs/quinn](https://github.com/quinn-rs/quinn), `quinn-proto/` (crate `0.11.19`) and the drivers of `quinn/` (crate `0.11.12`) only | `quinn-proto-0.11.19` (`8192ed3`) | MIT (dual MIT OR Apache-2.0) | Copyright (c) 2018 The quinn Developers |
 | quinn-udp | [quinn-rs/quinn](https://github.com/quinn-rs/quinn), `quinn-udp/` (crate `0.5.16`) only | `quinn-proto-0.11.19` (`8192ed3`) | MIT (dual MIT OR Apache-2.0) | Copyright (c) 2018 The quinn Developers |
 | tungstenite | [snapview/tungstenite-rs](https://github.com/snapview/tungstenite-rs), `src/protocol`, `src/handshake`, `src/utf8.rs`, `src/error.rs`, `src/client.rs`, `src/server.rs` and `tests/` | `v0.30.0` (`7f4aeaf`) | MIT (dual MIT OR Apache-2.0) | Copyright (c) 2017 Alexey Galakhov; Copyright (c) 2016 Jason Housley |
-| graphql-ws | [enisdenjo/graphql-ws](https://github.com/enisdenjo/graphql-ws), `src/common.ts`, `src/utils.ts`, `src/server.ts`, `src/use/ws.ts`, `src/client.ts` and `tests/` | `v6.4.1` (`7281f1b`) | MIT | Copyright (c) 2020 Denis Badurina |
-| graphql-sse | [enisdenjo/graphql-sse](https://github.com/enisdenjo/graphql-sse), `src/common.ts`, `src/parser.ts`, `src/handler.ts`, `tests/parser.test.ts` and `tests/handler.test.ts` | `v2.6.3` (`4cced455cb7a23beda9e9bf7a403aab270bd4e66`) | MIT | Copyright (c) 2021 Denis Badurina |
+| graphql-ws | [enisdenjo/graphql-ws](https://github.com/enisdenjo/graphql-ws), `src/common.ts`, `src/utils.ts`, `src/server.ts`, `src/use/ws.ts`, `src/client.ts` and `tests/` | `v6.5.0` (`5b5173b`) | MIT | Copyright (c) 2020 Denis Badurina |
+| graphql-sse | [enisdenjo/graphql-sse](https://github.com/enisdenjo/graphql-sse), `src/common.ts`, `src/parser.ts`, `src/handler.ts`, `tests/parser.test.ts` and `tests/handler.test.ts` | `v2.6.4` (`c798fa5a0f4a1c768ff035de03bf9075d668c361`) | MIT | Copyright (c) 2021 Denis Badurina |
 
 ## Libraries loaded at run time
 
@@ -171,8 +171,8 @@ the values of the public OpenSSL headers. A program that does not import
   is excluded, because it needs the generator of `bin/differential`, and
   `preparing_a_plan_preserves_its_wire_form` of `tests/mod.rs` is excluded,
   because the port has no JSON form of a plan.
-- **Apollo Server.** `gql_server` ports these MIT files of `5.5.1`
-  (`0c22029`) for inline traces: `packages/server/src/plugin/inlineTrace/index.ts`,
+- **Apollo Server.** `gql_server` ports these MIT files of `6.0.1`
+  (`e0f069f`) for inline traces: `packages/server/src/plugin/inlineTrace/index.ts`,
   `plugin/traceTreeBuilder.ts`, `plugin/schemaIsSubgraph.ts`, the inline
   trace part of `plugin/disabled/index.ts`, and the `Trace` message of
   `packages/usage-reporting-protobuf/src/reports.proto`. Its tests port
@@ -181,18 +181,20 @@ the values of the public OpenSSL headers. A program that does not import
   `packages/integration-testsuite/src/apolloServerTests.ts`. The usage
   reporting plugin and the rest of `reports.proto` are not ported.
   For incremental delivery, `gql_server` ports
-  `src/incrementalDeliveryPolyfill.ts`, the subsequent results part of
+  `src/utils/completePendingOnAbort.ts`, the subsequent results part of
   `requestPipeline.ts` and `writeMultipartBody` of `runHttpQuery.ts`; its
-  tests port `describe('tests that require graphql@17')` of
-  `packages/integration-testsuite/src/httpServerTests.ts`. It does not port
-  `legacyExperimentalExecuteIncrementally` (`deferSpec=20220824`).
+  tests port the incremental delivery cases of
+  `packages/integration-testsuite/src/httpServerTests.ts`. It also ports
+  the check of the directive definition in
+  `src/plugin/cacheControl/index.ts`. The upstream tests are those of
+  `5.5.1` (`0c22029`): the npm package of `6.0.1` has none.
   `gql_server` also ports `src/plugin/subscriptionCallback/index.ts`.
   `gql_server_ws` ports the setup of `docs/source/data/subscriptions.mdx`
   and `src/plugin/drainHttpServer/index.ts`.
 - **Apollo Client.** `src/react/internal/compiler-runtime/` is a separate MIT
   notice from Meta Platforms, Inc. MojoGraphQL ports no React code, so it
   does not port that directory. `gql_client` ports these MIT files of
-  `4.3.3` (`ae0dfce`): `src/cache/inmemory/inMemoryCache.ts`,
+  `4.3.12` (`f653ad4`): `src/cache/inmemory/inMemoryCache.ts`,
   `entityStore.ts`, `writeToStore.ts`, `readFromStore.ts`, `policies.ts`,
   `helpers.ts` and `key-extractor.ts`; the cache methods of
   `src/cache/core/cache.ts` and `MissingFieldError` of
@@ -216,11 +218,12 @@ the values of the public OpenSSL headers. A program that does not import
   `src/core/QueryInfo.ts`, and the result mapping of
   `startGraphQLSubscription` of `src/core/QueryManager.ts`. It does not
   port the rest of `src/core`, `src/masking`, `notImplemented.ts`, or the
-  incremental reads of `readFromStore.ts` (`deferInfo`,
+  incremental reads of `readFromStore.ts` (`isDeferPending`,
   `prunePartialBoundaries`). `gql_client_http` ports
   `src/link/http/parseAndCheckHttpResponse.ts`, and no other file of
   `src/link`. The tests of both packages port the upstream tests named in
-  their module docstrings; the payloads and results of the handler tests
+  their module docstrings; they are those of `4.3.3` (`ae0dfce`), because
+  the npm package has none. The payloads and results of the handler tests
   were recorded by running those upstream tests with the npm packages
   `graphql` `17.0.0-alpha.2` and `17.0.0-alpha.9` (MIT), which are not part
   of any MojoGraphQL package.
@@ -307,12 +310,14 @@ the values of the public OpenSSL headers. A program that does not import
   other than `ws.ts` (`bun`, `deno`, `fastify-websocket`, `uWebSockets`,
   `crossws`), the deprecated `subscriptions-transport-ws` protocol, the
   JSON reviver and replacer, and the lazy and retrying parts of
-  `src/client.ts` are not ported.
+  `src/client.ts` are not ported. The upstream tests are those of `6.4.1`
+  (`7281f1b`): the npm package has none.
 - **graphql-sse (gql_sse, gql_sse_execution).** `src/client.ts`, the
   adapters of `src/use/` (`http`, `http2`, `express`, `fastify`, `koa`)
   and the `onConnect`, `onSubscribe`, `onOperation`, `onNext` and
   `onComplete` hooks as separate functions are not ported. `prepare` is
-  one `SseExecutor.prepare`.
+  one `SseExecutor.prepare`. The upstream tests are those of `2.6.3`
+  (`4cced45`): the npm package has none.
 
 ## graphql-js 17
 
@@ -361,11 +366,11 @@ MIT License. Everything else of graphql-js comes from `v16.14.2`.
   `@defer` and `@stream` in `gql_execution`, and is not part of any
   MojoGraphQL package.
 - `bench/baselines/js-ws/` installs the npm packages `ws` `8.18.3` (MIT),
-  `graphql-ws` `6.4.1` (MIT), `graphql` `16.14.2` (MIT) and
+  `graphql-ws` `6.5.0` (MIT), `graphql` `16.14.2` (MIT) and
   `graphql-subscriptions` `3.0.0` (MIT). They run only as the benchmark
   baseline of `gql_ws`, and are not part of any MojoGraphQL package.
 - `bench/baselines/js-sse/` installs the npm packages `graphql-sse`
-  `2.6.3` (MIT), `graphql` `16.14.2` (MIT) and `meros` `1.3.2` (MIT,
+  `2.6.4` (MIT), `graphql` `16.14.2` (MIT) and `meros` `1.3.2` (MIT,
   Copyright (c) Marais Rossouw). They run only as the benchmark baseline
   of `gql_sse` and of the multipart decoder of `gql_http`, and are not part
   of any MojoGraphQL package. No meros code is ported.
@@ -378,7 +383,7 @@ MIT License. Everything else of graphql-js comes from `v16.14.2`.
   `http` and `bytes` (MIT). They run only as the benchmark baseline of
   `gql_ws_http2`, and are not part of any MojoGraphQL package.
 - `bench/baselines/js-client/` installs the npm packages `@apollo/client`
-  `4.3.3` (MIT), `graphql` `16.14.2` (MIT) and its peer dependency `rxjs`
+  `4.3.12` (MIT), `graphql` `16.14.2` (MIT) and its peer dependency `rxjs`
   `7.8.2` (Apache-2.0). They run only as the benchmark baseline of
   `gql_client` and are not part of any MojoGraphQL package; no `rxjs` code
   is ported. `bench/fixtures/client-items-1000.json` is MojoGraphQL's own

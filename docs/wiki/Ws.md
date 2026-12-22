@@ -157,7 +157,7 @@ The streams run in a `gql_stream` `EventLoop`, and the server watches its descri
 
 ## Differences from upstream
 
-The WebSocket layer ports tungstenite 0.30.0. The protocol ports graphql-ws 6.4.1.
+The WebSocket layer ports tungstenite 0.30.0. The protocol ports graphql-ws 6.5.0.
 
 - **Failures.** The endpoint sends the close frame of an error itself, as the Node `ws` receiver does. tungstenite returns the error and sends nothing.
 - **Closed connections.** `read` returns False after the closing handshake, and `should_close` tells the caller to close. tungstenite raises `ConnectionClosed`.

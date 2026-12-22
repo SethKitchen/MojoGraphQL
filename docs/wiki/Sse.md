@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Sse
 
-`gql_sse` is the GraphQL over Server-Sent Events protocol of graphql-sse 2.6.3. It is a `gql_http` handler that streams results as `text/event-stream`. `gql_sse_execution` connects the protocol to `gql_execution`. Both run on Linux only, and they have no client.
+`gql_sse` is the GraphQL over Server-Sent Events protocol of graphql-sse 2.6.4. It is a `gql_http` handler that streams results as `text/event-stream`. `gql_sse_execution` connects the protocol to `gql_execution`. Both run on Linux only, and they have no client.
 
 | Module | Contents |
 | --- | --- |
@@ -112,7 +112,7 @@ The handlers keep each stream open with `ResponseWriter.hold` of `gql_http`. The
 
 ## Differences from upstream
 
-The package ports graphql-sse 2.6.3 `src/common.ts`, `src/parser.ts` and `src/handler.ts`.
+The package ports graphql-sse 2.6.4 `src/common.ts`, `src/parser.ts` and `src/handler.ts`.
 
 - **Hooks.** The `onSubscribe`, `onOperation`, `onNext` and `onComplete` hooks are one `SseExecutor.prepare`.
 - **JSON errors.** A body that is not valid JSON gets the message of `gql_json`, not the message of `JSON.parse`.
@@ -127,7 +127,7 @@ The tests are in `tests/gql_sse/` and `tests/gql_sse_execution/`. They port the 
 
 ## Benchmarks
 
-`bench/gql_sse/` has two workloads. The baseline in `bench/baselines/js-sse` runs graphql-sse 2.6.3 on graphql-js 16 with the same workloads.
+`bench/gql_sse/` has two workloads. The baseline in `bench/baselines/js-sse` runs graphql-sse 2.6.4 on graphql-js 16 with the same workloads.
 
 | Workload | Contents |
 | --- | --- |

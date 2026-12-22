@@ -3,7 +3,7 @@
 // Noncommercial use is free; commercial use requires a paid license.
 // See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-// The Apollo Server 5.5.1 baseline of the gql_server benchmarks.
+// The Apollo Server 6.0.1 baseline of the gql_server benchmarks.
 //
 // `node bench.mjs` times `server/execute-operation-small`,
 // `server/apq-hit` and `server/execute-ftv1` with the method of

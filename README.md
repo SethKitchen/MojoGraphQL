@@ -168,8 +168,8 @@ The command writes one precompiled `dist/<package>.mojoc` file for the package a
 | `gql_validation` | Done | `gql_schema` | graphql-js `src/validation` |
 | `gql_execution` | Done | `gql_schema`, `gql_json`, `gql_stream` | graphql-js 16.14.2 `src/execution`; graphql-js 17.0.2 incremental delivery |
 | `gql_http` | Done | nothing | RFC 9110, RFC 9112; GraphQL over HTTP |
-| `gql_sse` | Done | `gql_http`, `gql_json`, `gql_stream` | graphql-sse 2.6.3 |
-| `gql_sse_execution` | Done | `gql_sse`, `gql_execution`, `gql_validation` | graphql-sse 2.6.3 `handler.ts` |
+| `gql_sse` | Done | `gql_http`, `gql_json`, `gql_stream` | graphql-sse 2.6.4 |
+| `gql_sse_execution` | Done | `gql_sse`, `gql_execution`, `gql_validation` | graphql-sse 2.6.4 `handler.ts` |
 | `gql_stream` | Done | `gql_json` | graphql-subscriptions PubSub and `withFilter` |
 | `gql_ws` | Done | `gql_http`, `gql_stream` | RFC 6455; graphql-ws `graphql-transport-ws`; tungstenite |
 | `gql_ws_execution` | Done | `gql_ws`, `gql_execution`, `gql_validation` | graphql-ws `useServer` |
@@ -180,14 +180,14 @@ The command writes one precompiled `dist/<package>.mojoc` file for the package a
 | `gql_https2` | Done | `gql_tls`, `gql_http2` | RFC 9113 over TLS; RFC 7301 |
 | `gql_quic` | Done | `gql_tls`; system OpenSSL 3.5 at run time | quinn-proto 0.11.19; RFC 9000, RFC 9001, RFC 9002 |
 | `gql_http3` | Done | `gql_quic`, `gql_https2`; OpenSSL 3.5 at run time | hyperium/h3; RFC 9114, RFC 9204 |
-| `gql_server` | Done | `gql_validation`, `gql_execution`, `gql_http`, `gql_stream` | Apollo Server 5.5.1 |
-| `gql_server_ws` | Done | `gql_server`, `gql_ws_execution` | Apollo Server 5.5.1 subscriptions with graphql-ws |
+| `gql_server` | Done | `gql_validation`, `gql_execution`, `gql_http`, `gql_stream` | Apollo Server 6.0.1 |
+| `gql_server_ws` | Done | `gql_server`, `gql_ws_execution` | Apollo Server 6.0.1 subscriptions with graphql-ws |
 | `gql_subgraph` | Done | `gql_execution` | `@apollo/subgraph` 2.14.4 |
 | `gql_composition` | Done | `gql_language` | Hive Federation Composition v0.27.0 |
 | `gql_router` | Done | `gql_language`, `gql_json`, `gql_http`, `gql_validation` | Hive Router `1a29df9` query planner, executor and pipeline |
 | `gql_router_stream` | Done | `gql_router`, `gql_ws`, `gql_stream` | Hive Router `1a29df9` subscriptions; streamed `@defer` |
-| `gql_client` | Done | `gql_language`, `gql_json` | Apollo Client 4.3.3 `src/cache`, `src/incremental` |
-| `gql_client_http` | Done | `gql_http`, `gql_json` | Apollo Client 4.3.3 `parseAndCheckHttpResponse.ts` |
+| `gql_client` | Done | `gql_language`, `gql_json` | Apollo Client 4.3.12 `src/cache`, `src/incremental` |
+| `gql_client_http` | Done | `gql_http`, `gql_json` | Apollo Client 4.3.12 `parseAndCheckHttpResponse.ts` |
 | `gql_codegen` | Done | `gql_validation`, `gql_json` | Apollo Kotlin `apollo-compiler` |
 | `gql_compiler` | Done | `gql_language` | apollo-compiler 1.33.0 (apollo-rs) |
 | `gql_normalization` | Done | `gql_schema`, `gql_json` | graphql-go-tools v2 `astnormalization`, `astminify`, `variablesvalidation` |

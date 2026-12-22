@@ -6,7 +6,7 @@
 //   node bench.mjs server   `ws/echo-roundtrip`: a `ws` 8 server that
 //                           echoes each text message
 //   node bench.mjs gql      `graphql-ws/subscribe-1000-next`: graphql-ws
-//                           6.4.1 on `ws`, with graphql-js 16 and a
+//                           6.5.0 on `ws`, with graphql-js 16 and a
 //                           graphql-subscriptions PubSub
 //   node bench.mjs frames   `ws/frame-parse` and `ws/frame-write`: the
 //                           Receiver and the Sender of `ws`
