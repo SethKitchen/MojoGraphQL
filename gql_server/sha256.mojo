@@ -5,7 +5,7 @@
 
 """SHA-256, for the query hashes of the server.
 
-Apollo Server 5.5.1 `requestPipeline.ts` `computeQueryHash` is
+Apollo Server 6.0.1 `requestPipeline.ts` `computeQueryHash` is
 `createHash('sha256').update(query).digest('hex')`. This module implements
 SHA-256 from FIPS 180-4, and ports no code.
 

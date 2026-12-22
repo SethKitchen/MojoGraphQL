@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """Time incremental delivery over `multipart/mixed` against Apollo Server
-5.5.1 with graphql-js 17.0.0-alpha.9.
+6.0.1 with graphql-js 17.1.0.
 
     mojo build -I . -o .cache/bin/si bench/gql_server/incremental.mojo
     .cache/bin/si

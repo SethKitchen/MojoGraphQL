@@ -11,6 +11,9 @@ to no-store without any hints`, `cache-control not set without any hints
 with if-cacheable`, `contains private cacheControl Headers when scoped`,
 `runs when cache-control is disabled`. A plugin gives the hint, as a
 resolver gives a dynamic hint upstream.
+
+The cases of `validateDirectiveDefinition` come from Apollo Server 6.0.1,
+which ships no tests: each message is that of 6.0.1 in Node.js.
 """
 
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -20,9 +23,13 @@ from gql_server.cache_policy import (
     CachePolicy,
     CacheScope,
     CalculateHttpHeaders,
+    CACHE_CONTROL_DIRECTIVE_DEFINITION,
     cache_control_header,
+    check_directive_definition,
+    validate_directive_definition,
 )
-from gql_server.plugin import ServerPlugin
+from gql_schema.build import build_schema
+from gql_server.plugin import NoPlugin, ServerPlugin
 from gql_server.server import ApolloServer
 from gql_server.types import GraphQLRequestContext
 
@@ -199,6 +206,109 @@ def test_cache_control_over_http() raises:
         ),
         "no-store",
     )
+
+
+comptime _TAIL = " enum S { PUBLIC PRIVATE } type Query { a: Int }"
+
+
+def _problem(definition: String) raises -> String:
+    """The problem of a `@cacheControl` definition, or `ok`."""
+    var schema = build_schema(definition + _TAIL)
+    return validate_directive_definition(
+        schema, schema.directive_named("cacheControl")
+    ).or_else("ok")
+
+
+def test_validate_directive_definition() raises:
+    comptime D = "directive @cacheControl"
+    comptime LOCATIONS = " on FIELD_DEFINITION | OBJECT | INTERFACE | UNION"
+    for pair in [
+        ("(maxAge: Int, scope: S!, inheritMaxAge: Boolean)" + LOCATIONS, "ok"),
+        ("(scope: S!) on OBJECT", "ok"),
+        (
+            "(scope: S!) repeatable on OBJECT",
+            "it is declared `repeatable`",
+        ),
+        (
+            "(scope: S!) on FIELD | OBJECT",
+            "it is defined on the FIELD location",
+        ),
+        (
+            "(maxAge: Int!, scope: S!) on OBJECT",
+            "its `maxAge` argument has type `Int!` rather than `Int`",
+        ),
+        (
+            "(inheritMaxAge: Int, scope: S!) on OBJECT",
+            "its `inheritMaxAge` argument has type `Int` rather than `Boolean`",
+        ),
+        (
+            "(scope: S) on OBJECT",
+            (
+                "its `scope` argument has nullable type `S`; Apollo Server 6"
+                " requires every `@cacheControl` to specify a scope, so define"
+                " it as `S!`"
+            ),
+        ),
+        (
+            "(scope: [S]) on OBJECT",
+            (
+                "its `scope` argument has nullable type `[S]`; Apollo Server 6"
+                " requires every `@cacheControl` to specify a scope, so define"
+                " it as `[S]!`"
+            ),
+        ),
+        (
+            "(scope: [S]!) on OBJECT",
+            "its `scope` argument has type `[S]!` rather than a non-null enum",
+        ),
+        (
+            "(scope: Int!) on OBJECT",
+            "its `scope` argument has type `Int!` rather than a non-null enum",
+        ),
+        ("(x: Int) on OBJECT", "it has an unexpected `x` argument"),
+        ("(maxAge: Int) on OBJECT", "it has no `scope` argument"),
+        (" on OBJECT", "it has no `scope` argument"),
+    ]:
+        assert_equal(_problem(D + String(pair[0])), pair[1])
+    assert_equal(
+        _problem(D + "(scope: T!) on OBJECT enum T { PUBLIC OTHER }"),
+        (
+            "its `scope` argument's enum `T` has values `OTHER`, `PUBLIC`"
+            " rather than exactly `PUBLIC` and `PRIVATE`"
+        ),
+    )
+    check_directive_definition(
+        build_schema(
+            CACHE_CONTROL_DIRECTIVE_DEFINITION + " type Query { a: Int }"
+        )
+    )
+    check_directive_definition(build_schema("type Query { a: Int }"))
+
+
+def test_start_refuses_another_definition() raises:
+    comptime SCHEMA = "directive @cacheControl on OBJECT type Query { a: Int }"
+    var server = ApolloServer.from_type_defs(
+        SCHEMA, resolvers(), options(), NoPlugin()
+    )
+    var message = String("")
+    try:
+        server.start()
+    except error:
+        message = String(error)
+    assert_true(
+        message.startswith(
+            "The schema's `@cacheControl` directive definition does not match"
+            " the one Apollo Server expects: it has no `scope` argument. The"
+            " expected definition is:\n\nenum CacheControlScope {\n"
+        ),
+        message,
+    )
+    var lenient = options()
+    lenient.validate_directive_definition = False
+    var other = ApolloServer.from_type_defs(
+        SCHEMA, resolvers(), lenient^, NoPlugin()
+    )
+    other.start()
 
 
 def main() raises:

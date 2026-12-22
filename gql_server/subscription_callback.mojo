@@ -5,7 +5,7 @@
 
 """The Apollo Server subscription callback plugin.
 
-Port of Apollo Server 5.5.1 `plugin/subscriptionCallback/index.ts`
+Port of Apollo Server 6.0.1 `plugin/subscriptionCallback/index.ts`
 (`ApolloServerPluginSubscriptionCallback`): the HTTP callback protocol of
 the Apollo Router for subscriptions.
 

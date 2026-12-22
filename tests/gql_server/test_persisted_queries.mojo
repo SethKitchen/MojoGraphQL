@@ -86,7 +86,7 @@ def test_hash_mismatch() raises:
             server,
             json_post(
                 '{"query":"{testString}","extensions":'
-                + _extensions("1", "abc")
+                + _extensions("1", "A" * 64)
                 + "}"
             ),
         ),
@@ -96,21 +96,38 @@ def test_hash_mismatch() raises:
             "provided sha does not match query", "INTERNAL_SERVER_ERROR"
         ),
     )
-    # A hash that is not a string never matches.
-    check(
-        run(
-            server,
-            json_post(
-                '{"query":"{testString}","extensions":{"persistedQuery":'
-                + '{"version":1,"sha256Hash":5}}}'
-            ),
-        ),
-        400,
-        "no-store",
-        error_body(
-            "provided sha does not match query", "INTERNAL_SERVER_ERROR"
-        ),
-    )
+
+
+def test_hash_that_is_not_sha256() raises:
+    # Since Apollo Server 6, with or without a query.
+    var server = make_server()
+    for persisted in [
+        '{"version":1,"sha256Hash":"abc"}',
+        '{"version":1,"sha256Hash":5}',
+        '{"version":1}',
+    ]:
+        for query in ["", '"query":"{testString}",']:
+            check(
+                run(
+                    server,
+                    json_post(
+                        "{"
+                        + String(query)
+                        + '"extensions":{"persistedQuery":'
+                        + String(persisted)
+                        + "}}"
+                    ),
+                ),
+                400,
+                "no-store",
+                error_body(
+                    (
+                        "Persisted query `sha256Hash` must be a 64-character"
+                        " hexadecimal string"
+                    ),
+                    "BAD_REQUEST",
+                ),
+            )
 
 
 def test_unsupported_versions() raises:

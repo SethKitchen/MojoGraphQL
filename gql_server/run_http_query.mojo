@@ -5,7 +5,7 @@
 
 """Run a GraphQL request that came over HTTP, and batches of them.
 
-Port of Apollo Server 5.5.1 `runHttpQuery.ts` (`runHttpQuery` and its
+Port of Apollo Server 6.0.1 `runHttpQuery.ts` (`runHttpQuery` and its
 checks of the request), `httpBatching.ts`
 (`runPotentiallyBatchedHttpQuery`, `runBatchedHttpQuery`),
 `preventCsrf.ts`, and `MEDIA_TYPES` and
@@ -39,13 +39,19 @@ from gql_server.http_types import (
 )
 from gql_server.incremental import (
     BATCH_NOT_SUPPORTED_MESSAGE,
-    MULTIPART_MIXED_EXPERIMENTAL_ALPHA_2,
-    MULTIPART_MIXED_EXPERIMENTAL_ALPHA_9,
-    MULTIPART_MIXED_NO_DEFER_SPEC,
+    LEGACY_FORMAT_MESSAGE,
+    MULTIPART_MIXED_INCREMENTAL,
+    MULTIPART_MIXED_LEGACY_DEFER_SPEC,
+    MULTIPART_MIXED_NO_INCREMENTAL_SPEC,
     NOT_ACCEPTED_MESSAGE,
+    OTHER_SPEC_MESSAGE,
     first_part,
 )
-from gql_server.negotiator import mime_essence, preferred_media_type
+from gql_server.negotiator import (
+    accepts_media_type,
+    mime_essence,
+    preferred_media_type,
+)
 from gql_server.plugin import ServerPlugin
 from gql_server.request_pipeline import (
     ServerInternals,
@@ -140,9 +146,11 @@ def prefers_html(request: HTTPGraphQLRequest) -> Bool:
     var available: List[String] = [
         APPLICATION_JSON,
         APPLICATION_GRAPHQL_RESPONSE_JSON,
-        MULTIPART_MIXED_EXPERIMENTAL_ALPHA_2,
-        MULTIPART_MIXED_EXPERIMENTAL_ALPHA_9,
-        MULTIPART_MIXED_NO_DEFER_SPEC,
+        MULTIPART_MIXED_INCREMENTAL,
+        MULTIPART_MIXED_NO_INCREMENTAL_SPEC,
+        # The legacy format is not served, but a `GET` that asks for it must
+        # get the 406 error and not the landing page.
+        MULTIPART_MIXED_LEGACY_DEFER_SPEC,
         TEXT_HTML,
     ]
     var preferred = preferred_media_type(accept, available)
@@ -430,26 +438,22 @@ def _get_request(
     return out^
 
 
-def initial_has_next(text: StringSpan) -> Bool:
-    """Read the `hasNext` member of the JSON text of an initial result.
-
-    Args:
-        text: The JSON text.
-
-    Returns:
-        Its `hasNext`, or False when it has none or is not JSON: upstream
-        ends the stream when `initialResult.hasNext` is not true.
-    """
-    try:
-        var document = parse_json(text)
-        var node = document.find(document.root, "hasNext")
-        return (
-            node != NO_JSON
-            and document.kind(node) == JsonKind.BOOLEAN
-            and document.bool_value(node)
-        )
-    except:
-        return False
+def _not_accepted_message(
+    preferred: Optional[String], accept: Optional[String]
+) -> String:
+    """The 406 error of `runHttpQuery`, worded by what the client asked
+    for."""
+    # `preferred` is None when `accept` takes neither the v0.2 format nor
+    # `multipart/mixed` without a parameter.
+    if not preferred and preferred_media_type(
+        accept, [String(MULTIPART_MIXED_LEGACY_DEFER_SPEC)]
+    ):
+        return String(LEGACY_FORMAT_MESSAGE)
+    if accept and accepts_media_type(
+        accept.value(), MULTIPART_MIXED_NO_INCREMENTAL_SPEC
+    ):
+        return String(OTHER_SPEC_MESSAGE)
+    return String(NOT_ACCEPTED_MESSAGE)
 
 
 def _incremental_response(
@@ -458,37 +462,27 @@ def _incremental_response(
     """The `chunked` response of an `incremental` body: the end of upstream
     `runHttpQuery`, with the first part of `writeMultipartBody`."""
     var available: List[String] = [
-        MULTIPART_MIXED_NO_DEFER_SPEC,
-        MULTIPART_MIXED_EXPERIMENTAL_ALPHA_9,
-        MULTIPART_MIXED_EXPERIMENTAL_ALPHA_2,
+        # The first match wins, so a client that does not give the
+        # `incrementalSpec` parameter gets this one, which is not enough.
+        MULTIPART_MIXED_NO_INCREMENTAL_SPEC,
+        MULTIPART_MIXED_INCREMENTAL,
     ]
     var preferred = preferred_media_type(accept, available)
-    if (
-        not accept
-        or not preferred
-        or (
-            preferred.value() != MULTIPART_MIXED_EXPERIMENTAL_ALPHA_2
-            and preferred.value() != MULTIPART_MIXED_EXPERIMENTAL_ALPHA_9
+    # Without an `accept` field, the first type is preferred.
+    if preferred.or_else("") != MULTIPART_MIXED_INCREMENTAL:
+        # Nothing reads the results, so close the `@stream` sources.
+        response.subsequent_results.value()[].close()
+        raise bad_request_error(
+            _not_accepted_message(preferred, accept), HTTPGraphQLHead(406)
         )
-    ):
-        raise bad_request_error(NOT_ACCEPTED_MESSAGE, HTTPGraphQLHead(406))
-    # The parameter of the media type, after `multipart/mixed; `.
-    var spec = (
-        "deferSpec=20220824" if preferred.value()
-        == MULTIPART_MIXED_EXPERIMENTAL_ALPHA_2 else "incrementalSpec=v0.2"
-    )
     response.http.headers.set(
-        "content-type", 'multipart/mixed; boundary="-"; ' + spec
+        "content-type", 'multipart/mixed; boundary="-"; incrementalSpec=v0.2'
     )
     var initial = response.to_json()
-    # Upstream reads `initialResult.hasNext`. The text holds `data`, where an
-    # alias can be `hasNext`, so read the member and not the text.
-    var has_next = Bool(response.pending)
-    if response.initial_json:
-        has_next = initial_has_next(initial)
     var head = HTTPGraphQLHead()
     swap(head, response.http)
-    var out = HTTPGraphQLResponse(head^, first_part(initial, has_next))
+    # An `incremental` body always has `hasNext: true` in its first part.
+    var out = HTTPGraphQLResponse(head^, first_part(initial, True))
     swap(out.chunks, response.subsequent_results)
     return out^
 
@@ -525,7 +519,7 @@ def run_http_query[
     Raises:
         ServerError: `BAD_REQUEST` for a request that is not valid, with
             its status: 400, 405 for another method, 406 when `accept`
-            takes no JSON type, 415 for a `GET` with another content
+            does not take the type of the response, 415 for a `GET` with another content
             type; or `Internal server error` when a plugin hook raises.
     """
     var graphql_request: GraphQLRequest
@@ -554,6 +548,10 @@ def run_http_query[
     except e:
         raise ensure_graphql_error(e)
     if response.is_incremental():
+        if request_is_batched:
+            # A JSON array cannot hold a multipart response.
+            response.subsequent_results.value()[].close()
+            raise bad_request_error(String(BATCH_NOT_SUPPORTED_MESSAGE))
         return _incremental_response(response^, accept)
     if not response.http.headers.has("content-type"):
         var content_type = _negotiate(internals, accept)
@@ -633,13 +631,11 @@ def run_potentially_batched_http_query[
         var single = HTTPGraphQLRequest(http_request.method)
         single.headers = http_request.headers.copy()
         single.search = http_request.search
+        single.signal = http_request.signal.copy()
         single.body.root = single.body.add_copy(body, item)
         var response = run_http_query(
             internals, plugin, single^, values, context_value, shared^, True
         )
-        if response.is_chunked():
-            # Upstream throws a plain `Error`: status 500.
-            raise ServerError(String(BATCH_NOT_SUPPORTED_MESSAGE))
         if text.byte_length() > 1:
             text += ","
         text += response.body

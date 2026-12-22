@@ -6,10 +6,11 @@
 """Tests of the server options over HTTP, ported from Apollo Server 5.5.1
 `packages/integration-testsuite/src/apolloServerTests.ts` (CSRF
 prevention, `introspection`, `formatError`, `includeStacktraceInError
-Responses`, `hideSchemaDetailsFromClientErrors`, the context function)
+Responses`, `validationOptions.hideSuggestions`, the context function)
 and `httpServerTests.ts` (`applies formatError if provided`, `sends
 internal server error when formatError fails`). Every expected response
-comes from Apollo Server 5.5.1.
+comes from Apollo Server 5.5.1. The npm package of 6.0.1 has no tests: the cases
+that 6.0.1 changed have the responses of 6.0.1 in Node.js.
 
 The upstream stack traces have frames; here `stacktrace` has only the
 first line (see `gql_server.error_normalize`).
@@ -29,6 +30,7 @@ from _helpers import (
     preflight_get,
     run,
 )
+from gql_execution.execute import Resolvers
 from gql_server.error_normalize import FormattedError
 from gql_server.errors import ServerError
 from gql_server.http_types import HTTPGraphQLResponse
@@ -207,7 +209,7 @@ def test_stacktrace_defaults_to_node_env() raises:
     opts.node_env = String("development")
     var server = make_server(opts^)
     var response = run(server, json_post('{"query":"{"}'))
-    assert_true("GraphQLError: Syntax Error" in response.body)
+    assert_true("SyntaxError: Syntax Error" in response.body)
 
 
 def hello_format(
@@ -266,7 +268,8 @@ def test_format_error_fails() raises:
         0,
         "no-store",
         '{"errors":[{"message":"nope","extensions":{"code":'
-        + '"INTERNAL_SERVER_ERROR","stacktrace":["Error: nope"]}}],"data":'
+        + '"INTERNAL_SERVER_ERROR","stacktrace":["GraphQLError: nope",'
+        + '"Caused by: Error: nope"]}}],"data":'
         + '{"testError":null}}',
     )
 
@@ -283,9 +286,9 @@ def test_context_creation_fails() raises:
     )
 
 
-def test_hide_schema_details() raises:
+def test_hide_suggestions() raises:
     var opts = options()
-    opts.hide_schema_details_from_client_errors = True
+    opts.hide_suggestions = True
     var server = make_server(opts^)
     check(
         run(server, json_post('{"query":"{ testStrin }"}')),
@@ -301,6 +304,31 @@ def test_hide_schema_details() raises:
         "no-store",
         OK_STRING,
     )
+
+
+def _hidden(sdl: String, body: String) raises -> String:
+    var opts = options()
+    opts.hide_suggestions = True
+    var server = ApolloServer.from_type_defs(
+        sdl, Resolvers(), opts^, NoPlugin()
+    )
+    server.start()
+    return run(server, json_post(body)).body
+
+
+def test_hide_suggestions_of_coercion_errors() raises:
+    # `hideSuggestions` goes to `validateExecutionArgs` too.
+    comptime COLORS = (
+        "enum Color { RED } type Query { c(x: Color): Int q: Query }"
+    )
+    var body = _hidden(
+        COLORS,
+        '{"query":"query ($x: Color) { c(x: $x) }","variables":{"x":"RD"}}',
+    )
+    assert_true('does not exist in \\"Color\\" enum."' in body, body)
+    # graphql-js keeps the question that names nothing from the schema.
+    body = _hidden(COLORS, '{"query":"{ q }"}')
+    assert_true('Did you mean \\"q { ... }\\"?' in body, body)
 
 
 def _accept(

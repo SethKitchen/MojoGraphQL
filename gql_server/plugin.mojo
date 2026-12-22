@@ -5,7 +5,7 @@
 
 """Server plugins: the hooks of the server and request lifecycle.
 
-Port of Apollo Server 5.5.1 `externalTypes/plugins.ts`
+Port of Apollo Server 6.0.1 `externalTypes/plugins.ts`
 (`ApolloServerPlugin`, `GraphQLRequestListener`,
 `GraphQLRequestExecutionListener`) and the order of calls of
 `utils/invokeHooks.ts`.

@@ -140,6 +140,56 @@ def test_error_with_details_in_debug() raises:
     )
 
 
+def _stacktrace(
+    mut server: ApolloServer[NoPlugin], query: String
+) raises -> String:
+    var request = GraphQLRequest(query)
+    request.set_variables('{"arg":1}')
+    var response = server.execute_operation(request^)
+    return response.errors[0].extension("stacktrace").value()
+
+
+def test_stacktrace_has_the_causes() raises:
+    # Upstream `stacktraceWithCauses`, without the stack frames.
+    var options = ApolloServerOptions()
+    options.include_stacktrace_in_error_responses = True
+    var server = _server(options^)
+    comptime SYNTAX = "Syntax Error: Expected Name, found <EOF>."
+    assert_equal(
+        _stacktrace(server, "{"),
+        '["SyntaxError: '
+        + SYNTAX
+        + '","Caused by: GraphQLError: '
+        + SYNTAX
+        + '"]',
+    )
+    comptime FIELD = 'Cannot query field \\"x\\" on type \\"Query\\".'
+    assert_equal(
+        _stacktrace(server, "{ x }"),
+        '["ValidationError: '
+        + FIELD
+        + '","Caused by: GraphQLError: '
+        + FIELD
+        + '"]',
+    )
+    comptime OPERATION = (
+        "Must provide operation name if query contains multiple operations."
+    )
+    assert_equal(
+        _stacktrace(server, "query A { hello } query B { hello }"),
+        '["OperationResolutionError: '
+        + OPERATION
+        + '","Caused by: GraphQLError: '
+        + OPERATION
+        + '"]',
+    )
+    var coercion = _stacktrace(
+        server, "query Q($arg: String) { needsStringArg(aString: $arg) }"
+    )
+    assert_true(coercion.startswith('["UserInputError: Variable'), coercion)
+    assert_true('","Caused by: GraphQLError: Variable' in coercion, coercion)
+
+
 def test_works_with_string() raises:
     var server = _server()
     assert_equal(_run(server, "{ hello }"), '{"data":{"hello":"world"}}')
@@ -180,15 +230,6 @@ def test_variable_coercion_errors() raises:
     )
     assert_equal(result[0], 400)
     assert_equal(result[1], '"BAD_USER_INPUT"')
-    var options = ApolloServerOptions()
-    options.status400_for_variable_coercion_errors = False
-    var lenient = _server(options^)
-    result = _coerce(
-        lenient,
-        "query NeedsArg($arg: String) { needsStringArg(aString: $arg) }",
-        '{"arg":1}',
-    )
-    assert_equal(result[0], 0)
 
 
 def test_variable_coercion_additional_examples() raises:
@@ -228,8 +269,10 @@ def test_max_coercion_errors() raises:
     assert_equal(
         response.errors[0].extension("code").value(), '"BAD_USER_INPUT"'
     )
+    # Since Apollo Server 6, each error of `validateExecutionArgs` is an
+    # error of the client.
     assert_equal(
-        response.errors[1].extension("code").value(), '"INTERNAL_SERVER_ERROR"'
+        response.errors[1].extension("code").value(), '"BAD_USER_INPUT"'
     )
     assert_true(
         response.errors[1].message.startswith(

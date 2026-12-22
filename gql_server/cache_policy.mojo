@@ -5,10 +5,11 @@
 
 """Cache hints and the cache policy of a response.
 
-Port of Apollo Server 5.5.1 `cachePolicy.ts` (`newCachePolicy`), the
+Port of Apollo Server 6.0.1 `cachePolicy.ts` (`newCachePolicy`), the
 `CacheHint` and `CachePolicy` types of `@apollo/cache-control-types`
-1.0.3, and the `cache-control` response field that `willSendResponse` of
-`plugin/cacheControl/index.ts` writes.
+1.1.0, and of `plugin/cacheControl/index.ts` the `cache-control` response
+field that `willSendResponse` writes and the check of the `@cacheControl`
+definition in `serverWillStart`.
 
 **Differences from upstream.** The cache control plugin is built into the
 server, as upstream installs it by default. It computes no hints from
@@ -17,6 +18,24 @@ no `willResolveField` hook. A plugin can restrict
 `GraphQLRequestContext.overall_cache_policy`, and the server writes the
 `cache-control` field from it, as upstream does.
 """
+
+from std.bit import count_trailing_zeros
+
+from gql_language.directive_location import DirectiveLocation
+from gql_schema.definition import NO_TYPE, Schema, TypeKind
+
+comptime CACHE_CONTROL_DIRECTIVE_DEFINITION = """enum CacheControlScope {
+  PUBLIC
+  PRIVATE
+}
+
+directive @cacheControl(
+  maxAge: Int
+  scope: CacheControlScope!
+  inheritMaxAge: Boolean
+) on FIELD_DEFINITION | OBJECT | INTERFACE | UNION"""
+"""The definition of `@cacheControl` that upstream documents and
+expects."""
 
 
 @fieldwise_init
@@ -220,3 +239,132 @@ def cache_control_header(
     if mode != CalculateHttpHeaders.IF_CACHEABLE:
         return String("no-store")
     return None
+
+
+def _scope_problem(schema: Schema, argument: Int) -> Optional[String]:
+    """The problem of the `scope` argument, or None."""
+    var type = schema.input_values[argument].type
+    var text = "`" + schema.type_name(type) + "`"
+    # The outermost wrapper is in bit 0: 0 for a non-null.
+    if type.depth == 0 or type.bits & 1 == 1:
+        return (
+            "its `scope` argument has nullable type "
+            + text
+            + "; Apollo Server 6 requires every `@cacheControl` to specify a"
+            " scope, so define it as `"
+            + schema.type_name(type)
+            + "!`"
+        )
+    ref named = schema.types[Int(type.named)]
+    if type.depth > 1 or named.kind != TypeKind.ENUM:
+        return (
+            "its `scope` argument has type "
+            + text
+            + " rather than a non-null enum"
+        )
+    var names = List[String]()
+    for index in range(Int(named.enum_values.start), named.enum_values.end()):
+        names.append(schema.enum_values[index].name)
+    sort(names)
+    var values = String(", ").join(names)
+    if values == "PRIVATE, PUBLIC":
+        return None
+    return (
+        "its `scope` argument's enum `"
+        + named.name
+        + "` has values `"
+        + values.replace(", ", "`, `")
+        + "` rather than exactly `PUBLIC` and `PRIVATE`"
+    )
+
+
+def validate_directive_definition(
+    schema: Schema, directive: Int
+) -> Optional[String]:
+    """Check that a `@cacheControl` directive is close enough to
+    `CACHE_CONTROL_DIRECTIVE_DEFINITION`: upstream
+    `validateDirectiveDefinition`.
+
+    The name of the enum has no effect. A definition can leave out
+    `maxAge`, `inheritMaxAge` and some of the locations.
+
+    Args:
+        schema: The schema.
+        directive: The index of the directive.
+
+    Returns:
+        The first problem, such as `it has no `scope` argument`, or None.
+    """
+    ref definition = schema.directives[directive]
+    if definition.is_repeatable:
+        return String("it is declared `repeatable`")
+    var one = UInt32(1)
+    var other = definition.locations & ~(
+        one << UInt32(DirectiveLocation.FIELD_DEFINITION.value)
+        | one << UInt32(DirectiveLocation.OBJECT.value)
+        | one << UInt32(DirectiveLocation.INTERFACE.value)
+        | one << UInt32(DirectiveLocation.UNION.value)
+    )
+    if other != 0:
+        var location = DirectiveLocation(UInt8(count_trailing_zeros(other)))
+        return "it is defined on the " + String(location) + " location"
+    var has_scope = False
+    for index in range(
+        Int(definition.arguments.start), definition.arguments.end()
+    ):
+        ref argument = schema.input_values[index]
+        var problem: Optional[String] = None
+        if argument.name == "scope":
+            has_scope = True
+            problem = _scope_problem(schema, index)
+        elif argument.name == "maxAge" or argument.name == "inheritMaxAge":
+            var wanted = "Int" if argument.name == "maxAge" else "Boolean"
+            var type = schema.type_name(argument.type)
+            if type != wanted:
+                problem = (
+                    "its `"
+                    + argument.name
+                    + "` argument has type `"
+                    + type
+                    + "` rather than `"
+                    + wanted
+                    + "`"
+                )
+        else:
+            problem = "it has an unexpected `" + argument.name + "` argument"
+        if problem:
+            return problem^
+    if not has_scope:
+        return String("it has no `scope` argument")
+    return None
+
+
+def check_directive_definition(schema: Schema) raises:
+    """Refuse a schema whose `@cacheControl` directive is not the
+    documented one: the `serverWillStart` of the cache control plugin.
+
+    Args:
+        schema: The schema; one without the directive passes.
+
+    Raises:
+        Error: The upstream message, with the problem and the expected
+            definition. `ApolloServerOptions.validate_directive_definition`
+            is the option that the message names.
+    """
+    var directive = schema.directive_named("cacheControl")
+    if directive == NO_TYPE:
+        return
+    var problem = validate_directive_definition(schema, directive)
+    if problem:
+        raise Error(
+            "The schema's `@cacheControl` directive definition does not match"
+            " the one Apollo Server expects: "
+            + problem.value()
+            + ". The expected definition is:\n\n"
+            + CACHE_CONTROL_DIRECTIVE_DEFINITION
+            + "\n\nTo skip this validation, install"
+            " `ApolloServerPluginCacheControl({ validateDirectiveDefinition:"
+            " false })` in your server's `plugins` array (Apollo Server"
+            " installs this plugin by default; installing it yourself replaces"
+            " the default)."
+        )
