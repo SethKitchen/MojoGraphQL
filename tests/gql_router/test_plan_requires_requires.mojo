@@ -610,7 +610,7 @@ def test_overlapping_requires_chains_survive_fetch_step_merges() raises:
         _plan(requires_requires.sdl(), overlapping_requires_chains.sdl()),
         """QueryPlan {
   Sequence {
-    Fetch(service: "b") {
+    Fetch(service: \"b\") {
       {
         product {
           __typename
@@ -619,57 +619,41 @@ def test_overlapping_requires_chains_survive_fetch_step_merges() raises:
         }
       }
     },
-    Parallel {
-      Flatten(path: "product") {
-        Fetch(service: "c") {
-          {
-            ... on Product {
-              __typename
-              hasDiscount
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              isExpensiveWithDiscount
-            }
-          }
-        },
-      },
-      Flatten(path: "product") {
-        Fetch(service: "a") {
-          {
-            ... on Product {
-              __typename
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              price
-            }
-          }
-        },
-      },
-    },
-    Flatten(path: "product") {
-      Fetch(service: "c") {
+    Flatten(path: \"product\") {
+      Fetch(service: \"a\") {
         {
           ... on Product {
             __typename
-            price
             id
           }
         } =>
         {
           ... on Product {
+            price
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"c\") {
+        {
+          ... on Product {
+            __typename
+            hasDiscount
+            id
+            price
+          }
+        } =>
+        {
+          ... on Product {
+            isExpensiveWithDiscount
             isExpensive
           }
         }
       },
     },
-    Flatten(path: "product") {
-      Fetch(service: "d") {
+    Flatten(path: \"product\") {
+      Fetch(service: \"d\") {
         {
           ... on Product {
             __typename

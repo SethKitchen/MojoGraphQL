@@ -47,8 +47,8 @@ def test_mutation_referencing_query() raises:
         doSomething {
           ok
           query {
-            healthCheck
             __typename
+            healthCheck
           }
         }
       }
@@ -93,8 +93,8 @@ def test_mutation_referencing_query_with_alias() raises:
         doSomething {
           ok
           info: query {
-            healthCheck
             __typename
+            healthCheck
           }
         }
       }
@@ -139,21 +139,19 @@ def test_mutation_referencing_query_with_condition() raises:
         doSomething {
           ok
           query @include(if: $withQuery) {
-            healthCheck
             __typename
+            healthCheck
           }
         }
       }
     },
-    Include(if: $withQuery) {
-      Flatten(path: \"doSomething.query\") {
-        Fetch(service: \"one\") {
-          {
-            user(id: 1) {
-              name
-            }
+    Flatten(path: \"doSomething.query\") {
+      Fetch(service: \"one\", if: $withQuery) {
+        {
+          user(id: 1) {
+            name
           }
-        },
+        }
       },
     },
   },
@@ -313,8 +311,8 @@ def test_query_referncing_through_inner() raises:
               doSomething {
                 ok
                 query {
-                  healthCheck
                   __typename
+                  healthCheck
                 }
               }
             }
@@ -422,8 +420,8 @@ def test_mutation_then_mixed_query() raises:
         doSomething {
           ok
           query {
-            healthCheck
             __typename
+            healthCheck
           }
         }
       }

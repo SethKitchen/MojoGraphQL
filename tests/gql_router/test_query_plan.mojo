@@ -54,6 +54,7 @@ from gql_router.plan_nodes import (
     PlanNodeKind,
     QueryPlan,
     fetch_node_from_fetch_step,
+    finish_drafts,
     representations_type,
 )
 from gql_router.query_plan import InDegree, build_query_plan_from_fetch_graph
@@ -229,47 +230,43 @@ def test_include_basic() raises:
           price
           id
           ... on Product @include(if: $bool) {
-            price
             __typename
+            price
             id
           }
         }
       }
     },
-    Include(if: $bool) {
-      Sequence {
-        Flatten(path: "product") {
-          Fetch(service: "b") {
-            {
-              ... on Product {
-                __typename
-                price
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                isExpensive
-              }
-            }
-          },
-        },
-        Flatten(path: "product") {
-          Fetch(service: "c") {
-            {
-              ... on Product {
-                __typename
-                isExpensive
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                neverCalledInclude
-              }
-            }
-          },
-        },
+    Flatten(path: "product") {
+      Fetch(service: "b", if: $bool) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            isExpensive
+          }
+        }
+      },
+    },
+    Flatten(path: "product") {
+      Fetch(service: "c", if: $bool) {
+        {
+          ... on Product {
+            __typename
+            isExpensive
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            neverCalledInclude
+          }
+        }
       },
     },
   },
@@ -348,42 +345,36 @@ def test_skip_and_include_fragment_condition() raises:
         }
       }
     },
-    Skip(if: $skip) {
-      Include(if: $include) {
-        Sequence {
-          Flatten(path: "product|[Product]") {
-            Fetch(service: "b") {
-              {
-                ... on Product {
-                  __typename
-                  price
-                  id
-                }
-              } =>
-              {
-                ... on Product {
-                  isExpensive
-                }
-              }
-            },
-          },
-          Flatten(path: "product|[Product]") {
-            Fetch(service: "c") {
-              {
-                ... on Product {
-                  __typename
-                  isExpensive
-                  id
-                }
-              } =>
-              {
-                ... on Product {
-                  neverCalledInclude
-                }
-              }
-            },
-          },
-        },
+    Flatten(path: "product|[Product]") {
+      Fetch(service: "b", if: $include && !$skip) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            isExpensive
+          }
+        }
+      },
+    },
+    Flatten(path: "product|[Product]") {
+      Fetch(service: "c", if: $include && !$skip) {
+        {
+          ... on Product {
+            __typename
+            isExpensive
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            neverCalledInclude
+          }
+        }
       },
     },
   },
@@ -701,7 +692,7 @@ def test_minification() raises:
     fetch.pretty(store, out, 0)
     assert_true(out.startswith("  query ($id:ID!) {\n    product(id: $id) {\n"))
     assert_true(
-        "  fragment b on Manufacturer {\n    country\n    __typename\n  }\n"
+        "  fragment b on Manufacturer {\n    __typename\n    country\n  }\n"
         in out
     )
 
@@ -1529,10 +1520,10 @@ def test_plan_node_helpers() raises:
     var store = Store()
     assert_true(PathSegmentKind(2).is_valid())
     assert_false(PathSegmentKind(3).is_valid())
-    assert_true(PlanNodeKind(7).is_valid())
-    assert_false(PlanNodeKind(8).is_valid())
+    assert_true(PlanNodeKind(6).is_valid())
+    assert_false(PlanNodeKind(7).is_valid())
     var names = List[String]()
-    for value in range(8):
+    for value in range(7):
         names.append(String(PlanNodeKind(UInt8(value)).name()))
     assert_equal(
         names,
@@ -1542,7 +1533,6 @@ def test_plan_node_helpers() raises:
             "Sequence",
             "Parallel",
             "Flatten",
-            "Condition",
             "Subscription",
             "Defer",
         ],
@@ -1611,9 +1601,12 @@ def test_fetch_node_reports_a_failed_minification() raises:
         "{ missing }",
         Cond.none(),
     )
+    # An entity call stays a draft until the plan knows its batches.
+    var plan = QueryPlan()
+    var node = plan.add_fetch(fetch_node_from_fetch_step(store, step, state))
     var message = String()
     try:
-        _ = fetch_node_from_fetch_step(store, step, state)
+        finish_drafts(store, plan, state, node)
     except error:
         message = String(error)
     assert_equal(
