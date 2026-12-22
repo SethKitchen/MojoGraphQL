@@ -40,7 +40,7 @@ from gql_stream.stream import AnyStream, ListStream
 comptime SDL = """
 type Query { hello: String }
 type Subscription {
-  countdown: Int
+  countdown(from: Int): Int
   failing: Int
   broken: Int
 }
@@ -356,6 +356,29 @@ def test_success_statuses() raises:
     for pair in [(0, False), (199, False), (200, True), (299, True)]:
         assert_equal(_is_success(pair[0]), pair[1])
     assert_false(_is_success(300))
+
+
+def test_options_and_variables() raises:
+    var options = SubscriptionCallbackOptions()
+    assert_equal(options.heartbeat_interval_ms, 5000)
+    assert_equal(options.max_retries, 5)
+    var pool = start_workers(CallbackHandler(), _worker_config())
+    var server = _make_server()
+    var request = GraphQLRequest(
+        String("subscription ($n: Int) { countdown(from: $n) }")
+    )
+    request.set_variables('{"n":2}')
+    # An interval that is not a number is ignored.
+    request.set_extensions(
+        '{"subscription":{"callbackUrl":"http://127.0.0.1:'
+        + String(pool.port)
+        + '/callback","subscriptionId":"sub","heartbeatIntervalMs":"7"}}'
+    )
+    assert_false(server.execute_operation(request^).has_errors)
+    assert_equal(server.plugin.active[0].heartbeat_interval_ms, 0)
+    assert_equal(server.plugin.poll(), 3)
+    server.stop()
+    assert_equal(pool.stop(), 0)
 
 
 def main() raises:

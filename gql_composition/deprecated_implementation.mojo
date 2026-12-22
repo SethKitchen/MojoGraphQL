@@ -66,11 +66,13 @@ def _check_kind(
         if len(interfaces) == 0:
             continue
         var fields = field_names(facts, type_name, kind)
-        for field_index in range(len(fields)):
+        # A valid type has at least one field.
+        for field_index in range(len(fields)):  # pragma: no branch
             var field_name = String(fields[field_index])
             if not _is_deprecated(facts, type_name, kind, field_name):
                 continue
-            for interface_index in range(len(interfaces)):
+            # The type has an interface: see above.
+            for interface_index in range(len(interfaces)):  # pragma: no branch
                 _check_field(
                     facts,
                     type_name,

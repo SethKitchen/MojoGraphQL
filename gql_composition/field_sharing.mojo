@@ -421,7 +421,8 @@ def _report(
     if len(nonshareable) < 1 or len(labels) < 2:
         return
     var all = True
-    for index in range(len(resolvable)):
+    # There are at least two resolvable fields: see above.
+    for index in range(len(resolvable)):  # pragma: no branch
         if not contains(nonshareable, resolvable[index]):
             all = False
     var place = String("all of them")
@@ -499,7 +500,8 @@ def _label(site: _Site, sites: List[_Site]) -> String:
         Such as `"users"` or `"users" (through @interfaceObject field "Node.id")`.
     """
     var out = String('"') + site.graph_name + '"'
-    for index in range(len(sites)):
+    # `site` is one of the sites.
+    for index in range(len(sites)):  # pragma: no branch
         ref other = sites[index]
         if (
             other.graph_name == site.graph_name

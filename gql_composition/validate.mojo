@@ -549,7 +549,8 @@ def _check_provided_specs(
     and from its own specification, as the first part of upstream
     `findLinkNameConflict`."""
     var federation = -1
-    for index in range(len(features)):
+    # The link specification is always a feature.
+    for index in range(len(features)):  # pragma: no branch
         if features[index].is_federation():
             federation = index
     if federation == -1:

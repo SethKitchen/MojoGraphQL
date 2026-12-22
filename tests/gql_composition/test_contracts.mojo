@@ -148,5 +148,11 @@ def test_a_supergraph_with_errors_has_contracts_with_errors() raises:
     assert_true(len(result.contracts[0].errors) > 0)
 
 
+def test_no_contracts() raises:
+    var result = compose_with_contracts(_subgraphs(), List[ContractFilter]())
+    assert_equal(len(result.supergraph.errors), 0)
+    assert_equal(len(result.contracts), 0)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

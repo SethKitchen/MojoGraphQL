@@ -115,15 +115,18 @@ def _check_interface(
     if len(interfaces) == 0:
         return
     var own = field_names(facts, name, TypeKind.INTERFACE)
-    for interface_index in range(len(interfaces)):
+    # The interface has an interface: see above.
+    for interface_index in range(len(interfaces)):  # pragma: no branch
         var interface_name = String(interfaces[interface_index])
         var fields = field_names(facts, interface_name, TypeKind.INTERFACE)
-        for field_index in range(len(fields)):
+        # A valid interface has at least one field.
+        for field_index in range(len(fields)):  # pragma: no branch
             var field_name = String(fields[field_index])
             if contains(own, field_name):
                 continue
             var implemented_in = List[String]()
-            for graph_index in range(len(facts)):
+            # The interface is from one of the subgraphs.
+            for graph_index in range(len(facts)):  # pragma: no branch
                 if _implements(
                     facts[graph_index], name, interface_name, TypeKind.INTERFACE
                 ):
