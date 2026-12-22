@@ -458,7 +458,10 @@ def test_selection_branches() raises:
             ... { id } ... on Missing { x } ...Missing
           }
           obj { nope kind name(a: $v) @mark @unknown }
-          any { __typename ... on Other { x } ...ObjFields ...Missing }
+          any {
+            __typename ... on Other { x } ... { __typename } ...ObjFields
+            ...Missing
+          }
           missing
         }
         fragment ObjFields on Obj { id }

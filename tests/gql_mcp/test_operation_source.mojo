@@ -12,9 +12,15 @@ are phase 2, with those sources.
 """
 
 from std.os import makedirs, remove, rmdir, listdir
+from std.ffi import external_call
+from std.sys import CompilationTarget
 from std.time import perf_counter_ns
 from gql_mcp.operation_source import load_operations
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
+
+
+comptime _RLIMIT_NOFILE = Int32(8 if CompilationTarget.is_macos() else 7)
+"""The number of the limit of open files."""
 
 
 def _directory(name: String) raises -> String:
@@ -80,10 +86,28 @@ def test_unreadable_paths() raises:
     except e:
         failed = e.source_path.value()
     assert_equal(failed, directory + "/missing.graphql")
+    # A directory that cannot be listed gives no operation. The process has
+    # no free file descriptor here: a permission does not stop the root user.
+    _write(directory + "/a.graphql", "query A { a }")
     var only = List[String]()
-    only.append("/root")
-    assert_equal(len(load_operations(only)), 0)
-    rmdir(directory)
+    only.append(directory)
+    var limits = Array[UInt64, 2](fill=0)
+    var get = external_call["getrlimit", Int32](
+        _RLIMIT_NOFILE, limits.unsafe_ptr()
+    )
+    assert_equal(get, 0)
+    var soft = limits[0]
+    limits[0] = 0
+    var set = external_call["setrlimit", Int32](
+        _RLIMIT_NOFILE, limits.unsafe_ptr()
+    )
+    assert_equal(set, 0)
+    var found = load_operations(only)
+    limits[0] = soft
+    _ = external_call["setrlimit", Int32](_RLIMIT_NOFILE, limits.unsafe_ptr())
+    assert_equal(len(found), 0)
+    assert_equal(len(load_operations(only)), 1)
+    _clean(directory)
 
 
 def main() raises:
