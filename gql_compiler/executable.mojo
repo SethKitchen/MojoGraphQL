@@ -5,7 +5,7 @@
 
 """The executable document model of apollo-compiler.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `src/executable/mod.rs` and
+Port of apollo-compiler 1.34.0 (`1cef434`) `src/executable/mod.rs` and
 `src/executable/from_ast.rs`, under the MIT arm of its MIT OR Apache-2.0
 license.
 

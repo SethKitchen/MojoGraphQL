@@ -6,7 +6,7 @@
 """Tests for `Schema` and `SchemaBuilder`.
 
 Ports `test_default_root_op_name_ignored_with_explicit_schema_def` and
-`handles_implicit_root_types` from apollo-compiler 1.33.0 (`b7eee5c`)
+`handles_implicit_root_types` from apollo-compiler 1.34.0 (`1cef434`)
 `tests/schema.rs`. The other tests check each `BuildError` of
 `src/schema/from_ast.rs`, with the messages of `src/schema/mod.rs`.
 """

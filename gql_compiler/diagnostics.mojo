@@ -5,7 +5,7 @@
 
 """The diagnostics of apollo-compiler validation.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `src/validation/diagnostics.rs`
+Port of apollo-compiler 1.34.0 (`1cef434`) `src/validation/diagnostics.rs`
 and the `DiagnosticList` and `Details` parts of `src/validation/mod.rs`,
 under the MIT arm of its MIT OR Apache-2.0 license.
 
@@ -121,7 +121,7 @@ struct DiagnosticKind(Equatable, ImplicitlyCopyable, Writable):
     """`UnusedFragment`: `a` is the name."""
     comptime DISALLOWED_VARIABLE_USAGE = DiagnosticKind(35)
     """`DisallowedVariableUsage`: `a` variable, `b` variable type, `c`
-    argument, `d` argument type."""
+    position, such as "argument `x`", `d` position type."""
     comptime RECURSIVE_DIRECTIVE_DEFINITION = DiagnosticKind(36)
     """`RecursiveDirectiveDefinition`: `a` is the name."""
     comptime RECURSIVE_INTERFACE_DEFINITION = DiagnosticKind(37)
@@ -175,6 +175,8 @@ struct DiagnosticKind(Equatable, ImplicitlyCopyable, Writable):
     """`Details::RecursionLimitError`."""
     comptime PARSER_LIMIT = DiagnosticKind(61)
     """`Details::ParserLimit`: `a` is the message."""
+    comptime UNIQUE_INPUT_OBJECT_FIELD = DiagnosticKind(62)
+    """`UniqueInputObjectField`: `a` is the name."""
 
     @always_inline
     def __init__(out self, value: UInt8):
@@ -186,12 +188,12 @@ struct DiagnosticKind(Equatable, ImplicitlyCopyable, Writable):
         self.value = value
 
     def is_valid(self) -> Bool:
-        """Return True for one of the 62 variants.
+        """Return True for one of the 63 variants.
 
         Returns:
             Whether the index names a variant.
         """
-        return self.value <= 61
+        return self.value <= 62
 
     def write_to(self, mut writer: Some[Writer]):
         """Write the index of the variant.
@@ -488,9 +490,9 @@ struct Diagnostic(Copyable, Movable, Writable):
                 self.a,
                 "` of type `",
                 self.b,
-                "` cannot be used for argument `",
+                "` cannot be used for ",
                 self.c,
-                "` of type `",
+                " of type `",
                 self.d,
                 "`",
             )
@@ -590,6 +592,10 @@ struct Diagnostic(Copyable, Movable, Writable):
             return String("syntax error: ", self.a)
         if k == 60:
             return String("too much recursion")
+        if k == 62:
+            return String(
+                "the input field `", self.a, "` is provided multiple times"
+            )
         return self.a.copy()
 
     def write_to(self, mut writer: Some[Writer]):

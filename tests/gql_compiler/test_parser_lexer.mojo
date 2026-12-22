@@ -5,7 +5,7 @@
 
 """Tests for the lexer of the recovering parser.
 
-Port of apollo-parser 0.8.6 (apollo-rs `b7eee5c`) `src/lexer/mod.rs`
+Port of apollo-parser 0.8.8 (apollo-rs `c48e421`) `src/lexer/mod.rs`
 tests: `token_limit`, `token_limit_exact`, `errors_and_token_limit`,
 `stream_produces_original_input`, `quoted_block_comment` and
 `unexpected_character`. `unterminated_string` only prints, and is not
@@ -75,7 +75,7 @@ def test_token_limit_exact() raises:
     assert_equal(_tokens(_QUERY, 25), 25)
     assert_equal(
         _errors(_QUERY, 25),
-        'ERROR@31:31 "token limit reached, aborting lexing" \n',
+        'ERROR@32:32 "token limit reached, aborting lexing" \n',
     )
     assert_equal(lex(_QUERY, 25).token_high, 25)
 
@@ -144,8 +144,8 @@ def test_kinds() raises:
     assert_equal(String(ErrorData.TEXT), "Text")
     assert_equal(String(ErrorData.EOF), "Eof")
     assert_equal(String(ErrorData.LIMIT), "LimitExceeded")
-    assert_true(LexState.MINUS.is_valid())
-    assert_false(LexState(19).is_valid())
+    assert_true(LexState.LEAD_SURROGATE_BACKSLASH.is_valid())
+    assert_false(LexState(22).is_valid())
     var eof = SyntaxError("m", String(""), ErrorData.EOF, 4)
     assert_true(eof.is_eof())
     assert_false(eof.is_limit())
@@ -252,6 +252,100 @@ def test_lexer_states() raises:
             "\n",
         ),
     )
+
+
+def test_unicode_escapes() raises:
+    """The inputs of `test_data/lexer/ok/0014_unicode_escapes.graphql`, and
+    the first and the last code points around the surrogates."""
+    for text in [
+        String('"\\u{0} \\u{2708} \\u{1F4A9} \\u{10FFFF}"'),
+        String('"\\uD83D\\uDCA9 \\uD800\\uDC00 \\uDBFF\\uDFFF"'),
+        String('"\\u{D7FF} \\u{E000} \\u{00000000000000041}"'),
+        String('"', chr(0x1F4A9), '"'),
+    ]:
+        assert_equal(_errors(text), "")
+        assert_equal(_tokens(text), 2)
+        assert_equal(_data(text, 0), text)
+
+
+def _string_error(content: String, message: String) raises:
+    """Check that a string with a content is one error with a message."""
+    var text = String('"', content, '"')
+    assert_equal(
+        _errors(text),
+        String(
+            "ERROR@0:", len(text.as_bytes()), ' "', message, '" ', text, "\n"
+        ),
+    )
+
+
+def test_bad_unicode_escapes() raises:
+    var unpaired = String("unpaired surrogate in unicode escape sequence")
+    # A lone lead: at the end, before a character, before another escape,
+    # and before an escape that is not a trailing surrogate.
+    _string_error("\\uD83D", unpaired)
+    _string_error("\\uD83D a", unpaired)
+    _string_error("\\uD83D\\n", unpaired)
+    _string_error("\\uD83D\\u0041", unpaired)
+    _string_error("\\uD83D\\uD83D", unpaired)
+    _string_error("\\uD83D\\uE000", unpaired)
+    _string_error("\\uDC00", unpaired)
+    # The two forms do not mix.
+    var invalid = String("invalid unicode escape sequence")
+    _string_error("\\uD83D\\u{DCA9}", invalid)
+    _string_error("\\u0{41}", invalid)
+    _string_error("\\u{4x}", invalid)
+    var incomplete = String("incomplete unicode escape sequence")
+    _string_error("\\u{41", incomplete)
+    _string_error("\\u41", incomplete)
+    var scalar = String(
+        "unicode escape sequence must specify a Unicode scalar value"
+    )
+    for value in ["", "D800", "DFFF", "110000", "FFFFFFFFFFFFFFFFFFFFFFFF"]:
+        _string_error(String("\\u{", value, "}"), scalar)
+    # The end of the input inside an escape.
+    for text in ['"\\u00', '"\\u{41', '"\\uD83D', '"\\uD83D\\']:
+        assert_equal(
+            _errors(text),
+            String(
+                "ERROR@0:",
+                len(text.as_bytes()),
+                ' "unterminated string value" ',
+                text,
+                "\n",
+            ),
+        )
+
+
+def test_control_characters() raises:
+    """The inputs of `test_data/lexer/ok/0015_control_characters.graphql`."""
+    var controls = String(chr(1), chr(8), chr(0xB), chr(0xC), chr(0x1F))
+    for text in [
+        String("# ", controls, chr(0x1F4A9)),
+        String('"', chr(0), controls, chr(0xE), '"'),
+        String('"""', controls, '"""'),
+    ]:
+        assert_equal(_errors(text), "")
+        assert_equal(_data(text, 0), text)
+
+
+def test_tokens_after_the_end() raises:
+    """An error at the end of the input, and the end after a token that ends
+    there, are at the end and not at the last byte."""
+    for text in ["a", "1", '""', '"é"']:
+        var size = len(text.as_bytes())
+        var tokens = lex(text).tokens.copy()
+        assert_equal(Int(tokens[len(tokens) - 1].start), size)
+        assert_equal(
+            _errors(text, 1),
+            String(
+                "ERROR@",
+                size,
+                ":",
+                size,
+                ' "token limit reached, aborting lexing" \n',
+            ),
+        )
 
 
 def main() raises:

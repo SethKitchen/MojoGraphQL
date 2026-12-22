@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Compiler
 
-`gql_compiler` ports the schema model, the executable document model and the validation of apollo-compiler 1.33.0, the semantic layer of apollo-rs (`b7eee5c`). It also ports the recovering parser of apollo-parser 0.8.6, which apollo-compiler parses with. The port uses the MIT arm of the MIT OR Apache-2.0 license. It depends only on `gql_language`.
+`gql_compiler` ports the schema model, the executable document model and the validation of apollo-compiler 1.34.0, the semantic layer of apollo-rs (`1cef434`). It also ports the recovering parser of apollo-parser 0.8.8, which apollo-compiler parses with. The port uses the MIT arm of the MIT OR Apache-2.0 license. It depends only on `gql_language`.
 
 | Module | Contents |
 | --- | --- |
@@ -177,6 +177,7 @@ A `DiagnosticList` is sorted by file, then by offset, as upstream sorts it. A di
 - Upstream keeps the built-in types in a static `OnceLock`. Mojo has no globals. `SchemaBuilder.built_in()` returns a builder that a caller can keep and copy.
 - A type with fewer than 8 members finds a member by a scan. A larger type uses a hash. Upstream always hashes.
 - The recovering parser builds the AST directly, with no concrete syntax tree. A node starts at its first token and ends after its last token. Whitespace, comments and error tokens are not in the ranges. `parse_selection_set` and `parse_type` of apollo-parser are not ported. A few upstream checks cannot fail, and are not ported. The docstring of `gql_compiler.parser` lists them.
+- The `introspection`, `resolvers`, `request` and `response` modules of apollo-compiler are not ported. `gql_execution` and `gql_validation` do that work.
 - The upstream lexer `Error` is `SyntaxError`, because `Error` is a Mojo type. The lexer returns one list, with an `ERROR` token where the upstream iterator returns an error.
 - `ExecutableDocument.parse` returns the syntax errors as a third value. Upstream returns them in `WithErrors`.
 - The GraphQL directive extension is an error, with the description "a directive extension". apollo-parser does not parse it.
@@ -209,7 +210,7 @@ A `DiagnosticList` is sorted by file, then by offset, as upstream sorts it. A di
 
 The fixtures are in `tests/gql_compiler/validation_fixtures/`, and the suite reads them from `_validation_fixtures.mojo`. After you change a fixture, run `.venv/bin/mojo run -I . tests/gql_compiler/_embed_validation.mojo` from the repository root.
 
-`tests/gql_compiler/test_parser.mojo` ports `lexer_tests` and `parser_tests` of apollo-parser `src/tests.rs`, for the 29 fixtures of `test_data/lexer/err/` and the 64 fixtures of `test_data/parser/err/`. A lexer case must dump its tokens and errors as the upstream `.txt` file does. A parser case must give the `- ERROR@` lines and the `recursion limit:` line of the upstream `.txt` file. The suite does not compare the syntax tree lines, because the parser builds no syntax tree. The fixtures are in `tests/gql_compiler/parser_fixtures/`, and the suite reads them from `_parser_fixtures.mojo`. After you change a fixture, run `.venv/bin/mojo run -I . tests/gql_compiler/_embed_parser.mojo` from the repository root.
+`tests/gql_compiler/test_parser.mojo` ports `lexer_tests` and `parser_tests` of apollo-parser `src/tests.rs`, for the 30 fixtures of `test_data/lexer/err/` and the 64 fixtures of `test_data/parser/err/`. A lexer case must dump its tokens and errors as the upstream `.txt` file does. A parser case must give the `- ERROR@` lines and the `recursion limit:` line of the upstream `.txt` file. The suite does not compare the syntax tree lines, because the parser builds no syntax tree. The fixtures are in `tests/gql_compiler/parser_fixtures/`, and the suite reads them from `_parser_fixtures.mojo`. After you change a fixture, run `.venv/bin/mojo run -I . tests/gql_compiler/_embed_parser.mojo` from the repository root.
 
 `tests/gql_compiler/test_parser_lexer.mojo` ports the tests of apollo-parser `src/lexer/mod.rs`. `tests/gql_compiler/test_parser_ast.mojo` ports the tests of `src/parser/mod.rs`, and checks the AST that each recovery leaves.
 

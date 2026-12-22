@@ -5,7 +5,7 @@
 
 """Tests for schema validation.
 
-Port of the schema tests of apollo-compiler 1.33.0 (`b7eee5c`)
+Port of the schema tests of apollo-compiler 1.34.0 (`1cef434`)
 `tests/validation/object.rs`, `tests/validation/interface.rs` and
 `tests/validation/ignore_builtin_redefinition.rs`, under the MIT arm of its
 MIT OR Apache-2.0 license. The `tests/validation/types.rs` tests validate
@@ -1121,6 +1121,34 @@ def test_deeply_nested_input_object() raises:
     var report = _report(_QUERY + _chain("J", 32, "", "!"))
     assert_equal(report, "2:1 `J0` contains too much nesting\n")
     assert_equal(_report(_QUERY + _chain("J", 31, "", "!")), "")
+
+
+def test_deep_chain_with_many_paths_is_valid() raises:
+    """Each type is explored once for a path that is not longer: upstream
+    `deep_chain_with_many_paths_is_valid`."""
+    var sdl = String(_QUERY)
+    for index in range(30):
+        var next = String("In", index + 1, "!")
+        sdl += String("input In", index, " { a: ", next, " b: ", next, " }\n")
+    assert_equal(_report(sdl + "input In30 { leaf: Int }\n"), "")
+    # A longer path to an explored type can pass the limit.
+    var report = _report(
+        _QUERY
+        + "input S { a: J0! b: M! }\ninput M { a: J0! }\n"
+        + _chain("J", 30, "", "!")
+    )
+    assert_equal(report, "2:1 `S` contains too much nesting\n")
+
+
+def test_recursive_directive_check_visits_shared_types_once() raises:
+    """Port of upstream `recursive_directive_check_visits_shared_types_once`."""
+    var sdl = String(_QUERY, "directive @d(x: Level0) on FIELD\n")
+    for index in range(20):
+        sdl += String("input Level", index, " {")
+        for name in ["a", "b", "c", "d"]:
+            sdl += String(" ", name, ": Level", index + 1)
+        sdl += " }\n"
+    assert_equal(_report(sdl + "input Level20 { leaf: Int }\n"), "")
 
 
 def test_object_subtype_of_interface() raises:

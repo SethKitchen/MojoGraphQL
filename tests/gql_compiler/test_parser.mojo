@@ -5,7 +5,7 @@
 
 """Tests for the recovering parser, over the apollo-parser fixtures.
 
-Port of apollo-parser 0.8.6 (apollo-rs `b7eee5c`) `src/tests.rs`
+Port of apollo-parser 0.8.8 (apollo-rs `c48e421`) `src/tests.rs`
 `lexer_tests` and `parser_tests` for `test_data/lexer/err/` and
 `test_data/parser/err/`. A lexer case must dump its tokens and errors as
 the upstream `.txt` file does. A parser case must give the `- ERROR@`
@@ -126,22 +126,22 @@ def _check(start: Int, end: Int) raises:
 
 
 def test_lexer_fixtures() raises:
-    _check(0, 29)
+    _check(0, 30)
 
 
 def test_parser_fixtures_0() raises:
-    _check(29, 61)
+    _check(30, 62)
 
 
 def test_parser_fixtures_1() raises:
-    _check(61, 93)
+    _check(62, 94)
 
 
 def test_parser_fixtures_are_current() raises:
     if not exists(FIXTURES):
         return
     var embedded = parser_cases()
-    assert_equal(len(embedded), 93)
+    assert_equal(len(embedded), 94)
     var index = 0
     for directory in ["lexer_err", "parser_err"]:
         var entries = listdir(FIXTURES + directory)

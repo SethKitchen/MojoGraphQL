@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""The apollo-compiler 1.33.0 executable validation benchmarks.
+"""The apollo-compiler 1.34.0 executable validation benchmarks.
 
 Each workload makes the schema and the query text as the upstream bench
 does, outside the timer, and times `ExecutableDocument::parse_and_validate`:

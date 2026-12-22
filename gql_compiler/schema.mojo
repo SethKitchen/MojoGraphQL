@@ -5,7 +5,7 @@
 
 """The schema model of apollo-compiler.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `src/schema/mod.rs`,
+Port of apollo-compiler 1.34.0 (`1cef434`) `src/schema/mod.rs`,
 `src/schema/component.rs` and `src/schema/from_ast.rs`, under the MIT arm
 of its MIT OR Apache-2.0 license.
 

@@ -5,7 +5,7 @@
 
 """Tests for `ExecutableDocument` and `ExecutableDocumentBuilder`.
 
-Ports the tests of apollo-compiler 1.33.0 (`b7eee5c`)
+Ports the tests of apollo-compiler 1.34.0 (`1cef434`)
 `tests/executable.rs` that do not need validation. The other tests check
 each `BuildError` of `src/executable/from_ast.rs`, with the messages of
 `src/executable/mod.rs`.

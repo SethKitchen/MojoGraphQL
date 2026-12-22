@@ -5,7 +5,7 @@
 
 """The built-in types and directives of every schema.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `src/built_in_types.graphql`,
+Port of apollo-compiler 1.34.0 (`1cef434`) `src/built_in_types.graphql`,
 under the MIT arm of its MIT OR Apache-2.0 license. The text is the upstream
 file, unchanged. It holds the introspection types, the built-in scalars and
 the built-in directives.
