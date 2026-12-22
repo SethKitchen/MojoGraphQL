@@ -26,7 +26,7 @@ def main() raises:
     print(loop.stream_events[0].poll.value().to_json())  # {"subject":"Hello"}
 ```
 
-`PubSub` and `with_filter` port graphql-subscriptions 3.0.0. `MapStream` ports graphql-js 16.14.2 `mapAsyncIterator`. The other parts port no code.
+`PubSub` and `with_filter` port graphql-subscriptions 3.1.0. `MapStream` ports graphql-js 16.15.0 `mapAsyncIterator`. The other parts port no code.
 
 ## Events and polls
 
@@ -160,6 +160,6 @@ The tests are in `tests/gql_stream/`. `test_pubsub.mojo` ports `src/test/tests.t
 
 ## Benchmarks
 
-`bench/gql_stream/pubsub.mojo` runs `stream/pubsub-fanout-1000`. It publishes one event to 1000 iterators of an `EventLoop`, and reads each event. The baseline in `bench/baselines/js-stream` runs graphql-subscriptions 3.0.0 in Node.js with the same workload.
+`bench/gql_stream/pubsub.mojo` runs `stream/pubsub-fanout-1000`. It publishes one event to 1000 iterators of an `EventLoop`, and reads each event. The baseline in `bench/baselines/js-stream` runs graphql-subscriptions 3.1.0 in Node.js with the same workload.
 
 The [Benchmarks](Benchmarks) page tells how the project measures and gives the numbers.

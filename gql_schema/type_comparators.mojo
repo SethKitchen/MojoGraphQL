@@ -5,7 +5,7 @@
 
 """Compare GraphQL types: equal, subtype, overlap.
 
-Port of graphql-js 16.14.2 `utilities/typeComparators.ts` (`isEqualType`,
+Port of graphql-js 16.15.0 `utilities/typeComparators.ts` (`isEqualType`,
 `isTypeSubTypeOf`, `doTypesOverlap`).
 
 A type is a `TypeRef`, so a wrapped type is a value and not an object.

@@ -6,7 +6,7 @@
 """The payloads of incremental delivery: `pending`, `incremental`,
 `completed` and `hasNext`.
 
-Port of the result types of graphql-js v17.0.2
+Port of the result types of graphql-js v17.1.0
 `execution/incremental/IncrementalExecutor.ts` (`PendingResult`,
 `CompletedResult`, `IncrementalDeferResult`, `IncrementalStreamResult`,
 `InitialIncrementalExecutionResult` and

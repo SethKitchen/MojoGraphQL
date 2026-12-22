@@ -5,7 +5,7 @@
 
 """Validate an executable document against a schema.
 
-Port of graphql-js 16.14.2 `validation/validate.ts` (`validate` and
+Port of graphql-js 16.15.0 `validation/validate.ts` (`validate` and
 `ValidationOptions`), with the parallel walk of `language/visitor.ts`
 `visitInParallel` and `utilities/TypeInfo.ts` `visitWithTypeInfo`.
 
@@ -121,11 +121,16 @@ struct ValidationOptions(Copyable, ImplicitlyCopyable, Movable):
     var assume_valid_schema: Bool
     """Skip the check of the schema, as graphql-js does for a schema that it
     built with `assumeValid` or checked before."""
+    var hide_suggestions: Bool
+    """Leave `Did you mean` out of the messages, as graphql-js
+    `hideSuggestions`; False by default."""
 
     def __init__(out self):
-        """Return the graphql-js defaults: 100 errors, and a schema check."""
+        """Return the graphql-js defaults: 100 errors, a schema check, and
+        suggestions in the messages."""
         self.max_errors = 100
         self.assume_valid_schema = False
+        self.hide_suggestions = False
 
 
 def _has_directives(kind: Kind) -> Bool:
@@ -576,13 +581,14 @@ def validate(
 
     At `options.max_errors` errors, the next error is replaced by `Too many
     validation errors, error limit reached. Validation aborted.`, and the
-    walk stops.
+    walk stops. When the work on fragments or on overlapping fields passes
+    the graphql-js limit, the last error is `Validation aborted.`.
 
     Args:
         schema: The schema to check against.
         document: The executable document.
         rules: The rules, such as `specified_rules()`.
-        options: The error limit and the schema check.
+        options: The error limit, the schema check and the suggestions.
 
     Returns:
         The errors, in the graphql-js order; empty for a valid document.
@@ -594,7 +600,7 @@ def validate(
     """
     if not options.assume_valid_schema:
         assert_valid_schema(schema)
-    var walk = Walk(schema, options.max_errors)
+    var walk = Walk(schema, options.max_errors, options.hide_suggestions)
     var chain = deepest_spread_chain(document)
     if chain[0] > MAX_SPREAD_DEPTH:
         walk.ctx.report_error(

@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Language
 
-`gql_language` reads, holds and prints GraphQL text. It is a port of graphql-js 16.14.2 `src/language`, and it needs only the Mojo standard library. The visitor walks a document without editing it.
+`gql_language` reads, holds and prints GraphQL text. It is a port of graphql-js 16.15.0 `src/language`, and it needs only the Mojo standard library. The visitor walks a document without editing it.
 
 | Module | Contents | graphql-js source |
 | --- | --- | --- |
@@ -52,12 +52,15 @@ var value = parse_value('{a: [1, "x", $v]}')
 
 | Field | Default | graphql-js option |
 | --- | --- | --- |
-| `max_tokens: Int` | `-1`, which is no limit | `maxTokens` |
+| `max_lexical_tokens: Int` | `-1`, which is no limit | `maxLexicalTokens` |
+| `max_comments: Int` | `-1`, which is no limit | `maxComments` |
+| `max_source_length: Int` | `-1`, which is no limit | `maxSourceLength` |
+| `max_tokens: Int` | `-1`, which is no limit | `maxTokens`, the older name of `maxLexicalTokens` |
 | `allow_legacy_fragment_variables: Bool` | `False` | `allowLegacyFragmentVariables` |
 | `experimental_directives_on_directive_definitions: Bool` | `False` | `experimentalDirectivesOnDirectiveDefinitions` |
 | `max_depth: Int` | `500` (`MAX_DEPTH`) | none |
 
-When a document has more tokens than `max_tokens`, `parse` raises the graphql-js error: `Document contains more that N tokens. Parsing aborted.` The spelling of that message is the graphql-js spelling.
+When a document has more tokens than `max_lexical_tokens`, `parse` raises the graphql-js error: `Document contains more that N tokens. Parsing aborted.` The spelling of that message is the graphql-js spelling. `max_tokens` has an effect only when `max_lexical_tokens` is `-1`. A comment is not a token, so `max_comments` limits the comments. `max_source_length` counts UTF-16 code units, and `parse` checks it before it reads the text.
 
 `max_depth` limits the nesting of selection sets, list and object values, and list types. A deeper document raises `Document nesting is deeper than N levels.` graphql-js has no such option. The parser calls itself once for each level, and Mojo has no stack overflow that a caller can catch. So a deep document must fail before the stack does. apollo-parser has the same default limit of 500.
 
@@ -206,6 +209,8 @@ from gql_language.printer import print_ast
 print(print_ast(parse("query Q { a(x: 1) }")))
 ```
 
+Both functions have the argument `max_indent_depth`, the graphql-js `maxIndentDepth`. The printer adds no white space to a line that is deeper than this. The default has no limit. A document of many nested levels then gives a smaller text.
+
 ## Block strings and quoted strings
 
 These functions are in `gql_language.block_string`. Lengths are UTF-16 code units, as in graphql-js.
@@ -300,6 +305,7 @@ An `OperationDocument` has a `name` and a `document`. The name is empty for an a
 - **Comments.** The lexer skips comments and does not return them, as graphql-js `lookahead` does. Use `read_comments` in a tool that needs them.
 - **No lone surrogates.** A Mojo string is valid UTF-8, so it cannot hold a lone surrogate. The graphql-js `Invalid character:` errors for a lone surrogate cannot occur.
 - **Error excerpts.** The excerpt cuts a line of more than 120 UTF-16 units into pieces of 80 units. graphql-js can cut a surrogate pair in two. This port keeps the pair whole, in the earlier piece.
+- **Source length.** When `max_source_length` ends in the middle of a surrogate pair, the error is at the start of the character. graphql-js gives the second half of the pair.
 - **One arena.** The AST is a list of nodes with roles, not a tree of objects. Each graphql-js property is a role, so the content is the same.
 
 ## Tests

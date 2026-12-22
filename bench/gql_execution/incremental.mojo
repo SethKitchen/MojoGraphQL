@@ -12,7 +12,7 @@
 
 Each operation executes with `experimental_execute_incrementally` and
 reads every payload: the count of the pending results and of the
-incremental entries. The baseline is graphql-js v17.0.2
+incremental entries. The baseline is graphql-js v17.1.0
 `experimentalExecuteIncrementally`, in `bench/baselines/js-incremental`.
 Both build the schema, parse the document and make the list once, outside
 the timer. graphql-js keeps the root value between runs; here each run

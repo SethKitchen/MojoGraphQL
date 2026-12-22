@@ -6,7 +6,7 @@
 """Input coercion: variable values and literals to the values that
 resolvers read.
 
-Port of graphql-js 16.14.2 `utilities/coerceInputValue.ts`,
+Port of graphql-js 16.15.0 `utilities/coerceInputValue.ts`,
 `utilities/valueFromAST.ts`, `utilities/valueFromASTUntyped.ts`,
 `utilities/typeFromAST.ts`, `jsutils/printPathArray.ts`, and the
 `parseValue` and `parseLiteral` functions of `type/scalars.ts` and of
@@ -239,6 +239,7 @@ def coerce_input_value_with(
     value: Int,
     type: TypeRef,
     mut errors: List[CoercionError],
+    hide_suggestions: Bool = False,
 ) raises -> Int:
     """Coerce a value to an input type, and collect each error, as graphql-js
     `coerceInputValue` with an `onError` that does not throw.
@@ -249,6 +250,7 @@ def coerce_input_value_with(
         value: The value's index, or `UNDEFINED`.
         type: The input type.
         errors: Where each error goes, in the graphql-js order.
+        hide_suggestions: Whether the messages leave out `Did you mean`.
 
     Returns:
         The coerced value's index; `UNDEFINED` where a part is invalid.
@@ -257,7 +259,7 @@ def coerce_input_value_with(
         Error: As `value_from_ast` raises for a default value.
     """
     var path = List[PathSegment]()
-    return _coerce(schema, values, value, type, errors, path)
+    return _coerce(schema, values, value, type, errors, path, hide_suggestions)
 
 
 def _coerce(
@@ -267,11 +269,20 @@ def _coerce(
     type: TypeRef,
     mut errors: List[CoercionError],
     mut path: List[PathSegment],
+    hide_suggestions: Bool,
 ) raises -> Int:
     """Return graphql-js `coerceInputValueImpl`."""
     if type.is_non_null():
         if not values.is_nullish(value):
-            return _coerce(schema, values, value, type.of_type(), errors, path)
+            return _coerce(
+                schema,
+                values,
+                value,
+                type.of_type(),
+                errors,
+                path,
+                hide_suggestions,
+            )
         errors.append(
             CoercionError(
                 path.copy(),
@@ -289,7 +300,9 @@ def _coerce(
         var item_type = type.of_type()
         var out = values.add_list()
         if kind != ValueKind.LIST:
-            var single = _coerce(schema, values, value, item_type, errors, path)
+            var single = _coerce(
+                schema, values, value, item_type, errors, path, hide_suggestions
+            )
             var slot = _slot(values, single)
             values.append(out, slot)
             return out
@@ -297,7 +310,9 @@ def _coerce(
         var index = 0
         while item != UNDEFINED:
             path.append(PathSegment.of_index(index))
-            var coerced = _coerce(schema, values, item, item_type, errors, path)
+            var coerced = _coerce(
+                schema, values, item, item_type, errors, path, hide_suggestions
+            )
             _ = path.pop()
             var slot = _slot(values, coerced)
             values.append(out, slot)
@@ -306,9 +321,11 @@ def _coerce(
         return out
     var named = Int(type.named)
     if schema.types[named].kind == TypeKind.INPUT_OBJECT:
-        return _coerce_object(schema, values, value, named, errors, path)
+        return _coerce_object(
+            schema, values, value, named, errors, path, hide_suggestions
+        )
     try:
-        return parse_value(schema, values, value, named)
+        return parse_value(schema, values, value, named, hide_suggestions)
     except e:
         errors.append(CoercionError(path.copy(), value, String(e)))
         return UNDEFINED
@@ -321,6 +338,7 @@ def _coerce_object(
     type: Int,
     mut errors: List[CoercionError],
     mut path: List[PathSegment],
+    hide_suggestions: Bool,
 ) raises -> Int:
     """Return graphql-js `coerceInputValueImpl` for an input object type."""
     ref named = schema.types[type]
@@ -360,7 +378,13 @@ def _coerce_object(
             continue
         path.append(PathSegment.of_key(field.name))
         var coerced = _coerce(
-            schema, values, field_value, field.type, errors, path
+            schema,
+            values,
+            field_value,
+            field.type,
+            errors,
+            path,
+            hide_suggestions,
         )
         _ = path.pop()
         var slot = _slot(values, coerced)
@@ -369,11 +393,9 @@ def _coerce_object(
     while member != UNDEFINED:
         var key = String(values.key(member))
         if schema.input_field_named(type, key) == NO_TYPE:
-            var names = List[String]()
-            var position = Int(span.start) - 1
-            while position + 1 < span.end():
-                position += 1
-                names.append(schema.input_values[position].name)
+            var suggestion = String("")
+            if not hide_suggestions:
+                suggestion = _did_you_mean_input_field(schema, type, key)
             errors.append(
                 CoercionError(
                     path.copy(),
@@ -383,7 +405,7 @@ def _coerce_object(
                     + '" is not defined by type "'
                     + named.name
                     + '".'
-                    + did_you_mean(suggestion_list(key, names)),
+                    + suggestion,
                 )
             )
         member = values.next(member)
@@ -411,8 +433,24 @@ def _coerce_object(
     return out
 
 
-def _did_you_mean_enum_value(schema: Schema, type: Int, text: String) -> String:
-    """Return graphql-js `didYouMeanEnumValue`."""
+def _did_you_mean_input_field(schema: Schema, type: Int, key: String) -> String:
+    """Return the `Did you mean` text for an unknown input field."""
+    ref span = schema.types[type].input_fields
+    var names = List[String]()
+    var index = Int(span.start) - 1
+    while index + 1 < span.end():
+        index += 1
+        names.append(schema.input_values[index].name)
+    return did_you_mean(suggestion_list(key, names))
+
+
+def _did_you_mean_enum_value(
+    schema: Schema, type: Int, text: String, hide_suggestions: Bool
+) -> String:
+    """Return graphql-js `didYouMeanEnumValue`, or no text when the options
+    hide it."""
+    if hide_suggestions:
+        return String("")
     ref named = schema.types[type]
     var names = List[String]()
     var index = Int(named.enum_values.start) - 1
@@ -423,7 +461,11 @@ def _did_you_mean_enum_value(schema: Schema, type: Int, text: String) -> String:
 
 
 def parse_value(
-    schema: Schema, mut values: Values, value: Int, type: Int
+    schema: Schema,
+    mut values: Values,
+    value: Int,
+    type: Int,
+    hide_suggestions: Bool = False,
 ) raises -> Int:
     """Coerce a value to a scalar or an enum type, as graphql-js
     `parseValue`.
@@ -433,6 +475,8 @@ def parse_value(
         values: The arena of the value, where the result goes too.
         value: The value's index; not `null` or `undefined`.
         type: The scalar or enum type's index.
+        hide_suggestions: Whether the message for an enum value leaves out
+            `Did you mean`.
 
     Returns:
         The coerced value's index.
@@ -452,7 +496,9 @@ def parse_value(
                 + '" cannot represent non-string value: '
                 + shown
                 + "."
-                + _did_you_mean_enum_value(schema, type, shown)
+                + _did_you_mean_enum_value(
+                    schema, type, shown, hide_suggestions
+                )
             )
         var text = String(values.string(value))
         if schema.enum_value_named(type, text) == NO_TYPE:
@@ -462,7 +508,7 @@ def parse_value(
                 + '" does not exist in "'
                 + named.name
                 + '" enum.'
-                + _did_you_mean_enum_value(schema, type, text)
+                + _did_you_mean_enum_value(schema, type, text, hide_suggestions)
             )
         return values.copy(value)
     var scalar = scalar_kind(schema, type)

@@ -6,15 +6,19 @@
 """OverlappingFieldsCanBeMergedRule: fields with one response name must be
 able to merge.
 
-Port of graphql-js 16.14.2
-`validation/rules/OverlappingFieldsCanBeMergedRule.ts` and
-`utilities/sortValueNode.ts`.
+Port of graphql-js 16.15.0
+`validation/rules/OverlappingFieldsCanBeMergedRule.ts`.
 
 The algorithm is the graphql-js one, with its three caches: the fields and
 fragment names of each selection set, the compared pairs of a field map
 and a fragment, and the compared pairs of fragments. A field map is an
 index into `OverlapState.maps`, so two maps are the same map exactly when
 graphql-js has the same object.
+
+**Limits.** As in graphql-js, the comparisons of one validation have a
+budget of 500,000 units. When it is spent, the validation ends with the
+error `Validation aborted.`. A message keeps at most 1,000 characters of a
+reason, and an error keeps at most 20 fields on each side.
 
 **Speed.** graphql-js compares each pair of fields with one response name,
 so `n` equal fields cost `n * n / 2` comparisons. Here the fields of a
@@ -25,24 +29,35 @@ classes, so each pair of classes is compared once. When no pair of classes
 conflicts, the group has no conflict. Otherwise the pairs are compared in
 the graphql-js order, and the errors are the same.
 
+The pairs that are not compared use the budget too. The cost of a pair also
+depends only on the classes of its fields and on their order, so the cost of
+one comparison counts for each pair of the two classes.
+
 **Differences from graphql-js.**
 
-- `sameArguments` compares two values with the printed form of graphql-js
-  `stringifyValue`, without printing them: the same kind, the same text, a
-  string's value and block flag, and the fields of an object in
-  `naturalCompare` order.
+- `sameArguments` compares two values as graphql-js compares the text of
+  `stringifyValue`, without making the text: the same kind, the same text, a
+  string's value and block flag, and the fields of an object in name order.
+- The cost of a group is counted before its fields are compared, so a group
+  that is too large ends the validation at once. The errors are the same,
+  because an abort drops all the conflicts of the current selection set.
 """
 
 from gql_language.ast import NO_NODE, Document, Kind, Role
 from gql_schema.definition import NO_TYPE, Schema, TypeKind, TypeRef
 from gql_language.names import NOT_FOUND, NameTable
-from gql_schema.suggestions import natural_compare
-from gql_validation.context import ValidationContext
+from gql_validation.context import VALIDATION_ABORTED, ValidationContext
 from gql_validation.type_info import NO_FIELD, NO_TYPE_REF, type_from_ast
 
 
 comptime _CLASS_PAIRS = 32
 """From this many pairs of fields, `_pairs` sorts the fields into classes."""
+comptime _MAX_DETAIL = 1000
+"""graphql-js `MAX_CONFLICT_DETAIL_LENGTH`: the most characters of a reason."""
+comptime _MAX_NODES = 20
+"""graphql-js `MAX_CONFLICT_NODES`: the most fields on one side."""
+comptime _MAX_BUDGET = 500_000
+"""graphql-js `MAX_COMPLEXITY_BUDGET`."""
 comptime _SCAN_ARGUMENTS = 16
 """Up to this many arguments, `same_arguments` finds a name by a scan."""
 
@@ -69,13 +84,16 @@ struct _Group(ImplicitlyCopyable, Movable):
 
 @fieldwise_init
 struct _FieldMap(ImplicitlyCopyable, Movable):
-    """graphql-js `FieldsAndFragmentNames`: runs of `OverlapState.groups`
-    and of `OverlapState.fragments`."""
+    """graphql-js `CollectFieldsResult`: runs of `OverlapState.groups` and
+    of `OverlapState.fragments`, the parent type that the map is made for,
+    and the next map of the same selection set, or -1."""
 
     var group_start: Int32
     var group_count: Int32
     var fragment_start: Int32
     var fragment_count: Int32
+    var parent: Int32
+    var next: Int32
 
 
 struct _Conflict(Copyable, Movable):
@@ -100,6 +118,64 @@ struct _Conflict(Copyable, Movable):
         self.fields2 = fields2^
 
 
+struct _Classes(Movable):
+    """The classes of a group of fields, in the order of their first
+    fields."""
+
+    var shapes: List[Int]
+    var sizes: List[Int]
+    var first: List[Int]
+    var second: List[Int]
+    var last: List[Int]
+    var impure: Bool
+    """Whether a field has no class: a shape of -1."""
+
+    def __init__(out self, shapes: List[Int]) raises:
+        self.shapes = List[Int]()
+        self.sizes = List[Int]()
+        self.first = List[Int]()
+        self.second = List[Int]()
+        self.last = List[Int]()
+        self.impure = False
+        var class_of = Dict[Int, Int]()
+        # A group has at least one field, so this loop runs.
+        var index = 0
+        while index < len(shapes):
+            var shape = shapes[index]
+            if shape < 0:
+                self.impure = True
+            elif shape not in class_of:
+                class_of[shape] = len(self.shapes)
+                self.shapes.append(shape)
+                self.sizes.append(1)
+                self.first.append(index)
+                self.second.append(index)
+                self.last.append(index)
+            else:
+                var at = class_of[shape]
+                if self.sizes[at] == 1:
+                    self.second[at] = index
+                self.sizes[at] += 1
+                self.last[at] = index
+            index += 1
+
+
+def _count_reversed(shapes: List[Int], a: Int, b: Int) -> Int:
+    """Return how many pairs of fields have class `b` first and class `a`
+    second."""
+    var seen = 0
+    var count = 0
+    # A group has at least one field, so this loop runs.
+    var index = 0
+    while index < len(shapes):
+        if shapes[index] == b:
+            seen += 1
+        elif shapes[index] == a:
+            count += seen
+        index += 1
+    return count
+
+
 struct OverlapState(Movable):
     """The caches of `OverlappingFieldsCanBeMergedRule` for one
     validation."""
@@ -120,6 +196,8 @@ struct OverlapState(Movable):
     var _node_parent: List[Int32]
     var _field_fragment_pairs: Dict[Int, Bool]
     var _fragment_pairs: Dict[Int, Bool]
+    var _map_pairs: Dict[Int, Bool]
+    var _budget: Int
 
     def __init__(out self):
         """Start with empty caches."""
@@ -135,6 +213,16 @@ struct OverlapState(Movable):
         self._node_parent = List[Int32]()
         self._field_fragment_pairs = Dict[Int, Bool]()
         self._fragment_pairs = Dict[Int, Bool]()
+        self._map_pairs = Dict[Int, Bool]()
+        self._budget = _MAX_BUDGET
+
+    @always_inline
+    def _spend(mut self, cost: Int) raises:
+        """graphql-js `spendComplexityBudget`: count work, and raise when the
+        budget is spent."""
+        self._budget -= cost
+        if self._budget < 0:
+            raise Error(VALIDATION_ABORTED)
 
     # --- field maps ---------------------------------------------------------
 
@@ -147,8 +235,7 @@ struct OverlapState(Movable):
         selection_set: Int,
     ) -> Int:
         """Return the field map of a selection set, as graphql-js
-        `getFieldsAndFragmentNames`: the first parent type it is made with
-        stays in the cache.
+        `collectFields`. The cache has one map for each parent type.
 
         Args:
             ctx: The validation context.
@@ -162,9 +249,12 @@ struct OverlapState(Movable):
         """
         if len(self._map_of_set) == 0:
             self._map_of_set = List[Int32](length=len(document.nodes), fill=-1)
-        var cached = Int(self._map_of_set[selection_set])
-        if cached >= 0:
-            return cached
+        var first = Int(self._map_of_set[selection_set])
+        var cached = first
+        while cached >= 0:
+            if Int(self.maps[cached].parent) == parent:
+                return cached
+            cached = Int(self.maps[cached].next)
         var map = len(self.maps)
         # Collect the fields in order, with their response-name nodes.
         var names = List[Int32]()
@@ -246,6 +336,8 @@ struct OverlapState(Movable):
                 Int32(len(counts)),
                 Int32(fragment_start),
                 Int32(len(self.fragments) - fragment_start),
+                Int32(parent),
+                Int32(first),
             )
         )
         self._map_of_set[selection_set] = Int32(map)
@@ -258,7 +350,7 @@ struct OverlapState(Movable):
         document: Document,
         fragment: Int,
     ) -> Int:
-        """graphql-js `getReferencedFieldsAndFragmentNames`."""
+        """graphql-js `collectFragmentFields`."""
         var selection_set = document.child(fragment, Role.SELECTION_SET)
         var type = Int(
             type_from_ast(
@@ -283,7 +375,7 @@ struct OverlapState(Movable):
         schema: Schema,
         document: Document,
         selection_set: Int,
-    ) raises:
+    ):
         """OverlappingFieldsCanBeMergedRule, on a `SelectionSet`.
 
         Args:
@@ -291,11 +383,48 @@ struct OverlapState(Movable):
             schema: The schema.
             document: The document.
             selection_set: The selection set.
-
-        Raises:
-            Error: Never in practice; the comparisons share a raising
-                signature.
         """
+        # The fields of an inline fragment belong to the set around it.
+        var parent = ctx.path[len(ctx.path) - 2]
+        if document.kind(parent) == Kind.INLINE_FRAGMENT:
+            return
+        var selection = document.child(selection_set, Role.SELECTION)
+        if selection == NO_NODE or (
+            document.next_with_role(selection) == NO_NODE
+            and document.kind(selection) != Kind.INLINE_FRAGMENT
+        ):
+            return
+        var conflicts: List[_Conflict]
+        try:
+            conflicts = self._within_selection_set(
+                ctx, schema, document, selection_set
+            )
+        except:
+            # The budget is spent: see `_spend`.
+            ctx.abort_validation()
+            return
+        for ref conflict in conflicts:
+            var nodes = conflict.fields1.copy()
+            nodes.extend(Span(conflict.fields2))
+            ctx.report_error_nodes(
+                document,
+                'Fields "'
+                + _abbreviate(conflict.name)
+                + '" conflict because '
+                + conflict.reason
+                + ". Use different aliases on the fields to fetch both if"
+                " this was intentional.",
+                nodes,
+            )
+
+    def _within_selection_set(
+        mut self,
+        mut ctx: ValidationContext,
+        schema: Schema,
+        document: Document,
+        selection_set: Int,
+    ) raises -> List[_Conflict]:
+        """graphql-js `findConflictsWithinSelectionSet`."""
         var conflicts = List[_Conflict]()
         var map = self.field_map(
             ctx,
@@ -307,6 +436,9 @@ struct OverlapState(Movable):
         self._within(ctx, schema, document, conflicts, map)
         var start = Int(self.maps[map].fragment_start)
         var count = Int(self.maps[map].fragment_count)
+        # One spread alone has nothing to compare with.
+        if count == 1 and self.maps[map].group_count == 0:
+            return conflicts^
         for i in range(count):
             var name = Int(self.fragments[start + i])
             self._fields_and_fragment(
@@ -322,19 +454,7 @@ struct OverlapState(Movable):
                     name,
                     Int(self.fragments[start + j]),
                 )
-        for ref conflict in conflicts:
-            var nodes = conflict.fields1.copy()
-            nodes.extend(Span(conflict.fields2))
-            ctx.report_error_nodes(
-                document,
-                'Fields "'
-                + conflict.name
-                + '" conflict because '
-                + conflict.reason
-                + ". Use different aliases on the fields to fetch both if"
-                " this was intentional.",
-                nodes,
-            )
+        return conflicts^
 
     def _fields_and_fragment(
         mut self,
@@ -347,6 +467,9 @@ struct OverlapState(Movable):
         fragment_id: Int,
     ) raises:
         """graphql-js `collectConflictsBetweenFieldsAndFragment`."""
+        self._spend(1)
+        if self.maps[map].group_count == 0:
+            return
         var key = (map << 32) | fragment_id
         var known = self._field_fragment_pairs.get(key)
         if Bool(known) and (exclusive or known.value() == exclusive):
@@ -383,6 +506,7 @@ struct OverlapState(Movable):
         fragment2: Int,
     ) raises:
         """graphql-js `collectConflictsBetweenFragments`."""
+        self._spend(2)
         if fragment1 == fragment2:
             return
         var key = (min(fragment1, fragment2) << 32) | max(fragment1, fragment2)
@@ -501,6 +625,7 @@ struct OverlapState(Movable):
                 count,
                 start,
                 count,
+                True,
             )
 
     def _between(
@@ -514,9 +639,23 @@ struct OverlapState(Movable):
         map2: Int,
     ) raises:
         """graphql-js `collectConflictsBetween`."""
+        var count1 = Int(self.maps[map1].group_count)
+        if count1 == 0 or self.maps[map2].group_count == 0:
+            return
+        # graphql-js keeps the matching groups of two maps, and whether the
+        # arguments of two fields are the same. So the groups count for the
+        # first comparison of the maps, and the arguments for the first one
+        # that is not exclusive.
+        var key = (map1 << 32) | map2
+        var known = self._map_pairs.get(key)
+        if not known:
+            self._spend(count1)
+        var count_arguments = known.or_else(True)
+        self._map_pairs[key] = count_arguments and exclusive
         var first = Int(self.maps[map1].group_start)
-        var end = first + Int(self.maps[map1].group_count)
-        for group1 in range(first, end):
+        var end = first + count1
+        # The first map has a group, so this loop runs.
+        for group1 in range(first, end):  # pragma: no branch
             var name = Int(self.groups[group1].name)
             var group2 = self._group_in(document, map2, name)
             if group2 < 0:
@@ -533,6 +672,7 @@ struct OverlapState(Movable):
                 Int(self.groups[group1].count),
                 Int(self.groups[group2].start),
                 Int(self.groups[group2].count),
+                count_arguments,
             )
 
     def _pairs(
@@ -548,6 +688,7 @@ struct OverlapState(Movable):
         count1: Int,
         start2: Int,
         count2: Int,
+        count_arguments: Bool,
     ) raises:
         """Find the conflicts of each pair of fields of one response name, in
         the graphql-js order: each pair of one group, or each field of one
@@ -555,14 +696,22 @@ struct OverlapState(Movable):
 
         Equal fields are sorted into classes first, and each pair of classes
         is compared once. A pair of fields whose classes do not conflict is
-        then skipped.
+        then skipped. `count_arguments` is False when the budget already
+        counted the arguments of these pairs.
         """
         var total = count1 * (count1 - 1) // 2 if within else count1 * count2
+        self._spend(2 * total)
         var shapes1 = List[Int]()
         var shapes2 = List[Int]()
         var known = Dict[Int, Bool]()
         if total >= _CLASS_PAIRS:
             if within and self._same_leaves(document, start1, count1):
+                self._spend(
+                    total
+                    * document.count(
+                        Int(self.entries[start1].node), Role.ARGUMENT
+                    )
+                )
                 return
             shapes1 = self._shapes(schema, document, start1, count1)
             if within:
@@ -582,6 +731,7 @@ struct OverlapState(Movable):
                 total,
                 shapes1,
                 shapes2,
+                count_arguments,
             ):
                 return
         # `known` has each pair of classes, or is empty.
@@ -591,10 +741,14 @@ struct OverlapState(Movable):
             var j = i + 1 if within else 0
             var stop = count1 if within else count2
             while j < stop:
-                if classified and shapes1[i] >= 0 and shapes2[j] >= 0:
+                var budget = self._budget
+                var counted = classified and shapes1[i] >= 0 and shapes2[j] >= 0
+                if counted:
                     if not known.get(_pair_key(shapes1[i], shapes2[j]), True):
                         j += 1
                         continue
+                    # `_class_pair` counted this pair.
+                    self._budget = Int.max
                 var entry1 = self.entries[start1 + i]
                 var entry2 = self.entries[start2 + j]
                 self._find(
@@ -606,7 +760,10 @@ struct OverlapState(Movable):
                     name,
                     entry1,
                     entry2,
+                    count_arguments,
                 )
+                if counted:
+                    self._budget = budget
                 j += 1
             i += 1
 
@@ -655,6 +812,7 @@ struct OverlapState(Movable):
         total: Int,
         shapes1: List[Int],
         shapes2: List[Int],
+        count_arguments: Bool,
     ) raises -> Bool:
         """Compare one pair of fields for each pair of classes, and record in
         `known` whether the classes conflict.
@@ -666,108 +824,89 @@ struct OverlapState(Movable):
         Returns:
             False when no pair can conflict, so the caller can stop.
         """
-        var first1 = Dict[Int, Int]()
-        var second1 = Dict[Int, Int]()
-        var first2 = Dict[Int, Int]()
-        var distinct1 = List[Int]()
-        var distinct2 = List[Int]()
-        var impure = False
-        var index = 0
-        while index < len(shapes1):
-            var shape = shapes1[index]
-            if shape < 0:
-                impure = True
-            elif shape not in first1:
-                first1[shape] = start1 + index
-                distinct1.append(shape)
-            elif shape not in second1:
-                second1[shape] = start1 + index
-            index += 1
-        if within:
-            distinct2 = distinct1.copy()
-        else:
-            index = 0
-            while index < len(shapes2):
-                var shape = shapes2[index]
-                if shape < 0:
-                    impure = True
-                elif shape not in first2:
-                    first2[shape] = start2 + index
-                    distinct2.append(shape)
-                index += 1
-        if len(distinct1) * len(distinct2) * 4 > total:
+        var classes1 = _Classes(shapes1)
+        var classes2 = _Classes(shapes2)
+        var count1 = len(classes1.shapes)
+        var count2 = len(classes2.shapes)
+        if count1 * count2 * 4 > total:
             return True
-        var any_conflict = False
-        for i in range(len(distinct1)):
-            var a = distinct1[i]
-            if within:
-                if a in second1:
-                    any_conflict |= self._class_pair(
+        var any_conflict = classes1.impure or classes2.impure
+        for i in range(count1):
+            var a = classes1.shapes[i]
+            var size = classes1.sizes[i]
+            var first = start1 + classes1.first[i]
+            for j in range(i if within else 0, count2):
+                var b = classes2.shapes[j]
+                var second = start2 + classes2.first[j]
+                var pairs = size * classes2.sizes[j]
+                # Within a group, the pairs with a field of class `b` first
+                # can cost more or less than the others.
+                var reversed = 0
+                if within:
+                    if i == j:
+                        pairs = size * (size - 1) // 2
+                        second = start2 + classes2.second[j]
+                    elif classes1.last[i] > classes2.first[j]:
+                        reversed = _count_reversed(shapes1, a, b)
+                if pairs == 0:
+                    continue
+                var before = self._budget
+                var conflict = self._class_pair(
+                    ctx,
+                    schema,
+                    document,
+                    exclusive,
+                    name,
+                    first,
+                    second,
+                    count_arguments,
+                )
+                known[_pair_key(a, b)] = conflict
+                any_conflict |= conflict
+                self._spend((before - self._budget) * (pairs - reversed - 1))
+                if reversed > 0:
+                    before = self._budget
+                    _ = self._class_pair(
                         ctx,
                         schema,
                         document,
-                        known,
                         exclusive,
                         name,
-                        a,
-                        a,
-                        first1[a],
-                        second1[a],
+                        second,
+                        start1 + classes1.last[i],
+                        count_arguments,
                     )
-                for j in range(i + 1, len(distinct1)):
-                    var b = distinct1[j]
-                    any_conflict |= self._class_pair(
-                        ctx,
-                        schema,
-                        document,
-                        known,
-                        exclusive,
-                        name,
-                        a,
-                        b,
-                        first1[a],
-                        first1[b],
-                    )
-            else:
-                for b in distinct2:
-                    any_conflict |= self._class_pair(
-                        ctx,
-                        schema,
-                        document,
-                        known,
-                        exclusive,
-                        name,
-                        a,
-                        b,
-                        first1[a],
-                        first2[b],
-                    )
-        return any_conflict or impure
+                    self._spend((before - self._budget) * (reversed - 1))
+        return any_conflict
 
     def _class_pair(
         mut self,
         mut ctx: ValidationContext,
         schema: Schema,
         document: Document,
-        mut known: Dict[Int, Bool],
         exclusive: Bool,
         name: Int,
-        a: Int,
-        b: Int,
         entry1: Int,
         entry2: Int,
+        count_arguments: Bool,
     ) raises -> Bool:
-        """Compare one field of class `a` with one of class `b`, and record
+        """Compare one field of a class with one of another, and return
         whether the two classes conflict."""
         var scratch = List[_Conflict]()
         var first = self.entries[entry1]
         var second = self.entries[entry2]
         self._find(
-            ctx, schema, document, scratch, exclusive, name, first, second
+            ctx,
+            schema,
+            document,
+            scratch,
+            exclusive,
+            name,
+            first,
+            second,
+            count_arguments,
         )
-        var conflict = len(scratch) > 0
-        known[_pair_key(a, b)] = conflict
-        return conflict
+        return len(scratch) > 0
 
     # --- classes of equal fields --------------------------------------------
 
@@ -832,25 +971,18 @@ struct OverlapState(Movable):
         _append_number(key, parent)
         _append(key, "N")
         key.extend(name.as_bytes())
-        # The arguments in name order: `sameArguments` does not depend on
-        # their order when each name is used once.
-        var arguments = List[Int]()
+        # The arguments in their order: the cost of a comparison depends on
+        # it. A name that is used twice makes the comparison depend on which
+        # field is first, so the field has no class.
         var argument = document.child(node, Role.ARGUMENT)
         while argument != NO_NODE:
-            var at = len(arguments)
-            while at > 0 and document.name(argument) < document.name(
-                arguments[at - 1]
-            ):
-                at -= 1
-            arguments.insert(at, argument)
-            argument = document.next_with_role(argument)
-        for index in range(len(arguments)):
-            var argument_name = document.name(arguments[index])
-            if index > 0 and argument_name == document.name(
-                arguments[index - 1]
-            ):
-                return False
-            var value = document.child(arguments[index], Role.VALUE)
+            var argument_name = document.name(argument)
+            var other = document.next_with_role(argument)
+            while other != NO_NODE:
+                if document.name(other) == argument_name:
+                    return False
+                other = document.next_with_role(other)
+            var value = document.child(argument, Role.VALUE)
             _append(key, "A")
             key.extend(argument_name.as_bytes())
             _append(key, "=")
@@ -861,6 +993,7 @@ struct OverlapState(Movable):
                     document.start(value), document.end(value)
                 ).as_bytes()
             )
+            argument = document.next_with_role(argument)
         var selection_set = document.child(node, Role.SELECTION_SET)
         if selection_set == NO_NODE:
             _append(key, "L")
@@ -934,9 +1067,10 @@ struct OverlapState(Movable):
         response_name: Int,
         entry1: _Entry,
         entry2: _Entry,
+        count_arguments: Bool,
     ) raises:
         """graphql-js `findConflict`: append the conflict of two fields, if
-        they have one."""
+        they have one. The caller counted the two units of the pair."""
         var parent1 = Int(entry1.parent)
         var parent2 = Int(entry2.parent)
         var node1 = Int(entry1.node)
@@ -954,16 +1088,20 @@ struct OverlapState(Movable):
                     _Conflict(
                         String(document.text(response_name)),
                         '"'
-                        + String(name1)
+                        + _abbreviate(String(name1))
                         + '" and "'
-                        + String(name2)
+                        + _abbreviate(String(name2))
                         + '" are different fields',
                         [node1],
                         [node2],
                     )
                 )
                 return
-            if not same_arguments(document, node1, node2):
+            var compared = 0
+            var same = _compare_arguments(document, node1, node2, compared)
+            if count_arguments:
+                self._spend(compared)
+            if not same:
                 conflicts.append(
                     _Conflict(
                         String(document.text(response_name)),
@@ -979,11 +1117,17 @@ struct OverlapState(Movable):
             type1 = schema.fields[Int(entry1.field)].type
         if entry2.field >= 0:
             type2 = schema.fields[Int(entry2.field)].type
+        # One field has one type, which cannot conflict with itself.
+        var conflicting = False
         if (
-            type1.named >= 0
+            entry1.field != entry2.field
+            and type1.named >= 0
             and type2.named >= 0
-            and _types_conflict(schema, type1, type2)
         ):
+            var levels = 0
+            conflicting = _types_conflict(schema, type1, type2, levels)
+            self._spend(levels)
+        if conflicting:
             conflicts.append(
                 _Conflict(
                     String(document.text(response_name)),
@@ -1017,26 +1161,44 @@ struct OverlapState(Movable):
         var fields1: List[Int] = [node1]
         var fields2: List[Int] = [node2]
         var index = 0
-        while index < len(inner):
+        while index < len(inner) and reason.byte_length() <= _MAX_DETAIL:
             if index > 0:
                 reason += " and "
             reason += (
                 'subfields "'
-                + inner[index].name
+                + _abbreviate(inner[index].name)
                 + '" conflict because '
                 + inner[index].reason
             )
-            fields1.extend(Span(inner[index].fields1))
-            fields2.extend(Span(inner[index].fields2))
+            index += 1
+        # `inner` is not empty, so this loop runs.
+        index = 0
+        while index < len(inner):
+            _keep_nodes(fields1, inner[index].fields1)
+            _keep_nodes(fields2, inner[index].fields2)
             index += 1
         conflicts.append(
             _Conflict(
                 String(document.text(response_name)),
-                reason^,
+                _abbreviate(reason),
                 fields1^,
                 fields2^,
             )
         )
+
+
+def _abbreviate(text: String) -> String:
+    """graphql-js `maybeAbbreviate`. The text is ASCII: names and types."""
+    if text.byte_length() <= _MAX_DETAIL:
+        return text
+    return String(text[byte=:_MAX_DETAIL]) + "..."
+
+
+def _keep_nodes(mut nodes: List[Int], more: List[Int]):
+    """Add the last of some fields to one side of a conflict, up to
+    `_MAX_NODES`, as graphql-js `collectConflictNodes`."""
+    var start = max(len(more) - (_MAX_NODES - len(nodes)), 0)
+    nodes.extend(Span(more)[start:])
 
 
 def _same_text_arguments(document: Document, node1: Int, node2: Int) -> Bool:
@@ -1096,11 +1258,18 @@ def _is_object(schema: Schema, type: Int) -> Bool:
     return type >= 0 and schema.types[type].kind == TypeKind.OBJECT
 
 
-def _types_conflict(schema: Schema, type1: TypeRef, type2: TypeRef) -> Bool:
-    """graphql-js `doTypesConflict`."""
+def _types_conflict(
+    schema: Schema, type1: TypeRef, type2: TypeRef, mut levels: Int
+) -> Bool:
+    """graphql-js `doTypesConflict` for the types of two fields. `levels`
+    counts the types that are not one JavaScript object: each field has its
+    own list and non-null types, and a named type is one object."""
     var a = type1
     var b = type2
     while True:
+        if a == b and not a.is_wrapped():
+            return False
+        levels += 1
         if a.is_list():
             if not b.is_list():
                 return True
@@ -1121,7 +1290,7 @@ def _types_conflict(schema: Schema, type1: TypeRef, type2: TypeRef) -> Bool:
             schema.types[Int(a.named)].kind.is_leaf()
             or schema.types[Int(b.named)].kind.is_leaf()
         ):
-            return a.named != b.named
+            return True
         return False
 
 
@@ -1141,6 +1310,15 @@ def same_arguments(document: Document, node1: Int, node2: Int) -> Bool:
         Whether each argument of the first field has an argument of the
         same name in the second, with the same value.
     """
+    var compared = 0
+    return _compare_arguments(document, node1, node2, compared)
+
+
+def _compare_arguments(
+    document: Document, node1: Int, node2: Int, mut compared: Int
+) -> Bool:
+    """Return `same_arguments`, and add to `compared` how many arguments
+    were compared."""
     var count1 = document.count(node1, Role.ARGUMENT)
     var count2 = document.count(node2, Role.ARGUMENT)
     if count1 != count2:
@@ -1157,6 +1335,7 @@ def same_arguments(document: Document, node1: Int, node2: Int) -> Bool:
             candidate = document.next_with_role(candidate)
     var argument = document.child(node1, Role.ARGUMENT)
     while argument != NO_NODE:
+        compared += 1
         var name = document.name(argument)
         var other = NO_NODE
         if hashed:
@@ -1182,8 +1361,8 @@ def same_arguments(document: Document, node1: Int, node2: Int) -> Bool:
 
 
 def same_value(document: Document, value1: Int, value2: Int) -> Bool:
-    """Return True if two values print the same after graphql-js
-    `sortValueNode`.
+    """Return True if two values have the same text in graphql-js
+    `stringifyValue`.
 
     Args:
         document: The document of both values.
@@ -1191,7 +1370,7 @@ def same_value(document: Document, value1: Int, value2: Int) -> Bool:
         value2: The second value node.
 
     Returns:
-        Whether `print(sortValueNode(value1)) === print(sortValueNode(value2))`.
+        Whether `stringifyValue(value1) === stringifyValue(value2)`.
     """
     var kind = document.kind(value1)
     if kind != document.kind(value2):
@@ -1228,19 +1407,13 @@ def _same_items(document: Document, list1: Int, list2: Int) -> Bool:
 
 
 def _sorted_fields(document: Document, object: Int) -> List[Int]:
-    """Return the fields of an object value in `naturalCompare` order; the
-    sort is stable, as graphql-js `sortFields`."""
+    """Return the fields of an object value in name order; the sort is
+    stable, as in graphql-js `stringifyValue`."""
     var out = List[Int]()
     var field = document.child(object, Role.FIELD)
     while field != NO_NODE:
         var at = len(out)
-        while (
-            at > 0
-            and natural_compare(
-                document.name(out[at - 1]), document.name(field)
-            )
-            > 0
-        ):
+        while at > 0 and document.name(field) < document.name(out[at - 1]):
             at -= 1
         out.insert(at, field)
         field = document.next_with_role(field)

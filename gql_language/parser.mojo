@@ -5,7 +5,7 @@
 
 """The GraphQL parser: source text in, a `Document` out.
 
-Port of graphql-js 16.14.2 `language/parser.ts`. The grammar, the options
+Port of graphql-js 16.15.0 `language/parser.ts`. The grammar, the options
 and the error messages are the same. Each `_parse_*` method is the graphql-js
 `parse*` method of the same name.
 
@@ -34,6 +34,7 @@ from gql_language.ast import (
     Role,
     role_bit,
 )
+from gql_language.block_string import utf16_count
 from gql_language.directive_location import DirectiveLocation
 from gql_language.error import GraphQLError, syntax_error
 from gql_language.lexer import Lexer, Token, token_description, token_value
@@ -52,8 +53,14 @@ does."""
 struct ParseOptions(Copyable, ImplicitlyCopyable, Movable):
     """Options of the parser, as graphql-js `ParseOptions`."""
 
+    var max_lexical_tokens: Int
+    """The most tokens a document can have, or -1 to use `max_tokens`."""
+    var max_comments: Int
+    """The most comments a source can have, or -1 for no limit."""
+    var max_source_length: Int
+    """The most UTF-16 code units a source can have, or -1 for no limit."""
     var max_tokens: Int
-    """The most tokens a document can have, or -1 for no limit."""
+    """The older name of `max_lexical_tokens`, or -1 for no limit."""
     var allow_legacy_fragment_variables: Bool
     """Accept variable definitions on fragment definitions."""
     var experimental_directives_on_directive_definitions: Bool
@@ -64,10 +71,37 @@ struct ParseOptions(Copyable, ImplicitlyCopyable, Movable):
 
     def __init__(out self):
         """Return the graphql-js defaults: no limit and no extensions."""
+        self.max_lexical_tokens = -1
+        self.max_comments = -1
+        self.max_source_length = -1
         self.max_tokens = -1
         self.allow_legacy_fragment_variables = False
         self.experimental_directives_on_directive_definitions = False
         self.max_depth = MAX_DEPTH
+
+
+def _check_source_length(source: Source, limit: Int) raises GraphQLError:
+    """Refuse a source of more than `limit` UTF-16 code units. The error is
+    at the character that holds the first unit past the limit."""
+    var bytes = source.body().as_bytes()
+    if utf16_count(bytes) <= limit:
+        return
+    var position = 0
+    var units = 0
+    while True:
+        var lead = bytes[position]
+        if lead & 0xC0 != 0x80:
+            units += 2 if lead >= 0xF0 else 1
+            if units > limit:
+                break
+        position += 1
+    raise syntax_error(
+        source,
+        position,
+        "Source contains more than "
+        + String(limit)
+        + " UTF-16 code units. Parsing aborted.",
+    )
 
 
 struct Parser(Movable):
@@ -83,18 +117,31 @@ struct Parser(Movable):
     """How many tokens were read, not counting the end of file."""
     var depth: Int
     """How deep the current nesting is."""
+    var _token_limit: Int
 
     def __init__(
         out self, var source: Source, options: ParseOptions = ParseOptions()
-    ):
+    ) raises GraphQLError:
         """Start a parser at the start of a source.
 
         Args:
             source: The source to parse.
             options: The parser options.
+
+        Raises:
+            GraphQLError: If the source is longer than `max_source_length`.
         """
+        if options.max_source_length >= 0:
+            _check_source_length(source, options.max_source_length)
         var capacity = source.length // 6 + 8
         self.lexer = Lexer(source^)
+        if options.max_comments >= 0:
+            self.lexer.max_comments = options.max_comments
+        self._token_limit = Int.max
+        if options.max_lexical_tokens >= 0:
+            self._token_limit = options.max_lexical_tokens
+        elif options.max_tokens >= 0:
+            self._token_limit = options.max_tokens
         self.nodes = List[Node](capacity=capacity)
         self.options = options
         self.token_count = 0
@@ -188,15 +235,12 @@ struct Parser(Movable):
         var token = self.lexer.advance()
         if token.kind != TokenKind.EOF:
             self.token_count += 1
-            if (
-                self.options.max_tokens >= 0
-                and self.token_count > self.options.max_tokens
-            ):
+            if self.token_count > self._token_limit:
                 raise syntax_error(
                     self.lexer.source,
                     token.start,
                     "Document contains more that "
-                    + String(self.options.max_tokens)
+                    + String(self._token_limit)
                     + " tokens. Parsing aborted.",
                 )
 

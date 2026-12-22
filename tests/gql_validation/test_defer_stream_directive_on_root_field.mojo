@@ -398,8 +398,8 @@ def test_mutation_without_root_mutation_type() raises:
 
 
 def test_fragment_cycle_on_root_mutation_field() raises:
-    # Beyond upstream: graphql-js v17.0.2 overflows its stack here. Each
-    # fragment is walked once, so the cycle ends.
+    # New in graphql-js v17.1.0: each fragment is walked once, so the cycle
+    # ends.
     _expect_errors(
         """
       mutation {
@@ -411,6 +411,46 @@ def test_fragment_cycle_on_root_mutation_field() raises:
       }
     """,
         [String(DEFER_MUTATION) + " (6:13)"],
+    )
+
+
+def test_operations_share_a_fragment() raises:
+    # Beyond upstream: a fragment with no error is walked once, and one with
+    # an error is walked for each operation.
+    _expect_valid(
+        """
+      mutation A { ...outer }
+      mutation B { ...inner ...outer }
+      fragment outer on MutationRoot { ...inner }
+      fragment inner on MutationRoot { mutationField { body } }
+    """
+    )
+    _expect_errors(
+        """
+      mutation A { ...good }
+      mutation B { ...good @defer ...bad }
+      mutation C { ...bad }
+      fragment good on MutationRoot { mutationField { body } }
+      fragment bad on MutationRoot { mutationListField @stream { body } }
+    """,
+        [
+            String(DEFER_MUTATION) + " (3:28)",
+            String(STREAM_MUTATION) + " (6:56)",
+            String(STREAM_MUTATION) + " (6:56)",
+        ],
+    )
+
+
+def test_fragment_that_no_mutation_spreads() raises:
+    # Beyond upstream: only the fragments that the operation spreads are
+    # marked as walked.
+    _expect_valid(
+        """
+      query { ...first }
+      mutation { ...second }
+      fragment first on QueryRoot { message { body } }
+      fragment second on MutationRoot { mutationField { body } }
+    """
     )
 
 

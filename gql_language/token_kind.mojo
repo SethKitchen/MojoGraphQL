@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""The kinds of lexical token. Port of graphql-js 16.14.2 `tokenKind.ts`."""
+"""The kinds of lexical token. Port of graphql-js 16.15.0 `tokenKind.ts`."""
 
 
 @fieldwise_init

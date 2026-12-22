@@ -6,7 +6,7 @@
 """The GraphQL type system: a schema, its named types, fields, arguments,
 enum values and directives.
 
-Port of the data model of graphql-js 16.14.2 `type/definition.ts`,
+Port of the data model of graphql-js 16.15.0 `type/definition.ts`,
 `type/directives.ts` and `type/schema.ts`.
 
 **Arenas, not objects.** A `Schema` keeps each kind of element in one list:

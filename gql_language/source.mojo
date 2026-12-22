@@ -5,7 +5,7 @@
 
 """GraphQL source text, and the line and column of a position in it.
 
-Port of graphql-js 16.14.2 `language/source.ts` and `language/location.ts`.
+Port of graphql-js 16.15.0 `language/source.ts` and `language/location.ts`.
 
 A `Source` keeps the body as UTF-8 bytes, followed by `PADDING` zero bytes.
 The lexer reads past the last character without a bounds check: a zero byte

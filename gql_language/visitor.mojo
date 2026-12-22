@@ -6,7 +6,7 @@
 """Walk an AST depth first, calling a visitor on entry to and exit from each
 node.
 
-Port of graphql-js 16.14.2 `language/visitor.ts`: `visit`, `BREAK`, and
+Port of graphql-js 16.15.0 `language/visitor.ts`: `visit`, `BREAK`, and
 `visitInParallel`.
 
 A visitor is a struct that conforms to `Visitor`. Its `enter` and `leave`

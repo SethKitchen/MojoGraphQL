@@ -18,9 +18,9 @@ the Elastic License 2.0. The exclusions are listed with each project.
 
 | Project | Repository | Pinned revision | License used | Copyright notice |
 | --- | --- | --- | --- | --- |
-| graphql-js | [graphql/graphql-js](https://github.com/graphql/graphql-js) | `v16.14.2` (`dca5b4d`) | MIT | Copyright (c) GraphQL Contributors |
-| graphql-js 17 (incremental delivery) | [graphql/graphql-js](https://github.com/graphql/graphql-js), the files that the "graphql-js 17" section lists | `v17.0.2` (`71606d7`) | MIT | Copyright (c) GraphQL Contributors |
-| graphql-subscriptions | [apollographql/graphql-subscriptions](https://github.com/apollographql/graphql-subscriptions) | `v3.0.0` (`d74107c`) | MIT | Copyright (c) 2015 - 2016 Meteor Development Group, Inc. |
+| graphql-js | [graphql/graphql-js](https://github.com/graphql/graphql-js) | `v16.15.0` (`2b4f68f`) | MIT | Copyright (c) GraphQL Contributors |
+| graphql-js 17 (incremental delivery) | [graphql/graphql-js](https://github.com/graphql/graphql-js), the files that the "graphql-js 17" section lists | `v17.1.0` (`a58e1fb`) | MIT | Copyright (c) GraphQL Contributors |
+| graphql-subscriptions | [apollographql/graphql-subscriptions](https://github.com/apollographql/graphql-subscriptions) | `v3.1.0` (`b6153ab`) | MIT | Copyright (c) 2015 - 2016 Meteor Development Group, Inc. |
 | apollo-rs | [apollographql/apollo-rs](https://github.com/apollographql/apollo-rs) | `b7eee5c` | MIT (dual MIT OR Apache-2.0) | Copyright 2021 Apollo Graph, Inc. |
 | @apollo/subgraph | [apollographql/subgraph-js](https://github.com/apollographql/subgraph-js) | `2.17.1` (npm package) | MIT | Copyright (c) 2020- Apollo Graph, Inc.; Copyright (c) 2019-2020 Meteor Development Group, Inc. |
 | @graphql-tools/utils | [ardatan/graphql-tools](https://github.com/ardatan/graphql-tools), `printSchemaWithDirectives` and what it calls | `12.1.0` (npm package) | MIT | The npm package has no copyright line; its author is Dotan Simha |
@@ -324,8 +324,9 @@ the values of the public OpenSSL headers. A program that does not import
 ## graphql-js 17
 
 `gql_execution` and `gql_validation` port these files of graphql-js
-`v17.0.2` (`71606d736c79b77588a15b32b9c9497e397adae0`), under the
-MIT License. Everything else of graphql-js comes from `v16.14.2`.
+`v17.1.0` (`a58e1fb9c38e3483ee7ac9380e11cd1715ebe5e6`), under the
+MIT License. Everything else of graphql-js comes from `v16.15.0`. The npm
+packages have no tests, so the tests are those of `v16.14.2` and `v17.0.2`.
 
 - `gql_execution`: `experimentalExecuteIncrementally` of
   `src/execution/execute.ts`; the `@defer` part of
@@ -357,14 +358,14 @@ MIT License. Everything else of graphql-js comes from `v16.14.2`.
 - `bench/fixtures/github-query.graphql` is MojoGraphQL's own file, under the
   license of this repository.
 - `bench/baselines/js/` installs the `graphql` npm package, version
-  `16.14.2`, which is graphql-js. It runs only as a benchmark baseline and is
+  `16.15.0`, which is graphql-js. It runs only as a benchmark baseline and is
   not part of any MojoGraphQL package.
 - `bench/baselines/js-stream/` installs the npm packages `graphql`
-  `16.14.2` (MIT) and `graphql-subscriptions` `3.0.0` (MIT). They run only
+  `16.15.0` (MIT) and `graphql-subscriptions` `3.1.0` (MIT). They run only
   as the benchmark baseline of `gql_stream` and of the subscriptions of
   `gql_execution`, and are not part of any MojoGraphQL package.
 - `bench/baselines/js-incremental/` installs the npm package `graphql`
-  `17.0.2` (MIT). It runs only as the benchmark baseline of
+  `17.1.0` (MIT). It runs only as the benchmark baseline of
   `@defer` and `@stream` in `gql_execution`, and is not part of any
   MojoGraphQL package.
 - `bench/baselines/js-ws/` installs the npm packages `ws` `8.18.3` (MIT),
@@ -394,7 +395,7 @@ MIT License. Everything else of graphql-js comes from `v16.14.2`.
   documents of the apollo-compiler 1.33.0 benchmarks
   `benches/fields_validation.rs`, `benches/fragments_validation.rs` and
   `benches/directives_validation.rs` with the same steps. apollo-rs is used
-  under the MIT License. `gql_validation` ports graphql-js `v16.14.2`
+  under the MIT License. `gql_validation` ports graphql-js `v16.15.0`
   `src/validation` and `src/utilities/TypeInfo.ts`.
 - `bench/fixtures/hive-huge-schema/` and `bench/fixtures/hive-dgs/` are
   byte-for-byte copies of `__tests__/fixtures/huge-schema/*.graphql` and

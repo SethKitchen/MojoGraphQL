@@ -5,7 +5,7 @@
 
 """Subscriptions: `subscribe` and `create_source_event_stream`.
 
-Port of graphql-js 16.14.2 `execution/subscribe.ts`. `subscribe` calls
+Port of graphql-js 16.15.0 `execution/subscribe.ts`. `subscribe` calls
 the `subscribe` function of the root field and gets the source event
 stream. It maps each event of the stream to a response: it executes the
 operation with the event as the root value, as graphql-js maps the stream

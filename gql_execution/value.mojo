@@ -31,7 +31,7 @@ kinds stand in for JavaScript objects that are not plain data:
 `mark` and `release` drop the values of one subscription event, when no
 older value links to them.
 
-Port of the value model of graphql-js 16.14.2 `jsutils/inspect.ts` and of
+Port of the value model of graphql-js 16.15.0 `jsutils/inspect.ts` and of
 the JavaScript values that `execution/execute.ts` reads.
 
 **Differences from upstream.**

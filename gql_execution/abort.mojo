@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """The abort signal of an incremental execution: the Mojo form of the DOM
-`AbortController` and `AbortSignal` that graphql-js v17.0.2
+`AbortController` and `AbortSignal` that graphql-js v17.1.0
 `ExecutionArgs.abortSignal` takes.
 
 An `AbortController` makes an `AbortSignal`. The controller and its

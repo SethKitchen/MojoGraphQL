@@ -6,7 +6,7 @@
 """Sort a schema by name: its types, fields, arguments, input fields, enum
 values, interfaces, union members, directives and directive locations.
 
-Port of graphql-js 16.14.2 `utilities/lexicographicSortSchema.ts`. The
+Port of graphql-js 16.15.0 `utilities/lexicographicSortSchema.ts`. The
 names are sorted in natural order, as graphql-js `naturalCompare` sorts
 them. The specified scalars and the introspection types keep their order,
 as in graphql-js.

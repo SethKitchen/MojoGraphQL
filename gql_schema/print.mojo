@@ -5,7 +5,7 @@
 
 """Print a schema as SDL.
 
-Port of graphql-js 16.14.2 `utilities/printSchema.ts`: `printSchema`,
+Port of graphql-js 16.15.0 `utilities/printSchema.ts`: `printSchema`,
 `printIntrospectionSchema` and `printType`. The output is the same text,
 byte for byte: the schema definition when the root types are not named
 Query, Mutation and Subscription, then the directives, then the types, in

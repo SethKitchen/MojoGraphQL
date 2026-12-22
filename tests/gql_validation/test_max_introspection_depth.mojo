@@ -692,5 +692,54 @@ def test_doesnt_infinitely_recurse_on_fragment_cycle() raises:
     )
 
 
+def test_a_cycle_that_goes_deeper() raises:
+    # New in graphql-js 16.15.0: a fragment is entered again at a greater
+    # depth. The npm package ships no test for it.
+    expect_errors(
+        RULE,
+        (
+            "{ __schema { types { ...T } } } fragment T on __Type { fields {"
+            " type { ...T } } }"
+        ),
+        [String(MESSAGE) + " (1:3)"],
+    )
+    expect_errors(
+        RULE,
+        (
+            "{ __schema { types { ...T fields { type { ...T } } } } } fragment"
+            " T on __Type { fields { type { interfaces { name } } } }"
+        ),
+        [String(MESSAGE) + " (1:3)"],
+    )
+
+
+def test_root_fields_share_the_checked_fragments() raises:
+    # Beyond upstream: results of graphql-js 16.15.0 in Node.js.
+    expect_valid(
+        RULE,
+        (
+            "{ __schema { types { ...T } } a: __schema { types { fields { type"
+            " { ...T } } } } } fragment T on __Type { interfaces { name } }"
+        ),
+    )
+    expect_errors(
+        RULE,
+        (
+            "{ __schema { types { ...T } } a: __schema { types { fields { type"
+            " { ...T } } } } b: __schema { types { ...T } } c: __schema { types"
+            " { fields { type { ...T } } } } } fragment T on __Type {"
+            " interfaces { fields { name } } }"
+        ),
+        [String(MESSAGE) + " (1:31)", String(MESSAGE) + " (1:113)"],
+    )
+    expect_valid(
+        RULE,
+        (
+            "{ __schema { types { ...T ...T } } b: __schema { types { ...T } }"
+            " } fragment T on __Type { interfaces { name } ...T }"
+        ),
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

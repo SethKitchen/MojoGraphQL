@@ -5,7 +5,7 @@
 
 """The GraphQL abstract syntax tree, kept in one arena.
 
-Port of the node kinds of graphql-js 16.14.2 `language/kinds.ts` and
+Port of the node kinds of graphql-js 16.15.0 `language/kinds.ts` and
 `language/ast.ts`.
 
 **One arena, not a tree of objects.** Every node of a document is a fixed

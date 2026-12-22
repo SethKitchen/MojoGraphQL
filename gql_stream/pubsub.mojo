@@ -5,7 +5,7 @@
 
 """An in-process publish and subscribe engine.
 
-Port of graphql-subscriptions 3.0.0 `src/pubsub.ts`, `src/pubsub-engine.ts`
+Port of graphql-subscriptions 3.1.0 `src/pubsub.ts`, `src/pubsub-engine.ts`
 and `src/pubsub-async-iterable-iterator.ts`. `publish(trigger, payload)`
 gives the payload to each listener of the trigger, in the order of their
 subscriptions, and wakes each iterator that waits. A

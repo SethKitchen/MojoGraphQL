@@ -704,5 +704,20 @@ def test_unknown_fragment_in_subscription() raises:
     )
 
 
+def test_subscriptions_share_a_fragment() raises:
+    # Beyond upstream: a fragment with no error is walked once, and one with
+    # an error is walked for each subscription.
+    _expect_errors(
+        """
+      subscription A { subscriptionField { ...good } }
+      subscription B { subscriptionField { ...good ...bad } }
+      subscription C { subscriptionField { ...bad ...bad } }
+      fragment good on Message { body }
+      fragment bad on Message { sender @stream }
+    """,
+        [String(STREAM) + " (6:40, 3:52)", String(STREAM) + " (6:40, 4:44)"],
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

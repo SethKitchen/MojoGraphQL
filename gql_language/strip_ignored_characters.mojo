@@ -5,7 +5,7 @@
 
 """Remove the characters that do not change the meaning of a document.
 
-Port of graphql-js 16.14.2 `utilities/stripIgnoredCharacters.ts`. The
+Port of graphql-js 16.15.0 `utilities/stripIgnoredCharacters.ts`. The
 output is the same text, byte for byte: white space, line terminators,
 commas, comments and byte order marks go. A space stays between two tokens
 that are not punctuators, and before a `...` that follows one. A block

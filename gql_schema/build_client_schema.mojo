@@ -5,7 +5,7 @@
 
 """Build a client schema from the result of an introspection query.
 
-Port of graphql-js 16.14.2 `utilities/buildClientSchema.ts`, with its
+Port of graphql-js 16.15.0 `utilities/buildClientSchema.ts`, with its
 checks and its error messages.
 
 A `gql_schema.Schema` is built from SDL, so `build_client_schema` writes

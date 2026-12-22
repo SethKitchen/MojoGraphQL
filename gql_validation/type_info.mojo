@@ -5,7 +5,7 @@
 
 """Track the schema types at each point of a walk of a document.
 
-Port of graphql-js 16.14.2 `utilities/TypeInfo.ts` (`TypeInfo`,
+Port of graphql-js 16.15.0 `utilities/TypeInfo.ts` (`TypeInfo`,
 `getFieldDef`) and `utilities/typeFromAST.ts` (`typeFromAST`).
 
 A `TypeInfo` keeps stacks of types, as graphql-js does. Call `enter` on

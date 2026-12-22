@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Seth Kitchen, PE
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
-// The graphql-js 16.14.2 `subscribe` and graphql-subscriptions 3.0.0
+// The graphql-js 16.15.0 `subscribe` and graphql-subscriptions 3.1.0
 // `PubSub` baseline of bench/gql_execution/subscribe.mojo and
 // bench/gql_stream/pubsub.mojo. The timing method is that of
 // bench/baselines/js-json/bench.mjs, with an `await` for each operation.

@@ -5,7 +5,7 @@
 
 """The error every GraphQL stage reports, and the source excerpt it prints.
 
-Port of graphql-js 16.14.2 `error/GraphQLError.ts`, `error/syntaxError.ts`
+Port of graphql-js 16.15.0 `error/GraphQLError.ts`, `error/syntaxError.ts`
 and `language/printLocation.ts`.
 
 A `GraphQLError` holds what the GraphQL over HTTP response shows: a message,

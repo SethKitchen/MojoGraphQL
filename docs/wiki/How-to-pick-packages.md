@@ -15,7 +15,7 @@ Build only the package that you need with `make package PKG=<name>`. The command
 [packages.gql_language]
 summary = "Source, lexer, parser, AST, printer and visitor"
 depends = []
-upstream = ["graphql-js 16.14.2 src/language (MIT)"]
+upstream = ["graphql-js 16.15.0 src/language (MIT)"]
 ```
 
 The [README](https://github.com/SethKitchen/MojoGraphQL#pick-the-parts-you-need) has a table of the packages and their status. Today only `gql_language` exists.

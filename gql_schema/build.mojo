@@ -5,7 +5,7 @@
 
 """Build a schema from SDL.
 
-Port of graphql-js 16.14.2 `utilities/buildASTSchema.ts` (`buildASTSchema`,
+Port of graphql-js 16.15.0 `utilities/buildASTSchema.ts` (`buildASTSchema`,
 `buildSchema`), `utilities/extendSchema.ts` (`extendSchema`), and the type collection of the `GraphQLSchema`
 constructor in `type/schema.ts`. The types, fields, values and directives
 come out in the same order as in graphql-js, so a printed schema and an

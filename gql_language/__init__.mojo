@@ -5,6 +5,6 @@
 
 """GraphQL language: source, lexer, parser, AST, printer and visitor.
 
-Port of graphql-js 16.14.2 `src/language`. It needs only the Mojo standard
+Port of graphql-js 16.15.0 `src/language`. It needs only the Mojo standard
 library.
 """

@@ -5,7 +5,7 @@
 
 """The rules about definitions, operations and variables.
 
-Port of graphql-js 16.14.2 `validation/rules/ExecutableDefinitionsRule.ts`,
+Port of graphql-js 16.15.0 `validation/rules/ExecutableDefinitionsRule.ts`,
 `UniqueOperationNamesRule.ts`, `LoneAnonymousOperationRule.ts`,
 `SingleFieldSubscriptionsRule.ts` (with the `collectFields` of
 `execution/collectFields.ts` and the `@skip` and `@include` arguments of
@@ -197,6 +197,37 @@ def _condition_matches(
     return False
 
 
+def _count_children(document: Document, node: Int, role: Role) -> Int:
+    """Return how many children of a node have a role."""
+    var count = 0
+    var child = document.child(node, role)
+    while child != NO_NODE:
+        count += 1
+        child = document.next_with_role(child)
+    return count
+
+
+def _reserve_selection_set_work(
+    mut walk: Walk, document: Document, selection_set: Int
+):
+    """SingleFieldSubscriptionsRule `reserveSelectionSetWork`: count the
+    selections, their directives, and the arguments of `@skip` and
+    `@include`."""
+    var cost = 0
+    var selection = document.child(selection_set, Role.SELECTION)
+    while selection != NO_NODE:
+        cost += 1
+        var directive = document.child(selection, Role.DIRECTIVE)
+        while directive != NO_NODE:
+            cost += 1
+            var name = document.name(directive)
+            if name == "skip" or name == "include":
+                cost += _count_children(document, directive, Role.ARGUMENT)
+            directive = document.next_with_role(directive)
+        selection = document.next_with_role(selection)
+    walk.ctx.spend_fragment_work(cost)
+
+
 def _collect_fields(
     mut walk: Walk,
     schema: Schema,
@@ -206,9 +237,10 @@ def _collect_fields(
     mut out: _Collected,
 ) raises:
     """Group the fields of a selection set by response key, as graphql-js
-    `collectFieldsImpl`."""
+    `collectFieldsImpl`. The caller must test `aborted`."""
+    _reserve_selection_set_work(walk, document, selection_set)
     var selection = document.child(selection_set, Role.SELECTION)
-    while selection != NO_NODE:
+    while selection != NO_NODE and not walk.ctx.aborted:
         var kind = document.kind(selection)
         if kind == Kind.FIELD:
             if _should_include(document, selection):
@@ -274,6 +306,11 @@ def single_field_subscriptions(
     var subscription = Int(schema.subscription_type)
     if subscription == NO_TYPE:
         return
+    if not walk.counted_definitions:
+        walk.counted_definitions = True
+        walk.ctx.spend_fragment_work(
+            _count_children(document, document.root, Role.DEFINITION)
+        )
     var name = document.child(node, Role.NAME)
     var fields = _Collected()
     _collect_fields(
@@ -462,9 +499,10 @@ def no_unused_variables(
         document: The document.
         node: The operation.
     """
+    # The usages come first, because they count against the fragment work.
+    var slot = walk.ctx.recursive_usages_index(schema, document, node)
     if len(walk.variable_defs) == 0:
         return
-    var slot = walk.ctx.recursive_usages_index(schema, document, node)
     for ref usage in walk.ctx._recursive_lists[slot]:
         walk.used_variables.assign(node, document.name(usage.node), 0)
     var name = document.child(node, Role.NAME)

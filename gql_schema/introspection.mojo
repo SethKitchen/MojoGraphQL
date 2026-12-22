@@ -6,7 +6,7 @@
 """The introspection types, the introspection query, and the introspection
 result of a schema.
 
-Port of graphql-js 16.14.2 `type/introspection.ts`,
+Port of graphql-js 16.15.0 `type/introspection.ts`,
 `utilities/getIntrospectionQuery.ts` and
 `utilities/introspectionFromSchema.ts`. `get_introspection_query` gives
 the same text as graphql-js for every option, and

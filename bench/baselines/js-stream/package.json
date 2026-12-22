@@ -9,7 +9,7 @@
     "bench": "node bench.mjs"
   },
   "dependencies": {
-    "graphql": "16.14.2",
-    "graphql-subscriptions": "3.0.0"
+    "graphql": "16.15.0",
+    "graphql-subscriptions": "3.1.0"
   }
 }

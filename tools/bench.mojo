@@ -150,7 +150,7 @@ def baselines() -> List[Baseline]:
     var out = List[Baseline]()
     out.append(
         Baseline(
-            "graphql-js 16.14.2 (Node.js)",
+            "graphql-js 16.15.0 (Node.js)",
             "bench/baselines/js",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs",
@@ -199,7 +199,7 @@ def baselines() -> List[Baseline]:
     out.append(
         Baseline(
             (
-                "graphql-js 16.14.2 subscribe, graphql-subscriptions 3.0.0"
+                "graphql-js 16.15.0 subscribe, graphql-subscriptions 3.1.0"
                 " (Node.js)"
             ),
             "bench/baselines/js-stream",
@@ -209,7 +209,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "graphql-js 17.0.2 experimentalExecuteIncrementally (Node.js)",
+            "graphql-js 17.1.0 experimentalExecuteIncrementally (Node.js)",
             "bench/baselines/js-incremental",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs",
@@ -865,7 +865,7 @@ def upstream() -> List[Upstream]:
     Returns:
         One entry per upstream benchmark, in report order.
     """
-    comptime JS = "graphql-js 16.14.2"
+    comptime JS = "graphql-js 16.15.0"
     comptime PARSER = "apollo-parser 0.8.6"
     comptime COMPILER = "apollo-compiler 1.33.0"
     comptime GO = "graphql-go-tools v2"
