@@ -3,7 +3,7 @@
 // Noncommercial use is free; commercial use requires a paid license.
 // See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-// The graphql-js 16.14.2 baseline: what Apollo Server, @apollo/subgraph and
+// The graphql-js 16.15.0 baseline: what Apollo Server, @apollo/subgraph and
 // Apollo Client run on. It prints `BENCH <workload> <ns per op>` lines with
 // the same method as bench/gql_language/_harness.mojo: warm up, then rounds
 // of at least ROUND_NS each, and report the fastest round.

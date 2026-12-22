@@ -9,6 +9,6 @@
     "bench": "node bench.mjs"
   },
   "dependencies": {
-    "graphql": "16.14.2"
+    "graphql": "16.15.0"
   }
 }

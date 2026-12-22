@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Schema
 
-`gql_schema` holds the GraphQL type system. It is a port of graphql-js 16.14.2 `src/type` and `src/utilities`, and it needs only `gql_language`.
+`gql_schema` holds the GraphQL type system. It is a port of graphql-js 16.15.0 `src/type` and `src/utilities`, and it needs only `gql_language`.
 
 ## Build, extend and print
 

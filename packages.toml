@@ -17,7 +17,7 @@
 [packages.gql_language]
 summary = "Source, lexer, parser, AST, printer and visitor"
 depends = []
-upstream = ["graphql-js 16.14.2 src/language and the AST utilities of src/utilities (MIT)"]
+upstream = ["graphql-js 16.15.0 src/language and the AST utilities of src/utilities (MIT)"]
 
 [packages.gql_json]
 summary = "JSON values, a fast parser and a serializer, for variables and responses"
@@ -59,12 +59,12 @@ upstream = ["hyperium/h3 h3-v0.0.8 (22c1aa3) h3/src/qpack and h3/src/proto (MIT)
 [packages.gql_schema]
 summary = "Type system: build a schema from SDL, extend, print and validate it"
 depends = ["gql_language", "gql_json"]
-upstream = ["graphql-js 16.14.2 src/type and src/utilities (MIT)"]
+upstream = ["graphql-js 16.15.0 src/type and src/utilities (MIT)"]
 
 [packages.gql_validation]
 summary = "Validation of executable documents against a schema: TypeInfo and every specified rule"
 depends = ["gql_language", "gql_schema"]
-upstream = ["graphql-js 16.14.2 src/validation and src/utilities/TypeInfo.ts (MIT)", "graphql-js 17.0.2 (71606d7) src/validation/rules DeferStreamDirectiveLabelRule, DeferStreamDirectiveOnRootFieldRule, DeferStreamDirectiveOnValidOperationsRule and StreamDirectiveOnListFieldRule, and their tests (MIT)"]
+upstream = ["graphql-js 16.15.0 src/validation and src/utilities/TypeInfo.ts (MIT)", "graphql-js 17.1.0 (a58e1fb) src/validation/rules DeferStreamDirectiveLabelRule, DeferStreamDirectiveOnRootFieldRule, DeferStreamDirectiveOnValidOperationsRule and StreamDirectiveOnListFieldRule, and their tests (MIT)"]
 
 [packages.gql_normalization]
 summary = "Operation normalization, minification and variables validation of graphql-go-tools v2"
@@ -74,12 +74,12 @@ upstream = ["graphql-go-tools v2 (9ef6e24, 2026-10-14) v2/pkg/astnormalization (
 [packages.gql_stream]
 summary = "Pull-based event streams for subscriptions: Poll, EventStream, Waker, an epoll EventLoop, PubSub, map and withFilter"
 depends = ["gql_json"]
-upstream = ["graphql-subscriptions 3.0.0 (d74107c) src/pubsub.ts, src/pubsub-engine.ts, src/pubsub-async-iterable-iterator.ts, src/with-filter.ts and src/test (MIT); graphql-js 16.14.2 src/execution/mapAsyncIterator.ts (MIT)"]
+upstream = ["graphql-subscriptions 3.1.0 (b6153ab) src/pubsub.ts, src/pubsub-engine.ts, src/pubsub-async-iterable-iterator.ts, src/with-filter.ts and src/test (MIT); graphql-js 16.15.0 src/execution/mapAsyncIterator.ts (MIT)"]
 
 [packages.gql_execution]
 summary = "Execution of operations with resolvers, subscriptions, @defer and @stream, and introspection"
 depends = ["gql_language", "gql_schema", "gql_json", "gql_stream"]
-upstream = ["graphql-js 16.14.2 src/execution (subscribe.ts included), src/type/introspection.ts and the introspection utilities of src/utilities (MIT)", "graphql-js 17.0.2 (71606d7) experimentalExecuteIncrementally: src/execution/collectFields.ts (@defer), getStreamUsage.ts, incremental/IncrementalExecutor.ts, IncrementalPublisher.ts, WorkQueue.ts and buildExecutionPlan.ts, the @defer and @stream definitions of src/type/directives.ts, and incremental/__tests__/defer-test.ts and stream-test.ts, with the abortSignal and enableEarlyExecution of ExecutionArgs (MIT)"]
+upstream = ["graphql-js 16.15.0 src/execution (subscribe.ts included), src/type/introspection.ts and the introspection utilities of src/utilities (MIT)", "graphql-js 17.1.0 (a58e1fb) experimentalExecuteIncrementally: src/execution/collectFields.ts (@defer), getStreamUsage.ts, incremental/IncrementalExecutor.ts, IncrementalPublisher.ts, WorkQueue.ts and buildExecutionPlan.ts, the @defer and @stream definitions of src/type/directives.ts, and incremental/__tests__/defer-test.ts and stream-test.ts, with the abortSignal and enableEarlyExecution of ExecutionArgs (MIT)"]
 
 [packages.gql_client]
 summary = "Normalized client cache: InMemoryCache, type and field policies, incremental delivery and subscription writes"

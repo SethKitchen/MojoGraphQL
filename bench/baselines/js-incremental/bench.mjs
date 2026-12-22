@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Seth Kitchen, PE
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
-// The graphql-js v17.0.2 `experimentalExecuteIncrementally`
+// The graphql-js v17.1.0 `experimentalExecuteIncrementally`
 // baseline of bench/gql_execution/incremental.mojo. The timing method is
 // that of bench/baselines/js-stream/bench.mjs, with an `await` for each
 // operation.

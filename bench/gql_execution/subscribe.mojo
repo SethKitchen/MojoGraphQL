@@ -7,7 +7,7 @@
 
 `stream/subscribe-publish-100` subscribes to an operation, then publishes
 100 events to a `PubSub` and consumes the 100 responses. The baseline is
-graphql-js 16.14.2 `subscribe` with a graphql-subscriptions 3.0.0
+graphql-js 16.15.0 `subscribe` with a graphql-subscriptions 3.1.0
 `PubSub`, in `bench/baselines/js-stream`. Both build the schema and parse
 the document once, outside the timer. Each response is read: the `id` of
 the message.

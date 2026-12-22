@@ -91,7 +91,7 @@ Each package ports one upstream project, or one part of it. A checked box is don
 
 ### gql_language
 
-Port of graphql-js 16.14.2 `src/language`.
+Port of graphql-js 16.15.0 `src/language`.
 
 - [x] [Source and source locations](https://github.com/SethKitchen/MojoGraphQL/wiki/Language#source-and-sourcelocation)
 - [x] [Lexer](https://github.com/SethKitchen/MojoGraphQL/wiki/Language#lexer)
@@ -105,7 +105,7 @@ Port of graphql-js 16.14.2 `src/language`.
 
 ### gql_schema
 
-Port of graphql-js 16.14.2 `src/type` and the schema utilities of `src/utilities`.
+Port of graphql-js 16.15.0 `src/type` and the schema utilities of `src/utilities`.
 
 - [x] [Build a schema from SDL, and extend it](https://github.com/SethKitchen/MojoGraphQL/wiki/Schema#build-extend-and-print)
 - [x] [Print a schema as SDL](https://github.com/SethKitchen/MojoGraphQL/wiki/Schema#build-extend-and-print)
@@ -162,11 +162,11 @@ The command writes one precompiled `dist/<package>.mojoc` file for the package a
 
 | Package | Status | Depends on | Ports |
 | --- | --- | --- | --- |
-| `gql_language` | Done | nothing | graphql-js 16.14.2 `src/language` |
+| `gql_language` | Done | nothing | graphql-js 16.15.0 `src/language` |
 | `gql_json` | Done | nothing | RFC 8259; ECMAScript `JSON.stringify` |
 | `gql_schema` | Done | `gql_language`, `gql_json` | graphql-js `src/type`, `src/utilities` |
 | `gql_validation` | Done | `gql_schema` | graphql-js `src/validation` |
-| `gql_execution` | Done | `gql_schema`, `gql_json`, `gql_stream` | graphql-js 16.14.2 `src/execution`; graphql-js 17.0.2 incremental delivery |
+| `gql_execution` | Done | `gql_schema`, `gql_json`, `gql_stream` | graphql-js 16.15.0 `src/execution`; graphql-js 17.1.0 incremental delivery |
 | `gql_http` | Done | nothing | RFC 9110, RFC 9112; GraphQL over HTTP |
 | `gql_sse` | Done | `gql_http`, `gql_json`, `gql_stream` | graphql-sse 2.6.3 |
 | `gql_sse_execution` | Done | `gql_sse`, `gql_execution`, `gql_validation` | graphql-sse 2.6.3 `handler.ts` |
