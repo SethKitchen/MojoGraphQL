@@ -296,6 +296,14 @@ def test_a_path_above_a_step_is_nowhere_in_it() raises:
     assert_true(
         step.place_of_nested(store, MergePath()) == NestedPlace.nowhere()
     )
+    # With several output types, a deeper path must say the type.
+    step.output = FetchStepSelections.new_empty()
+    for name in ["Book", "Film"]:
+        step.output.declare_known_type(store, store.sym(name))
+    assert_true(
+        step.place_of_nested(store, MergePath([field, field]))
+        == NestedPlace.nowhere()
+    )
 
 
 def test_empty_selections() raises:
