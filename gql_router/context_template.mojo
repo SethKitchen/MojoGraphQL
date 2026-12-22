@@ -293,17 +293,19 @@ def _group_number(name: StringSpan, start: Int) -> Int:
         or bytes[start] != UInt8(ord("_"))
     ):
         return NONE
-    var out = 0
+    var number = 0
     for at in range(start + 1, len(bytes)):
         if bytes[at] < UInt8(ord("0")) or bytes[at] > UInt8(ord("9")):
             return NONE
-        out = out * 10 + Int(bytes[at] - UInt8(ord("0")))
-    return out
+        number = number * 10 + Int(bytes[at] - UInt8(ord("0")))
+    return number
 
 
 def _is(document: String, token: _Token, byte: String) -> Bool:
     """Return True if a token is one punctuation character."""
-    return not token.is_name and document[byte = token.start : token.end] == byte
+    return (
+        not token.is_name and document[byte = token.start : token.end] == byte
+    )
 
 
 def _cut_variables(

@@ -11,10 +11,10 @@ the plan with the upstream `Display` snapshot.
 """
 
 from _fixtures import simple_interface_object
-from _fixtures import 1309
+from _fixtures import issue_1309
 from _fixtures import requires_partly_provided_after_hop
 from _fixtures import abstract_types
-from _fixtures import 190
+from _fixtures import issue_190
 from _plan_harness import _plan
 from std.testing import TestSuite, assert_equal
 
@@ -22,7 +22,7 @@ from std.testing import TestSuite, assert_equal
 def test_abstract_field_selected_again_under_a_condition_asks_for_its_typename() raises:
     assert_equal(
         _plan(
-            190.sdl(),
+            issue_190.sdl(),
             """
         query($a: Boolean!, $b: Boolean!, $c: Boolean!) {
           recommender @include(if: $c) {
@@ -391,7 +391,7 @@ def test_condition_kept_when_another_branch_fetches_the_same_field() raises:
 def test_condition_on_a_fragment_of_the_same_type_goes_to_its_fragments() raises:
     assert_equal(
         _plan(
-            1309.sdl(),
+            issue_1309.sdl(),
             """
         query($x: Boolean!) {
           listings {
@@ -531,7 +531,7 @@ def test_condition_with_no_spot_on_the_path_still_wraps_the_fetch() raises:
 def test_entity_call_under_nested_fragments_needs_every_condition() raises:
     assert_equal(
         _plan(
-            1309.sdl(),
+            issue_1309.sdl(),
             """
         query($x: Boolean!, $z: Boolean!) {
           listings {
@@ -582,7 +582,7 @@ def test_entity_call_under_nested_fragments_needs_every_condition() raises:
     )
     assert_equal(
         _plan(
-            1309.sdl(),
+            issue_1309.sdl(),
             """
         query($x: Boolean!, $y: Boolean!, $z: Boolean!) {
           listings {
@@ -729,7 +729,7 @@ def test_field_condition_kept_when_the_field_is_also_unconditional() raises:
 def test_spread_condition_kept_around_same_type_fragment_with_its_own() raises:
     assert_equal(
         _plan(
-            1309.sdl(),
+            issue_1309.sdl(),
             """
         query($x: Boolean!, $y: Boolean!) {
           listings {
@@ -782,7 +782,7 @@ def test_spread_condition_kept_around_same_type_fragment_with_its_own() raises:
     )
     assert_equal(
         _plan(
-            1309.sdl(),
+            issue_1309.sdl(),
             """
         query($x: Boolean!, $y: Boolean!) {
           listings {

@@ -18,22 +18,18 @@ from _fixtures import requires_jump_key_provided
 from _fixtures import requires_jump_key_not_held
 from _fixtures import requires_jump_key_overridden
 from _fixtures import requires_jump_to_other_subgraph
-from _fixtures import 1309
-from _fixtures import 190
-from _fixtures import 1647
-from _fixtures import 1308
+from _fixtures import issue_1309
+from _fixtures import issue_190
+from _fixtures import issue_1647
+from _fixtures import issue_1308
 from _fixtures import simple_include_skip
 from _fixtures import issue_281
-from _fixtures import issue_190
 from _fixtures import issue_939
 from _fixtures import corrupted_supergraph_node_id
 from _fixtures import issue_infinite_typename_interfaceobject
 from _fixtures import issue_requires_self_dependency_false_positive
 from _fixtures import issue_1539
 from _fixtures import issue_1539_self_referential
-from _fixtures import issue_1308
-from _fixtures import issue_1309
-from _fixtures import issue_1647
 from _plan_harness import _plan
 from gql_router.fetch_step import QueryPlannerOptions
 from gql_router.graph import PlannerOverrideContext
@@ -201,7 +197,7 @@ def test_issue_281_test() raises:
 def test_issue_190_test() raises:
     assert_equal(
         _plan(
-            190.sdl(),
+            issue_190.sdl(),
             """
         query(
           $included: Boolean!
@@ -239,7 +235,7 @@ def test_issue_190_test() raises:
     )
     assert_equal(
         _plan(
-            190.sdl(),
+            issue_190.sdl(),
             """
         query(
           $included: Boolean!
@@ -274,7 +270,7 @@ def test_issue_190_test() raises:
     )
     assert_equal(
         _plan(
-            190.sdl(),
+            issue_190.sdl(),
             """
         query(
           $included: Boolean!
@@ -925,7 +921,7 @@ def test_issue_1539_requires_on_self_referential_entity() raises:
 def test_issue_1308_conditional_rank_keeps_concrete_requires_types() raises:
     assert_equal(
         _plan(
-            1308.sdl(),
+            issue_1308.sdl(),
             """
         query ($includeRank: Boolean!) {
           cage {
@@ -1027,7 +1023,7 @@ def test_issue_1308_conditional_rank_keeps_concrete_requires_types() raises:
 def test_issue_1309_requires_through_entity_interface() raises:
     assert_equal(
         _plan(
-            1309.sdl(),
+            issue_1309.sdl(),
             """
         query {
           listings {
@@ -1107,7 +1103,7 @@ def test_issue_1309_requires_through_entity_interface() raises:
 def test_issue_1647_include_on_field_after_conditional_entity_call() raises:
     assert_equal(
         _plan(
-            1647.sdl(),
+            issue_1647.sdl(),
             """
         query ($withDetails: Boolean!, $id: ID! = \"\", $term: String! = \"\") {
           record(id: $id) @include(if: $withDetails) {
@@ -1173,7 +1169,7 @@ def test_issue_1647_include_on_field_after_conditional_entity_call() raises:
 def test_issue_1647_include_on_fragment_after_conditional_entity_call() raises:
     assert_equal(
         _plan(
-            1647.sdl(),
+            issue_1647.sdl(),
             """
         query ($withDetails: Boolean!, $id: ID! = \"\", $term: String! = \"\") {
           record(id: $id) @include(if: $withDetails) {
