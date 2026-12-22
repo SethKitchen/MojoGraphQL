@@ -5,7 +5,7 @@
 
 """Validate SDL before a schema is built from it.
 
-Port of graphql-js 16.14.2 `validation/validate.ts` (`validateSDL`,
+Port of graphql-js 16.15.0 `validation/validate.ts` (`validateSDL`,
 `assertValidSDL`, `assertValidSDLExtension`), `validation/specifiedRules.ts`
 (`specifiedSDLRules`) and the fifteen SDL rules of `validation/rules/`:
 `LoneSchemaDefinitionRule`, `UniqueOperationTypesRule`,

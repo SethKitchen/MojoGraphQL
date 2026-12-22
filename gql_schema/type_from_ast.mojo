@@ -5,7 +5,7 @@
 
 """Find the schema type that a type reference node names.
 
-Port of graphql-js 16.14.2 `utilities/typeFromAST.ts`.
+Port of graphql-js 16.15.0 `utilities/typeFromAST.ts`.
 
 **Differences from upstream.** The result is a `TypeRef`, and an empty
 `Optional` takes the place of `undefined`. graphql-js recurses into the

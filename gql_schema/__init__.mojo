@@ -5,6 +5,6 @@
 
 """GraphQL type system: schemas built from SDL, printed, and validated.
 
-Port of graphql-js 16.14.2 `src/type` and the schema utilities of
+Port of graphql-js 16.15.0 `src/type` and the schema utilities of
 `src/utilities`.
 """

@@ -5,7 +5,7 @@
 
 """Suggestions for a misspelled name: "Did you mean ...?".
 
-Port of graphql-js 16.14.2 `jsutils/suggestionList.ts` (`suggestionList` and
+Port of graphql-js 16.15.0 `jsutils/suggestionList.ts` (`suggestionList` and
 its `LexicalDistance`), `jsutils/didYouMean.ts` and
 `jsutils/naturalCompare.ts`.
 
