@@ -13,9 +13,11 @@ Laboratory cases, and the `parse` tests of headers-accept 0.3.0
 from gql_router_stream.encode import StreamFormat
 from gql_router_stream.negotiate import (
     MediaRange,
+    Quality,
     ResponseMode,
     SingleContentType,
     StreamContentType,
+    best_of,
     negotiate,
     parse_accept,
     parse_media_range,
@@ -289,8 +291,11 @@ def test_negotiation_follows_rfc_9110() raises:
         "multipart/mixed;deferSpec=20230101",
         "multipart/mixed;incrementalSpec=v0.3",
         "multipart/mixed;deferSpec=20220824;incrementalSpec=v0.2",
+        # A parameter of a type that has none here.
+        "application/json;profile=a",
     ]:
         _refused(accept)
+    assert_equal(best_of(List[Quality]()), -1)
     assert_equal(
         _mode("multipart/mixed, text/event-stream"),
         "StreamOnly(multipart/mixed)",

@@ -21,6 +21,7 @@ from gql_router.fetch_step import (
     FetchStepFlags,
     FetchStepKind,
     FetchStepSelections,
+    NestedPlace,
     type_condition_types,
 )
 from gql_router.merge_path import MergePath, Segment
@@ -280,6 +281,21 @@ def test_path_under_condition() raises:
     # With another condition the path stays.
     cond = Cond(store.sym("x"), NONE)
     assert_true(selections.path_under_condition(store, path, cond) == path)
+    # A step with several types has no single set to look in.
+    cond = Cond(NONE, store.sym("x"))
+    selections.declare_known_type(store, store.sym("Other"))
+    assert_true(selections.path_under_condition(store, path, cond) == path)
+
+
+def test_a_path_above_a_step_is_nowhere_in_it() raises:
+    var store = Store()
+    var graph = FetchGraph(OperationKind.QUERY)
+    var step = _step(store, graph, "a")
+    var field = Segment.field(store.sym("media"), NONE, NONE, Cond.none())
+    step.response_path = MergePath([field])
+    assert_true(
+        step.place_of_nested(store, MergePath()) == NestedPlace.nowhere()
+    )
 
 
 def test_empty_selections() raises:

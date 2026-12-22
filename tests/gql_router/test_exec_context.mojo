@@ -434,6 +434,20 @@ def test_an_alias_without_a_context_has_one_group() raises:
     assert_equal(len(groups.values), 1)
 
 
+def test_a_variable_without_a_rewrite_is_null() raises:
+    var context = FetchContext()
+    context.variables.append(0)
+    var groups = ContextGroups(context)
+    var arena = parse_json("{}")
+    assert_equal(
+        groups.resolve(
+            Store(), PossibleTypes(), arena, arena.root, List[Int]()
+        ),
+        0,
+    )
+    assert_equal(String(unsafe_from_utf8=Span(groups.values[0][0])), "null")
+
+
 def test_many_representations_use_a_dictionary() raises:
     var reps = Representations()
     for index in range(40):
