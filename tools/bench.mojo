@@ -50,6 +50,10 @@ previous one."""
 comptime PREVIOUS_BINARIES = ".cache/bin-mojo12"
 """The benchmark and helper programs of the previous Mojo. The tool measures
 them when this directory exists."""
+comptime PREVIOUS_ROOT = ".cache/root-mojo12"
+"""A checkout of the commit that `PREVIOUS_BINARIES` is built from. Its
+programs run there, because a program compares its results with the fixtures
+of its own commit."""
 comptime PREVIOUS_MOJO = ".venv-mojo12/bin/mojo"
 """The compiler that built the programs in `PREVIOUS_BINARIES`."""
 comptime TOOL_PATH = (
@@ -633,7 +637,7 @@ def use_helpers(directory: String) -> String:
     `.cache/bin/`, where the benchmarks start them.
 
     Args:
-        directory: `CURRENT_BINARIES` or `PREVIOUS_BINARIES`.
+        directory: The directory of the helpers, ready for the shell.
 
     Returns:
         The prefix. It skips a program that the directory does not have.
@@ -694,7 +698,11 @@ def run_mojo(mojo: String, program: String) raises -> List[Measurement]:
     if isdir(PREVIOUS_BINARIES):
         print("running  Mojo", PREVIOUS, program)
         var previous_run = shell(
-            use_helpers(PREVIOUS_BINARIES)
+            'root="$PWD" && cd '
+            + PREVIOUS_ROOT
+            + " && mkdir -p .cache/bin && "
+            + use_helpers('"$root"/' + PREVIOUS_BINARIES)
+            + '"$root"/'
             + quote(previous_binary)
             + " < /dev/null"
         )
