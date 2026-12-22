@@ -3,8 +3,8 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""The query plan test kit, as Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/testkit.rs`.
+"""The query plan test kit, as Hive Router `0.6.2`
+`query_planner/tests/testkit.rs`.
 
 `_plan` builds the planner of a supergraph, normalizes and plans one
 operation, and returns the plan as upstream `Display`.

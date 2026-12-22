@@ -3,16 +3,15 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Query plan rewrites: nested sequences are inlined, and entity fetches to one subgraph in a parallel node become one
-`BatchFetch`.
+"""Query plan rewrites: entity fetches to one subgraph in a parallel node
+become one `BatchFetch`.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/query_plan/optimize.rs`.
+Port of Hive Router `0.6.2`
+`query_planner/planner/query_plan/optimize.rs`.
 
 **Differences from upstream.** Upstream groups fetch shapes by a hash key
 and then compares the full values. This port compares the full values
-that the key stands for: the order-independent shape (`semantic_eq`) and
-the ordered selections. The outcome is the same, except for hash
+that the key stands for, in any order (`semantic_eq`). The outcome is the same, except for hash
 collisions. The error for a flatten node that does not wrap a fetch names
 the node kind, not the Rust `Debug` form of the node.
 """
@@ -166,10 +165,6 @@ struct EntityFetch(Copyable, Movable):
         return (
             semantic_eq(store, self.requires, right.requires)
             and semantic_eq(
-                store, self.entities_selection, right.entities_selection
-            )
-            and sets_equal(store, self.requires, right.requires)
-            and sets_equal(
                 store, self.entities_selection, right.entities_selection
             )
             and rewrites_equal(
@@ -623,7 +618,9 @@ struct BatchFetchBuilder(Movable):
         operation.has_variables = True
         var document: FetchDocument
         try:
-            document = minify_operation(store, operation^, state)
+            document = minify_operation(
+                store, operation^, state, first_candidate.service_name
+            )
         except error:
             raise Error(
                 "Internal Error: Failed to minify batched entities operation: "
@@ -720,10 +717,23 @@ def partition_by_subgraph(
     """
     var groups = List[List[EntityFetch]]()
     var services = List[Int]()
-    var index = 0
-    while index < len(nodes):
+    # A fetch alone in its subgraph has nothing to batch with. This check is
+    # first, because a candidate copies the selections out of its document.
+    var node_services = List[Int](length=len(nodes), fill=NONE)
+    for index in range(len(nodes)):
+        if plan.nodes[nodes[index]].kind == PlanNodeKind.FLATTEN:
+            var child = plan.nodes[nodes[index]].node
+            if plan.nodes[child].kind == PlanNodeKind.FETCH:
+                node_services[index] = plan.fetches[
+                    plan.nodes[child].fetch
+                ].service_name
+    for index in range(len(nodes)):
+        if (
+            node_services[index] == NONE
+            or node_services.count(node_services[index]) < 2
+        ):
+            continue
         var candidate = entity_fetch_from_node(store, plan, index, nodes[index])
-        index += 1
         if not candidate:
             continue
         var found = candidate.take()
@@ -825,131 +835,4 @@ def optimize_parallel_node(
         if removed[current]:
             continue
         out.append(nodes[current])
-    return out^
-
-
-def optimize_plan_sequence(plan: QueryPlan, nodes: List[Int]) -> List[Int]:
-    """Inline nested sequences, as upstream `optimize_plan_sequence`.
-
-    Args:
-        plan: The plan.
-        nodes: The children of a sequence.
-
-    Returns:
-        The new children.
-    """
-    var out = List[Int]()
-    var index = 0
-    while index < len(nodes):
-        var node = nodes[index]
-        index += 1
-        if plan.nodes[node].kind == PlanNodeKind.SEQUENCE:
-            out.extend(plan.nodes[node].nodes.copy())
-        else:
-            out.append(node)
-    return out^
-
-
-def optimize_top_level_sequence(plan: QueryPlan, nodes: List[Int]) -> List[Int]:
-    """Run the light top-level normalization, as upstream
-    `optimize_top_level_sequence`.
-
-    Args:
-        plan: The plan.
-        nodes: The top-level waves.
-
-    Returns:
-        The new waves.
-    """
-    return optimize_plan_sequence(plan, nodes)
-
-
-def optimize_root_node(
-    mut store: Store,
-    mut plan: QueryPlan,
-    node: Int,
-    state: SupergraphState,
-    options: QueryPlannerOptions = QueryPlannerOptions.default(),
-) raises -> Int:
-    """Run every rewrite on a plan node, as upstream `optimize_root_node`.
-
-    Args:
-        store: The store.
-        plan: The plan.
-        node: The root node.
-        state: The supergraph.
-        options: The planner options.
-
-    Returns:
-        The optimized node.
-
-    Raises:
-        Error: For a flatten node that does not wrap a fetch, a bad
-            fragment spread, or a failed minification.
-    """
-    return _optimize_node(store, plan, node, state, options)
-
-
-def _optimize_node(
-    mut store: Store,
-    mut plan: QueryPlan,
-    node: Int,
-    state: SupergraphState,
-    options: QueryPlannerOptions,
-) raises -> Int:
-    """Optimize one node, as upstream `PlanOptimizer::optimize_node`."""
-    var kind = plan.nodes[node].kind
-    if kind == PlanNodeKind.FETCH or kind == PlanNodeKind.BATCH_FETCH:
-        return node
-    if kind == PlanNodeKind.FLATTEN:
-        var child = plan.nodes[node].node
-        if plan.nodes[child].kind != PlanNodeKind.FETCH:
-            raise Error(
-                "Internal Error: FlattenNode is expected to wrap a FetchNode,"
-                " got "
-                + String(plan.nodes[child].kind.name())
-            )
-        return node
-    if kind == PlanNodeKind.SEQUENCE:
-        var children = _optimize_children(
-            store, plan, plan.nodes[node].nodes.copy(), state, options
-        )
-        children = optimize_plan_sequence(plan, children)
-        if len(children) == 1:
-            return children[0]
-        plan.nodes[node].nodes = children^
-        return node
-    if kind == PlanNodeKind.PARALLEL:
-        var children = plan.nodes[node].nodes.copy()
-        var all_fetching = True
-        var index = 0
-        while index < len(children):
-            if not plan.is_fetching_node(children[index]):
-                all_fetching = False
-                break
-            index += 1
-        if not all_fetching:
-            children = _optimize_children(store, plan, children, state, options)
-        children = plan.flatten_parallel(children)
-        children = optimize_parallel_node(store, plan, children, state, options)
-        if len(children) == 1:
-            return children[0]
-        plan.nodes[node].nodes = children^
-        return node
-    return node
-
-
-def _optimize_children(
-    mut store: Store,
-    mut plan: QueryPlan,
-    nodes: List[Int],
-    state: SupergraphState,
-    options: QueryPlannerOptions,
-) raises -> List[Int]:
-    """Optimize each node of a list, in order."""
-    var out = List[Int]()
-    var index = 0
-    while index < len(nodes):
-        out.append(_optimize_node(store, plan, nodes[index], state, options))
-        index += 1
     return out^

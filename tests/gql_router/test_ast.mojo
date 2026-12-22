@@ -5,7 +5,7 @@
 
 """Tests for the planner AST kinds and value printing.
 
-Upstream `bin/router/src/query_planner/ast/` has no tests of its own for
+Upstream `query_planner/ast/` has no tests of its own for
 these helpers. The expected texts are those of Rust `f64` `Display` and
 of upstream `write_graphql_string_literal`.
 """

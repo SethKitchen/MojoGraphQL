@@ -7,8 +7,8 @@
 responses and request failures.
 
 The cases follow `execute_plan_node`, `prepare_job_future`,
-`process_job_result` and the error constructors of Hive Router `1a29df9`
-`bin/router/src/executor/execution/plan.rs`, beside the ported tests in
+`process_job_result` and the error constructors of Hive Router `0.6.2`
+`executor/execution/plan.rs`, beside the ported tests in
 `test_exec_plan.mojo`. The subgraphs answer in the same process.
 """
 

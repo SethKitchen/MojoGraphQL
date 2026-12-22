@@ -6,9 +6,9 @@
 """Write the entity representations of a fetch, and hash them.
 
 Port of `project_requires` and `project_requires_map_mut` of Hive Router
-`1a29df9` `bin/router/src/executor/projection/request.rs`, and of
+`0.6.2` `executor/projection/request.rs`, and of
 `Value::to_hash` with `hash_with_requires` of
-`bin/router/src/executor/response/value.rs`.
+`executor/response/value.rs`.
 
 A requires selection set is an item of the planner `Store`: its children
 are fields and inline fragments. `project_requires` writes the JSON of one

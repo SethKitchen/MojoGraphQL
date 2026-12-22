@@ -5,7 +5,7 @@
 
 """The operation that a fetch sends to a subgraph.
 
-Port of Hive Router `1a29df9` `bin/router/src/query_planner/ast/`:
+Port of Hive Router `0.6.2` `query_planner/ast/`:
 `document.rs` (`Document`), `fragment.rs` (`FragmentDefinition`),
 `fragment_expansion.rs` (`inline_fragment_spreads`), and the
 `SubgraphFetchOperation` and `PlanningFetchOperation` part of
@@ -193,6 +193,29 @@ struct PlanningFetchOperation(Copyable, Movable):
                     break
         self.document = document^
 
+    def __init__(out self, *, var draft: OperationDefinition):
+        """Keep an operation that is not written out yet, as upstream `draft`.
+
+        An entity fetch starts as a draft. It can still go in a batch with
+        others, and a batch reads the selections, so the text would be of no
+        use.
+
+        Args:
+            draft: The operation, not minified.
+        """
+        self.document = FetchDocument(draft^, List[FragmentDefinition]())
+        self.document_str = String()
+        self.name_write_position = 0
+        self.context_template = ContextAliasTemplate()
+
+    def is_draft(self) -> Bool:
+        """Return True if the operation is not written out yet.
+
+        Returns:
+            Whether there is no text.
+        """
+        return self.document_str.byte_length() == 0
+
     def pretty(self, store: Store, mut out: String, depth: Int):
         """Write the operation as upstream `PrettyDisplay` of
         `PlanningFetchOperation`.
@@ -332,5 +355,6 @@ def _inline_into(
             found.omit,
         )
         store.items[copy].directives = found.directives
+        store.items[copy].defer = found.defer
         _inline_into(store, child, copy, fragments, visiting)
         store.append(target, copy)

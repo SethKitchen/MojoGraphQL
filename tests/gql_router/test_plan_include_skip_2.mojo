@@ -10,6 +10,8 @@ Ports the tests of Hive Router `0.6.2`
 the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import skipped_branch_requires
+from _fixtures import products_list_first_only_in_list
 from _fixtures import simple_interface_object
 from _fixtures import issue_1309
 from _fixtures import requires_partly_provided_after_hop
@@ -464,13 +466,10 @@ def test_condition_with_no_spot_on_the_path_still_wraps_the_fetch() raises:
         """QueryPlan {
   Sequence {
     Fetch(service: \"b\", if: !$a) {
-      query ($a:Boolean!,$b:Boolean!) {
+      query ($a:Boolean!) {
         anotherUsers @skip(if: $a) {
           __typename
-          ... on NodeWithName @skip(if: $b) {
-            __typename
-            id
-          }
+          id
         }
       }
     },
@@ -482,42 +481,13 @@ def test_condition_with_no_spot_on_the_path_still_wraps_the_fetch() raises:
             id
           }
         } =>
-        {
-          ... on NodeWithName {
-            __typename
-          }
-        }
-      },
-    },
-    Flatten(path: \"anotherUsers.@\") {
-      Fetch(service: \"b\", if: !$a && !$b) {
-        {
-          ... on User {
-            __typename
-            id
-          }
-        } =>
-        {
-          ... on NodeWithName {
-            __typename
-            id
-          }
-        }
-      },
-    },
-    Flatten(path: \"anotherUsers.@\") {
-      Fetch(service: \"a\", if: $d && !$a && !$b && !$c) {
-        {
-          ... on NodeWithName {
-            __typename
-            id
-          }
-        } =>
-        {
+        ($c:Boolean!,$d:Boolean!) {
           ... on NodeWithName {
             __typename
             ... on User {
-              __typename
+              ... on User @skip(if: $c) @include(if: $d) {
+                __typename
+              }
             }
           }
         }
@@ -820,6 +790,229 @@ def test_spread_condition_kept_around_same_type_fragment_with_its_own() raises:
         {
           ... on Dog {
             name
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_merged_entity_call_keeps_the_condition_above_it() raises:
+    assert_equal(
+        _plan(
+            products_list_first_only_in_list.sdl(),
+            """
+        query ($skip: Boolean!, $include: Boolean!) {
+          topProducts {
+            first { price { price } }
+            first @skip(if: $skip) { price @include(if: $include) { a: price } }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"products\") {
+      {
+        topProducts {
+          __typename
+          products {
+            __typename
+            id
+          }
+        }
+      }
+    },
+    Flatten(path: \"topProducts.products.@\") {
+      Fetch(service: \"link\") {
+        {
+          ... on Product {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            pid
+          }
+        }
+      },
+    },
+    Flatten(path: \"topProducts\") {
+      Fetch(service: \"list\") {
+        {
+          ... on ProductList {
+            __typename
+            products {
+              id
+              pid
+            }
+          }
+        } =>
+        ($skip:Boolean!) {
+          ... on ProductList {
+            ... on ProductList @skip(if: $skip) {
+              first {
+                ...a
+              }
+            }
+            first {
+              ...a
+            }
+          }
+        }
+        fragment a on Product {
+          __typename
+          id
+          pid
+        }
+      },
+    },
+    Flatten(path: \"topProducts.first\") {
+      Fetch(service: \"products\") {
+        {
+          ... on Product {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            category {
+              tag
+              id
+            }
+          }
+        }
+      },
+    },
+    Flatten(path: \"topProducts.first\") {
+      Fetch(service: \"price\") {
+        {
+          ... on Product {
+            __typename
+            id
+            pid
+            category {
+              id
+              tag
+            }
+          }
+        } =>
+        ($include:Boolean!,$skip:Boolean!) {
+          ... on Product {
+            price {
+              price
+            }
+            ... on Product @skip(if: $skip) {
+              ... on Product @include(if: $include) {
+                price {
+                  a: price
+                }
+              }
+            }
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_merged_entity_call_reads_only_what_both_sides_have() raises:
+    assert_equal(
+        _plan(
+            skipped_branch_requires.sdl(),
+            """
+        query ($skip: Boolean!, $include: Boolean!) {
+          t {
+            u { x @include(if: $include) }
+            u @skip(if: $skip) { y @include(if: $include) }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"a\") {
+      {
+        t {
+          __typename
+          id
+        }
+      }
+    },
+    Flatten(path: \"t\") {
+      Fetch(service: \"l\") {
+        {
+          ... on T {
+            __typename
+            id
+          }
+        } =>
+        ($skip:Boolean!) {
+          ... on T {
+            ... on T @skip(if: $skip) {
+              u {
+                ...a
+              }
+            }
+            u {
+              ...a
+            }
+          }
+        }
+        fragment a on U {
+          __typename
+          id
+        }
+      },
+    },
+    Parallel {
+      Flatten(path: \"t.u\") {
+        Fetch(service: \"b\", if: $include) {
+          {
+            ... on U {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on U {
+              x
+            }
+          }
+        },
+      },
+      Flatten(path: \"t.u\") {
+        Fetch(service: \"c\", if: $include && !$skip) {
+          {
+            ... on U {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on U {
+              w
+            }
+          }
+        },
+      },
+    },
+    Flatten(path: \"t.u\") {
+      Fetch(service: \"b\", if: $include && !$skip) {
+        {
+          ... on U {
+            __typename
+            w
+            id
+          }
+        } =>
+        {
+          ... on U {
+            y
           }
         }
       },

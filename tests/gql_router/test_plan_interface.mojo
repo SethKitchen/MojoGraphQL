@@ -5,11 +5,17 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/interface.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/interface.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import grouped_types_field_with_selections
+from _fixtures import interface_value_type_explosion_shared_interface
+from _fixtures import interface_value_type_explosion
+from _fixtures import interface_field_narrowed_under_entity
+from _fixtures import interface_field_narrowed_to_interface
+from _fixtures import interface_field_narrowed
 from _fixtures import corrupted_supergraph_node_id
 from _fixtures import abstract_types
 from _plan_harness import _plan
@@ -521,8 +527,8 @@ def test_requires_on_field_with_args_test() raises:
       {
         _e0 {
           paths: [
-            \"magazine.@\"
             \"book.@\"
+            \"magazine.@\"
           ]
           {
             ... on Book {
@@ -559,10 +565,8 @@ def test_requires_on_field_with_args_test() raises:
         }
       }
       fragment a on DeliveryEstimates {
-        ... on DeliveryEstimates {
-          fastestDelivery
-          estimatedDelivery
-        }
+        fastestDelivery
+        estimatedDelivery
       }
     },
   },
@@ -636,21 +640,6 @@ def test_nested_interface_field_with_inline_fragments() raises:
       },
     },
     Parallel {
-      Flatten(path: \"products.@.reviews.@.product|[Book]\") {
-        Fetch(service: \"books\", if: $title) {
-          {
-            ... on Book {
-              __typename
-              id
-            }
-          } =>
-          {
-            ... on Book {
-              title
-            }
-          }
-        },
-      },
       Flatten(path: \"products.@.reviews.@.product|[Magazine]\") {
         Fetch(service: \"products\") {
           {
@@ -662,6 +651,21 @@ def test_nested_interface_field_with_inline_fragments() raises:
           {
             ... on Magazine {
               sku
+            }
+          }
+        },
+      },
+      Flatten(path: \"products.@.reviews.@.product|[Book]\") {
+        Fetch(service: \"books\", if: $title) {
+          {
+            ... on Book {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Book {
+              title
             }
           }
         },
@@ -741,6 +745,44 @@ def test_nested_interface_field_with_redundant_inline_fragments() raises:
       },
     },
     Parallel {
+      BatchFetch(service: \"products\") {
+        {
+          _e0 {
+            paths: [
+              \"products.@.reviews.@.product|[Magazine]\"
+            ]
+            {
+              ... on Magazine {
+                __typename
+                id
+              }
+            }
+          }
+          _e1(if: $title) {
+            paths: [
+              \"products.@.reviews.@.product|[Book]\"
+            ]
+            {
+              ... on Book {
+                __typename
+                id
+              }
+            }
+          }
+        }
+        {
+          _e0: _entities(representations: $__batch_reps_0) {
+            ... on Magazine {
+              sku
+            }
+          }
+          _e1: _entities(representations: $__batch_reps_1) {
+            ... on Book {
+              sku
+            }
+          }
+        }
+      },
       Flatten(path: \"products.@.reviews.@.product|[Book]\") {
         Fetch(service: \"books\", if: $title) {
           {
@@ -755,44 +797,6 @@ def test_nested_interface_field_with_redundant_inline_fragments() raises:
             }
           }
         },
-      },
-      BatchFetch(service: \"products\") {
-        {
-          _e0(if: $title) {
-            paths: [
-              \"products.@.reviews.@.product|[Book]\"
-            ]
-            {
-              ... on Book {
-                __typename
-                id
-              }
-            }
-          }
-          _e1 {
-            paths: [
-              \"products.@.reviews.@.product|[Magazine]\"
-            ]
-            {
-              ... on Magazine {
-                __typename
-                id
-              }
-            }
-          }
-        }
-        {
-          _e0: _entities(representations: $__batch_reps_0) {
-            ... on Book {
-              sku
-            }
-          }
-          _e1: _entities(representations: $__batch_reps_1) {
-            ... on Magazine {
-              sku
-            }
-          }
-        }
       },
     },
   },
@@ -868,6 +872,44 @@ def test_nested_interface_field_with_redundant_inline_fragments_other_type_order
       },
     },
     Parallel {
+      BatchFetch(service: \"products\") {
+        {
+          _e0 {
+            paths: [
+              \"products.@.reviews.@.product|[Magazine]\"
+            ]
+            {
+              ... on Magazine {
+                __typename
+                id
+              }
+            }
+          }
+          _e1(if: $title) {
+            paths: [
+              \"products.@.reviews.@.product|[Tome]\"
+            ]
+            {
+              ... on Tome {
+                __typename
+                id
+              }
+            }
+          }
+        }
+        {
+          _e0: _entities(representations: $__batch_reps_0) {
+            ... on Magazine {
+              sku
+            }
+          }
+          _e1: _entities(representations: $__batch_reps_1) {
+            ... on Tome {
+              sku
+            }
+          }
+        }
+      },
       Flatten(path: \"products.@.reviews.@.product|[Tome]\") {
         Fetch(service: \"books\", if: $title) {
           {
@@ -883,44 +925,364 @@ def test_nested_interface_field_with_redundant_inline_fragments_other_type_order
           }
         },
       },
-      BatchFetch(service: \"products\") {
-        {
-          _e0(if: $title) {
-            paths: [
-              \"products.@.reviews.@.product|[Tome]\"
-            ]
-            {
-              ... on Tome {
-                __typename
-                id
-              }
+    },
+  },
+},""",
+    )
+
+
+def test_interface_field_narrowed_in_a_subgraph_gets_no_other_types_there() raises:
+    assert_equal(
+        _plan(
+            interface_field_narrowed.sdl(),
+            """{ media { ... on Movie { length } ... on Book { title } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    {
+      media {
+        __typename
+        ... on Book {
+          title
+        }
+      }
+    }
+  },
+},""",
+    )
+    assert_equal(
+        _plan(
+            interface_field_narrowed.sdl(),
+            """{ media { ... on Book { title } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    {
+      media {
+        __typename
+        ... on Book {
+          title
+        }
+      }
+    }
+  },
+},""",
+    )
+    assert_equal(
+        _plan(
+            interface_field_narrowed.sdl(),
+            """{ media { id ... on Movie { length } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    {
+      media {
+        __typename
+        id
+      }
+    }
+  },
+},""",
+    )
+
+
+def test_interface_field_narrowed_to_another_interface() raises:
+    assert_equal(
+        _plan(
+            interface_field_narrowed_to_interface.sdl(),
+            """{ media { ... on Book { pages } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    {
+      media {
+        __typename
+        ... on Book {
+          pages
+        }
+      }
+    }
+  },
+},""",
+    )
+    assert_equal(
+        _plan(
+            interface_field_narrowed_to_interface.sdl(),
+            """{ media { id ... on Movie { length } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    {
+      media {
+        __typename
+        id
+      }
+    }
+  },
+},""",
+    )
+
+
+def test_interface_field_narrowed_under_an_entity_reads_its_fields_there() raises:
+    assert_equal(
+        _plan(
+            interface_field_narrowed_under_entity.sdl(),
+            """{ shelf { media { id } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    {
+      shelf {
+        media {
+          id
+        }
+      }
+    }
+  },
+},""",
+    )
+    assert_equal(
+        _plan(
+            interface_field_narrowed_under_entity.sdl(),
+            """{ shelf { media { id ... on Book { title } } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    {
+      shelf {
+        media {
+          __typename
+          id
+          ... on Book {
+            title
+          }
+        }
+      }
+    }
+  },
+},""",
+    )
+    assert_equal(
+        _plan(
+            interface_field_narrowed_under_entity.sdl(),
+            """{ shelf { media { ... on Movie { title } ... on Book { title } } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    {
+      shelf {
+        media {
+          __typename
+          ... on Book {
+            title
+          }
+        }
+      }
+    }
+  },
+},""",
+    )
+
+
+def test_interface_field_value_type_from_another_subgraph() raises:
+    assert_equal(
+        _plan(
+            interface_value_type_explosion.sdl(),
+            """
+        query {
+          products {
+            dimensions {
+              size
+              weight
             }
           }
-          _e1 {
-            paths: [
-              \"products.@.reviews.@.product|[Magazine]\"
-            ]
-            {
-              ... on Magazine {
-                __typename
-                id
-              }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"a\") {
+      {
+        products {
+          __typename
+          ... on Book {
+            __typename
+            id
+          }
+          ... on Magazine {
+            __typename
+            id
+          }
+        }
+      }
+    },
+    Flatten(path: \"products.@\") {
+      Fetch(service: \"b\") {
+        {
+          ... on Book {
+            __typename
+            id
+          }
+          ... on Magazine {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Book {
+            dimensions {
+              ...a
+            }
+          }
+          ... on Magazine {
+            dimensions {
+              ...a
             }
           }
         }
-        {
-          _e0: _entities(representations: $__batch_reps_0) {
-            ... on Tome {
-              sku
-            }
-          }
-          _e1: _entities(representations: $__batch_reps_1) {
-            ... on Magazine {
-              sku
-            }
-          }
+        fragment a on ProductDimension {
+          weight
+          size
         }
       },
+    },
+  },
+},""",
+    )
+
+
+def test_interface_in_two_subgraphs_field_value_type_from_one_of_them() raises:
+    assert_equal(
+        _plan(
+            interface_value_type_explosion_shared_interface.sdl(),
+            """
+        query {
+          products {
+            dimensions {
+              size
+              weight
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"a\") {
+      {
+        products {
+          __typename
+          ... on Book {
+            __typename
+            id
+          }
+          ... on Magazine {
+            __typename
+            id
+          }
+        }
+      }
+    },
+    Flatten(path: \"products.@\") {
+      Fetch(service: \"b\") {
+        {
+          ... on Book {
+            __typename
+            id
+          }
+          ... on Magazine {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Book {
+            dimensions {
+              ...a
+            }
+          }
+          ... on Magazine {
+            dimensions {
+              ...a
+            }
+          }
+        }
+        fragment a on ProductDimension {
+          weight
+          size
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_types_grouped_only_where_both_are_for_a_field_with_selections() raises:
+    assert_equal(
+        _plan(
+            grouped_types_field_with_selections.sdl(),
+            """{ media { ... on Book { author { name } } ... on Movie { author { name } } } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"catalog\") {
+      {
+        media {
+          __typename
+          ... on Movie {
+            author {
+              __typename
+              id
+            }
+          }
+          ... on Book {
+            __typename
+            id
+          }
+        }
+      }
+    },
+    BatchFetch(service: \"books\") {
+      {
+        _e0 {
+          paths: [
+            \"media.@|[Book]\"
+          ]
+          {
+            ... on Book {
+              __typename
+              id
+            }
+          }
+        }
+        _e1 {
+          paths: [
+            \"media.@|[Movie].author\"
+          ]
+          {
+            ... on Person {
+              __typename
+              id
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on Book {
+            author {
+              ...a
+            }
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_1) {
+          ... on Person {
+            ...a
+          }
+        }
+      }
+      fragment a on Person {
+        name
+      }
     },
   },
 },""",

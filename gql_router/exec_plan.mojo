@@ -6,7 +6,7 @@
 """Run a query plan against the subgraphs.
 
 Port of `execute_query_plan`, `Executor` and `ExecutionJob` of Hive Router
-`1a29df9` `bin/router/src/executor/execution/plan.rs`, and of
+`0.6.2` `executor/execution/plan.rs`, and of
 `ExecutionContext::handle_errors` of `executor/execution_context.rs`.
 
 A `Sequence` runs its children in order. A `Parallel` node prepares every
@@ -26,6 +26,10 @@ errors of a subgraph get its name, the affected path, and the response
 path of each entity. The final response is the projection of the merged
 data by the client operation.
 
+The root fields of a mutation run one after the other. When the fields that
+ran make `data` `null`, the next ones do not run, as in a GraphQL server
+that runs the operation on its own.
+
 **Differences from upstream.** Upstream merges each child of a `Parallel`
 node as its response arrives. This port reads and merges the responses in
 plan order, so the errors are in plan order. The requests are still in
@@ -42,7 +46,7 @@ extensions or error masking. The operation name is never forwarded.
 """
 
 from gql_json.value import NO_NODE, JsonDocument, JsonKind
-from gql_router.ast import NONE
+from gql_router.ast import NONE, ItemKind
 from gql_router.context_template import ContextAliasTemplate
 from gql_router.entity_keys import EntityKeys
 from gql_router.exec_context import (
@@ -58,7 +62,10 @@ from gql_router.exec_http import (
     build_request_body,
     is_valid_graphql_content_type,
 )
-from gql_router.exec_projection import project_by_operation
+from gql_router.exec_projection import (
+    done_root_fields_null_data,
+    project_by_operation,
+)
 from gql_router.exec_projection_plan import ProjectionPlan
 from gql_router.exec_rewrites import apply_rewrite
 from gql_router.exec_subgraph_response import (
@@ -68,6 +75,8 @@ from gql_router.exec_subgraph_response import (
 from gql_router.exec_traverse import TraverseTargets, traverse
 from gql_router.exec_value import copy_value, deep_merge, take_member
 from gql_router.exec_variables import CoerceVariablesPayload
+from gql_router.federation_spec import OperationKind
+from gql_router.fetch_operation import FetchDocument
 from gql_router.graphql_error import (
     ErrorPath,
     ErrorSegmentKind,
@@ -417,6 +426,44 @@ def runs(
     return False
 
 
+def _root_response_keys(
+    store: Store, document: FetchDocument, set: Int, mut keys: List[String]
+):
+    """Add the response keys of the root fields that a set selects, through
+    its fragments, as upstream `root_response_keys`."""
+    var item = store.items[set].first
+    while item != NONE:
+        var kind = store.items[item].kind
+        if kind == ItemKind.FIELD:
+            keys.append(String(store.name(store.response_key(item))))
+        elif kind == ItemKind.FRAGMENT:
+            _root_response_keys(store, document, item, keys)
+        else:
+            for fragment in document.fragments:
+                if fragment.name == store.items[item].name:
+                    _root_response_keys(
+                        store, document, fragment.selection_set, keys
+                    )
+        item = store.items[item].next
+
+
+def _mutation_fetch(plan: QueryPlan, node: Int) -> Int:
+    """Return the fetch of a wave that runs mutation fields, or `NONE`."""
+    ref found = plan.nodes[node]
+    if found.kind == PlanNodeKind.PARALLEL:
+        for child in found.nodes:
+            var fetch = _mutation_fetch(plan, child)
+            if fetch != NONE:
+                return fetch
+        return NONE
+    if (
+        found.kind == PlanNodeKind.FETCH
+        and plan.fetches[found.fetch].operation_kind == OperationKind.MUTATION
+    ):
+        return found.fetch
+    return NONE
+
+
 def subscription_node(plan: QueryPlan) -> Int:
     """Find the `Subscription` node of a plan, as upstream
     `execute_query_plan`.
@@ -546,8 +593,39 @@ struct Executor[T: SubgraphTransport](Movable):
         if start == NO_NODE:
             start = arena.add_object()
         var ctx = ExecutionContext(arena^, start, errors^)
+        var waves = List[Int]()
         if plan.node != NONE:
-            self._run(ctx, store, plan, metadata, keys, variables, plan.node)
+            if plan.nodes[plan.node].kind == PlanNodeKind.SEQUENCE:
+                waves = plan.nodes[plan.node].nodes.copy()
+            else:
+                waves.append(plan.node)
+        # The mutation fields that ran.
+        var done = List[String]()
+        for wave in waves:
+            var mutation = _mutation_fetch(plan, wave)
+            if (
+                mutation != NONE
+                and len(ctx.errors) > 0
+                and len(done) > 0
+                and done_root_fields_null_data(
+                    ctx.arena,
+                    ctx.data,
+                    done,
+                    root_type_name,
+                    projection,
+                    variables,
+                    metadata,
+                )
+            ):
+                break
+            self._run(ctx, store, plan, metadata, keys, variables, wave)
+            if mutation != NONE:
+                ref fetch = plan.fetches[mutation]
+                if runs(store, fetch.run_if, variables):
+                    ref document = fetch.operation.document
+                    _root_response_keys(
+                        store, document, document.operation.selection_set, done
+                    )
         var error_count = len(ctx.errors)
         var body = project_by_operation(
             ctx.arena,

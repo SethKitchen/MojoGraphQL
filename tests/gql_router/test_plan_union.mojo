@@ -5,11 +5,14 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/union.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/union.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import several_type_parent_field_types
+from _fixtures import group_key_route
+from _fixtures import group_key_resolvable
 from _fixtures import union_member_entity_fields
 from _fixtures import union_intersection
 from _fixtures import partial_union
@@ -292,9 +295,7 @@ def test_union_member_entity_call_many() raises:
               }
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -321,10 +322,16 @@ def test_union_member_entity_call_many() raises:
         {
           viewer {
             media {
-              ...a
+              __typename
+              ... on Book {
+                ...a
+              }
             }
             book {
-              ...a
+              __typename
+              ... on Book {
+                ...a
+              }
             }
             song {
               __typename
@@ -341,12 +348,9 @@ def test_union_member_entity_call_many() raises:
             }
           }
         }
-        fragment a on ViewerMedia {
-          __typename
-          ... on Book {
-            aTitle
-            title
-          }
+        fragment a on Book {
+          aTitle
+          title
         }
       },
     },
@@ -832,9 +836,7 @@ def test_union_list_test() raises:
               }
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -847,12 +849,12 @@ def test_union_list_test() raises:
               id
               items {
                 __typename
-                ... on PaperBook {
+                ... on DigitalBook {
                   product {
                     ...a
                   }
                 }
-                ... on DigitalBook {
+                ... on PaperBook {
                   product {
                     ...a
                   }
@@ -1174,6 +1176,336 @@ def test_conditional_union_type_condition_on_its_own_field_include_mixed_members
         _e1: _entities(representations: $__batch_reps_1) {
           ... on Product {
             a
+          }
+        }
+      }
+    },
+  },
+},""",
+    )
+
+
+def test_conditional_union_type_condition_on_its_own_field_include_grouped_members() raises:
+    assert_equal(
+        _plan(
+            union_member_entity_fields.sdl(),
+            """
+        query($v: Boolean!) {
+          card {
+            components {
+              ... on Component @include(if: $v) {
+                __typename
+                ... on ComponentA { product { id a } }
+                ... on ComponentC { product { id a } }
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"card\") {
+      query ($v:Boolean!) {
+        card {
+          components {
+            ... on Component @include(if: $v) {
+              __typename
+              ... on ComponentA {
+                product {
+                  ...a
+                }
+              }
+              ... on ComponentC {
+                product {
+                  ...a
+                }
+              }
+            }
+          }
+        }
+      }
+      fragment a on Product {
+        __typename
+        id
+      }
+    },
+    Flatten(path: \"card.components.@|[Component]|[ComponentA|ComponentC].product\") {
+      Fetch(service: \"product\", if: $v) {
+        {
+          ... on Product {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            a
+          }
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_fragments_on_types_resolvable_in_other_subgraphs_stay_apart() raises:
+    assert_equal(
+        _plan(
+            group_key_resolvable.sdl(),
+            """{ media { ... on Book { title } ... on Movie { title } } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"a\") {
+      {
+        media {
+          __typename
+          ... on Book {
+            __typename
+            id
+          }
+          ... on Movie {
+            __typename
+            id
+          }
+        }
+      }
+    },
+    Parallel {
+      Flatten(path: \"media.@|[Movie]\") {
+        Fetch(service: \"c\") {
+          {
+            ... on Movie {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Movie {
+              title
+            }
+          }
+        },
+      },
+      Flatten(path: \"media.@|[Book]\") {
+        Fetch(service: \"b\") {
+          {
+            ... on Book {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on Book {
+              title
+            }
+          }
+        },
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_fragments_on_types_that_get_their_key_another_way_stay_apart() raises:
+    assert_equal(
+        _plan(
+            group_key_route.sdl(),
+            """{ media { ... on Book { title } ... on Movie { title } } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"s\") {
+      {
+        media {
+          __typename
+          ... on Book {
+            __typename
+            details {
+              code
+            }
+          }
+          ... on Movie {
+            __typename
+            details {
+              __typename
+              id
+            }
+          }
+        }
+      }
+    },
+    Flatten(path: \"media.@|[Movie].details\") {
+      Fetch(service: \"o\") {
+        {
+          ... on Details {
+            __typename
+            id
+          }
+        } =>
+        {
+          ... on Details {
+            code
+          }
+        }
+      },
+    },
+    BatchFetch(service: \"t\") {
+      {
+        _e0 {
+          paths: [
+            \"media.@|[Movie]\"
+          ]
+          {
+            ... on Movie {
+              __typename
+              details {
+                code
+              }
+            }
+          }
+        }
+        _e1 {
+          paths: [
+            \"media.@|[Book]\"
+          ]
+          {
+            ... on Book {
+              __typename
+              details {
+                code
+              }
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on Movie {
+            title
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_1) {
+          ... on Book {
+            title
+          }
+        }
+      }
+    },
+  },
+},""",
+    )
+
+
+def test_several_type_condition_kept_when_the_field_type_differs_per_type() raises:
+    assert_equal(
+        _plan(
+            several_type_parent_field_types.sdl(),
+            """
+        {
+          a {
+            ... on T1 {
+              r {
+                ... on X { child { price(currency: \"USD\") } }
+                ... on Y { child { price(currency: \"USD\") } }
+              }
+            }
+            ... on T2 {
+              r {
+                ... on X { child { price(currency: \"USD\") } }
+                ... on Y { child { price(currency: \"USD\") } }
+                ... on Z { child { price(currency: \"EUR\") } }
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"a\") {
+      {
+        a {
+          __typename
+          ... on T1 {
+            r {
+              __typename
+              ... on X {
+                ...a
+              }
+              ... on Y {
+                ...c
+              }
+            }
+          }
+          ... on T2 {
+            r {
+              __typename
+              ... on X {
+                ...a
+              }
+              ... on Y {
+                ...c
+              }
+              ... on Z {
+                child {
+                  ...b
+                }
+              }
+            }
+          }
+        }
+      }
+      fragment a on X {
+        child {
+          ...b
+        }
+      }
+      fragment b on Child {
+        __typename
+        id
+      }
+      fragment c on Y {
+        child {
+          ...b
+        }
+      }
+    },
+    BatchFetch(service: \"b\") {
+      {
+        _e0 {
+          paths: [
+            \"a.@|[T2].r.@|[Z].child\"
+          ]
+          {
+            ... on Child {
+              __typename
+              id
+            }
+          }
+        }
+        _e1 {
+          paths: [
+            \"a.@|[T1|T2].r.@|[X|Y].child\"
+          ]
+          {
+            ... on Child {
+              __typename
+              id
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on Child {
+            price(currency: \"EUR\")
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_1) {
+          ... on Child {
+            price(currency: \"USD\")
           }
         }
       }

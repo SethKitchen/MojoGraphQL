@@ -5,8 +5,8 @@
 
 """The fetch graph builder: from a query tree to fetch steps.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/fetch/fetch_graph.rs`, from
+Port of Hive Router `0.6.2`
+`query_planner/planner/fetch/fetch_graph.rs`, from
 `create_noop_fetch_step` to `requirements_resolve_in_place`, and
 `build_fetch_graph_from_query_tree`; and `add_variables_to_fetch_steps`
 of `planner/mod.rs`.
@@ -30,7 +30,6 @@ This port leaves those checks out.
 from gql_router.ast import NONE, Cond, ItemKind, ValueKind
 from gql_router.federation_spec import OperationKind
 from gql_router.fetch_step import (
-    keep_common_conditions,
     FetchGraph,
     FetchNodePathSegment,
     FetchRewrite,
@@ -43,8 +42,13 @@ from gql_router.graph import EdgeKind, Graph, PlannerOverrideContext
 from gql_router.merge_path import MergePath, Segment, SegmentKind
 from gql_router.operation import OperationDefinition, VariableDefinition
 from gql_router.query_tree import OperationPath, PlanSpace
-from gql_router.response_keys import ResponseKeys, place_of
-from gql_router.selection_set import items_are_subset_of
+from gql_router.response_keys import ResponseKeys
+from gql_router.fetch_covered import drop_covered_requirement_steps
+from gql_router.fetch_optimize_batch import finish_batched_steps
+from gql_router.selection_set import (
+    items_are_subset_of,
+    response_keys_conflict,
+)
 from gql_router.store import Store
 from gql_router.supergraph_state import SupergraphState
 from gql_router.walker import Walker, requirement_ids
@@ -236,6 +240,57 @@ def _only_asked_types(
     return types^
 
 
+def _takes_another_fetch(
+    graph: Graph, space: PlanSpace, nodes: List[Int]
+) -> Bool:
+    """Return True if it takes a fetch of its own to read some nodes, as
+    upstream `takes_another_fetch`: an entity call, a reentry or a requirement
+    is somewhere in them."""
+    for node in nodes:
+        ref tree = space.trees[node]
+        if len(tree.requirements) > 0 or tree.context != NONE:
+            return True
+        if tree.edge_from_parent != NONE:
+            var kind = graph.edges[tree.edge_from_parent].kind
+            if (
+                kind != EdgeKind.FIELD_MOVE
+                and kind != EdgeKind.ABSTRACT_MOVE
+                and kind != EdgeKind.SELFIE
+            ):
+                return True
+        if _takes_another_fetch(graph, space, tree.children):
+            return True
+    return False
+
+
+def _planned_requires_key(
+    store: Store,
+    path: MergePath,
+    edge: Int,
+    response_key: Int,
+    args: Int,
+    conditions: Conditions,
+    gates: List[Cond],
+) -> String:
+    """Return what makes two `@requires` fields one value, as upstream
+    `PlannedRequires`."""
+    var out = _producer_key(store, path, edge, response_key)
+    out += ":"
+    out += String(args)
+    out += ":"
+    out += String(conditions.defer)
+    for gate in gates:
+        out += ":"
+        out += String(gate.skip)
+        out += ","
+        out += String(gate.include)
+    out += "/"
+    out += String(conditions.current.skip)
+    out += ","
+    out += String(conditions.current.include)
+    return out^
+
+
 def _producer_key(
     store: Store, path: MergePath, edge: Int, argument: Int
 ) -> String:
@@ -306,6 +361,9 @@ struct Conditions(ImplicitlyCopyable, Movable):
     """The condition the next field or fragment puts on itself. It is most
     often the innermost of `from_root`. It is not set after a move into a
     subgraph, because the field of the move has it already."""
+    var defer: Int
+    """The deferred part the node is fetched for, or `NONE` for the primary
+    part. Steps of different parts never merge."""
 
     def without_current(self) -> Self:
         """Return the conditions for the nodes directly below a move into a
@@ -314,7 +372,7 @@ struct Conditions(ImplicitlyCopyable, Movable):
         Returns:
             The same chain, with no current condition.
         """
-        return Self(self.from_root, Cond.none())
+        return Self(self.from_root, Cond.none(), self.defer)
 
 
 @fieldwise_init
@@ -338,6 +396,42 @@ def _gates(gates: List[_Gate], conditions: Conditions) -> List[Cond]:
     return out^
 
 
+def _pair(step: Int, node: Int) -> Int:
+    """Return the key of a step or an edge, and a graph node."""
+    return (step << 32) | node
+
+
+def _joins_other_types(
+    store: Store, path: MergePath, input_type_name: Int, output_type_name: Int
+) -> Bool:
+    """Return True if an entity call can also take the objects of other types
+    at its path, as upstream `joins_other_types`.
+
+    The path ends with a type condition on the type of the call, like
+    `search.@|[Book]`. The calls for `Movie` there go to the same subgraph with
+    their own key and fields, and each type has its own selection set. Two type
+    conditions in a row mean both, so a union of them would be wrong."""
+    var last = len(path) - 1
+    return (
+        input_type_name == output_type_name
+        and path.ends_with_type_condition()
+        and input_type_name in store.type_sets[path.segments[last].types]
+        and not path.without_last().ends_with_type_condition()
+    )
+
+
+def _same_but_last_types(left: MergePath, right: MergePath) -> Bool:
+    """Return True if two paths are the same but for the types of the type
+    condition at their end."""
+    var last = len(right) - 1
+    return (
+        len(left) == len(right)
+        and left.ends_with_type_condition()
+        and left.segments[last].cond == right.segments[last].cond
+        and left.common_prefix_len(right) >= last
+    )
+
+
 struct FetchGraphBuilder(Movable):
     """The fetch graph while it is built, with the builder-only state of
     upstream `FetchGraph<SingleTypeFetchStep>`."""
@@ -348,9 +442,19 @@ struct FetchGraphBuilder(Movable):
     """The step whose output each entity call gets its representations
     from: the step that holds the object the entity call extends."""
     var entity_sources: Dict[Int, Int]
-    """The graph node that the objects of each entity call came from."""
+    """The graph node that the objects of an entity call came from, by the step
+    and the graph node of the type it calls, see `_pair`."""
     var entity_moves: Dict[Int, Int]
-    """The entity move each entity call was made for."""
+    """The entity move an entity call was made for, by the same key."""
+    var batched: Dict[Int, Bool]
+    """The entity calls that take the objects of several types at one place,
+    as upstream `SeveralTypes`."""
+    var planned_requires: Dict[String, Int]
+    """The step that resolves each `@requires` field, by the field, its place
+    and its conditions. The same field at the same place is planned once."""
+    var satisfiable: Dict[Int, Bool]
+    """Whether the requirements of an edge resolve where a node is, by the
+    edge and the node."""
     var gates: List[_Gate]
     """The chains of conditions, see `Conditions.from_root`."""
     var response_keys: ResponseKeys
@@ -380,6 +484,9 @@ struct FetchGraphBuilder(Movable):
         self.entity_owners = Dict[Int, Int]()
         self.entity_sources = Dict[Int, Int]()
         self.entity_moves = Dict[Int, Int]()
+        self.batched = Dict[Int, Bool]()
+        self.planned_requires = Dict[String, Int]()
+        self.satisfiable = Dict[Int, Bool]()
         self.gates = List[_Gate]()
         self.response_keys = ResponseKeys()
         self.walker = Walker(List[Int](), NONE)
@@ -442,7 +549,7 @@ struct FetchGraphBuilder(Movable):
         return TypeAwareSelection(
             selection.type_name,
             self.response_keys.input(
-                store, place_of(response_path), selection.selection_set
+                store, response_path, selection.selection_set
             ),
         )
 
@@ -475,7 +582,7 @@ struct FetchGraphBuilder(Movable):
         if not created_from_requires:
             return alias
         var key = self.response_keys.wire_key_of(
-            store, place_of(response_path), field_name, args
+            store, response_path, field_name, args
         )
         if key != field_name:
             return key
@@ -570,6 +677,7 @@ struct FetchGraphBuilder(Movable):
         self.fetch_graph.steps[step_index].gated_by = _gates(
             self.gates, conditions
         )
+        self.fetch_graph.steps[step_index].defer = conditions.defer
         self.entity_owners[step_index] = owner_index
         return step_index
 
@@ -618,8 +726,64 @@ struct FetchGraphBuilder(Movable):
             )
         )
         self.fetch_graph.steps[index].gated_by = _gates(self.gates, conditions)
+        self.fetch_graph.steps[index].defer = conditions.defer
         _ = self.fetch_graph.connect(root_step_index, index)
         return index
+
+    def _deferred_root_fetch(
+        mut self,
+        mut store: Store,
+        parent: Int,
+        fetch_path: MergePath,
+        conditions: Conditions,
+    ) -> Int:
+        """Return a new root fetch for the fields of a deferred part at the
+        root of a query, as upstream `deferred_root_fetch`, or `NONE`.
+
+        The root type has no key, so the deferred fields cannot go back into
+        the subgraph with an entity call."""
+        ref step = self.fetch_graph.steps[parent]
+        if (
+            conditions.defer == NONE
+            or step.defer == conditions.defer
+            or step.kind != FetchStepKind.ROOT
+            or step.operation_kind != OperationKind.QUERY
+            or not fetch_path.is_empty()
+            or self.fetch_graph.first_in[parent] == NONE
+        ):
+            return NONE
+        var service_name = step.service_name
+        var type_name = step.output.definition_name()
+        var position = step.mutation_field_position
+        # A root fetch can also be deeper, where a field returns `Query`.
+        var response_path = step.response_path.copy()
+        return self.create_fetch_step_for_root_move(
+            store,
+            self.fetch_graph.parent_steps(parent)[0],
+            service_name,
+            type_name,
+            OperationKind.QUERY,
+            position,
+            response_path,
+            conditions,
+        )
+
+    def _matches_entity_call(
+        self,
+        step: FetchStepData,
+        subgraph_name: Int,
+        conditions: Conditions,
+        gates: List[Cond],
+    ) -> Bool:
+        """Return True if an entity call to a subgraph under some conditions
+        could use a step, as upstream `matches_entity_call`. The callers check
+        the path and the type."""
+        return (
+            step.service_name == subgraph_name
+            and step.condition == conditions.current
+            and step.defer == conditions.defer
+            and step.gated_by == gates
+        )
 
     def ensure_fetch_step_for_subgraph(
         mut self,
@@ -630,9 +794,9 @@ struct FetchGraphBuilder(Movable):
         output_type_name: Int,
         response_path: MergePath,
         key: TypeAwareSelection,
-        requires: TypeAwareSelection,
         conditions: Conditions,
         created_from_requires: Bool,
+        batchable: Bool,
     ) raises -> Int:
         """Return a child entity call that can take a key, or add one, as
         upstream `ensure_fetch_step_for_subgraph`.
@@ -644,11 +808,11 @@ struct FetchGraphBuilder(Movable):
             input_type_name: The type of the representations.
             output_type_name: The type of the output.
             response_path: The response path.
-            key: The key; its `selection_set` is `NONE` for no key.
-            requires: The requirement; its `selection_set` is `NONE` for
-                none. A requirement never reuses a step.
+            key: The key.
             conditions: The conditions of the fetch.
             created_from_requires: Whether a `@requires` needs the step.
+            batchable: Whether the call can go in one step with the calls for
+                other types at the same place.
 
         Returns:
             The step index.
@@ -656,30 +820,36 @@ struct FetchGraphBuilder(Movable):
         Raises:
             Error: On a response key conflict.
         """
-        var has_key = key.selection_set != NONE
-        var has_requires = requires.selection_set != NONE
-        var matching = NONE
-        if not has_requires:
-            for child in self.fetch_graph.child_steps(parent_fetch_step_index):
-                if not self._can_reuse_for_subgraph(
-                    store,
-                    child,
-                    subgraph_name,
-                    input_type_name,
-                    response_path,
-                    key,
-                    has_key,
-                    conditions,
-                ):
-                    continue
-                matching = child
-                break
-        if matching != NONE:
-            keep_common_conditions(
-                self.fetch_graph.steps[matching].gated_by,
-                _gates(self.gates, conditions),
+        if batchable and _joins_other_types(
+            store, response_path, input_type_name, output_type_name
+        ):
+            return self._ensure_batched_fetch_step(
+                store,
+                parent_fetch_step_index,
+                subgraph_name,
+                input_type_name,
+                response_path,
+                key,
+                conditions,
+                created_from_requires,
             )
-            return matching
+        var gates = _gates(self.gates, conditions)
+        for child in self.fetch_graph.child_steps(parent_fetch_step_index):
+            ref step = self.fetch_graph.steps[child]
+            if (
+                self._matches_entity_call(
+                    step, subgraph_name, conditions, gates
+                )
+                and child not in self.batched
+                and step.input.is_selecting_definition(input_type_name)
+                and step.response_path == response_path
+                and step.input.contains(store, key.type_name, key.selection_set)
+                # A step for requirements is only used again for requirements,
+                # and the other way around: the optimizer keeps them apart too.
+                and step.flags.contains(FetchStepFlags.USED_FOR_REQUIRES)
+                == created_from_requires
+            ):
+                return child
         var step_index = self.create_fetch_step_for_entity_call(
             store,
             parent_fetch_step_index,
@@ -688,46 +858,95 @@ struct FetchGraphBuilder(Movable):
             output_type_name,
             response_path,
             conditions,
-            created_from_requires or has_requires,
+            created_from_requires,
         )
-        if has_key:
-            self.fetch_graph.step(step_index).input.add(
-                store, key.selection_set
+        ref step = self.fetch_graph.steps[step_index]
+        if created_from_requires:
+            step.flags = step.flags.with_flag(
+                FetchStepFlags.FETCHES_REQUIREMENTS
             )
+        step.input.add(store, key.selection_set)
         return step_index
 
-    def _can_reuse_for_subgraph(
-        self,
-        store: Store,
-        child: Int,
+    def _ensure_batched_fetch_step(
+        mut self,
+        mut store: Store,
+        parent_fetch_step_index: Int,
         subgraph_name: Int,
-        input_type_name: Int,
+        type_name: Int,
         response_path: MergePath,
         key: TypeAwareSelection,
-        has_key: Bool,
         conditions: Conditions,
-    ) raises -> Bool:
-        """Return True if a child step matches, as the `find_map` of
-        upstream `ensure_fetch_step_for_subgraph`."""
-        ref step = self.fetch_graph.steps[child]
-        if step.service_name != subgraph_name:
-            return False
-        if step.input.definition_name() != input_type_name:
-            return False
-        if step.response_path != response_path:
-            return False
-        if step.condition != conditions.current:
-            return False
-        if has_key:
-            if step.input.definition_name() != key.type_name:
-                return False
-            if not items_are_subset_of(
-                store, step.input.selection_set(), key.selection_set
+        created_from_requires: Bool,
+    ) raises -> Int:
+        """Return the step for an entity call that can also take the objects of
+        other types at its place, as upstream `ensure_batched_fetch_step`.
+
+        The first choice is a step with the type and the key, then a step with
+        the type whose key fits, then a step that does not have the type yet,
+        and then a new step."""
+        var gates = _gates(self.gates, conditions)
+        var with_type = NONE
+        var without_type = NONE
+        var step_index = NONE
+        for child in self.fetch_graph.child_steps(parent_fetch_step_index):
+            if child not in self.batched:
+                continue
+            ref step = self.fetch_graph.steps[child]
+            if (
+                not self._matches_entity_call(
+                    step, subgraph_name, conditions, gates
+                )
+                or step.flags.contains(FetchStepFlags.USED_FOR_REQUIRES)
+                != created_from_requires
+                or not _same_but_last_types(step.response_path, response_path)
             ):
-                return False
-        if step.flags.contains(FetchStepFlags.USED_FOR_REQUIRES):
-            return False
-        return True
+                continue
+            var input = step.input.selections_for_definition(type_name)
+            if input == NONE:
+                if without_type == NONE:
+                    without_type = child
+            elif items_are_subset_of(store, input, key.selection_set):
+                step_index = child
+                break
+            elif with_type == NONE and not response_keys_conflict(
+                store, input, key.selection_set
+            ):
+                with_type = child
+        if step_index == NONE:
+            step_index = with_type if with_type != NONE else without_type
+        if step_index == NONE:
+            step_index = self.create_fetch_step_for_entity_call(
+                store,
+                parent_fetch_step_index,
+                subgraph_name,
+                type_name,
+                type_name,
+                response_path,
+                conditions,
+                created_from_requires,
+            )
+            self.batched[step_index] = True
+        ref step = self.fetch_graph.steps[step_index]
+        if not step.input.is_selecting_definition(type_name):
+            step.input.declare_known_type(store, type_name)
+            var typename = store.new_set()
+            store.append(
+                typename,
+                store.add_item(ItemKind.FIELD, store.sym("__typename")),
+            )
+            step.input.add_to(store, type_name, typename)
+            step.output.declare_known_type(store, type_name)
+            var last = len(step.response_path) - 1
+            var segment = step.response_path.segments[last]
+            var types = store.type_sets[segment.types].copy()
+            types.append(type_name)
+            step.response_path = step.response_path.with_segment_at(
+                last,
+                Segment.type_condition(store.type_set(types), segment.cond),
+            )
+        step.input.add_to(store, type_name, key.selection_set)
+        return step_index
 
     def ensure_fetch_step_for_requirement(
         mut self,
@@ -757,15 +976,20 @@ struct FetchGraphBuilder(Movable):
         Raises:
             Error: On a response key conflict.
         """
+        var gates = _gates(self.gates, conditions)
         for child in self.fetch_graph.child_steps(parent_fetch_step_index):
-            if self._can_reuse_for_requirement(
-                store,
-                child,
-                subgraph_name,
-                type_name,
-                response_path,
-                conditions,
-                requirement,
+            ref step = self.fetch_graph.steps[child]
+            if (
+                self._matches_entity_call(
+                    step, subgraph_name, conditions, gates
+                )
+                and child not in self.batched
+                and not step.has_context_rewrites
+                and step.input.is_selecting_definition(type_name)
+                and step.response_path == response_path
+                and step.input.contains(
+                    store, requirement.type_name, requirement.selection_set
+                )
             ):
                 return child
         return self.create_fetch_step_for_entity_call(
@@ -777,31 +1001,6 @@ struct FetchGraphBuilder(Movable):
             response_path,
             conditions,
             True,
-        )
-
-    def _can_reuse_for_requirement(
-        self,
-        store: Store,
-        child: Int,
-        subgraph_name: Int,
-        type_name: Int,
-        response_path: MergePath,
-        conditions: Conditions,
-        requirement: TypeAwareSelection,
-    ) raises -> Bool:
-        """Return True if a child step matches, as the `find_map` of
-        upstream `ensure_fetch_step_for_requirement`."""
-        ref step = self.fetch_graph.steps[child]
-        if step.service_name != subgraph_name or step.has_context_rewrites:
-            return False
-        if step.condition != conditions.current:
-            return False
-        if step.input.definition_name() != type_name:
-            return False
-        if step.response_path != response_path:
-            return False
-        return step.input.contains(
-            store, requirement.type_name, requirement.selection_set
         )
 
     # --- keys -----------------------------------------------------------
@@ -834,9 +1033,6 @@ struct FetchGraphBuilder(Movable):
         Raises:
             Error: When no key can be satisfied.
         """
-        if not self.walker_ready:
-            self.walker.requirement_ids = requirement_ids(graph, store)
-            self.walker_ready = True
         var moves = List[Int]()
         var costs = List[Int]()
         var edges = graph.edges_from(node_index)
@@ -863,23 +1059,76 @@ struct FetchGraphBuilder(Movable):
             costs.insert(at, cost)
         # An entity move always has its key as its requirements.
         for edge in moves:
-            var satisfied = self.walker.can_satisfy_edge(
-                graph,
-                store,
-                state,
-                ctx,
-                edge,
-                OperationPath(from_node, NONE, 0, NONE),
-                List[Int](),
-                List[Int](),
-                True,
-            )
-            if satisfied:
+            if self._satisfiable_from(
+                store, graph, state, ctx, edge, from_node
+            ):
                 ref found = graph.edges[edge]
                 return TypeAwareSelection(
                     found.requirement_type, found.requirements
                 )
         return None
+
+    def _satisfiable_from(
+        mut self,
+        store: Store,
+        graph: Graph,
+        state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        edge: Int,
+        from_node: Int,
+    ) raises -> Bool:
+        """Return True if the requirements of an edge resolve where a node is,
+        without a move to another subgraph, as upstream `satisfiable_from`."""
+        var key = _pair(edge, from_node)
+        var known = self.satisfiable.get(key)
+        if known:
+            return known.value()
+        if not self.walker_ready:
+            self.walker.requirement_ids = requirement_ids(graph, store)
+            self.walker_ready = True
+        var found = self.walker.can_satisfy_edge(
+            graph,
+            store,
+            state,
+            ctx,
+            edge,
+            OperationPath(from_node, NONE, 0, NONE, NONE),
+            List[Int](),
+            List[Int](),
+            True,
+        )
+        var is_satisfiable = Bool(found)
+        self.satisfiable[key] = is_satisfiable
+        return is_satisfiable
+
+    def _leave_right_away(
+        mut self,
+        store: Store,
+        graph: Graph,
+        state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        space: PlanSpace,
+        requirements: Int,
+        holder_node: Int,
+    ) -> Bool:
+        """Return True if each requirement starts with an entity call that the
+        subgraph of the holder can make, as upstream `leave_right_away`."""
+        ref children = space.trees[requirements].children
+        for child in children:
+            var edge = space.trees[child].edge_from_parent
+            if edge == NONE or graph.edges[edge].kind != EdgeKind.ENTITY_MOVE:
+                return False
+            # This only asks if a shortcut works. When the search cannot answer
+            # it, the requirements go the usual way, and an error shows there.
+            try:
+                if not self._satisfiable_from(
+                    store, graph, state, ctx, edge, holder_node
+                ):
+                    return False
+            except:
+                self.walker.active_edge_checks.clear()
+                return False
+        return len(children) > 0
 
     def _required_key(
         mut self,
@@ -903,8 +1152,10 @@ struct FetchGraphBuilder(Movable):
     ) -> Optional[TypeAwareSelection]:
         """Return the key an entity call was made with, when it calls a node,
         as upstream `key_of_entity_call`."""
-        var edge_index = self.entity_moves.get(step_index).or_else(NONE)
-        if edge_index == NONE or graph.edges[edge_index].tail != node_index:
+        var edge_index = self.entity_moves.get(
+            _pair(step_index, node_index)
+        ).or_else(NONE)
+        if edge_index == NONE:
             return None
         ref edge = graph.edges[edge_index]
         return TypeAwareSelection(edge.requirement_type, edge.requirements)
@@ -1176,16 +1427,24 @@ struct FetchGraphBuilder(Movable):
             output_type_name,
             response_path,
             requirement,
-            TypeAwareSelection(NONE, NONE),
             conditions,
             created_from_requires,
+            # A key that needs another fetch first makes this call wait, and a
+            # call that it joins would wait with it. The optimizer knows where
+            # they all run.
+            not edge.is_interface
+            and not head.is_interface_object
+            and not _takes_another_fetch(
+                graph, space, space.trees[query_node].requirements
+            ),
         )
-        if fetch_step_index not in self.entity_sources:
-            self.entity_sources[fetch_step_index] = edge.head
-        if fetch_step_index not in self.entity_moves:
-            self.entity_moves[fetch_step_index] = edge_index
-        self.fetch_graph.step(fetch_step_index).input.add(
-            store, requirement.selection_set
+        var pair = _pair(fetch_step_index, edge.tail)
+        if pair not in self.entity_sources:
+            self.entity_sources[pair] = edge.head
+        if pair not in self.entity_moves:
+            self.entity_moves[pair] = edge_index
+        self.fetch_graph.step(fetch_step_index).input.add_to(
+            store, input_type_name, requirement.selection_set
         )
         if is_interface:
             var rewrite = _typename_rewrite(store, output_type_name)
@@ -1194,9 +1453,9 @@ struct FetchGraphBuilder(Movable):
             self.fetch_graph.step(fetch_step_index).flags = flags.with_flag(
                 FetchStepFlags.USED_FOR_TYPE_CONDITION
             )
-        self.fetch_graph.step(
-            parent_fetch_step_index
-        ).output.add_selection_typename(store, fetch_path)
+        self.fetch_graph.step(parent_fetch_step_index).add_output_typename_at(
+            store, response_path, fetch_path
+        )
         _ = self.fetch_graph.connect(parent_fetch_step_index, fetch_step_index)
         self.process_requirements_for_fetch_steps(
             store,
@@ -1288,9 +1547,9 @@ struct FetchGraphBuilder(Movable):
             interface_type_name,
             response_path,
             requirement,
-            TypeAwareSelection(NONE, NONE),
             conditions,
             created_from_requires,
+            False,
         )
         var requirement_tree = space.trees[query_node].requirements[0]
         var key = self._required_key(
@@ -1312,9 +1571,9 @@ struct FetchGraphBuilder(Movable):
         self.fetch_graph.step(step_for_children_index).add_input_rewrite(
             rewrite^
         )
-        self.fetch_graph.step(
-            parent_fetch_step_index
-        ).output.add_selection_typename(store, fetch_path)
+        self.fetch_graph.step(parent_fetch_step_index).add_output_typename_at(
+            store, response_path, fetch_path
+        )
         var step_for_requirements_index = (
             self.create_fetch_step_for_entity_call(
                 store,
@@ -1497,8 +1756,8 @@ struct FetchGraphBuilder(Movable):
             field_cond,
             True,
         )
-        self.fetch_graph.step(parent_fetch_step_index).output.add_at_path(
-            store, fetch_path, set
+        self.fetch_graph.step(parent_fetch_step_index).add_output_at(
+            store, response_path, fetch_path, set
         )
         var child_response_path = response_path.push(
             Segment.field(field_name, field_alias, NONE, Cond.none())
@@ -1572,6 +1831,33 @@ struct FetchGraphBuilder(Movable):
         Raises:
             Error: When a step cannot be built.
         """
+        # A deferred fragment at the root of a query gets a root fetch of its
+        # own, so a slow field in it does not hold up the primary part. A
+        # fragment that is only there for its `@defer` stays in the parent.
+        var deferred_parent = self._deferred_root_fetch(
+            store, parent_fetch_step_index, fetch_path, conditions
+        )
+        if (
+            deferred_parent == NONE
+            and space.trees[query_node].defer != NONE
+            and not space.trees[query_node].cond.is_some()
+        ):
+            deferred_parent = parent_fetch_step_index
+        if deferred_parent != NONE:
+            return self.process_children_for_fetch_steps(
+                store,
+                graph,
+                state,
+                ctx,
+                space,
+                query_node,
+                deferred_parent,
+                response_path,
+                fetch_path,
+                requiring_fetch_step_index,
+                conditions,
+                created_from_requires,
+            )
         var condition = conditions.current
         var condition_on_step = condition.is_some() and (
             self.fetch_graph.is_condition_on_step(
@@ -1589,8 +1875,8 @@ struct FetchGraphBuilder(Movable):
                 include=segment_condition.include,
             ),
         )
-        self.fetch_graph.step(parent_fetch_step_index).output.add_at_path(
-            store, fetch_path, set
+        self.fetch_graph.step(parent_fetch_step_index).add_output_at(
+            store, response_path, fetch_path, set
         )
         var types = store.single_type_set(target_type_name)
         var child_response_path = response_path.push(
@@ -1683,8 +1969,8 @@ struct FetchGraphBuilder(Movable):
                 include=segment_condition.include,
             ),
         )
-        self.fetch_graph.step(parent_fetch_step_index).output.add_at_path(
-            store, fetch_path, set
+        self.fetch_graph.step(parent_fetch_step_index).add_output_at(
+            store, response_path, fetch_path, set
         )
         var types = store.single_type_set(target_type_name)
         var child_response_path = response_path.push(
@@ -1774,8 +2060,8 @@ struct FetchGraphBuilder(Movable):
         var set = _single_field_set(
             store, field_name, field_alias, args, segment_condition, False
         )
-        self.fetch_graph.step(parent_fetch_step_index).output.add_at_path(
-            store, fetch_path, set
+        self.fetch_graph.step(parent_fetch_step_index).add_output_at(
+            store, response_path, fetch_path, set
         )
         var segment = Segment.field(
             field_name, field_alias, args, segment_condition
@@ -1874,7 +2160,7 @@ struct FetchGraphBuilder(Movable):
                 parent_fetch_step_index
             ]
             holder_node = self.entity_sources.get(
-                parent_fetch_step_index
+                _pair(parent_fetch_step_index, edge.head)
             ).or_else(NONE)
         # The objects go back into this subgraph with one of its keys. When the
         # subgraph they came from resolves a key, it fetches the key too. When
@@ -1915,7 +2201,7 @@ struct FetchGraphBuilder(Movable):
             requires_input = self.read_at(store, response_path, requires)
         var key_input = self.read_at(store, response_path, key)
         var key_output = self.response_keys.output(
-            store, place_of(response_path), key.selection_set
+            store, response_path, key.selection_set
         )
         var field_alias = self.alias_at(
             store,
@@ -1925,18 +2211,58 @@ struct FetchGraphBuilder(Movable):
             field_name,
             created_from_requires,
         )
-        var step_for_children_index: Int
-        var jump_keys = List[TypeAwareSelection]()
-        if len(key_already_fetched_by) > 0 and not is_using_provides:
-            if has_requires:
-                jump_keys = self._jump_keys_in(
+        # A scalar with `@requires` that is planned at this place already, under
+        # the same conditions, has its value on the way.
+        var planned = String()
+        if len(space.trees[query_node].children) == 0 and not has_context:
+            planned = _planned_requires_key(
+                store,
+                response_path,
+                edge_index,
+                field_alias,
+                space.trees[query_node].args,
+                conditions,
+                _gates(self.gates, conditions),
+            )
+            var known = self.planned_requires.get(planned)
+            if known:
+                return [known.value()]
+        # On a `@provides` path, the fetch that went through the path gets the
+        # required fields that only exist on that path. And when all the
+        # requirements leave right away to other subgraphs, a fetch here would
+        # get nothing of its own.
+        var requirements_start_at_reentry = (
+            not has_requires
+            or is_using_provides
+            or (
+                holder_node != NONE
+                and len(key_already_fetched_by) == 0
+                and not has_context
+                and not is_interface_object
+                and self._leave_right_away(
                     store,
                     graph,
+                    state,
+                    ctx,
                     space,
                     space.trees[query_node].requirements[0],
-                    key,
+                    holder_node,
                 )
-        elif holder_node != NONE and has_requires and not is_using_provides:
+            )
+        )
+        var step_for_children_index: Int
+        var jump_keys = List[TypeAwareSelection]()
+        if requirements_start_at_reentry:
+            pass
+        elif len(key_already_fetched_by) > 0:
+            jump_keys = self._jump_keys_in(
+                store,
+                graph,
+                space,
+                space.trees[query_node].requirements[0],
+                key,
+            )
+        elif holder_node != NONE:
             jump_keys = self._jump_keys(
                 store,
                 graph,
@@ -1977,16 +2303,14 @@ struct FetchGraphBuilder(Movable):
                 conditions,
                 requires_input,
             )
-        if (
-            holder_node != NONE
-            and step_for_children_index not in self.entity_sources
-        ):
-            self.entity_sources[step_for_children_index] = holder_node
+        var source = _pair(step_for_children_index, edge.head)
+        if holder_node != NONE and source not in self.entity_sources:
+            self.entity_sources[source] = holder_node
         var field_set = _single_field_set(
             store, field_name, field_alias, args, Cond.none(), False
         )
-        self.fetch_graph.step(step_for_children_index).output.add_at_path(
-            store, MergePath(), field_set
+        self.fetch_graph.step(step_for_children_index).add_output_at(
+            store, response_path, MergePath(), field_set
         )
         if is_interface_object:
             var rewrite = _typename_rewrite(store, head_type_name)
@@ -2008,18 +2332,16 @@ struct FetchGraphBuilder(Movable):
         # A key that is already in the response only needs this step to wait
         # for the steps that put it there.
         if len(key_already_fetched_by) == 0:
+            self.fetch_graph.step(real_parent_fetch_step_index).add_output_at(
+                store, response_path, key_to_reenter_at, key_output
+            )
             self.fetch_graph.step(
                 real_parent_fetch_step_index
-            ).output.add_at_path(store, key_to_reenter_at, key_output)
-            self.fetch_graph.step(
-                real_parent_fetch_step_index
-            ).output.add_selection_typename(store, key_to_reenter_at)
+            ).add_output_typename_at(store, response_path, key_to_reenter_at)
         self._connect_leaves(key_already_fetched_by, step_for_children_index)
-        # On a `@provides` path, the fetch that went through the path gets
-        # the required fields that only exist on that path.
         var step_for_requirements_index = real_parent_fetch_step_index
         var requirements_fetch_path = key_to_reenter_at.copy()
-        if has_requires and not is_using_provides:
+        if not requirements_start_at_reentry:
             step_for_requirements_index = (
                 self.create_fetch_step_for_entity_call(
                     store,
@@ -2032,9 +2354,13 @@ struct FetchGraphBuilder(Movable):
                     True,
                 )
             )
-            self.fetch_graph.step(step_for_requirements_index).input.add(
-                store, key_input.selection_set
+            ref requirements_step = self.fetch_graph.steps[
+                step_for_requirements_index
+            ]
+            requirements_step.flags = requirements_step.flags.with_flag(
+                FetchStepFlags.FETCHES_REQUIREMENTS
             )
+            requirements_step.input.add(store, key_input.selection_set)
             _ = self.fetch_graph.connect(
                 real_parent_fetch_step_index, step_for_requirements_index
             )
@@ -2043,7 +2369,9 @@ struct FetchGraphBuilder(Movable):
             )
             requirements_fetch_path = MergePath()
             if holder_node != NONE:
-                self.entity_sources[step_for_requirements_index] = holder_node
+                self.entity_sources[
+                    _pair(step_for_requirements_index, edge.head)
+                ] = holder_node
             # The requirements need another key to get to their subgraph. When
             # the response has that key already, or the subgraph of the objects
             # can fetch it too, the entity call sends it.
@@ -2055,11 +2383,11 @@ struct FetchGraphBuilder(Movable):
                 if len(key_already_fetched_by) > 0:
                     continue
                 var output = self.response_keys.output(
-                    store, place_of(response_path), jump.selection_set
+                    store, response_path, jump.selection_set
                 )
                 self.fetch_graph.step(
                     real_parent_fetch_step_index
-                ).output.add_at_path(store, key_to_reenter_at, output)
+                ).add_output_at(store, response_path, key_to_reenter_at, output)
         var segment = Segment.field(field_name, field_alias, args, Cond.none())
         var child_response_path = response_path.push(segment)
         var child_fetch_path = MergePath().push(segment)
@@ -2087,6 +2415,8 @@ struct FetchGraphBuilder(Movable):
         # Every leaf of the requirements becomes a parent of the step with
         # the field: f0 -> f2 -> f1 for `f0 { f1 @requires(fields: f2) }`.
         self._connect_leaves(leaves, step_for_children_index)
+        if planned:
+            self.planned_requires[planned] = step_for_children_index
         return self.process_children_for_fetch_steps(
             store,
             graph,
@@ -2139,17 +2469,8 @@ struct FetchGraphBuilder(Movable):
         the subgraph of the objects resolves in place."""
         var out = List[TypeAwareSelection]()
         for edge in _jumps(graph, space, requirements):
-            # `find_satisfiable_key` has made the walker ready.
-            if self.walker.can_satisfy_edge(
-                graph,
-                store,
-                state,
-                ctx,
-                edge,
-                OperationPath(holder_node, NONE, 0, NONE),
-                List[Int](),
-                List[Int](),
-                True,
+            if self._satisfiable_from(
+                store, graph, state, ctx, edge, holder_node
             ):
                 ref found = graph.edges[edge]
                 out.append(
@@ -2182,7 +2503,7 @@ struct FetchGraphBuilder(Movable):
         for requirement in requirements:
             self.fetch_graph.step(
                 parent_fetch_step_index
-            ).output.add_selection_typename(store, fetch_path)
+            ).add_output_typename_at(store, response_path, fetch_path)
             var producers = self.process_query_node(
                 store,
                 graph,
@@ -2290,7 +2611,7 @@ struct FetchGraphBuilder(Movable):
             var type_name = argument.types[requirement.selection]
             var output = self.response_keys.output(
                 store,
-                place_of(ancestor.value()),
+                ancestor.value(),
                 argument.selections[requirement.selection],
             )
             var prefix = List[FetchNodePathSegment]()
@@ -2373,6 +2694,9 @@ struct FetchGraphBuilder(Movable):
         # A condition of the node itself goes on top of the ones around it.
         var own = space.trees[query_node].cond
         var conditions = around
+        # A node of a deferred part starts that part for all below it.
+        if space.trees[query_node].defer != NONE:
+            conditions.defer = space.trees[query_node].defer
         if own.is_some():
             conditions.current = own
             if (
@@ -2608,10 +2932,18 @@ def build_fetch_graph(
         MergePath(),
         MergePath(),
         NONE,
-        Conditions(NONE, Cond.none()),
+        Conditions(NONE, Cond.none(), NONE),
         False,
     )
     # Every step hangs under the no-op step of the root node, so the graph
     # has that one root step.
     builder.fetch_graph.root_index = builder.fetch_graph.roots()[0]
-    return builder^.into_fetch_graph()
+    drop_covered_requirement_steps(
+        store, state, builder.fetch_graph, builder.batched
+    )
+    var batched = List[Int]()
+    for step in builder.batched.keys():
+        batched.append(step)
+    var fetch_graph = builder^.into_fetch_graph()
+    finish_batched_steps(store, state, fetch_graph, batched)
+    return fetch_graph^

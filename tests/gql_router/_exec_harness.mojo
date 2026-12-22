@@ -6,8 +6,8 @@
 """The executor test kit.
 
 `projection_plan_text` builds the projection plan of an operation and
-prints it, as the `plan` helper of Hive Router `1a29df9`
-`bin/router/src/executor/projection/plan/merge.rs`. `project` projects
+prints it, as the `plan` helper of Hive Router `0.6.2`
+`executor/projection/plan/merge.rs`. `project` projects
 response data, as the `project` helper of `projection/response.rs`.
 """
 

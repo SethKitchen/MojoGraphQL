@@ -3,9 +3,9 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""A port of the MIT Hive Router `1a29df9`.
+"""A port of the MIT Hive Router `0.6.2`.
 
-The main part is the query planner of `bin/router/src/query_planner`.
+The main part is the query planner of `query_planner`.
 `gql_router.planner.Planner` reads a supergraph SDL once. Then it
 normalizes and plans each operation. `Planner.plan_text` prints the plan
 as upstream `Display`.
@@ -36,7 +36,7 @@ The other modules port other parts of Hive Router:
   `executor/response/graphql_error.rs`. `handle_subgraph_errors` attaches
   those errors, as `ExecutionContext::handle_errors`.
 
-The executor ports `bin/router/src/executor` and `bin/router/src/pipeline`:
+The executor ports `executor` and `pipeline`:
 
 - `gql_router.pipeline` runs a request: `RouterSchema` reads a supergraph
   and `Router.execute` parses, normalizes, coerces, plans, executes and

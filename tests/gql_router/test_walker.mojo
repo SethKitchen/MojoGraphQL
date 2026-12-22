@@ -5,7 +5,7 @@
 
 """Tests for the operation walk and the best combination.
 
-Hive Router `1a29df9` has no separate tests for
+Hive Router `0.6.2` has no separate tests for
 `planner/walker/` and `planner/best.rs`; its query plan tests in
 `query_planner/tests/` cover them. These tests check the paths that the
 walk finds for the `root_types.rs` fixture.
@@ -35,7 +35,6 @@ from gql_router.supergraph_state import SupergraphState, new_supergraph_state
 from gql_router.walker import (
     Target,
     Walker,
-    find_best_paths,
     pick_shared_paths,
     requirement_ids,
 )
@@ -93,7 +92,7 @@ def test_shared_root_paths() raises:
             " -(price)- Query/price -(product)- Product/price -(id)- ID/price"
         ),
     )
-    var tree = find_best_combination(walker.space, graph, resolved)
+    var tree = find_best_combination(walker.space, graph, resolved^)
     assert_equal(len(walker.space.trees[tree].children), 3)
 
 
@@ -105,18 +104,16 @@ def _walker(mut store: Store, graph: Graph) -> Walker:
     return Walker(requirement_ids(graph, store), typename)
 
 
-def test_no_paths_have_no_best_paths() raises:
-    assert_equal(len(find_best_paths(List[OperationPath]())), 0)
-
-
 def test_shared_paths_skip_leaves_without_paths() raises:
     var space = PlanSpace()
-    assert_equal(len(pick_shared_paths(space, List[List[OperationPath]]())), 0)
-    var empty = OperationPath(0, NONE, 0, NONE)
+    var empty = OperationPath(0, NONE, 0, NONE, NONE)
+    assert_equal(
+        len(pick_shared_paths(space, empty, List[List[OperationPath]]())), 0
+    )
     var tied = List[List[OperationPath]]()
     tied.append(List[OperationPath]())
     tied.append([empty, empty])
-    var picked = pick_shared_paths(space, tied)
+    var picked = pick_shared_paths(space, empty, tied)
     assert_equal(len(picked), 1)
 
 
@@ -137,7 +134,7 @@ def test_partial_union_paths_narrow_to_shared_members() raises:
     unions.append(UnionContext(parent, store.sym("other"), 2, a, [a]))  # 5
 
     def _path(context: Int) -> OperationPath:
-        return OperationPath(0, NONE, 0, context)
+        return OperationPath(0, NONE, 0, context, NONE)
 
     var paths: List[OperationPath] = [_path(0), _path(NONE)]
     walker._narrow_partial_union_paths(paths)
@@ -165,23 +162,27 @@ def test_path_searches_report_what_they_cannot_reach() raises:
     var entrypoint = walker.space.new_entrypoint(
         graph, store, graph.entrypoints(OperationKind.QUERY)[0]
     )
-    with assert_raises(contains="No paths found for selection item: Product"):
-        _ = walker.find_self_referencing_direct_path(
-            graph,
-            store,
-            state,
-            ctx,
-            entrypoint,
-            store.sym("Product"),
-            Cond.none(),
+    assert_false(
+        Bool(
+            walker.find_self_referencing_direct_path(
+                graph,
+                store,
+                state,
+                ctx,
+                entrypoint,
+                store.sym("Product"),
+                Cond.none(),
+                NONE,
+            )
         )
+    )
     with assert_raises(contains="Tail node missing info"):
         _ = walker.find_indirect_paths(
             graph,
             store,
             state,
             ctx,
-            OperationPath(graph.query_root, NONE, 0, NONE),
+            OperationPath(graph.query_root, NONE, 0, NONE, NONE),
             Target.for_field(walker.typename_field),
             List[Int](),
             List[Int](),
@@ -198,18 +199,21 @@ def test_path_searches_report_what_they_cannot_reach() raises:
     )
     assert_false(
         walker.field_target_subgraph_ids(
-            graph, store, state, id, [OperationPath(ghost, NONE, 0, NONE)]
+            graph, store, state, id, [OperationPath(ghost, NONE, 0, NONE, NONE)]
         )
     )
     # A path that ends at an entrypoint resolves nothing locally.
-    assert_equal(
-        len(
-            walker._fields_to_resolve_locally(
-                graph, store, state, id, [entrypoint]
-            )
-        ),
-        0,
+    assert_false(
+        walker._resolves_locally(graph, state, store, _two(store), [entrypoint])
     )
+
+
+def _two(mut store: Store) raises -> Int:
+    """Return a field `id` with two type conditions."""
+    var set = selection_set_from_text(
+        store, "{ id { ... on A { a } ... on B { b } } }"
+    )
+    return store.children(set)[0]
 
 
 def _id_leaf_path(
@@ -233,7 +237,7 @@ def _id_leaf_path(
     return resolved.root_field_groups[0][0][0]
 
 
-def test_local_resolution_needs_the_types_and_the_field() raises:
+def test_local_resolution_is_for_an_interface() raises:
     var store = Store()
     var state = new_supergraph_state(store, parse(shared_root.sdl()))
     var graph = build_graph(store, state)
@@ -241,18 +245,16 @@ def test_local_resolution_needs_the_types_and_the_field() raises:
     var path = _id_leaf_path(store, walker, graph, state)
     var edge = walker.space.segments[path.last_segment].edge
     assert_true(graph.edges[edge].kind == EdgeKind.FIELD_MOVE)
-    var nope = store.add_item(ItemKind.FIELD, store.sym("nope"))
-    with assert_raises(contains="Field 'nope' not found in type 'Product'"):
-        _ = walker._fields_to_resolve_locally(graph, store, state, nope, [path])
-    var id = store.add_item(ItemKind.FIELD, store.sym("id"))
-    var tail_name = graph.nodes[graph.edges[edge].tail].name
-    graph.nodes[graph.edges[edge].tail].name = store.sym("Ghost")
-    with assert_raises(contains="Type Definition of 'Ghost' not found"):
-        _ = walker._fields_to_resolve_locally(graph, store, state, id, [path])
-    graph.nodes[graph.edges[edge].tail].name = tail_name
-    graph.nodes[graph.edges[edge].head].name = store.sym("Ghost")
-    with assert_raises(contains="Type Definition of 'Ghost' not found"):
-        _ = walker._fields_to_resolve_locally(graph, store, state, id, [path])
+    # The scalar `ID` is not an interface, and one fragment is not enough.
+    assert_false(
+        walker._resolves_locally(graph, state, store, _two(store), [path])
+    )
+    var one = selection_set_from_text(store, "{ id { ... on A { a } } }")
+    assert_false(
+        walker._resolves_locally(
+            graph, state, store, store.children(one)[0], [path]
+        )
+    )
 
 
 def test_a_type_condition_requirement_nothing_reaches_fails() raises:
@@ -278,7 +280,7 @@ def test_a_type_condition_requirement_nothing_reaches_fails() raises:
         state,
         PlannerOverrideContext.default(),
         found,
-        OperationPath(graph.edges[found].head, NONE, 0, NONE),
+        OperationPath(graph.edges[found].head, NONE, 0, NONE, NONE),
         List[Int](),
         List[Int](),
         False,

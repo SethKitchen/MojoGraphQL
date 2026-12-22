@@ -5,8 +5,8 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/issues.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/issues.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 
 The tests whose upstream assertions are not snapshots are in
@@ -87,10 +87,7 @@ def test_issue_281_test() raises:
               }
             }
           }
-        }
-
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -159,21 +156,6 @@ def test_issue_281_test() raises:
     },
     Parallel {
       Flatten(path: \"viewer.review|[UserReview].product\") {
-        Fetch(service: \"c\") {
-          {
-            ... on Product {
-              __typename
-              pid
-            }
-          } =>
-          {
-            ... on Product {
-              c
-            }
-          }
-        },
-      },
-      Flatten(path: \"viewer.review|[UserReview].product\") {
         Fetch(service: \"d\") {
           {
             ... on Product {
@@ -184,6 +166,21 @@ def test_issue_281_test() raises:
           {
             ... on Product {
               d
+            }
+          }
+        },
+      },
+      Flatten(path: \"viewer.review|[UserReview].product\") {
+        Fetch(service: \"c\") {
+          {
+            ... on Product {
+              __typename
+              pid
+            }
+          } =>
+          {
+            ... on Product {
+              c
             }
           }
         },

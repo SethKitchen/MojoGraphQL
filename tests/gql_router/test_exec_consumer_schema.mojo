@@ -5,8 +5,8 @@
 
 """Tests for the consumer schema.
 
-Ports of the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/consumer_schema/mod.rs`,
+Ports of the tests of Hive Router `0.6.2`
+`query_planner/consumer_schema/mod.rs`,
 `prune_inacessible.rs` and `strip_schema_internals.rs`, and of the insta
 snapshot
 `snapshots/hive_router__query_planner__consumer_schema__strip_schema_internals__test__strip_schema_internals.snap`.

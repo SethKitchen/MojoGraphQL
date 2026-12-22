@@ -5,7 +5,7 @@
 
 """Tests for merge paths and their text.
 
-Upstream `bin/router/src/query_planner/ast/merge_path.rs` has no tests of
+Upstream `query_planner/ast/merge_path.rs` has no tests of
 its own for `Display`. The expected texts are upstream `Display`.
 """
 

@@ -4,8 +4,8 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """The helpers of `test_plan_requires_alias_scopes.mojo`, as the helper
-functions of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/requires_alias_scopes.rs`.
+functions of Hive Router `0.6.2`
+`query_planner/tests/requires_alias_scopes.rs`.
 
 Upstream reads the `serde_json` form of a plan. This port has no JSON form,
 so the helpers walk the plan arena and read the same fields: the service,

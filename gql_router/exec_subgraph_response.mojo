@@ -6,7 +6,7 @@
 """Read a subgraph response body into the response arena.
 
 Port of `SubgraphResponse::deserialize_from_bytes` of Hive Router
-`1a29df9` `bin/router/src/executor/response/subgraph_response.rs`.
+`0.6.2` `executor/response/subgraph_response.rs`.
 
 The body must be a JSON object. `data`, `errors` and `extensions` may each
 appear once; other members are ignored. Missing `data` is `null`. A `null`
@@ -231,14 +231,10 @@ def _read_path(parsed: JsonDocument, node: Int) raises -> ErrorPath:
     return ErrorPath(segments^)
 
 
-def _extension_text(
-    parsed: JsonDocument, member: Int, name: String
-) raises -> String:
-    """Return the text of a `code` or `service` extension, which must be a
-    string."""
-    if parsed.kind(member) != JsonKind.STRING:
-        raise _fail("invalid type: `" + name + "` must be a string")
-    return string_text(parsed, member)
+def _keep_extension(parsed: JsonDocument, member: Int, mut error: GraphQLError):
+    """Keep one member of the extensions as its JSON text."""
+    error.extra_names.append(parsed.key(member))
+    error.extra_values.append(stringify(parsed, member))
 
 
 def _read_extensions(
@@ -246,29 +242,38 @@ def _read_extensions(
 ) raises:
     """Read the extensions of an error: `code`, `service`, `affectedPath`,
     and the other members as JSON text, as upstream
-    `GraphQLErrorExtensionsVisitor`."""
+    `GraphQLErrorExtensionsVisitor`. A `code` or a `service` that is not a
+    string is kept with the other members."""
     var code = NO_NODE
     var service = NO_NODE
     var affected = False
     var member = parsed.first(node)
     while member != NO_NODE:
+        var is_text = parsed.kind(member) == JsonKind.STRING
         if key_is(parsed, member, "code"):
-            code = _once(parsed, code, member, "code")
-            error.code = _extension_text(parsed, member, "code")
+            var found = _once(parsed, code, member, "code")
+            if is_text:
+                code = found
+                error.code = string_text(parsed, member)
+            else:
+                _keep_extension(parsed, member, error)
         elif key_is(parsed, member, "service"):
-            service = _once(parsed, service, member, "service")
-            error.service = _extension_text(parsed, member, "service")
+            var found = _once(parsed, service, member, "service")
+            if is_text:
+                service = found
+                error.service = string_text(parsed, member)
+            else:
+                _keep_extension(parsed, member, error)
         elif key_is(parsed, member, "affectedPath"):
             # Upstream reads an optional string: `null` is no path, and
             # its duplicate check sees only a path that it kept.
             if affected:
                 raise _fail("duplicate field `affectedPath`")
-            if parsed.kind(member) != JsonKind.NULL:
-                error.affected_path = _extension_text(
-                    parsed, member, "affectedPath"
-                )
+            if is_text:
+                error.affected_path = string_text(parsed, member)
                 affected = True
+            elif parsed.kind(member) != JsonKind.NULL:
+                raise _fail("invalid type: `affectedPath` must be a string")
         else:
-            error.extra_names.append(parsed.key(member))
-            error.extra_values.append(stringify(parsed, member))
+            _keep_extension(parsed, member, error)
         member = parsed.next(member)

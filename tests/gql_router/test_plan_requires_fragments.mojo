@@ -5,11 +5,12 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/requires_fragments.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/requires_fragments.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import requires_union_crossed_keys
 from _fixtures import requires_inapplicable_root_fragment
 from _fixtures import requires_with_fragments
 from _fixtures import requires_union_type_condition
@@ -198,10 +199,6 @@ def test_conditional_requires_stay_out_of_an_unconditional_call() raises:
         userFromA {
           __typename
           id
-          profile {
-            __typename
-            displayName
-          }
           ... on User @skip(if: $skip) {
             __typename
             profile {
@@ -218,12 +215,30 @@ def test_conditional_requires_stay_out_of_an_unconditional_call() raises:
             }
             id
           }
+          profile {
+            __typename
+            displayName
+          }
         }
       }
     },
     BatchFetch(service: \"b\") {
       {
-        _e0(if: !$skip) {
+        _e0 {
+          paths: [
+            \"userFromA\"
+          ]
+          {
+            ... on User {
+              __typename
+              profile {
+                displayName
+              }
+              id
+            }
+          }
+        }
+        _e1(if: !$skip) {
           paths: [
             \"userFromA\"
           ]
@@ -245,30 +260,16 @@ def test_conditional_requires_stay_out_of_an_unconditional_call() raises:
             }
           }
         }
-        _e1 {
-          paths: [
-            \"userFromA\"
-          ]
-          {
-            ... on User {
-              __typename
-              profile {
-                displayName
-              }
-              id
-            }
-          }
-        }
       }
       {
         _e0: _entities(representations: $__batch_reps_0) {
           ... on User {
-            permissions
+            basicPermissions
           }
         }
         _e1: _entities(representations: $__batch_reps_1) {
           ... on User {
-            basicPermissions
+            permissions
           }
         }
       }
@@ -298,15 +299,15 @@ def test_merged_conditional_inputs_stay_out_of_an_unconditional_call() raises:
         userFromA {
           __typename
           id
-          profile {
-            __typename
-            displayName
+          ... on User @include(if: $include) {
+            ...a
           }
           ... on User @skip(if: $skip) {
             ...a
           }
-          ... on User @include(if: $include) {
-            ...a
+          profile {
+            __typename
+            displayName
           }
         }
       }
@@ -329,7 +330,21 @@ def test_merged_conditional_inputs_stay_out_of_an_unconditional_call() raises:
     },
     BatchFetch(service: \"b\") {
       {
-        _e0(if: !$skip || $include) {
+        _e0 {
+          paths: [
+            \"userFromA\"
+          ]
+          {
+            ... on User {
+              __typename
+              profile {
+                displayName
+              }
+              id
+            }
+          }
+        }
+        _e1(if: !$skip || $include) {
           paths: [
             \"userFromA\"
           ]
@@ -351,35 +366,21 @@ def test_merged_conditional_inputs_stay_out_of_an_unconditional_call() raises:
             }
           }
         }
-        _e1 {
-          paths: [
-            \"userFromA\"
-          ]
-          {
-            ... on User {
-              __typename
-              profile {
-                displayName
-              }
-              id
-            }
-          }
-        }
       }
       ($include:Boolean!,$skip:Boolean!) {
         _e0: _entities(representations: $__batch_reps_0) {
           ... on User {
-            ... on User @include(if: $include) {
-              other: permissions
-            }
-            ... on User @skip(if: $skip) {
-              permissions
-            }
+            basicPermissions
           }
         }
         _e1: _entities(representations: $__batch_reps_1) {
           ... on User {
-            basicPermissions
+            ... on User @skip(if: $skip) {
+              permissions
+            }
+            ... on User @include(if: $include) {
+              other: permissions
+            }
           }
         }
       }
@@ -411,12 +412,12 @@ def test_merged_conditional_requires_stay_out_of_an_unconditional_call() raises:
         userFromA {
           __typename
           id
+          ... on User @skip(if: $skip) {
+            ...a
+          }
           profile {
             __typename
             displayName
-          }
-          ... on User @skip(if: $skip) {
-            ...a
           }
         }
         userFromA @include(if: $include) {
@@ -442,7 +443,7 @@ def test_merged_conditional_requires_stay_out_of_an_unconditional_call() raises:
     },
     BatchFetch(service: \"b\") {
       {
-        _e0(if: $include) {
+        _e0 {
           paths: [
             \"userFromA\"
           ]
@@ -451,14 +452,6 @@ def test_merged_conditional_requires_stay_out_of_an_unconditional_call() raises:
               __typename
               profile {
                 displayName
-                ... on AdminAccount {
-                  accountType
-                  adminLevel
-                }
-                ... on GuestAccount {
-                  accountType
-                  guestToken
-                }
               }
               id
             }
@@ -486,7 +479,7 @@ def test_merged_conditional_requires_stay_out_of_an_unconditional_call() raises:
             }
           }
         }
-        _e2 {
+        _e2(if: $include) {
           paths: [
             \"userFromA\"
           ]
@@ -495,6 +488,14 @@ def test_merged_conditional_requires_stay_out_of_an_unconditional_call() raises:
               __typename
               profile {
                 displayName
+                ... on AdminAccount {
+                  accountType
+                  adminLevel
+                }
+                ... on GuestAccount {
+                  accountType
+                  guestToken
+                }
               }
               id
             }
@@ -504,7 +505,7 @@ def test_merged_conditional_requires_stay_out_of_an_unconditional_call() raises:
       {
         _e0: _entities(representations: $__batch_reps_0) {
           ... on User {
-            ...a
+            basicPermissions
           }
         }
         _e1: _entities(representations: $__batch_reps_1) {
@@ -514,13 +515,137 @@ def test_merged_conditional_requires_stay_out_of_an_unconditional_call() raises:
         }
         _e2: _entities(representations: $__batch_reps_2) {
           ... on User {
-            basicPermissions
+            ...a
           }
         }
       }
       fragment a on User {
         permissions
       }
+    },
+  },
+},""",
+    )
+
+
+def test_requires_over_union_members_with_crossed_keys() raises:
+    assert_equal(
+        _plan(
+            requires_union_crossed_keys.sdl(),
+            """
+        query {
+          holder {
+            computed
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"r\") {
+      {
+        holder {
+          __typename
+          id
+          u {
+            __typename
+            ... on B {
+              __typename
+              id
+            }
+            ... on A {
+              __typename
+              id
+            }
+          }
+        }
+      }
+    },
+    Parallel {
+      Flatten(path: \"holder.u.@|[B]\") {
+        Fetch(service: \"x\") {
+          {
+            ... on B {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on B {
+              yk
+            }
+          }
+        },
+      },
+      Flatten(path: \"holder.u.@|[A]\") {
+        Fetch(service: \"y\") {
+          {
+            ... on A {
+              __typename
+              id
+            }
+          } =>
+          {
+            ... on A {
+              xk
+            }
+          }
+        },
+      },
+    },
+    Parallel {
+      Flatten(path: \"holder.u.@|[B]\") {
+        Fetch(service: \"y\") {
+          {
+            ... on B {
+              __typename
+              yk
+            }
+          } =>
+          {
+            ... on B {
+              bField
+            }
+          }
+        },
+      },
+      Flatten(path: \"holder.u.@|[A]\") {
+        Fetch(service: \"x\") {
+          {
+            ... on A {
+              __typename
+              xk
+            }
+          } =>
+          {
+            ... on A {
+              aField
+            }
+          }
+        },
+      },
+    },
+    Flatten(path: \"holder\") {
+      Fetch(service: \"z\") {
+        {
+          ... on Holder {
+            __typename
+            u {
+              ... on A {
+                aField
+              }
+              ... on B {
+                bField
+              }
+            }
+            id
+          }
+        } =>
+        {
+          ... on Holder {
+            computed
+          }
+        }
+      },
     },
   },
 },""",

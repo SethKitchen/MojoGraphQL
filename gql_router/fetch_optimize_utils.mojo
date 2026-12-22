@@ -5,8 +5,8 @@
 
 """What the fetch graph optimizer passes share.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/fetch/optimize/utils.rs`, and
+Port of Hive Router `0.6.2`
+`query_planner/planner/fetch/optimize/utils.rs`, and
 `get_pair_of_steps_mut` of `planner/fetch/fetch_graph.rs`.
 
 **Differences from upstream.** Upstream merges two steps through two
@@ -313,8 +313,50 @@ def _find_context_producer(
     return (NONE, NONE)
 
 
+def _outer_gates(step: FetchStepData) -> List[Cond]:
+    """Return the conditions that a step needs a step above for, as upstream
+    `outer_gates`: the call has its own condition and the conditions of its
+    path."""
+    var on_path = step.response_path.conditions()
+    var gates = List[Cond]()
+    for gate in step.gated_by:
+        if gate != step.condition and gate not in on_path:
+            gates.append(gate)
+    return gates^
+
+
+def _gates_not_shared_with(
+    step: FetchStepData, other: FetchStepData
+) -> List[Cond]:
+    """Return the outer conditions of a step that another step does not have,
+    as upstream `gates_not_shared_with`."""
+    var gates = List[Cond]()
+    for gate in _outer_gates(step):
+        if gate not in other.gated_by:
+            gates.append(gate)
+    return gates^
+
+
+def can_share_a_request(step: FetchStepData, other: FetchStepData) -> Bool:
+    """Return True if two steps could be one request, as upstream
+    `can_share_a_request`.
+
+    Args:
+        step: The step.
+        other: The other step.
+
+    Returns:
+        Whether both fetch for the same deferred part, and their
+        `@fromContext` values allow it.
+    """
+    return step.defer == other.defer and can_merge_context(step, other)
+
+
 def _merge_source_condition_into_non_entity_target(
-    mut store: Store, target: FetchStepData, mut source: FetchStepData
+    mut store: Store,
+    target: FetchStepData,
+    mut source: FetchStepData,
+    in_conditional_fragment: Bool,
 ) raises -> Bool:
     """Keep the condition of an entity call on its own branch when it
     merges into a root fetch, as upstream
@@ -329,8 +371,8 @@ def _merge_source_condition_into_non_entity_target(
     while index < len(input.sets):
         read_as_written(store, input.sets[index])
         index += 1
-    source.output.migrate_from_another(store, input, MergePath())
-    var redundant = False
+    source.output.migrate(store, input, MergePath())
+    var redundant = in_conditional_fragment
     var length = len(source.response_path.segments)
     if length > 0:
         var last = source.response_path.segments[length - 1]
@@ -338,7 +380,7 @@ def _merge_source_condition_into_non_entity_target(
             last.kind == SegmentKind.TYPE_CONDITION
             or last.kind == SegmentKind.FIELD
         ) and last.cond.is_some():
-            redundant = last.cond == condition
+            redundant = redundant or last.cond == condition
     if not redundant:
         source.output.wrap_with_condition(store, condition)
     return True
@@ -389,6 +431,8 @@ def _conditions_differ(step: FetchStepData, other: FetchStepData) -> Bool:
         or step.flags.contains(FetchStepFlags.CONDITIONAL_INPUT)
         or other.flags.contains(FetchStepFlags.CONDITIONAL_INPUT)
         or step.response_path.conditions() != other.response_path.conditions()
+        or len(_gates_not_shared_with(step, other)) > 0
+        or len(_gates_not_shared_with(other, step)) > 0
     )
 
 
@@ -399,6 +443,7 @@ def _is_unconditional(step: FetchStepData) -> Bool:
         not step.condition.is_some()
         and not step.flags.contains(FetchStepFlags.CONDITIONAL_INPUT)
         and len(step.response_path.conditions()) == 0
+        and len(_outer_gates(step)) == 0
     )
 
 
@@ -453,9 +498,14 @@ def perform_fetch_step_merge(
     check_pair(fetch_graph, target_index, source_index)
     var target = fetch_graph.steps[target_index].copy()
     var source = fetch_graph.steps[source_index].copy()
+    # The merged call keeps only the conditions of the steps above that both
+    # sides have. So see first which ones each side has on its own.
+    var target_gates = List[Cond]()
+    var source_gates = List[Cond]()
+    if target.is_entity_call() and source.is_entity_call():
+        target_gates = _gates_not_shared_with(target, source)
+        source_gates = _gates_not_shared_with(source, target)
     merge_context_metadata(target, source)
-    var source_id = source.id
-    var target_id = target.id
     # The merged call runs when one of the sides does, but the input of a side
     # is only fetched under the conditions of that side. A nested call reads
     # the output of the target, so it does not count.
@@ -466,15 +516,30 @@ def perform_fetch_step_merge(
         and _merge_adds_input_condition(store, target, source)
     ):
         target.flags = target.flags.with_flag(FetchStepFlags.CONDITIONAL_INPUT)
-    var merged = _merge_source_condition_into_non_entity_target(
-        store, target, source
-    )
-    if not merged:
-        scope_fetch_conditions_before_merge(store, target, source)
-
+    # The fields of a conditional step that merged before are in a fragment with
+    # that condition. The path of a step below it does not say so.
     var source_fetch_path = source.response_path.slice_from(
         len(target.response_path)
     )
+    var in_conditional_fragment = False
+    if source.condition.is_some() and not target.is_entity_call():
+        var found = target.output.path_under_condition(
+            store, source_fetch_path, source.condition
+        )
+        in_conditional_fragment = found != source_fetch_path
+        source_fetch_path = found^
+    var merged = _merge_source_condition_into_non_entity_target(
+        store, target, source, in_conditional_fragment
+    )
+    if not merged:
+        scope_fetch_conditions_before_merge(store, target, source)
+    # The objects of the other side are there without these conditions, so the
+    # conditions go on the fields of their own side, the outer one outside.
+    for gate in reversed(target_gates):
+        target.output.wrap_with_condition(store, gate)
+    for gate in reversed(source_gates):
+        source.output.wrap_with_condition(store, gate)
+
     if source_fetch_path.is_empty():
         var target_type = target.output.try_as_single()
         if target_type != NONE:
@@ -495,7 +560,14 @@ def perform_fetch_step_merge(
                         + "]"
                     )
                 at += 1
-    target.output.migrate_from_another(store, source.output, source_fetch_path)
+    # The fields of a mutation run in order, so nothing moves ahead.
+    if (
+        source_fetch_path.is_empty()
+        and target.operation_kind == OperationKind.MUTATION
+    ):
+        target.output.migrate_mutation_root(store, source.output)
+    else:
+        target.output.migrate(store, source.output, source_fetch_path)
 
     if source.has_input_rewrites:
         var at = 0
@@ -506,10 +578,10 @@ def perform_fetch_step_merge(
         source.has_input_rewrites = False
 
     if force_merge_inputs:
-        target.input.migrate_from_another(store, source.input, MergePath())
+        target.input.migrate(store, source.input, MergePath())
     elif target.input.selecting_same_types(source.input):
         if target.response_path == source.response_path:
-            target.input.migrate_from_another(store, source.input, MergePath())
+            target.input.migrate(store, source.input, MergePath())
         elif not source.response_path.starts_with(target.response_path):
             fetch_graph.steps[target_index] = target^
             raise Error(
@@ -521,20 +593,30 @@ def perform_fetch_step_merge(
     fetch_graph.steps[target_index] = target^
     fetch_graph.steps[source_index] = source^
 
-    var children = fetch_graph.child_steps(source_index)
-    var parents = List[Int]()
-    var source_parents = fetch_graph.parent_steps(source_index)
-    var at = 0
-    while at < len(source_parents):
-        if source_parents[at] != target_index:
-            parents.append(source_parents[at])
-        at += 1
+    replace_step(fetch_graph, source_index, target_index)
+
+
+def replace_step(mut fetch_graph: FetchGraph, source: Int, into: Int):
+    """Put a step in the place of another, as upstream `replace_step`: it takes
+    the children, the parents and the context readers of the other step, which
+    leaves the graph.
+
+    Args:
+        fetch_graph: The fetch graph.
+        source: The step that goes.
+        into: The step that takes its place.
+    """
+    var children = fetch_graph.child_steps(source)
+    var parents = fetch_graph.parent_steps(source)
     for child in children:
-        _ = fetch_graph.connect(target_index, child)
+        _ = fetch_graph.connect(into, child)
     for parent in parents:
-        _ = fetch_graph.connect(parent, target_index)
-    replace_context_producer(fetch_graph, source_id, target_id)
-    _ = fetch_graph.remove_step(source_index)
+        if parent != into:
+            _ = fetch_graph.connect(parent, into)
+    replace_context_producer(
+        fetch_graph, fetch_graph.steps[source].id, fetch_graph.steps[into].id
+    )
+    _ = fetch_graph.remove_step(source)
 
 
 def is_reachable_via_alternative_upstream_path(
@@ -661,7 +743,7 @@ def can_merge(
         return False
     ref step = fetch_graph.step(self_index)
     ref other = fetch_graph.step(other_index)
-    if not can_merge_context(step, other):
+    if not can_share_a_request(step, other):
         return False
     if step.service_name != other.service_name:
         return False

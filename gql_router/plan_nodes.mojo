@@ -5,8 +5,8 @@
 
 """The nodes of a query plan.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/plan_nodes/`: `mod.rs`, `path.rs`,
+Port of Hive Router `0.6.2`
+`query_planner/planner/plan_nodes/`: `mod.rs`, `path.rs`,
 `prepare.rs` and `state.rs`, and `utils/pretty_display.rs`.
 
 The plan keeps its nodes in one arena, `QueryPlan.nodes`. A node refers to
@@ -39,7 +39,12 @@ from gql_router.fetch_step import (
 from gql_router.merge_path import MergePath, SegmentKind
 from gql_router.minification import minify_operation
 from gql_router.operation import OperationDefinition, VariableDefinition
-from gql_router.plan_conditions import ConditionGroup, display_run_if, run_if
+from gql_router.plan_conditions import (
+    ConditionGroup,
+    RunsWhen,
+    display_run_if,
+    run_if,
+)
 from gql_router.plan_typename import (
     add_typename_for_projection,
     add_typename_for_projection_to_entities,
@@ -619,44 +624,6 @@ struct QueryPlan(Movable):
             return self.nodes[node].nodes.copy()
         return [node]
 
-    def flatten_parallel(self, nodes: List[Int]) -> List[Int]:
-        """Splice the children of parallel nodes, as upstream
-        `flatten_parallel`.
-
-        Args:
-            nodes: The nodes.
-
-        Returns:
-            The nodes, with each parallel node replaced by its children.
-        """
-        var out = List[Int]()
-        var index = 0
-        while index < len(nodes):
-            var node = nodes[index]
-            index += 1
-            if self.nodes[node].kind == PlanNodeKind.PARALLEL:
-                out.extend(self.nodes[node].nodes.copy())
-            else:
-                out.append(node)
-        return out^
-
-    def is_fetching_node(self, node: Int) -> Bool:
-        """Return True for a fetch, a batch fetch, or a flatten of a fetch,
-        as upstream `is_fetching_node`.
-
-        Args:
-            node: The node.
-
-        Returns:
-            Whether the node fetches.
-        """
-        var kind = self.nodes[node].kind
-        if kind == PlanNodeKind.FETCH or kind == PlanNodeKind.BATCH_FETCH:
-            return True
-        if kind == PlanNodeKind.FLATTEN:
-            return self.nodes[self.nodes[node].node].kind == PlanNodeKind.FETCH
-        return False
-
     def into_executable(var self) -> QueryPlan:
         """Return the plan ready to run, as upstream `into_executable`.
 
@@ -888,16 +855,22 @@ def _create_output_operation(
     var operation = OperationDefinition(OperationKind.QUERY, set)
     operation.variables = variables^
     operation.has_variables = True
-    return _minified(store, operation^, state)
+    # The groups of a call with contexts come from its text.
+    if step.has_context_rewrites:
+        return _minified(store, operation^, state, step.service_name)
+    return PlanningFetchOperation(draft=operation^)
 
 
 def _minified(
-    mut store: Store, var operation: OperationDefinition, state: SupergraphState
+    mut store: Store,
+    var operation: OperationDefinition,
+    state: SupergraphState,
+    graph_id: Int,
 ) raises -> PlanningFetchOperation:
     """Minify an operation and print it, as upstream
     `minify_operation(...).expect("Failed to minify")`."""
     try:
-        var document = minify_operation(store, operation^, state)
+        var document = minify_operation(store, operation^, state, graph_id)
         return PlanningFetchOperation(document^, store)
     except error:
         raise Error("Failed to minify: " + String(error))
@@ -942,7 +915,7 @@ def fetch_node_from_fetch_step(
         if step.has_variable_definitions:
             definition.variables = step.variable_definitions.copy()
             definition.has_variables = True
-        operation = _minified(store, definition^, state)
+        operation = _minified(store, definition^, state, step.service_name)
     var node = FetchNode(
         step.id, step.service_name, operation_kind, operation^, requires
     )
@@ -986,6 +959,33 @@ def _add_context(
     )
 
 
+def step_runs_when(store: Store, step: FetchStepData) -> RunsWhen:
+    """Return when a step runs, as upstream `step_runs_when`: when the
+    `@include` and `@skip` around it hold, and one of its fields is asked for.
+
+    The step has the innermost condition, and its path has the ones around it.
+    `gated_by` has the ones of the steps above.
+
+    Args:
+        store: The store with the selections.
+        step: The step.
+
+    Returns:
+        When the step runs.
+    """
+    var around = ConditionGroup()
+    var can_hold = around.add(
+        store, step.condition.skip, step.condition.include
+    )
+    for cond in step.response_path.conditions():
+        can_hold = around.add(store, cond.skip, cond.include) and can_hold
+    for cond in step.gated_by:
+        can_hold = around.add(store, cond.skip, cond.include) and can_hold
+    if not can_hold:
+        return RunsWhen(Optional(List[ConditionGroup]()))
+    return RunsWhen(run_if(store, around, step.output.sets))
+
+
 def plan_node_from_fetch_step(
     mut store: Store,
     mut plan: QueryPlan,
@@ -1010,26 +1010,21 @@ def plan_node_from_fetch_step(
     Raises:
         Error: When the root type is missing or minification fails.
     """
-    var fetch = fetch_node_from_fetch_step(store, step, state, options)
-    var is_subscription = fetch.operation_kind == OperationKind.SUBSCRIPTION
+    var is_subscription = (
+        not step.is_entity_call()
+        and step.operation_kind == OperationKind.SUBSCRIPTION
+    )
+    var run_if = List[ConditionGroup]()
     # A fetch runs when the `@include` and `@skip` around it hold and one of
     # its fields is asked for. The step has the innermost condition, and its
     # path has the ones around it. `gated_by` has the ones of the steps above.
     if not is_subscription:
-        var around = ConditionGroup()
-        for cond in step.response_path.conditions():
-            if not around.add(store, cond.skip, cond.include):
-                return None
-        if not around.add(store, step.condition.skip, step.condition.include):
+        var runs = step_runs_when(store, step)
+        if runs.is_never:
             return None
-        for cond in step.gated_by:
-            if not around.add(store, cond.skip, cond.include):
-                return None
-        var groups = run_if(store, around, step.output.sets)
-        if groups:
-            fetch.run_if = groups.take()
-            if len(fetch.run_if) == 0:
-                return None
+        run_if = runs.groups.copy()
+    var fetch = fetch_node_from_fetch_step(store, step, state, options)
+    fetch.run_if = run_if^
     if not step.response_path.is_empty():
         var child = plan.add_fetch(fetch^)
         return plan.add_flatten(
@@ -1041,3 +1036,37 @@ def plan_node_from_fetch_step(
         subscription.fetch = len(plan.fetches) - 1
         return plan.add(subscription^)
     return plan.add_fetch(fetch^)
+
+
+def finish_drafts(
+    mut store: Store, mut plan: QueryPlan, state: SupergraphState, node: Int
+) raises:
+    """Write out the operations of the fetches that are still drafts, as
+    upstream `finish_drafts`: the ones that are in no batch.
+
+    Args:
+        store: The store.
+        plan: The plan.
+        state: The supergraph.
+        node: The node to finish, with all below it.
+
+    Raises:
+        Error: When minification fails.
+    """
+    var found = plan.nodes[node].copy()
+    if found.kind == PlanNodeKind.FLATTEN:
+        finish_drafts(store, plan, state, found.node)
+        return
+    for child in found.nodes:
+        finish_drafts(store, plan, state, child)
+    if (
+        found.kind != PlanNodeKind.FETCH
+        or not plan.fetches[found.fetch].operation.is_draft()
+    ):
+        return
+    plan.fetches[found.fetch].operation = _minified(
+        store,
+        plan.fetches[found.fetch].operation.document.operation.copy(),
+        state,
+        plan.fetches[found.fetch].service_name,
+    )

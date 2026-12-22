@@ -5,7 +5,7 @@
 
 """The query planner AST, kept in one store.
 
-Port of Hive Router `1a29df9` `bin/router/src/query_planner/ast/`:
+Port of Hive Router `0.6.2` `query_planner/ast/`:
 `selection_item.rs`, `selection_set.rs`, `value.rs` and `arguments.rs`.
 
 **One store, not a tree of objects.** Every name is a symbol: an index
@@ -150,6 +150,8 @@ struct Item(ImplicitlyCopyable, Movable):
     var directives: Int
     """The interned directive list, or `NONE`. Only normalization reads
     it; `skip` and `include` hold what the planner keeps."""
+    var defer: Int
+    """The number of the `@defer` of an inline fragment, or `NONE`."""
 
 
 @fieldwise_init

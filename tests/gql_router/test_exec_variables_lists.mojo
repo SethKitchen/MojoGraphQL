@@ -6,8 +6,8 @@
 """Input coercion of lists (spec §3.11) and non-null types (spec §3.12)
 for JSON variables.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/variables/tests/lists.rs`. Upstream marks no test
+Port of Hive Router `0.6.2`
+`executor/variables/tests/lists.rs`. Upstream marks no test
 `#[ignore]`. The `nullability_matrix` helpers `accepts` and `rejects` are
 `matrix_accepts` and `matrix_rejects` here.
 """

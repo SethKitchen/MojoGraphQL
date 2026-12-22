@@ -5,8 +5,8 @@
 
 """The supergraph, read once for the query planner.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/state/supergraph_state.rs`.
+Port of Hive Router `0.6.2`
+`query_planner/state/supergraph_state.rs`.
 
 `new_supergraph_state` reads a supergraph SDL document: every object,
 interface, union, enum, scalar and input object, with their join
@@ -92,7 +92,30 @@ struct SupergraphField(Copyable, Movable):
     """The `@join__field` directives, sorted by graph id."""
     var resolvable_in: List[Int]
     """The subgraphs that resolve the field, as sorted indices into
-    `SupergraphState.subgraph_names`."""
+    `SupergraphState.subgraph_names`. Both sides of a labeled `@override`
+    count: the request decides which of them resolves the field."""
+    var is_shared: Bool
+    """Whether more than one subgraph resolves the field on every request.
+    The two sides of a labeled `@override` do not count."""
+
+    def inner_type_in(self, graph_id: Int) -> Int:
+        """Return the named type the field returns in a subgraph, as
+        upstream `inner_type_in`.
+
+        Args:
+            graph_id: The graph id, as a symbol, or `NONE`.
+
+        Returns:
+            The type of the subgraph's `@join__field(type:)`, or the type in
+            the supergraph.
+        """
+        if graph_id != NONE:
+            for join_field in self.join_field:
+                if join_field.graph_id == graph_id:
+                    if join_field.type_in_graph:
+                        return join_field.type_in_graph.value().inner_type()
+                    break
+        return self.field_type.inner_type()
 
 
 @fieldwise_init
@@ -415,6 +438,50 @@ struct SupergraphState(Movable):
             return found.value().copy()
         return List[Int]()
 
+    def possible_types(self, type_name: Int) -> List[Int]:
+        """Return the object types of an abstract type, as upstream
+        `all_possible_types`.
+
+        Args:
+            type_name: The type, as a symbol.
+
+        Returns:
+            The implementations of an interface or the members of a union;
+            empty for any other type.
+        """
+        var definition = self.definition(type_name)
+        if definition == NONE:
+            return List[Int]()
+        ref found = self.definitions[definition]
+        if found.kind == DefinitionKind.UNION:
+            return found.union_types.copy()
+        return self.interface_members(type_name)
+
+    def possible_types_in_subgraph(
+        self, store: Store, type_name: Int, graph_id: Int
+    ) -> List[Int]:
+        """Return the members of a union in one subgraph, as upstream
+        `possible_types_in_subgraph`.
+
+        Args:
+            store: The store with the names.
+            type_name: The union, as a symbol.
+            graph_id: The graph id, as a symbol.
+
+        Returns:
+            The members, sorted by name, without repeats.
+        """
+        var members = List[Int]()
+        var definition = self.definition(type_name)
+        for member in self.definitions[definition].union_members:
+            if member.graph != graph_id or member.member in members:
+                continue
+            var at = len(members)
+            while at > 0 and store.less(member.member, members[at - 1]):
+                at -= 1
+            members.insert(at, member.member)
+        return members^
+
     def has_interface_members(self, interface_name: Int) -> Bool:
         """Return True if the interface has an entry of implementations.
 
@@ -541,6 +608,7 @@ def _fields(
                 len(_directives(document, field, "inaccessible")) > 0,
                 _join_fields(store, document, field),
                 List[Int](),
+                False,
             )
         )
         field = document.next_with_role(field)
@@ -831,10 +899,22 @@ def _fill_resolvable_in(store: Store, mut state: SupergraphState):
                     ):
                         continue
                     _add_subgraph_index(state, indices, join_field.graph_id)
+            var is_shared = len(indices) > 1
+            var at = 0
+            while at < len(field.join_field):
+                ref join_field = field.join_field[at]
+                at += 1
+                if (
+                    join_field.override_label
+                    and not join_field.external
+                    and join_field.graph_id != NONE
+                ):
+                    _add_subgraph_index(state, indices, join_field.graph_id)
             sort(indices)
             state.definitions[index].fields[field_index].resolvable_in = (
                 indices^
             )
+            state.definitions[index].fields[field_index].is_shared = is_shared
 
 
 def _add_subgraph_index(

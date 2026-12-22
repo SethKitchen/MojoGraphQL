@@ -6,8 +6,8 @@
 """Apply the input and output rewrites of a fetch to response data.
 
 Port of `FetchRewriteExt::rewrite`, `KeyRenamer::apply_path` and
-`ValueSetter::apply_path` of Hive Router `1a29df9`
-`bin/router/src/executor/execution/rewrites.rs`.
+`ValueSetter::apply_path` of Hive Router `0.6.2`
+`executor/execution/rewrites.rs`.
 
 A key renamer gives a new key to the member at the end of its path. A value
 setter replaces the value at the end of its path with a string. A list

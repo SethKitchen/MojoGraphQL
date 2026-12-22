@@ -5,8 +5,8 @@
 
 """Tests for the supergraph and subgraph states.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/state/supergraph_state.rs` and
+Ports the tests of Hive Router `0.6.2`
+`query_planner/state/supergraph_state.rs` and
 `state/subgraph_state.rs`.
 """
 

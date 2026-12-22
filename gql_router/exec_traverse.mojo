@@ -6,7 +6,7 @@
 """Find the values at a flatten path of the response data.
 
 Port of `traverse_and_callback` and `traverse_and_callback_mut` of Hive
-Router `1a29df9` `bin/router/src/executor/utils/traverse.rs`.
+Router `0.6.2` `executor/utils/traverse.rs`.
 
 A field step goes into the first member with that key. A list step goes
 into each item. A type condition keeps an object whose `__typename` is

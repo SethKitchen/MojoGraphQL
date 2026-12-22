@@ -252,3 +252,54 @@ def display_run_if(store: Store, groups: List[ConditionGroup]) -> String:
         else:
             out += group.text(store)
     return out^
+
+
+struct RunsWhen(Copyable, Equatable, Movable):
+    """When a fetch runs, from the `@include` and `@skip` around it and on its
+    fields, as upstream `RunsWhen`."""
+
+    var is_never: Bool
+    """Whether the fetch never runs."""
+    var groups: List[ConditionGroup]
+    """The fetch runs when one of these holds. When the list is empty, the
+    fetch always runs, or never."""
+
+    def __init__(out self, groups: Optional[List[ConditionGroup]]):
+        """Read the answer of `run_if`.
+
+        Args:
+            groups: `None` for always, and an empty list for never.
+        """
+        self.is_never = False
+        self.groups = List[ConditionGroup]()
+        if groups:
+            self.groups = groups.value().copy()
+            self.is_never = len(self.groups) == 0
+
+    def implies(self, other: Self) -> Bool:
+        """Return True if another fetch runs each time this one does.
+
+        Args:
+            other: When the other fetch runs.
+
+        Returns:
+            Whether each group of this one is covered by a group of the other.
+        """
+        if self.is_never:
+            return True
+        if other.is_never:
+            return False
+        if len(other.groups) == 0:
+            return True
+        # A fetch that always runs has no group to cover.
+        if len(self.groups) == 0:
+            return False
+        for group in self.groups:
+            var is_covered = False
+            for holds in other.groups:
+                if holds.covers(group):
+                    is_covered = True
+                    break
+            if not is_covered:
+                return False
+        return True

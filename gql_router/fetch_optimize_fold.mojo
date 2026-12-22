@@ -6,7 +6,7 @@
 """The fetch graph optimizer pass that folds object selections into an
 interface.
 
-Port of Hive Router `1a29df9` `bin/router/src/query_planner/planner/fetch/
+Port of Hive Router `0.6.2` `query_planner/planner/fetch/
 optimize/fold_concrete_selections_to_interfaces.rs`.
 
 When a step asks for the same fields on every object type of an interface

@@ -5,8 +5,8 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/alias.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/alias.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
@@ -147,14 +147,10 @@ def test_client_alias_named_like_a_key_field_under_a_condition() raises:
         """QueryPlan {
   Sequence {
     Fetch(service: \"a\") {
-      query ($x:Boolean!) {
+      {
         userInA {
           __typename
           _internal_qp_alias_0: id
-          ... on User @include(if: $x) {
-            __typename
-            _internal_qp_alias_0: id
-          }
         }
       }
     },

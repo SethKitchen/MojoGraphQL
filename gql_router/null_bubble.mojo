@@ -5,8 +5,8 @@
 
 """Bubble a removed non-null field to the nearest nullable ancestor.
 
-Port of the null propagation in Hive Router `1a29df9`
-`bin/router/src/executor/operation_filter.rs`. A denied field is removed.
+Port of the null propagation in Hive Router `0.6.2`
+`executor/operation_filter.rs`. A denied field is removed.
 When that field's type is non-null, its parent is removed as well. The
 walk continues until it reaches a field whose type can be null. That
 nullable field is removed, and its parent stays. `__typename` is never

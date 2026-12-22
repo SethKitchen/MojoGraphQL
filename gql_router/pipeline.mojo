@@ -5,8 +5,8 @@
 
 """The router pipeline: from a GraphQL request to a response body.
 
-Port of `execute_pipeline` of Hive Router `1a29df9`
-`bin/router/src/pipeline/mod.rs`, with the steps of `parser.rs`,
+Port of `execute_pipeline` of Hive Router `0.6.2`
+`pipeline/mod.rs`, with the steps of `parser.rs`,
 `normalize.rs`, `coerce_variables.rs`, `query_plan.rs` and
 `execution.rs`, the validation step of `validation/mod.rs`, and the error
 responses of `error.rs`.
@@ -73,12 +73,14 @@ from gql_router.operation import OperationDefinition
 from gql_router.plan_nodes import QueryPlan
 from gql_router.planner import Planner
 from gql_router.schema_metadata import SchemaMetadata, schema_metadata
+from gql_router.store import Store
 from gql_router.validation import (
     default_rules_validation_plan,
     errors_json,
     validate_operation,
     validation_schema,
 )
+from gql_router.validation_defer import defer_errors
 from gql_schema.definition import Schema
 from gql_validation.rules import ValidationRule
 
@@ -258,6 +260,9 @@ struct RouterSchema(Movable):
     supergraph."""
     var rules: List[ValidationRule]
     """The validation rules, as upstream `validation_plan`."""
+    var max_defers: Int
+    """How many `@defer` an operation can have; -1 when `@defer` is off,
+    and then it is an unknown directive."""
     var subgraph_names: List[String]
     """The subgraph names, sorted."""
     var subgraph_urls: List[String]
@@ -267,12 +272,16 @@ struct RouterSchema(Movable):
         out self,
         sdl: String,
         options: QueryPlannerOptions = QueryPlannerOptions.default(),
+        max_defers: Int = -1,
     ) raises:
         """Read a supergraph SDL.
 
         Args:
             sdl: The supergraph SDL.
             options: The planner options.
+            max_defers: How many `@defer` an operation can have. The
+                default, -1, turns `@defer` off, as upstream. Only a server
+                that streams, such as `gql_router_stream`, runs it.
 
         Raises:
             Error: When the SDL does not parse or plan.
@@ -280,8 +289,11 @@ struct RouterSchema(Movable):
         self.planner = Planner(sdl, options)
         var supergraph = parse(sdl)
         self.auth_rules = AuthRules.from_supergraph(supergraph)
-        self.consumer = ConsumerSchema.new_from_supergraph(supergraph)
-        self.validation = validation_schema(supergraph)
+        self.max_defers = max_defers
+        self.consumer = ConsumerSchema.new_from_supergraph(
+            supergraph, max_defers >= 0
+        )
+        self.validation = validation_schema(supergraph, max_defers >= 0)
         self.rules = default_rules_validation_plan()
         self.metadata = schema_metadata(self.consumer.document)
         self.keys = EntityKeys.new(self.planner.store, self.planner.state)
@@ -461,6 +473,11 @@ def failure_body(message: String, code: String) -> List[UInt8]:
     return List[UInt8](text.as_bytes())
 
 
+def _type_text(store: Store, name: Int) -> String:
+    """Return the name of a root type, or empty when there is none."""
+    return String() if name == NONE else String(store.name(name))
+
+
 def _now_ms() -> Int:
     """Return a monotonic time in milliseconds."""
     return Int(perf_counter_ns() // 1_000_000)
@@ -557,6 +574,18 @@ struct Router[T: SubgraphTransport](Movable):
                 )
             except e:
                 raise client_error(String(e), "GRAPHQL_VALIDATION_FAILED")
+            if self.schema.max_defers >= 0:
+                ref planner = self.schema.planner
+                errors.extend(
+                    defer_errors(
+                        document,
+                        _type_text(planner.store, planner.state.mutation_type),
+                        _type_text(
+                            planner.store, planner.state.subscription_type
+                        ),
+                        self.schema.max_defers,
+                    )
+                )
             body = errors_json(errors) if len(errors) > 0 else String()
             self.validated.insert(query, body, now)
         if body.byte_length() > 0:

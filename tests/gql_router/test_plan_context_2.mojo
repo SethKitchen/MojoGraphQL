@@ -10,6 +10,7 @@ Ports the tests of Hive Router `0.6.2`
 the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import context_merged_arguments
 from _fixtures import context_cross
 from _fixtures import context_interface_implementation
 from _fixtures import context_shared_duck
@@ -414,6 +415,98 @@ def test_same_context_value_under_a_condition_shares_its_variable() raises:
         }
         fragment a on Transaction {
           amountInUserCurrency(currencyCode: $__context_0)
+        }
+      },
+    },
+  },
+},""",
+    )
+
+
+def test_context_fields_under_a_conditional_field_merge_into_their_fragment() raises:
+    assert_equal(
+        _plan(
+            context_merged_arguments.sdl(),
+            """query ($a: Boolean!) { customer { accounts @include(if: $a) { foo { id } bar { id } } } }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"b\") {
+      query ($a:Boolean!) {
+        customer {
+          __typename
+          id
+          ... on Customer @include(if: $a) {
+            __typename
+            identifiers {
+              __typename
+              id5
+              id
+              id2
+              id3
+            }
+            mid
+            id
+          }
+        }
+      }
+    },
+    Parallel {
+      Flatten(path: \"customer.identifiers\") {
+        Fetch(service: \"a\", if: $a) {
+          {
+            ... on Identifiers {
+              __typename
+              id2
+              id3
+              id
+            }
+          } =>
+          {
+            ... on Identifiers {
+              wid
+            }
+          }
+        },
+      },
+      Flatten(path: \"customer\") {
+        Fetch(service: \"c\", if: $a) {
+          {
+            ... on Customer {
+              __typename
+              id
+            }
+          } =>
+          ($__context_0:ID,$__context_1:ID) {
+            ... on Customer {
+              __typename
+              id
+              accounts {
+                __typename
+                id
+                foo(ctx_id5: $__context_0, ctx_mid: $__context_1) {
+                  id
+                }
+              }
+            }
+          }
+        },
+      },
+    },
+    Flatten(path: \"customer.accounts\") {
+      Fetch(service: \"d\", if: $a) {
+        {
+          ... on Accounts {
+            __typename
+            id
+          }
+        } =>
+        ($__context_2:ID) {
+          ... on Accounts {
+            bar(ctx_wid: $__context_2) {
+              id
+            }
+          }
         }
       },
     },

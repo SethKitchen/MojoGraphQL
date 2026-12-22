@@ -6,8 +6,8 @@
 """Whether a request satisfies `@authenticated`, `@requiresScopes`, and
 `@policy`.
 
-Port of `is_rule_satisfied` in Hive Router `1a29df9`
-`bin/router/src/pipeline/authorization/mod.rs`.
+Port of `is_rule_satisfied` in Hive Router `0.6.2`
+`pipeline/authorization/mod.rs`.
 
 Scopes and policies are an OR of AND groups. One group matches when the
 request holds every name in that group. An empty group matches. JWT rules

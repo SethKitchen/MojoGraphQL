@@ -5,8 +5,8 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/object_entities.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/object_entities.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 

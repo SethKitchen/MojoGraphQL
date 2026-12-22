@@ -5,8 +5,8 @@
 
 """The join directives of a supergraph.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/federation_spec/`: `join_type.rs`,
+Port of Hive Router `0.6.2`
+`query_planner/federation_spec/`: `join_type.rs`,
 `join_field.rs`, `join_graph.rs`, `join_implements.rs`, `join_union.rs`,
 `join_enum_value.rs`, and the `TypeNode` of
 `state/supergraph_state.rs`.

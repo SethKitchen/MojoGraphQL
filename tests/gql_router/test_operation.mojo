@@ -5,7 +5,7 @@
 
 """Tests for the operation and variable definitions of the planner.
 
-Upstream `bin/router/src/query_planner/ast/operation.rs` has no tests of
+Upstream `query_planner/ast/operation.rs` has no tests of
 its own for these helpers. The expected texts are upstream `Display`.
 """
 

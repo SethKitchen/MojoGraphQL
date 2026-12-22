@@ -5,8 +5,8 @@
 
 """The query plan of a fetch graph.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/query_plan.rs`: the fetch steps run
+Port of Hive Router `0.6.2`
+`query_planner/planner/query_plan.rs`: the fetch steps run
 in waves. A wave holds every step whose parents have run. One step is a
 node of the sequence; more steps are a `Parallel` node.
 
@@ -20,12 +20,11 @@ from gql_router.fetch_step import FetchGraph, QueryPlannerOptions
 from gql_router.plan_nodes import (
     PlanNodeKind,
     QueryPlan,
+    finish_drafts,
     plan_node_from_fetch_step,
 )
-from gql_router.query_plan_optimize import (
-    optimize_root_node,
-    optimize_top_level_sequence,
-)
+from gql_router.query_plan_optimize import optimize_parallel_node
+from gql_router.query_plan_slack import schedule_entity_batches
 from gql_router.store import Store
 from gql_router.supergraph_state import SupergraphState
 
@@ -118,7 +117,7 @@ def build_query_plan_from_fetch_graph(
         options: The planner options.
 
     Returns:
-        The plan, after the sequence and batch rewrites.
+        The plan, with the entity calls of a wave in batches.
 
     Raises:
         Error: The upstream `QueryPlanError` texts, such as `Root fetch is
@@ -129,8 +128,8 @@ def build_query_plan_from_fetch_graph(
     if root_index == NONE:
         raise Error("Root fetch is missing")
     var in_degrees = InDegree(fetch_graph)
+    # The steps of the next wave.
     var queue = List[Int]()
-    var head = 0
     var planned_nodes_count = 0
     for child_index in fetch_graph.child_steps(root_index):
         if in_degrees.is_fulfilled(child_index):
@@ -143,14 +142,24 @@ def build_query_plan_from_fetch_graph(
             )
     var plan = QueryPlan()
     var overall_plan_sequence = List[Int]()
-    while head < len(queue):
+    # The wave each step runs in, when some run later than their parents need.
+    var assigned_waves = List[Int]()
+    if options.merge_across_waves:
+        assigned_waves = schedule_entity_batches(store, fetch_graph)
+    # The steps that are ready but wait for a later wave, by wave.
+    var later = List[List[Int]]()
+    var waiting = 0
+    var wave = 0
+    while len(queue) > 0 or waiting > 0:
+        if wave < len(later):
+            waiting -= len(later[wave])
+            queue.extend(later[wave].copy())
         var current_wave_nodes = List[Int]()
+        var current = queue^
+        queue = List[Int]()
         # The children come from the edges, and only a live step has edges,
         # so upstream's `Missing FetchStep` cannot happen here.
-        var wave_end = len(queue)
-        while head < wave_end:
-            var step_index = queue[head]
-            head += 1
+        for step_index in current:
             var node = plan_node_from_fetch_step(
                 store, plan, fetch_graph.steps[step_index], state, options
             )
@@ -164,8 +173,24 @@ def build_query_plan_from_fetch_graph(
                         "Internal Error: Visited child step is a root step."
                         " It should not happen"
                     )
-                if in_degrees.is_fulfilled(child_index):
+                if not in_degrees.is_fulfilled(child_index):
+                    continue
+                if (
+                    len(assigned_waves) > 0
+                    and assigned_waves[child_index] > wave + 1
+                ):
+                    while len(later) <= assigned_waves[child_index]:
+                        later.append(List[Int]())
+                    later[assigned_waves[child_index]].append(child_index)
+                    waiting += 1
+                else:
                     queue.append(child_index)
+        wave += 1
+        # The entity calls of a wave to one subgraph share a request.
+        if len(current_wave_nodes) > 1:
+            current_wave_nodes = optimize_parallel_node(
+                store, plan, current_wave_nodes, state, options
+            )
         # A wave is empty when none of its fetches would ever run.
         if len(current_wave_nodes) > 1:
             overall_plan_sequence.append(
@@ -187,13 +212,9 @@ def build_query_plan_from_fetch_graph(
             raise Error("Failed to build a plan")
         # None of the fetches would ever run, so there is nothing to send.
         return plan^
-    overall_plan_sequence = optimize_top_level_sequence(
-        plan, overall_plan_sequence
-    )
-    var root_node: Int
     if len(overall_plan_sequence) == 1:
-        root_node = overall_plan_sequence[0]
+        plan.node = overall_plan_sequence[0]
     else:
-        root_node = plan.add_list(PlanNodeKind.SEQUENCE, overall_plan_sequence^)
-    plan.node = optimize_root_node(store, plan, root_node, state, options)
+        plan.node = plan.add_list(PlanNodeKind.SEQUENCE, overall_plan_sequence^)
+    finish_drafts(store, plan, state, plan.node)
     return plan^

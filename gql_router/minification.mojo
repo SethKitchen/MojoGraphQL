@@ -6,8 +6,8 @@
 """Fetch operation minification: a repeated selection set becomes a
 fragment.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/ast/minification/`: `mod.rs`, `stats.rs`,
+Port of Hive Router `0.6.2`
+`query_planner/ast/minification/`: `mod.rs`, `stats.rs`,
 `transform.rs`, `selection_id.rs` and `error.rs`.
 
 **Differences from upstream.** Upstream identifies a selection set by a
@@ -164,7 +164,11 @@ struct Stats(Movable):
 
     @staticmethod
     def from_operation(
-        store: Store, set: Int, state: SupergraphState, root_type_name: Int
+        store: Store,
+        set: Int,
+        state: SupergraphState,
+        root_type_name: Int,
+        graph_id: Int = NONE,
     ) raises -> Stats:
         """Count the sets of an operation, as upstream
         `Stats::from_operation`.
@@ -174,6 +178,7 @@ struct Stats(Movable):
             set: The root selection set.
             state: The supergraph.
             root_type_name: The root type, as a symbol.
+            graph_id: The subgraph of the operation, as a symbol, or `NONE`.
 
         Returns:
             The counts.
@@ -183,7 +188,9 @@ struct Stats(Movable):
                 fragment spread.
         """
         var stats = Stats()
-        _walk_and_collect_stats(stats, store, state, set, root_type_name)
+        _walk_and_collect_stats(
+            stats, store, state, graph_id, set, root_type_name
+        )
         return stats^
 
 
@@ -193,10 +200,18 @@ def _is_introspection(store: Store, item: Int) -> Bool:
 
 
 def _child_type(
-    store: Store, state: SupergraphState, type_name: Int, field: Int
+    store: Store,
+    state: SupergraphState,
+    graph_id: Int,
+    type_name: Int,
+    field: Int,
 ) raises -> Int:
     """Return the named type of a field, or raise `FieldNotFound`. The
-    stats walk has already checked that the type exists."""
+    stats walk has already checked that the type exists.
+
+    A field that the subgraph narrows, like `media: [Book]` where the
+    supergraph says `[Media]`, returns `Book` there, and the subgraph possibly
+    has no `Media`."""
     var definition = state.definition(type_name)
     var name = store.items[field].name
     var index = NONE
@@ -210,13 +225,14 @@ def _child_type(
             + store.name(type_name)
             + "'"
         )
-    return state.definitions[definition].fields[index].field_type.name
+    return state.definitions[definition].fields[index].inner_type_in(graph_id)
 
 
 def _walk_and_collect_stats(
     mut stats: Stats,
     store: Store,
     state: SupergraphState,
+    graph_id: Int,
     set: Int,
     type_name: Int,
 ) raises:
@@ -241,13 +257,24 @@ def _walk_and_collect_stats(
                 while inner != NONE:
                     var entry = inner
                     inner = store.items[inner].next
-                    _entities_stats(stats, store, state, entry, type_name)
+                    _entities_stats(
+                        stats, store, state, graph_id, entry, type_name
+                    )
                 continue
-            var child_type = _child_type(store, state, type_name, current)
-            _walk_and_collect_stats(stats, store, state, current, child_type)
+            var child_type = _child_type(
+                store, state, graph_id, type_name, current
+            )
+            _walk_and_collect_stats(
+                stats, store, state, graph_id, current, child_type
+            )
         elif kind == ItemKind.FRAGMENT:
             _walk_and_collect_stats(
-                stats, store, state, current, store.items[current].name
+                stats,
+                store,
+                state,
+                graph_id,
+                current,
+                store.items[current].name,
             )
         else:
             raise Error("Unsupported fragment spread")
@@ -257,6 +284,7 @@ def _entities_stats(
     mut stats: Stats,
     store: Store,
     state: SupergraphState,
+    graph_id: Int,
     inner: Int,
     type_name: Int,
 ) raises:
@@ -273,7 +301,7 @@ def _entities_stats(
         )
     elif inner_kind == ItemKind.FRAGMENT:
         _walk_and_collect_stats(
-            stats, store, state, inner, store.items[inner].name
+            stats, store, state, graph_id, inner, store.items[inner].name
         )
     else:
         raise Error("Unsupported fragment spread")
@@ -297,7 +325,10 @@ struct _Fragments(Movable):
 
 
 def minify_operation(
-    mut store: Store, var operation: OperationDefinition, state: SupergraphState
+    mut store: Store,
+    var operation: OperationDefinition,
+    state: SupergraphState,
+    subgraph: Int = NONE,
 ) raises -> FetchDocument:
     """Replace each repeated selection set with a fragment spread, as
     upstream `minify_operation`.
@@ -306,6 +337,8 @@ def minify_operation(
         store: The store.
         operation: The operation.
         state: The supergraph.
+        subgraph: The name of the subgraph that the operation goes to, as a
+            symbol, or `NONE`. A fragment has the type that its fields return there.
 
     Returns:
         The operation and its fragments, sorted by name. The operation is
@@ -315,6 +348,7 @@ def minify_operation(
         Error: `Type not found for operation kind: mutation` and the other
             upstream `MinificationError` texts.
     """
+    var graph_id = state.graph_ids.get(subgraph).or_else(NONE)
     var root_type_name = state.query_type
     if operation.kind == OperationKind.MUTATION:
         if state.mutation_type == NONE:
@@ -325,13 +359,19 @@ def minify_operation(
             raise Error("Type not found for operation kind: subscription")
         root_type_name = state.subscription_type
     var stats = Stats.from_operation(
-        store, operation.selection_set, state, root_type_name
+        store, operation.selection_set, state, root_type_name, graph_id
     )
     if not stats.has_duplicates():
         return FetchDocument(operation^, List[FragmentDefinition]())
     var fragments = _Fragments()
     var set = _transform_selection_set(
-        store, state, stats, fragments, operation.selection_set, root_type_name
+        store,
+        state,
+        graph_id,
+        stats,
+        fragments,
+        operation.selection_set,
+        root_type_name,
     )
     operation.selection_set = set
     # Upstream sorts the fragments by name.
@@ -350,6 +390,7 @@ def minify_operation(
 def _transform_selection_set(
     mut store: Store,
     state: SupergraphState,
+    graph_id: Int,
     stats: Stats,
     mut fragments: _Fragments,
     set: Int,
@@ -361,12 +402,12 @@ def _transform_selection_set(
     var out = store.new_set()
     if stats.is_duplicated(id):
         var name = _get_or_create_fragment(
-            store, state, stats, fragments, id, type_name, set
+            store, state, graph_id, stats, fragments, id, type_name, set
         )
         store.append(out, store.add_item(ItemKind.SPREAD, name))
         return out
     for item in _transform_selection_set_items(
-        store, state, stats, fragments, set, type_name
+        store, state, graph_id, stats, fragments, set, type_name
     ):
         store.append(out, item)
     return out
@@ -386,6 +427,7 @@ def _with_children(mut store: Store, item: Int, set: Int) -> Int:
         found.omit,
     )
     store.items[copy].directives = found.directives
+    store.items[copy].defer = found.defer
     store.set_children(copy, store.children(set))
     return copy
 
@@ -393,6 +435,7 @@ def _with_children(mut store: Store, item: Int, set: Int) -> Int:
 def _transform_selection_set_items(
     mut store: Store,
     state: SupergraphState,
+    graph_id: Int,
     stats: Stats,
     mut fragments: _Fragments,
     set: Int,
@@ -406,14 +449,20 @@ def _transform_selection_set_items(
         if kind == ItemKind.FIELD:
             out.append(
                 _transform_field(
-                    store, state, stats, fragments, item, type_name
+                    store, state, graph_id, stats, fragments, item, type_name
                 )
             )
         else:
             # The stats walk refuses a spread, so this is an inline
             # fragment.
             var inner = _transform_selection_set(
-                store, state, stats, fragments, item, store.items[item].name
+                store,
+                state,
+                graph_id,
+                stats,
+                fragments,
+                item,
+                store.items[item].name,
             )
             out.append(_with_children(store, item, inner))
     return out^
@@ -422,6 +471,7 @@ def _transform_selection_set_items(
 def _transform_field(
     mut store: Store,
     state: SupergraphState,
+    graph_id: Int,
     stats: Stats,
     mut fragments: _Fragments,
     field: Int,
@@ -444,6 +494,7 @@ def _transform_field(
             var selections = _transform_selection_set(
                 store,
                 state,
+                graph_id,
                 stats,
                 fragments,
                 entry,
@@ -451,9 +502,9 @@ def _transform_field(
             )
             store.append(entities, _with_children(store, entry, selections))
         return _with_children(store, field, entities)
-    var child_type = _child_type(store, state, type_name, field)
+    var child_type = _child_type(store, state, graph_id, type_name, field)
     var selections = _transform_selection_set(
-        store, state, stats, fragments, field, child_type
+        store, state, graph_id, stats, fragments, field, child_type
     )
     return _with_children(store, field, selections)
 
@@ -461,6 +512,7 @@ def _transform_field(
 def _get_or_create_fragment(
     mut store: Store,
     state: SupergraphState,
+    graph_id: Int,
     stats: Stats,
     mut fragments: _Fragments,
     id: String,
@@ -479,7 +531,7 @@ def _get_or_create_fragment(
     )
     fragments.ids[id] = index
     var items = _transform_selection_set_items(
-        store, state, stats, fragments, set, type_name
+        store, state, graph_id, stats, fragments, set, type_name
     )
     var body = store.new_set()
     var at = 0

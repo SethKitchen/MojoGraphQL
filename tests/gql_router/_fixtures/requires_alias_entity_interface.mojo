@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Hive Router `1a29df9` `bin/router/fixture/tests/requires-alias-entity-interface.supergraph.graphql` (MIT)."""
+"""Hive Router `0.6.2` `fixture/tests/requires-alias-entity-interface.supergraph.graphql` (MIT)."""
 
 
 def sdl() -> String:

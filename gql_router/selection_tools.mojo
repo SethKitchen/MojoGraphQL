@@ -5,8 +5,8 @@
 
 """Selection set helpers for the fetch graph optimizer.
 
-Port of Hive Router `1a29df9` helpers that the passes of
-`bin/router/src/query_planner/planner/fetch/optimize/` use:
+Port of Hive Router `0.6.2` helpers that the passes of
+`query_planner/planner/fetch/optimize/` use:
 `read_as_written` of `planner/fetch/response_keys.rs`,
 `field_condition_equal` of `ast/selection_set.rs`, and the
 `From<&MergePath> for Vec<FetchNodePathSegment>` of

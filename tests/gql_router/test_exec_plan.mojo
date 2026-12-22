@@ -6,7 +6,7 @@
 """Query plan execution tests, with subgraphs in the same process.
 
 The cases follow the plan execution and error handling of Hive Router
-`1a29df9` `bin/router/src/executor/execution/plan.rs`: a root fetch, an
+`0.6.2` `executor/execution/plan.rs`: a root fetch, an
 `_entities` fetch under a flatten node, entity errors moved to the entity
 paths, and each kind of failed subgraph request. The supergraph is the
 `simple-requires` fixture: `products` resolves the products, and
@@ -36,6 +36,7 @@ from gql_router.entity_keys import EntityKeys
 from gql_router.exec_http import CannedTransport
 from gql_router.exec_plan import (
     ExecutionContext,
+    Job,
     _prepare_batch,
     runs,
     select_fetch_variables,
@@ -68,7 +69,7 @@ from gql_router.plan_nodes import (
     QueryPlan,
     representations_type,
 )
-from gql_router.query_plan_optimize import optimize_root_node
+from gql_router.query_plan_optimize import optimize_parallel_node
 from gql_router.schema_metadata import SchemaMetadata
 from gql_router.store import Store
 from gql_router.supergraph_state import new_supergraph_state
@@ -402,8 +403,7 @@ def test_prepare_batch_fetch_job_state_deduplicates_shared_variable_payloads() r
         "{ _entities(representations: $representations)"
         + " { ... on Product { inStock } } }",
     )
-    var root = plan.parallel([a, b])
-    plan.node = optimize_root_node(store, plan, root, state)
+    plan.node = optimize_parallel_node(store, plan, [a, b], state)[0]
     assert_true(plan.nodes[plan.node].kind == PlanNodeKind.BATCH_FETCH)
     var keys = EntityKeys.new(store, state)
 
@@ -412,7 +412,8 @@ def test_prepare_batch_fetch_job_state_deduplicates_shared_variable_payloads() r
         + '{"__typename":"Product","upc":"2"}]}'
     )
     var ctx = ExecutionContext(arena^, 0, List[GraphQLError]())
-    var job = _prepare_batch(
+    var jobs = List[Job]()
+    _prepare_batch(
         ctx,
         store,
         plan,
@@ -420,7 +421,10 @@ def test_prepare_batch_fetch_job_state_deduplicates_shared_variable_payloads() r
         keys,
         CoerceVariablesPayload(),
         plan.node,
+        jobs,
     )
+    assert_equal(len(jobs), 1)
+    ref job = jobs[0]
 
     assert_equal(len(job.aliases), 2)
     assert_equal(job.aliases[0].count, 2)

@@ -5,8 +5,8 @@
 
 """The harness of the variable coercion tests.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/variables/tests/harness.rs`.
+Port of Hive Router `0.6.2`
+`executor/variables/tests/harness.rs`.
 
 `Harness.coerce` normalizes an operation with `Planner.normalize`, parses
 the JSON variables with `gql_json`, and calls the real

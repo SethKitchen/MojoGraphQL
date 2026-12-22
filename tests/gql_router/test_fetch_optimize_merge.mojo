@@ -5,9 +5,9 @@
 
 """Tests for the merge passes of the fetch graph optimizer.
 
-Hive Router `1a29df9` `bin/router/src/query_planner/planner/fetch/
+Hive Router `0.6.2` `query_planner/planner/fetch/
 optimize/` (`merge_passthrough_child.rs`, `merge_children_with_parents.rs`,
-`merge_siblings.rs`, `merge_leafs.rs`, `deduplicate_and_prune_fetch_steps.rs`
+`merge_siblings.rs`, `merge_without_delaying_children.rs`, `deduplicate_and_prune_fetch_steps.rs`
 and `turn_mutations_into_sequence.rs`) has no tests of its own; its query
 plan tests cover it. Each test here checks one rule on a fetch graph built
 by hand.
@@ -17,7 +17,6 @@ from _fetch_steps import entity_step, noop_root, path, root_step, selections
 from gql_router.ast import NONE
 from gql_router.federation_spec import OperationKind
 from gql_router.fetch_optimize_merge import (
-    can_merge_leafs,
     can_merge_passthrough_child,
     deduplicate_and_prune_fetch_steps,
     merge_children_with_parents,
@@ -98,30 +97,6 @@ def test_sibling_merge_checks_each_pair_again() raises:
     merge_siblings(store, graph)
     assert_false(graph.contains_step(b_index))
     assert_true(graph.contains_step(c_index))
-
-
-def test_leafs_need_the_same_input_types() raises:
-    var store = Store()
-    var graph = FetchGraph(OperationKind.QUERY)
-    var book = graph.add_step(
-        entity_step(
-            store,
-            "s",
-            path(store, ["a"]),
-            selections(store, ["Book"], ["{ __typename id }"]),
-            selections(store, ["Book"], ["{ title }"]),
-        )
-    )
-    var film = graph.add_step(
-        entity_step(
-            store,
-            "s",
-            path(store, ["a"]),
-            selections(store, ["Film"], ["{ __typename id }"]),
-            selections(store, ["Film"], ["{ title }"]),
-        )
-    )
-    assert_false(can_merge_leafs(store, graph, book, film))
 
 
 def test_prune_removes_an_empty_leaf() raises:

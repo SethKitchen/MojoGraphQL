@@ -5,8 +5,8 @@
 
 """The projection plan: the shape of the client response.
 
-Port of `ProjectionPlan` of Hive Router `1a29df9`
-`bin/router/src/executor/projection/plan.rs` and `plan/`: `ir.rs` (type
+Port of `ProjectionPlan` of Hive Router `0.6.2`
+`executor/projection/plan.rs` and `plan/`: `ir.rs` (type
 sets and conditions), `collect.rs` (`Collector`), `merge.rs` (`Merger`)
 and `display.rs`.
 

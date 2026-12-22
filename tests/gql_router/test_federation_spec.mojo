@@ -5,7 +5,7 @@
 
 """Tests for the federation directives that the planner reads.
 
-Upstream `bin/router/src/query_planner/federation_spec/` has no tests of its
+Upstream `query_planner/federation_spec/` has no tests of its
 own for these readers. The error texts are the upstream panic messages.
 """
 

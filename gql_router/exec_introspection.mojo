@@ -5,8 +5,8 @@
 
 """The router's own resolver of introspection fields.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/introspection/resolve.rs`.
+Port of Hive Router `0.6.2`
+`executor/introspection/resolve.rs`.
 
 `resolve_introspection` resolves the introspection part of an operation
 (see `gql_router.exec_partition`) against the consumer schema (see

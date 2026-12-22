@@ -5,8 +5,8 @@
 
 """Query plan snapshot test of the benchmark operation.
 
-Ports `test_bench_operation` of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/mod.rs`. The test plans upstream
+Ports `test_bench_operation` of Hive Router `0.6.2`
+`query_planner/tests/mod.rs`. The test plans upstream
 `bench/operation.graphql` against `bench/supergraph.graphql` and compares
 the plan with the upstream `Display` snapshot.
 

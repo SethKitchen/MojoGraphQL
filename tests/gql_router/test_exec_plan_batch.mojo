@@ -9,7 +9,7 @@ rewrites.
 The cases follow `prepare_job_future`, `prepare_root_reentry_fetch_job`,
 `process_job_result`, `partition_batch_errors_by_alias`,
 `merge_batch_alias_entities` and `prepare_batch_fetch_job_state` of Hive
-Router `1a29df9` `bin/router/src/executor/execution/plan.rs`, beside the
+Router `0.6.2` `executor/execution/plan.rs`, beside the
 ported tests in `test_exec_plan.mojo`. The subgraphs answer in the same
 process.
 """

@@ -5,7 +5,7 @@
 
 """Tests for the response shape mismatch finder.
 
-Upstream `bin/router/src/query_planner/ast/mismatch_finder.rs` has no tests
+Upstream `query_planner/ast/mismatch_finder.rs` has no tests
 of its own. Upstream panics where this port raises; the messages are the
 upstream panic messages.
 """

@@ -7,7 +7,7 @@
 
 Port of `SchemaMetadata`, `PossibleTypes`, `FieldNullability`,
 `FieldTypeInfo`, `InputObjectInfo` and `InputFieldInfo` of Hive Router
-`1a29df9` `bin/router/src/executor/introspection/schema.rs`, and of
+`0.6.2` `executor/introspection/schema.rs`, and of
 `SchemaWithMetadata for ConsumerSchema`.
 
 `schema_metadata(document)` reads the consumer schema. It records the

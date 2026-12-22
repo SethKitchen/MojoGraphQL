@@ -5,7 +5,7 @@
 
 """The walk of an operation through the planner graph.
 
-Port of Hive Router `1a29df9` `bin/router/src/query_planner/planner/walker/`:
+Port of Hive Router `0.6.2` `query_planner/planner/walker/`:
 `mod.rs`, `pathfinder.rs`, `best_path.rs`, `excluded.rs`, `utils.rs` and
 `error.rs`.
 
@@ -18,6 +18,14 @@ same search.
 visited as a set of `TypeAwareSelection` references. This port interns
 each requirement by its type and its text, so two equal requirements of
 different edges are one entry, as upstream equality has it.
+
+Upstream `fragment_groups.rs` is not ported. It makes one path for all the
+type conditions of a field that select the same field in the same subgraphs.
+This port makes one path for each condition. The plan is correct, but in four
+of the 338 plan snapshots of upstream it repeats a `__typename` or a type
+condition that upstream writes once. The skipped tests of
+`tests/gql_router/test_plan_include_skip.mojo` and `test_plan_union.mojo`
+name them.
 """
 
 from gql_router.ast import NONE, Cond, ItemKind
@@ -52,6 +60,8 @@ struct Target(Copyable, Movable):
     """The subgraphs that resolve a field target."""
     var has_subgraph_ids: Bool
     """Whether `subgraph_ids` limits the search."""
+    var defer: Int
+    """The `@defer` of a type target, or `NONE`."""
 
     @staticmethod
     def for_field(field: Int) -> Target:
@@ -63,10 +73,10 @@ struct Target(Copyable, Movable):
         Returns:
             The target.
         """
-        return Target(field, NONE, Cond.none(), List[Int](), False)
+        return Target(field, NONE, Cond.none(), List[Int](), False, NONE)
 
     @staticmethod
-    def for_type(type_name: Int, cond: Cond) -> Target:
+    def for_type(type_name: Int, cond: Cond, defer: Int = NONE) -> Target:
         """Return a type target.
 
         Args:
@@ -76,7 +86,7 @@ struct Target(Copyable, Movable):
         Returns:
             The target.
         """
-        return Target(NONE, type_name, cond, List[Int](), False)
+        return Target(NONE, type_name, cond, List[Int](), False, defer)
 
     def is_field(self) -> Bool:
         """Return True for a field target.
@@ -151,32 +161,34 @@ struct BestPathTracker(Movable):
         return out^
 
 
-def find_best_paths(paths: List[OperationPath]) -> List[OperationPath]:
-    """Return the cheapest paths, as upstream `find_best_paths`.
+comptime LEAF_PATH_WINDOW = 2000
+"""How much more than the cheapest path to a leaf a path can cost: two moves
+that are not field moves. The plan can take such a path when it makes its trips
+anyway."""
+
+
+def find_leaf_paths(paths: List[OperationPath]) -> List[OperationPath]:
+    """Return the paths to a leaf that the plan chooses from, as upstream
+    `find_leaf_paths`.
 
     Args:
-        paths: The paths.
+        paths: The best paths of each subgraph.
 
     Returns:
-        The paths of the lowest cost. Like upstream, a path of cost 0
-        starts the search again.
+        The paths within `LEAF_PATH_WINDOW` of the cheapest one.
     """
-    var best = List[OperationPath]()
-    var best_cost = 0
+    var cheapest = Int.max
     for path in paths:
-        if best_cost == 0:
-            best_cost = path.cost
-            best = [path]
-        elif best_cost == path.cost:
-            best.append(path)
-        elif best_cost > path.cost:
-            best_cost = path.cost
-            best = [path]
-    return best^
+        cheapest = min(cheapest, path.cost)
+    var out = List[OperationPath]()
+    for path in paths:
+        if path.cost < cheapest + LEAF_PATH_WINDOW:
+            out.append(path)
+    return out^
 
 
 def pick_shared_paths(
-    space: PlanSpace, tied: List[List[OperationPath]]
+    space: PlanSpace, start: OperationPath, tied: List[List[OperationPath]]
 ) -> List[OperationPath]:
     """Pick one path per requirement leaf, as upstream `pick_shared_paths`:
     on a tie, the path whose edges the most leaves use, the first one when
@@ -184,6 +196,7 @@ def pick_shared_paths(
 
     Args:
         space: The plan space.
+        start: The path that each path goes on from.
         tied: The tied cheapest paths of each leaf.
 
     Returns:
@@ -198,7 +211,8 @@ def pick_shared_paths(
     while any_tie and leaf < len(tied):
         var edges = List[Int]()
         for path in tied[leaf]:
-            for edge in space.edges_of(path):
+            for segment in space.segments_after(path, start):
+                var edge = space.segments[segment].edge
                 var seen = False
                 for known in edges:
                     if known == edge:
@@ -221,8 +235,8 @@ def pick_shared_paths(
         var index = 0
         while index < len(paths):
             var score = 0
-            for edge in space.edges_of(paths[index]):
-                score += counts.get(edge, 0)
+            for segment in space.segments_after(paths[index], start):
+                score += counts.get(space.segments[segment].edge, 0)
             if score > best_score:
                 best_score = score
                 best = index
@@ -240,6 +254,12 @@ struct ResolvedOperation(Movable):
     """The operation kind."""
     var root_field_groups: List[List[List[OperationPath]]]
     """For each root field, the best paths of each of its leaves."""
+    var choice_fields: List[Int]
+    """The root fields of a mutation or a subscription that more than one
+    subgraph can run. Their spot in `root_field_groups` is empty until the
+    planner picks a subgraph."""
+    var choices: List[List[List[List[OperationPath]]]]
+    """For each of `choice_fields`, the paths from each of the subgraphs."""
 
 
 def requirement_ids(graph: Graph, store: Store) -> List[Int]:
@@ -311,6 +331,25 @@ def _contains(list: List[Int], value: Int) -> Bool:
     return False
 
 
+def _no_paths(name: String) -> Error:
+    """Return upstream `NoPathsFound`."""
+    return Error("No paths found for selection item: " + name)
+
+
+def _reraise_unless_no_path(error: Error) raises:
+    """Raise every error again, except `NoPathsFound`."""
+    if not String(error).startswith("No paths found"):
+        raise error.copy()
+
+
+def _first_field_name(store: Store, item: Int) -> Int:
+    """Return the name of the first field of a root selection."""
+    var current = item
+    while store.items[current].kind == ItemKind.FRAGMENT:
+        current = store.items[current].first
+    return store.items[current].name
+
+
 struct Walker(Movable):
     """The state of one walk, as upstream `PathSearch`."""
 
@@ -323,6 +362,11 @@ struct Walker(Movable):
     var typename_field: Int
     """A `__typename` field item, the upstream `FieldSelection::new_typename`.
     """
+    var stuck_type: Int
+    """The type at the field that the last walk found no path to, or `NONE`."""
+    var stuck_field: Int
+    """The field that the last walk found no path to, or `NONE` when the walk
+    failed for another reason."""
 
     def __init__(out self, var requirement_ids: List[Int], typename_field: Int):
         """Start a walker.
@@ -335,6 +379,22 @@ struct Walker(Movable):
         self.requirement_ids = requirement_ids^
         self.active_edge_checks = Dict[Int, Bool]()
         self.typename_field = typename_field
+        self.stuck_type = NONE
+        self.stuck_field = NONE
+
+    def _unreachable_field(
+        mut self,
+        graph: Graph,
+        store: Store,
+        paths: List[OperationPath],
+        name: Int,
+    ) -> Error:
+        """Return upstream `NoPathsFound` for a field, and keep the type that
+        the paths to it were at, as upstream `unreachable_field`."""
+        if len(paths) > 0:
+            self.stuck_type = graph.nodes[self.space.tail(paths[0])].name
+            self.stuck_field = name
+        return _no_paths(store.name(name))
 
     # --- helpers --------------------------------------------------------
 
@@ -373,6 +433,7 @@ struct Walker(Movable):
             context,
             target.field,
             target.cond,
+            target.defer,
         )
 
     # --- direct paths ---------------------------------------------------
@@ -411,6 +472,14 @@ struct Walker(Movable):
         var name = target.type_name
         if target.is_field():
             name = store.items[target.field].name
+            # A path that knows its object type, but is at an interface again
+            # after a key move, can only read a field that the type resolves
+            # in that subgraph.
+            var narrowed = self.space.narrowed_to(graph, path)
+            if narrowed != NONE and not graph.field_resolvable_for(
+                store, self.space.tail(path), narrowed, name, ctx
+            ):
+                return out^
         var edge = graph.first_out[self.space.tail(path)]
         while edge != NONE:
             ref found = graph.edges[edge]
@@ -473,7 +542,8 @@ struct Walker(Movable):
         path: OperationPath,
         type_name: Int,
         cond: Cond,
-    ) raises -> OperationPath:
+        defer: Int,
+    ) raises -> Optional[OperationPath]:
         """Return the path one selfie longer, as upstream
         `find_self_referencing_direct_path`.
 
@@ -485,12 +555,13 @@ struct Walker(Movable):
             path: The path.
             type_name: The type condition, as a symbol.
             cond: The condition.
+            defer: The `@defer` of the fragment, or `NONE`.
 
         Returns:
-            The path.
+            The path, or None when the type has no selfie of that name.
 
         Raises:
-            Error: When there is no such path.
+            Error: When the requirements of the edge cannot be checked.
         """
         var edge = graph.first_out[self.space.tail(path)]
         while edge != NONE:
@@ -504,12 +575,69 @@ struct Walker(Movable):
                     ctx,
                     path,
                     edge,
-                    Target.for_type(type_name, cond),
-                ).value()
+                    Target.for_type(type_name, cond, defer),
+                )
             edge = found.next_out
-        raise Error(
-            "No paths found for selection item: " + store.name(type_name)
-        )
+        return None
+
+    def find_deferred_self_key_path(
+        mut self,
+        graph: Graph,
+        store: Store,
+        state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        path: OperationPath,
+    ) raises -> OperationPath:
+        """Move a path that just entered a deferred fragment back into its
+        subgraph through a key of the type, as upstream
+        `find_deferred_self_key_path`.
+
+        A field that resolves there then gets an entity call of its own, in
+        the deferred part. Otherwise it goes into the fetch of the parent, and
+        a slow resolver holds up the part of the parent.
+
+        Args:
+            graph: The graph.
+            store: The store with the names.
+            state: The supergraph.
+            ctx: The request's override context.
+            path: The path.
+
+        Returns:
+            The path with the move. It is the same path when it did not just
+            enter a deferred fragment, when an entity call got it there, or
+            when the type has no key that it can use.
+
+        Raises:
+            Error: When the requirements of an edge cannot be checked.
+        """
+        if path.last_segment == NONE:
+            return path
+        ref segment = self.space.segments[path.last_segment]
+        if (
+            segment.defer == NONE
+            or graph.edges[segment.edge].kind.is_entity_call()
+        ):
+            return path
+        var tail = self.space.tail(path)
+        for edge in graph.edges_from(tail):
+            if (
+                graph.edges[edge].kind != EdgeKind.ENTITY_MOVE
+                or graph.edges[edge].tail != tail
+            ):
+                continue
+            var advanced = self._try_advance_direct_path(
+                graph,
+                store,
+                state,
+                ctx,
+                path,
+                edge,
+                Target.for_type(graph.nodes[tail].name, Cond.none()),
+            )
+            if advanced:
+                return advanced.value()
+        return path
 
     # --- indirect paths -------------------------------------------------
 
@@ -544,7 +672,8 @@ struct Walker(Movable):
             Error: When the path tail is a root, or a search fails.
         """
         var tracker = BestPathTracker()
-        var seen = List[Int]()
+        # Pairs of a tail and the type that the path got down to.
+        var seen = List[Tuple[Int, Int]]()
         var tail_node = self.space.tail(path)
         var source_graph = graph.nodes[tail_node].subgraph
         if source_graph == NONE:
@@ -562,9 +691,19 @@ struct Walker(Movable):
             var visited_requirements = queue_requirements.pop()
             var current = queue_paths.pop()
             var current_tail = self.space.tail(current)
-            if _contains(seen, current_tail):
+            # A field of an interface depends on the type of the object too.
+            var state_key = (
+                current_tail,
+                self.space.narrowed_to(graph, current),
+            )
+            var searched = False
+            for known in seen:
+                if known[0] == state_key[0] and known[1] == state_key[1]:
+                    searched = True
+                    break
+            if searched:
                 continue
-            seen.append(current_tail)
+            seen.append(state_key)
             var edge = graph.first_out[current_tail]
             while edge != NONE:
                 ref found = graph.edges[edge]
@@ -719,9 +858,7 @@ struct Walker(Movable):
         """Check the requirements of an edge, as upstream
         `check_edge_requirements`."""
         ref found = graph.edges[edge]
-        if found.kind == EdgeKind.FIELD_MOVE and not satisfies_override_rules(
-            store, found, ctx
-        ):
+        if not satisfies_override_rules(store, found, ctx):
             return None
         var paths = List[OperationPath]()
         if found.requirements != NONE:
@@ -884,7 +1021,9 @@ struct Walker(Movable):
             if tree == NONE:
                 tree = self.space.tree_from_path(
                     graph,
-                    OperationPath(self.space.tail(ancestor), NONE, 0, NONE),
+                    OperationPath(
+                        self.space.tail(ancestor), NONE, 0, NONE, NONE
+                    ),
                     NONE,
                 )
             var cost = self._tree_cost(graph, store, tree)
@@ -944,6 +1083,9 @@ struct Walker(Movable):
                 queue.append(_MoveRequirement(0, child))
             child = store.items[child].next
         var tied = List[List[OperationPath]]()
+        # The subgraphs that `path` gets its object from, for a leaf with more
+        # than one path.
+        var entered = List[Int]()
         var head = 0
         while head < len(queue):
             var requirement = queue[head].copy()
@@ -966,7 +1108,16 @@ struct Walker(Movable):
                 if len(next_paths) == 0:
                     return None
                 if store.items[selection].first == NONE:
-                    tied.append(find_best_paths(next_paths))
+                    if len(next_paths) > 1 and len(entered) == 0:
+                        var came_from = List[Int]()
+                        entered = self.space.object_sources(
+                            graph, store, path, came_from
+                        )
+                    tied.append(
+                        self._best_requirement_paths(
+                            graph, store, path, entered, next_paths
+                        )
+                    )
             else:
                 # A normalized field set has fields and inline fragments.
                 next_paths = self._fragment_requirement_paths(
@@ -994,12 +1145,37 @@ struct Walker(Movable):
                 index -= 1
         # Every requirement ends in leaf fields, so `tied` has one entry per
         # leaf and each entry has paths.
-        var best = pick_shared_paths(self.space, tied)
+        var best = pick_shared_paths(self.space, path, tied)
         var out = List[OperationPath]()
         var at = 0
         while at < len(best):
             out.append(self.space.requirement_continuation(path, best[at]))
             at += 1
+        return out^
+
+    def _best_requirement_paths(
+        self,
+        graph: Graph,
+        store: Store,
+        start: OperationPath,
+        entered: List[Int],
+        paths: List[OperationPath],
+    ) -> List[OperationPath]:
+        """Return the cheapest paths to a requirement leaf, as upstream
+        `find_best_requirement_paths`."""
+        if len(paths) == 1:
+            return paths.copy()
+        var out = List[OperationPath]()
+        var cheapest = Int.max
+        for path in paths:
+            var cost = self.space.requirement_cost(
+                graph, store, path, start, entered
+            )
+            if cost < cheapest:
+                cheapest = cost
+                out.clear()
+            if cost == cheapest:
+                out.append(path)
         return out^
 
     def _field_requirement_paths(
@@ -1325,37 +1501,88 @@ struct Walker(Movable):
                 self.space.new_entrypoint(graph, store, entrypoints[at])
             )
             at += 1
+        # A mutation field must run in one subgraph, or its side effects
+        # happen twice. Two event streams of a subscription cannot be put
+        # together. So the walk of such a field starts from one entrypoint at
+        # a time, and the planner picks one of the walks.
+        var one_subgraph = kind != OperationKind.QUERY and len(initial) > 1
         var groups = List[List[List[OperationPath]]]()
-        var root_item = store.items[selection_set].first
-        while root_item != NONE:
-            var stack_items: List[Int] = [root_item]
-            var stack_paths: List[List[OperationPath]] = [initial.copy()]
-            var per_leaf = List[List[OperationPath]]()
-            while len(stack_items) > 0:
-                var item = stack_items.pop()
-                var paths = stack_paths.pop()
-                var next_items = List[Int]()
-                var next_paths = List[List[OperationPath]]()
-                self._process_selection(
-                    graph,
-                    store,
-                    state,
-                    ctx,
-                    item,
-                    paths,
-                    List[Int](),
-                    next_items,
-                    next_paths,
-                    per_leaf,
+        var choice_fields = List[Int]()
+        var all_choices = List[List[List[List[OperationPath]]]]()
+        for root_item in store.children(selection_set):
+            if not one_subgraph:
+                groups.append(
+                    self._walk_root_field(
+                        graph, store, state, ctx, root_item, initial
+                    )
                 )
-                var index = len(next_items) - 1
-                while index >= 0:
-                    stack_items.append(next_items[index])
-                    stack_paths.append(next_paths[index].copy())
-                    index -= 1
-            groups.append(per_leaf^)
-            root_item = store.items[root_item].next
-        return ResolvedOperation(kind, groups^)
+                continue
+            var choices = List[List[List[OperationPath]]]()
+            for entrypoint in initial:
+                try:
+                    choices.append(
+                        self._walk_root_field(
+                            graph, store, state, ctx, root_item, [entrypoint]
+                        )
+                    )
+                except error:
+                    _reraise_unless_no_path(error)
+            if len(choices) == 0:
+                # The walk from all the entrypoints gives the error to show.
+                # When it finds paths, it splits the field across subgraphs,
+                # and that is never a plan.
+                _ = self._walk_root_field(
+                    graph, store, state, ctx, root_item, initial
+                )
+                self.stuck_field = NONE
+                raise _no_paths(store.name(_first_field_name(store, root_item)))
+            if len(choices) == 1:
+                groups.append(choices[0].copy())
+                continue
+            choice_fields.append(len(groups))
+            all_choices.append(choices^)
+            groups.append(List[List[OperationPath]]())
+        return ResolvedOperation(kind, groups^, choice_fields^, all_choices^)
+
+    def _walk_root_field(
+        mut self,
+        graph: Graph,
+        store: Store,
+        state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        root_item: Int,
+        initial: List[OperationPath],
+    ) raises -> List[List[OperationPath]]:
+        """Find the paths to every leaf of a root field, as upstream
+        `root_field`."""
+        self.active_edge_checks.clear()
+        var stack_items: List[Int] = [root_item]
+        var stack_paths: List[List[OperationPath]] = [initial.copy()]
+        var per_leaf = List[List[OperationPath]]()
+        while len(stack_items) > 0:
+            var item = stack_items.pop()
+            var paths = stack_paths.pop()
+            var next_items = List[Int]()
+            var next_paths = List[List[OperationPath]]()
+            self._process_selection(
+                graph,
+                store,
+                state,
+                ctx,
+                item,
+                paths,
+                List[OperationPath](),
+                False,
+                next_items,
+                next_paths,
+                per_leaf,
+            )
+            var index = len(next_items) - 1
+            while index >= 0:
+                stack_items.append(next_items[index])
+                stack_paths.append(next_paths[index].copy())
+                index -= 1
+        return per_leaf^
 
     def _process_selection(
         mut self,
@@ -1365,14 +1592,15 @@ struct Walker(Movable):
         ctx: PlannerOverrideContext,
         item: Int,
         paths: List[OperationPath],
-        locally: List[Int],
+        self_key_paths: List[OperationPath],
+        local_only: Bool,
         mut next_items: List[Int],
         mut next_paths: List[List[OperationPath]],
         mut per_leaf: List[List[OperationPath]],
     ) raises:
-        """Resolve one selection, as upstream `process_selection`."""
-        var kind = store.items[item].kind
-        if kind == ItemKind.FRAGMENT:
+        """Resolve one selection, as upstream `process_selection`. Only a
+        fragment looks at `local_only`: a field can always jump."""
+        if store.items[item].kind == ItemKind.FRAGMENT:
             self._process_inline_fragment(
                 graph,
                 store,
@@ -1380,7 +1608,7 @@ struct Walker(Movable):
                 ctx,
                 item,
                 paths,
-                locally,
+                local_only,
                 next_items,
                 next_paths,
                 per_leaf,
@@ -1394,6 +1622,7 @@ struct Walker(Movable):
                 ctx,
                 item,
                 paths,
+                self_key_paths,
                 next_items,
                 next_paths,
                 per_leaf,
@@ -1407,15 +1636,29 @@ struct Walker(Movable):
         ctx: PlannerOverrideContext,
         set: Int,
         paths: List[OperationPath],
-        locally: List[Int],
+        local_only: Bool,
         mut next_items: List[Int],
         mut next_paths: List[List[OperationPath]],
         mut per_leaf: List[List[OperationPath]],
     ) raises:
         """Resolve each selection of a set, as upstream
         `process_selection_set`."""
-        var child = store.items[set].first
-        while child != NONE:
+        # Right inside a deferred fragment, a field of this subgraph goes
+        # through the key of the type, so it gets an entity call of its own.
+        var self_key_paths = List[OperationPath]()
+        for path in paths:
+            if (
+                path.last_segment != NONE
+                and self.space.segments[path.last_segment].defer != NONE
+            ):
+                for each in paths:
+                    self_key_paths.append(
+                        self.find_deferred_self_key_path(
+                            graph, store, state, ctx, each
+                        )
+                    )
+                break
+        for child in store.children(set):
             self._process_selection(
                 graph,
                 store,
@@ -1423,12 +1666,75 @@ struct Walker(Movable):
                 ctx,
                 child,
                 paths,
-                locally,
+                self_key_paths,
+                local_only,
                 next_items,
                 next_paths,
                 per_leaf,
             )
-            child = store.items[child].next
+
+    def _applies_at(
+        self,
+        graph: Graph,
+        state: SupergraphState,
+        path: OperationPath,
+        type_condition: Int,
+        possible: List[Int],
+    ) -> Bool:
+        """Return True if a fragment applies to every object at the tail of a
+        path, as upstream `applies_at`. `possible` has the object types of the
+        fragment's type when that is abstract."""
+        var name = graph.nodes[self.space.tail(path)].name
+        if name == type_condition or name in possible:
+            return True
+        if len(possible) == 0:
+            return False
+        var own = state.possible_types(name)
+        for member in own:
+            if member not in possible:
+                return False
+        return len(own) > 0
+
+    def _held_type_path(
+        mut self,
+        graph: Graph,
+        store: Store,
+        state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        path: OperationPath,
+        fragment: Int,
+    ) raises -> Optional[OperationPath]:
+        """Keep the condition of a fragment on the type that a narrowed field
+        holds, as upstream `on_held_type`.
+
+        The node of such a field has no selfie in a subgraph without the
+        interface. When the field holds one type there, the condition goes on
+        the move to that type. When it holds more, the condition goes on the
+        selfie of the narrowed type.
+        """
+        ref item = store.items[fragment]
+        var cond = Cond(item.skip, item.include)
+        ref node = graph.nodes[self.space.tail(path)]
+        if node.name != item.name or node.union_object == NONE:
+            return None
+        var held = node.union_object
+        if not node.is_union_members():
+            if path.held == NONE or len(self.space.held_types[path.held]) != 1:
+                return self.find_self_referencing_direct_path(
+                    graph, store, state, ctx, path, held, cond, item.defer
+                )
+            held = self.space.held_types[path.held][0]
+        var direct = self.find_direct_paths(
+            graph,
+            store,
+            state,
+            ctx,
+            path,
+            Target.for_type(held, cond, item.defer),
+        )
+        if len(direct) == 0:
+            return None
+        return direct[0]
 
     def _process_inline_fragment(
         mut self,
@@ -1438,92 +1744,65 @@ struct Walker(Movable):
         ctx: PlannerOverrideContext,
         fragment: Int,
         paths: List[OperationPath],
-        locally: List[Int],
+        local_only: Bool,
         mut next_items: List[Int],
         mut next_paths: List[List[OperationPath]],
         mut per_leaf: List[List[OperationPath]],
     ) raises:
         """Resolve an inline fragment, as upstream
-        `process_inline_fragment`."""
-        # The tail of an edge is always a subgraph type, so upstream's
-        # "Expected a subgraph type" error cannot happen.
-        var first_segment = paths[0].last_segment
-        var tail = graph.edges[self.space.segments[first_segment].edge].tail
-        var tail_type = graph.nodes[tail].name
-        ref item = store.items[fragment]
-        var type_condition = item.name
-        var cond = Cond(item.skip, item.include)
-        if tail_type == type_condition:
-            if not cond.is_some():
-                self._process_selection_set(
-                    graph,
-                    store,
-                    state,
-                    ctx,
-                    fragment,
-                    paths,
-                    locally,
-                    next_items,
-                    next_paths,
-                    per_leaf,
+        `process_inline_fragment`.
+
+        A fragment on the type at the tail of a path applies to every object
+        there, so there is nothing to look for. Without a condition, the path
+        goes to the selections of the fragment. With one, or with `@defer`,
+        the path keeps the fragment through a selfie edge.
+        """
+        var type_condition = store.items[fragment].name
+        var cond = Cond(
+            store.items[fragment].skip, store.items[fragment].include
+        )
+        var defer = store.items[fragment].defer
+        var is_plain = not cond.is_some() and defer == NONE
+        var possible = state.possible_types(type_condition)
+        var found = List[OperationPath]()
+        var is_at_the_type = False
+        var target = Target.for_type(type_condition, cond, defer)
+        for path in paths:
+            if path.held != NONE and not self._holds(
+                path.held, type_condition, possible
+            ):
+                is_at_the_type = is_at_the_type or self._applies_at(
+                    graph, state, path, type_condition, possible
                 )
-                return
-            var selfie_paths = List[OperationPath]()
-            var at = 0
-            # Only the tail of the first path is known to be the type. The path
-            # of an interface object that got to the type by a type condition
-            # has no selfie: its tail is the interface object, so it takes the
-            # type condition again.
-            while at < len(paths):
-                var path = paths[at]
-                at += 1
-                if graph.nodes[self.space.tail(path)].name == type_condition:
-                    selfie_paths.append(
-                        self.find_self_referencing_direct_path(
-                            graph, store, state, ctx, path, type_condition, cond
-                        )
-                    )
+                continue
+            if self._applies_at(graph, state, path, type_condition, possible):
+                is_at_the_type = True
+                if is_plain:
+                    found.append(path)
                     continue
-                var direct = self.find_direct_paths(
+                var kept = self.find_self_referencing_direct_path(
                     graph,
                     store,
                     state,
                     ctx,
                     path,
-                    Target.for_type(type_condition, cond),
+                    graph.nodes[self.space.tail(path)].name,
+                    cond,
+                    defer,
                 )
-                if len(direct) > 0:
-                    selfie_paths.append(direct[0])
-            if len(selfie_paths) == 0:
-                raise Error(
-                    "No paths found for selection item: "
-                    + store.name(type_condition)
-                )
-            self._process_selection_set(
-                graph,
-                store,
-                state,
-                ctx,
-                fragment,
-                selfie_paths,
-                locally,
-                next_items,
-                next_paths,
-                per_leaf,
-            )
-            return
-        var found = List[OperationPath]()
-        var target = Target.for_type(type_condition, cond)
-        var at = 0
-        while at < len(paths):
-            var path = paths[at]
-            at += 1
+                if not kept:
+                    kept = self._held_type_path(
+                        graph, store, state, ctx, path, fragment
+                    )
+                if kept:
+                    found.append(kept.value())
+                    continue
             var direct = self.find_direct_paths(
                 graph, store, state, ctx, path, target
             )
             if len(direct) > 0:
                 found.append(direct[0])
-            if len(locally) == 0:
+            if not local_only:
                 for indirect in self.find_indirect_paths(
                     graph,
                     store,
@@ -1536,26 +1815,14 @@ struct Walker(Movable):
                 ):
                     found.append(indirect)
         if len(found) == 0:
-            var tracker = BestPathTracker()
-            at = 0
-            while at < len(paths):
-                var direct = self.find_direct_paths(
-                    graph,
-                    store,
-                    state,
-                    ctx,
-                    paths[at],
-                    Target.for_field(self.typename_field),
-                )
-                at += 1
-                if len(direct) == 0:
-                    raise Error("No paths found for selection item: __typename")
-                var index = 0
-                while index < len(direct):
-                    tracker.add(graph, store, self.space, direct[index])
-                    index += 1
-            # Each path added a path, so the tracker is not empty.
-            per_leaf.append(find_best_paths(tracker.best_paths()))
+            # A path at the type means that the type can be there, and the
+            # fields of the fragment would be fetched nowhere.
+            if is_at_the_type:
+                self.stuck_field = NONE
+                raise _no_paths(store.name(type_condition))
+            per_leaf.append(
+                self._typename_leaf(graph, store, state, ctx, paths)
+            )
             return
         self._process_selection_set(
             graph,
@@ -1564,11 +1831,79 @@ struct Walker(Movable):
             ctx,
             fragment,
             found,
-            locally,
+            local_only,
             next_items,
             next_paths,
             per_leaf,
         )
+
+    def _holds(self, held: Int, type_name: Int, possible: List[Int]) -> Bool:
+        """Return True if a narrowed field can hold an object of a type."""
+        for name in self.space.held_types[held]:
+            if name == type_name or name in possible:
+                return True
+        return False
+
+    def _typename_leaf(
+        mut self,
+        graph: Graph,
+        store: Store,
+        state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        paths: List[OperationPath],
+    ) raises -> List[OperationPath]:
+        """Return the paths to `__typename`, for a selection that has nothing
+        else to read, as upstream `typename_leaf`."""
+        var tracker = BestPathTracker()
+        for path in paths:
+            var direct = self.find_direct_paths(
+                graph,
+                store,
+                state,
+                ctx,
+                path,
+                Target.for_field(self.typename_field),
+            )
+            if len(direct) == 0:
+                self.stuck_field = NONE
+                raise _no_paths("__typename")
+            for found in direct:
+                tracker.add(graph, store, self.space, found)
+        return find_leaf_paths(tracker.best_paths())
+
+    def _hold_narrowed_types(
+        mut self, graph: Graph, mut paths: List[OperationPath]
+    ):
+        """Set the types that a narrowed field holds: those that every
+        subgraph of the paths returns, as upstream `hold_narrowed_types`."""
+        if len(graph.narrowed_fields) == 0:
+            return
+        var held = List[Int]()
+        var is_known = False
+        for path in paths:
+            ref edge = graph.edges[self.space.segments[path.last_segment].edge]
+            if edge.kind != EdgeKind.FIELD_MOVE:
+                continue
+            ref head = graph.nodes[edge.head]
+            var returned = graph.narrowed_types(
+                head.name, edge.name, head.subgraph
+            )
+            if len(returned) == 0:
+                continue
+            if not is_known:
+                is_known = True
+                held = returned^
+                continue
+            var kept = List[Int]()
+            for name in held:
+                if name in returned:
+                    kept.append(name)
+            held = kept^
+        if not is_known:
+            return
+        self.space.held_types.append(held^)
+        for index in range(len(paths)):
+            paths[index].held = len(self.space.held_types) - 1
 
     def _narrow_partial_union_paths(mut self, mut paths: List[OperationPath]):
         """Keep only the union members every subgraph resolves, as upstream
@@ -1657,26 +1992,39 @@ struct Walker(Movable):
         ctx: PlannerOverrideContext,
         field: Int,
         paths: List[OperationPath],
+        self_key_paths: List[OperationPath],
         mut next_items: List[Int],
         mut next_paths: List[List[OperationPath]],
         mut per_leaf: List[List[OperationPath]],
     ) raises:
-        """Resolve a field, as upstream `process_field`."""
+        """Resolve a field, as upstream `process_field`. `self_key_paths` is
+        empty, or it has a path to use for the direct moves of each path."""
         var tracker = BestPathTracker()
         var name = store.items[field].name
         var is_leaf = store.items[field].first == NONE
         # A field always comes with paths to its parent.
         var target_ids = Optional[List[Int]](None)
         var has_target_ids = False
-        var at = 0
-        while at < len(paths):
+        for at in range(len(paths)):
             var path = paths[at]
-            at += 1
-            var direct = self.find_direct_paths(
-                graph, store, state, ctx, path, Target.for_field(field)
-            )
-            var found_leaf = len(direct) > 0 and is_leaf
-            for direct_path in direct:
+            var from_path = path
+            if len(self_key_paths) > 0:
+                from_path = self_key_paths[at]
+            # A leaf in this subgraph cannot be beaten by going elsewhere,
+            # unless it needs `@requires`: that is another fetch, and a
+            # subgraph that has the field without it can be one hop away.
+            var found_leaf = False
+            for direct_path in self.find_direct_paths(
+                graph, store, state, ctx, from_path, Target.for_field(field)
+            ):
+                if (
+                    is_leaf
+                    and self.space.segments[
+                        direct_path.last_segment
+                    ].requirement_tree
+                    == NONE
+                ):
+                    found_leaf = True
                 tracker.add(graph, store, self.space, direct_path)
             if not found_leaf and self._can_leave(graph, path):
                 if not has_target_ids:
@@ -1702,123 +2050,110 @@ struct Walker(Movable):
         var found = tracker.best_paths()
         self._narrow_partial_union_paths(found)
         if len(found) == 0:
-            raise Error(
-                "No paths found for selection item: " + store.name(name)
-            )
-        var fields_locally = List[Int]()
-        if not is_leaf:
-            fields_locally = self._fields_to_resolve_locally(
-                graph, store, state, field, found
-            )
-        if len(fields_locally) > 0:
+            raise self._unreachable_field(graph, store, paths, name)
+        if is_leaf:
+            per_leaf.append(find_leaf_paths(found))
+            return
+        self._hold_narrowed_types(graph, found)
+        if self._resolves_locally(graph, state, store, field, found):
             var valid = List[OperationPath]()
-            at = 0
-            while at < len(found):
-                var candidate = found[at]
-                at += 1
-                var resolvable = True
-                var child = store.items[field].first
-                while child != NONE:
-                    var child_items = List[Int]()
-                    var child_paths = List[List[OperationPath]]()
-                    var child_leaves = List[List[OperationPath]]()
-                    try:
-                        self._process_selection(
-                            graph,
-                            store,
-                            state,
-                            ctx,
-                            child,
-                            [candidate],
-                            fields_locally,
-                            child_items,
-                            child_paths,
-                            child_leaves,
-                        )
-                    except:
-                        resolvable = False
-                        break
-                    if len(child_items) == 0 and len(child_leaves) == 0:
-                        resolvable = False
-                        break
-                    child = store.items[child].next
-                if resolvable:
+            for candidate in found:
+                if self._resolves_children(
+                    graph, store, state, ctx, field, candidate
+                ):
                     valid.append(candidate)
             found = valid^
-            # Only a field with a selection set resolves fields locally.
             if len(found) == 0:
-                raise Error(
-                    "No paths found for selection item: " + store.name(name)
-                )
-        if is_leaf:
-            per_leaf.append(find_best_paths(found))
+                raise self._unreachable_field(graph, store, paths, name)
+        var children = store.children(field)
+        var has_selection = False
+        for child in children:
+            if (
+                store.items[child].kind == ItemKind.FIELD
+                or store.items[child].first != NONE
+            ):
+                has_selection = True
+        if not has_selection:
+            # Normalization emptied every fragment of the field, but the field
+            # is still in the response.
+            per_leaf.append(
+                self._typename_leaf(graph, store, state, ctx, found)
+            )
             return
-        var child = store.items[field].first
-        while child != NONE:
+        for child in children:
             next_items.append(child)
             next_paths.append(found.copy())
-            child = store.items[child].next
 
-    def _fields_to_resolve_locally(
-        self,
+    def _resolves_children(
+        mut self,
         graph: Graph,
         store: Store,
         state: SupergraphState,
+        ctx: PlannerOverrideContext,
+        field: Int,
+        candidate: OperationPath,
+    ) raises -> Bool:
+        """Return True if one path can resolve every selection of a field
+        without a jump to another subgraph."""
+        for child in store.children(field):
+            if (
+                store.items[child].kind == ItemKind.FRAGMENT
+                and store.items[child].first == NONE
+            ):
+                # Normalization emptied it, so there is nothing to resolve.
+                continue
+            var child_items = List[Int]()
+            var child_paths = List[List[OperationPath]]()
+            var child_leaves = List[List[OperationPath]]()
+            try:
+                self._process_selection(
+                    graph,
+                    store,
+                    state,
+                    ctx,
+                    child,
+                    [candidate],
+                    List[OperationPath](),
+                    True,
+                    child_items,
+                    child_paths,
+                    child_leaves,
+                )
+            except error:
+                _reraise_unless_no_path(error)
+                return False
+            if len(child_items) == 0 and len(child_leaves) == 0:
+                return False
+        return True
+
+    def _resolves_locally(
+        self,
+        graph: Graph,
+        state: SupergraphState,
+        store: Store,
         field: Int,
         paths: List[OperationPath],
-    ) raises -> List[Int]:
-        """Return the fields of an interface to resolve in one subgraph,
-        when a shared field selects more than one type condition."""
-        var name = store.items[field].name
-        var at = 0
-        while at < len(paths):
-            var edge = self.space.segments[paths[at].last_segment].edge
-            at += 1
-            if graph.edges[edge].kind != EdgeKind.FIELD_MOVE:
+    ) -> Bool:
+        """Return True if one subgraph must resolve every fragment of a field:
+        the field returns an interface, more than one subgraph resolves it, and
+        it selects more than one type condition."""
+        var fragments = 0
+        for child in store.children(field):
+            if store.items[child].kind == ItemKind.FRAGMENT:
+                fragments += 1
+        if fragments < 2:
+            return False
+        for path in paths:
+            ref edge = graph.edges[self.space.segments[path.last_segment].edge]
+            if edge.kind != EdgeKind.FIELD_MOVE:
                 continue
-            var parent_type = graph.nodes[graph.edges[edge].head].name
-            var parent = state.definition(parent_type)
-            if parent == NONE:
-                raise Error(
-                    "Type Definition of '"
-                    + store.name(parent_type)
-                    + "' not found in Supergraph"
-                )
-            var index = state.definitions[parent].field_index(name)
-            if index == NONE:
-                raise Error(
-                    "Field '"
-                    + store.name(name)
-                    + "' not found in type '"
-                    + store.name(parent_type)
-                    + "'"
-                )
-            var output_type = graph.nodes[graph.edges[edge].tail].name
-            var output = state.definition(output_type)
-            if output == NONE:
-                raise Error(
-                    "Type Definition of '"
-                    + store.name(output_type)
-                    + "' not found in Supergraph"
-                )
-            var fragments = 0
-            var child = store.items[field].first
-            while child != NONE:
-                if store.items[child].kind == ItemKind.FRAGMENT:
-                    fragments += 1
-                child = store.items[child].next
-            var out = List[Int]()
-            if (
+            # The graph has a field move only for a field of the supergraph.
+            var parent = state.definition(graph.nodes[edge.head].name)
+            ref definition = state.definitions[parent]
+            var index = definition.field_index(edge.name)
+            var output = state.definition(graph.nodes[edge.tail].name)
+            return (
                 state.definitions[output].kind == DefinitionKind.INTERFACE
-                and len(state.definitions[parent].fields[index].resolvable_in)
-                > 1
-                and fragments > 1
-            ):
-                # An interface has at least one field.
-                ref fields = state.definitions[output].fields
-                var index_out = 0
-                while index_out < len(fields):
-                    out.append(fields[index_out].name)
-                    index_out += 1
-            return out^
-        return List[Int]()
+                and definition.fields[index].is_shared
+            )
+        return False

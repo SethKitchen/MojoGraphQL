@@ -6,7 +6,7 @@
 """Tests for the selection set normalization and the type mismatch fix of
 the fetch graph optimizer.
 
-Hive Router `1a29df9` `bin/router/src/query_planner/planner/fetch/
+Hive Router `0.6.2` `query_planner/planner/fetch/
 optimize/type_mismatches.rs` has no tests of its own; its query plan tests
 cover it. Each test here checks one rule on the `fetch_shapes` supergraph.
 """
@@ -23,7 +23,7 @@ from gql_router.fetch_optimize_types import (
     normalize_selection_set,
     subgraph_of,
 )
-from gql_router.fetch_step import FetchGraph, FetchRewrite
+from gql_router.fetch_step import FetchGraph
 from gql_router.merge_path import MergePath, Segment
 from gql_router.mismatch_finder import Mismatch
 from gql_router.normalize import selection_set_from_text
@@ -31,7 +31,7 @@ from gql_router.selection_set import set_text
 from gql_router.store import Store
 from gql_router.subgraph_state import SubgraphState, decompose_all
 from gql_router.supergraph_state import new_supergraph_state
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal, assert_raises, assert_true
 
 
 def _normalize_error(query: String) raises -> String:
@@ -100,40 +100,26 @@ def test_alias_mismatch() raises:
     var args = store.items[children[len(children) - 1]].args
     var price = Segment.field(store.sym("price"), NONE, args, Cond.none())
     var query = store.sym("Query")
-    var steps = List[Int]()
-    var rewrites = List[FetchRewrite]()
-    # Not a path to a field, or not a field that is there: no change.
+    var aliases = Dict[Int, Int]()
+    # Not a path to a field, or not a field that is there.
     var none: List[Mismatch] = [
-        Mismatch(query, MergePath()),
-        Mismatch(query, path(store, ["media", "|Book"])),
-        Mismatch(query, path(store, ["shelf", "price"])),
-        Mismatch(query, MergePath([price])),
+        Mismatch(query, path(store, ["shelf", "price"]), 0),
+        Mismatch(query, path(store, ["media", "price"]), 0),
+        Mismatch(query, MergePath([price]), 0),
+        Mismatch(store.sym("Book"), MergePath([price]), 0),
     ]
     for mismatch in none:
-        alias_mismatch(store, output, mismatch, 3, steps, rewrites)
-    assert_equal(len(steps), 0)
-    var message = String()
-    try:
-        alias_mismatch(
-            store,
-            output,
-            Mismatch(store.sym("Book"), MergePath([price])),
-            3,
-            steps,
-            rewrites,
-        )
-    except e:
-        message = String(e)
-    assert_equal(message, "missing definition in step")
-    alias_mismatch(
+        with assert_raises(contains="isn't in the step"):
+            _ = alias_mismatch(store, output, mismatch, aliases)
+    assert_equal(len(aliases), 0)
+    var rewrite = alias_mismatch(
         store,
         output,
-        Mismatch(query, path(store, ["media"]).push(price)),
-        3,
-        steps,
-        rewrites,
+        Mismatch(query, path(store, ["media"]).push(price), 0),
+        aliases,
     )
-    assert_equal(len(steps), 1)
+    assert_equal(len(aliases), 1)
+    assert_equal(rewrite.value, store.sym("price"))
     assert_true(
         "_internal_qp_alias_0: price(c: 2)}" in set_text(store, output.sets[0])
     )

@@ -5,7 +5,7 @@
 
 """Tests for the fetch graph builder.
 
-Hive Router `1a29df9` has no separate tests for
+Hive Router `0.6.2` has no separate tests for
 `planner/fetch/fetch_graph.rs`; its query plan tests in
 `query_planner/tests/` cover it. Each test here takes the operation of one
 upstream test (named in the test), builds the fetch graph, and compares it
@@ -32,6 +32,7 @@ from gql_router.ast import NONE, Cond, ItemKind
 from gql_router.best import find_best_combination
 from gql_router.federation_spec import OperationKind, TypeNode
 from gql_router.fetch_graph import (
+    Conditions,
     FetchGraphBuilder,
     TypeAwareSelection,
     add_variables_to_fetch_steps,
@@ -70,7 +71,7 @@ def _build(mut store: Store, sdl: String, query: String) raises -> FetchGraph:
     var resolved = walker.walk_operation(
         graph, store, state, ctx, operation.kind, operation.selection_set
     )
-    var tree = find_best_combination(walker.space, graph, resolved)
+    var tree = find_best_combination(walker.space, graph, resolved^)
     var fetch_graph = build_fetch_graph(
         store, graph, state, ctx, walker.space, tree, operation
     )
@@ -395,7 +396,9 @@ def _tree(edge: Int, var requirements: List[Int]) -> TreeNode:
         NONE,
         Cond.none(),
         NONE,
+        NONE,
         0,
+        NONE,
     )
 
 
@@ -445,116 +448,63 @@ def test_builder_reuses_a_step_for_the_same_key() raises:
     var book = store.sym("Book")
     var service = store.sym("s")
     var at = MergePath()
+    var always = Conditions(NONE, Cond.none(), NONE)
     var by_id = TypeAwareSelection(
         book, selection_set_from_text(store, "{ id }")
     )
     var by_isbn = TypeAwareSelection(
         book, selection_set_from_text(store, "{ isbn }")
     )
-    var by_film = TypeAwareSelection(
-        store.sym("Film"), selection_set_from_text(store, "{ id }")
-    )
-    var no_selection = TypeAwareSelection(NONE, NONE)
-    var first = builder.ensure_fetch_step_for_subgraph(
-        store,
-        root,
-        service,
-        book,
-        book,
-        at,
-        by_id,
-        no_selection,
-        Cond.none(),
-        False,
-    )
-    # The caller connects a new call to its parent.
-    _ = builder.fetch_graph.connect(root, first)
-    assert_equal(
-        builder.ensure_fetch_step_for_subgraph(
+
+    def ensure(
+        mut store: Store,
+        mut builder: FetchGraphBuilder,
+        key: TypeAwareSelection,
+        conditions: Conditions,
+        for_requires: Bool,
+    ) raises {imm} -> Int:
+        var step = builder.ensure_fetch_step_for_subgraph(
             store,
             root,
             service,
             book,
             book,
             at,
-            by_id,
-            no_selection,
-            Cond.none(),
-            False,
-        ),
-        first,
-    )
-    # Without a key any matching call does.
-    assert_equal(
-        builder.ensure_fetch_step_for_subgraph(
-            store,
-            root,
-            service,
-            book,
-            book,
-            at,
-            no_selection,
-            no_selection,
-            Cond.none(),
-            False,
-        ),
-        first,
-    )
-    # Another key, a key of another type, or a requirement: a new call.
-    var other_key = builder.ensure_fetch_step_for_subgraph(
-        store,
-        root,
-        service,
-        book,
-        book,
-        at,
-        by_isbn,
-        no_selection,
-        Cond.none(),
-        False,
-    )
+            key,
+            conditions,
+            for_requires,
+            True,
+        )
+        # The caller connects a new call to its parent.
+        _ = builder.fetch_graph.connect(root, step)
+        return step
+
+    var first = ensure(store, builder, by_id, always, False)
+    assert_equal(ensure(store, builder, by_id, always, False), first)
+    # Another key, a condition, a deferred part or a requirement: a new call.
+    var other_key = ensure(store, builder, by_isbn, always, False)
     assert_true(other_key != first)
-    var other_type = builder.ensure_fetch_step_for_subgraph(
-        store,
-        root,
-        service,
-        book,
-        book,
-        at,
-        by_film,
-        no_selection,
-        Cond.none(),
-        False,
+    var under = Conditions(NONE, Cond(NONE, store.sym("x")), NONE)
+    var conditional = ensure(store, builder, by_id, under, False)
+    assert_true(conditional != first)
+    var deferred = ensure(
+        store, builder, by_id, Conditions(NONE, Cond.none(), 0), False
     )
-    assert_true(other_type != first and other_type != other_key)
-    var requires = builder.ensure_fetch_step_for_subgraph(
-        store,
-        root,
-        service,
-        book,
-        book,
-        at,
-        no_selection,
-        by_id,
-        Cond.none(),
-        False,
-    )
+    assert_true(deferred != first)
+    assert_equal(builder.fetch_graph.steps[deferred].defer, 0)
+    var requires = ensure(store, builder, by_id, always, True)
+    assert_true(requires != first)
     assert_true(
         builder.fetch_graph.steps[requires].flags.contains(
             FetchStepFlags.USED_FOR_REQUIRES
         )
     )
     # A requirement reuses a call whose input already has it.
-    var holder = builder.ensure_fetch_step_for_requirement(
-        store, root, service, book, at, Cond.none(), by_id
-    )
-    _ = builder.fetch_graph.connect(root, holder)
-    builder.fetch_graph.steps[holder].input.add(store, by_id.selection_set)
     assert_equal(
         builder.ensure_fetch_step_for_requirement(
-            store, root, service, book, at, Cond.none(), by_id
+            store, root, service, book, at, always, by_id
         ),
-        holder,
+        requires,
     )
 
 
@@ -570,7 +520,7 @@ def test_no_satisfiable_key_raises() raises:
     var message = String()
     try:
         _ = builder.find_satisfiable_key(
-            store, graph, state, PlannerOverrideContext.default(), 0, False
+            store, graph, state, PlannerOverrideContext.default(), 0, 0, False
         )
     except e:
         message = String(e)

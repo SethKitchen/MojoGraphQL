@@ -5,7 +5,7 @@
 
 """Operation paths and query trees of the query planner.
 
-Port of Hive Router `1a29df9` `bin/router/src/query_planner/planner/`:
+Port of Hive Router `0.6.2` `query_planner/planner/`:
 `walker/path.rs`, `tree/query_tree.rs` and `tree/query_tree_node.rs`.
 
 **One arena per plan.** Upstream links path segments and tree nodes with
@@ -61,6 +61,8 @@ struct PathSegment(Copyable, Movable):
 
     var prev: Int
     """The previous segment, or `NONE` for the first."""
+    var depth: Int
+    """How many segments the path has, up to and with this one."""
     var edge: Int
     """The edge."""
     var tail: Int
@@ -81,6 +83,8 @@ struct PathSegment(Copyable, Movable):
     """The field's interned arguments, or `NONE`."""
     var cond: Cond
     """The `@skip`/`@include` condition."""
+    var defer: Int
+    """The `@defer` of the fragment that the path enters here, or `NONE`."""
 
 
 @fieldwise_init
@@ -125,6 +129,9 @@ struct OperationPath(ImplicitlyCopyable, Movable):
     """The cost of the path."""
     var union_context: Int
     """The union context, an index into `PlanSpace.unions`, or `NONE`."""
+    var held: Int
+    """The types that the last field of the path holds, when a subgraph
+    narrows that field, an index into `PlanSpace.held_types`, or `NONE`."""
 
 
 @fieldwise_init
@@ -154,10 +161,14 @@ struct TreeNode(Copyable, Movable):
     `NONE`."""
     var cost: Int
     """The cost of the tree below and with this node."""
+    var defer: Int
+    """The deferred part that starts here, or `NONE`."""
 
 
 comptime CROSS_SUBGRAPH_COST = 1000
 """The cost of each entrypoint and each requirement in a tree."""
+comptime NON_FIELD_MOVE_COST = 1000
+"""What each move costs, except a field move."""
 comptime FIELD_COST = 1
 """The cost of each tree node."""
 
@@ -177,6 +188,8 @@ struct PlanSpace(Movable):
     """The context requirements of each segment that has any."""
     var node_contexts: List[NodeContext]
     """The `@fromContext` part of each tree node that has one."""
+    var held_types: List[List[Int]]
+    """The object types of each narrowed field that paths go through."""
 
     def __init__(out self):
         """Start an empty space."""
@@ -186,6 +199,7 @@ struct PlanSpace(Movable):
         self.context_requirements = List[ContextRequirement]()
         self.context_lists = List[List[Int]]()
         self.node_contexts = List[NodeContext]()
+        self.held_types = List[List[Int]]()
 
     def reset(mut self):
         """Drop everything, and keep the memory for the next plan."""
@@ -195,6 +209,7 @@ struct PlanSpace(Movable):
         self.context_requirements.clear()
         self.context_lists.clear()
         self.node_contexts.clear()
+        self.held_types.clear()
 
     # --- paths ----------------------------------------------------------
 
@@ -230,6 +245,7 @@ struct PlanSpace(Movable):
         self.segments.append(
             PathSegment(
                 NONE,
+                1,
                 edge,
                 found.tail,
                 cost,
@@ -239,9 +255,12 @@ struct PlanSpace(Movable):
                 NONE,
                 NONE,
                 Cond.none(),
+                NONE,
             )
         )
-        return OperationPath(found.head, len(self.segments) - 1, cost, NONE)
+        return OperationPath(
+            found.head, len(self.segments) - 1, cost, NONE, NONE
+        )
 
     def advance(
         mut self,
@@ -253,6 +272,7 @@ struct PlanSpace(Movable):
         context: Int,
         field: Int,
         cond: Cond,
+        defer: Int = NONE,
     ) -> OperationPath:
         """Return a path one edge longer, as upstream `advance`.
 
@@ -272,6 +292,10 @@ struct PlanSpace(Movable):
         """
         ref found = graph.edges[edge]
         var cost = path.cost + found.cost(store)
+        if requirement != NONE:
+            cost += self._requirement_trips(
+                graph, store, path, found.kind, requirement
+            )
         if context != NONE:
             for needed in self.context_lists[context]:
                 cost += self.context_requirements[needed].cost
@@ -286,6 +310,7 @@ struct PlanSpace(Movable):
         self.segments.append(
             PathSegment(
                 path.last_segment,
+                self.depth(path) + 1,
                 edge,
                 found.tail,
                 cost,
@@ -295,6 +320,7 @@ struct PlanSpace(Movable):
                 alias,
                 args,
                 segment_cond,
+                defer,
             )
         )
         var union_context = path.union_context
@@ -325,9 +351,272 @@ struct PlanSpace(Movable):
             or found.kind == EdgeKind.REENTRY_MOVE
         ):
             union_context = NONE
+        # The walker sets the held types of a field when it knows every path
+        # that the operation can take for it.
         return OperationPath(
-            path.root_node, len(self.segments) - 1, cost, union_context
+            path.root_node,
+            len(self.segments) - 1,
+            cost,
+            union_context,
+            NONE if found.kind == EdgeKind.FIELD_MOVE else path.held,
         )
+
+    def depth(self, path: OperationPath) -> Int:
+        """Return how many segments a path has.
+
+        Args:
+            path: The path.
+
+        Returns:
+            The number of segments.
+        """
+        if path.last_segment == NONE:
+            return 0
+        return self.segments[path.last_segment].depth
+
+    def narrowed_to(self, graph: Graph, path: OperationPath) -> Int:
+        """Return the object type that a path got down to since its last
+        field, as upstream `narrowed_to`. An entity move keeps it: it is the
+        same object in another subgraph.
+
+        Args:
+            graph: The graph.
+            path: The path.
+
+        Returns:
+            The type, as a symbol, or `NONE`.
+        """
+        var current = path.last_segment
+        while current != NONE:
+            ref edge = graph.edges[self.segments[current].edge]
+            if (
+                edge.kind == EdgeKind.ABSTRACT_MOVE
+                or edge.kind == EdgeKind.INTERFACE_OBJECT_TYPE_MOVE
+            ):
+                return edge.name
+            if (
+                edge.kind != EdgeKind.ENTITY_MOVE
+                and edge.kind != EdgeKind.SELFIE
+            ):
+                return NONE
+            current = self.segments[current].prev
+        return NONE
+
+    # --- trips ----------------------------------------------------------
+
+    def _is_trip(self, graph: Graph, tree: Int) -> Bool:
+        """Return True if a tree node is an entity call into another
+        subgraph."""
+        var edge = self.trees[tree].edge_from_parent
+        return edge != NONE and (
+            graph.edges[edge].kind == EdgeKind.ENTITY_MOVE
+            or graph.edges[edge].kind == EdgeKind.INTERFACE_OBJECT_TYPE_MOVE
+        )
+
+    def _has_trip(self, graph: Graph, tree: Int) -> Bool:
+        """Return True if a requirement tree goes to another subgraph."""
+        if self._is_trip(graph, tree):
+            return True
+        for requirement in self.trees[tree].requirements:
+            if self._has_trip(graph, requirement):
+                return True
+        for child in self.trees[tree].children:
+            if self._has_trip(graph, child):
+                return True
+        return False
+
+    def _trips_in(
+        self,
+        graph: Graph,
+        store: Store,
+        tree: Int,
+        at_object: Bool,
+        mut entered: List[Int],
+    ) -> Int:
+        """Return what the trips of a requirement tree cost, as upstream
+        `trips_in`: a call with its key for each.
+
+        At the object where the tree starts, a trip into a subgraph of
+        `entered` is the same call, so it is free. A new one goes into
+        `entered`. Below a field it is another object, and every trip counts.
+        """
+        var cost = 0
+        var children_at_object = at_object
+        ref node = self.trees[tree]
+        if self._is_trip(graph, tree):
+            var subgraph = graph.nodes[node.node_index].subgraph
+            if not at_object:
+                cost += graph.edges[node.edge_from_parent].cost(store)
+            elif subgraph not in entered:
+                cost += graph.edges[node.edge_from_parent].cost(store)
+                entered.append(subgraph)
+        elif (
+            node.edge_from_parent != NONE
+            and graph.edges[node.edge_from_parent].kind == EdgeKind.FIELD_MOVE
+        ):
+            children_at_object = False
+        for requirement in node.requirements:
+            cost += self._trips_in(
+                graph, store, requirement, at_object, entered
+            )
+        for child in node.children:
+            cost += self._trips_in(
+                graph, store, child, children_at_object, entered
+            )
+        return cost
+
+    def object_sources(
+        self,
+        graph: Graph,
+        store: Store,
+        path: OperationPath,
+        mut came_from: List[Int],
+    ) -> List[Int]:
+        """Return the subgraphs that the plan fetches the object of a path
+        from, as upstream `object_sources`: the one it is in, and the ones it
+        went through, with their keys, since the field that got it.
+
+        Args:
+            graph: The graph.
+            store: The store with the names.
+            path: The path.
+            came_from: The nodes the object came from. They are added here.
+
+        Returns:
+            The subgraph names, as symbols.
+        """
+        var entered: List[Int] = [graph.nodes[self.tail(path)].subgraph]
+        var current = path.last_segment
+        while current != NONE:
+            ref segment = self.segments[current]
+            ref edge = graph.edges[segment.edge]
+            if edge.kind == EdgeKind.FIELD_MOVE:
+                break
+            if segment.requirement_tree != NONE:
+                _ = self._trips_in(
+                    graph, store, segment.requirement_tree, True, entered
+                )
+            entered.append(graph.nodes[edge.head].subgraph)
+            came_from.append(edge.head)
+            current = segment.prev
+        return entered^
+
+    def _requirement_trips(
+        self,
+        graph: Graph,
+        store: Store,
+        path: OperationPath,
+        kind: EdgeKind,
+        requirement: Int,
+    ) -> Int:
+        """Return what it costs to get the key or the `@requires` of an edge,
+        on top of the edge, as upstream `requirement_trips`.
+
+        A `@requires` trip needs a key too, sent from where the object came
+        from. When only the subgraph of the field has it, that subgraph is
+        fetched for the key first and for the field after: a trip more.
+        """
+        # Most keys are fields of the subgraph the path is in.
+        if not self._has_trip(graph, requirement):
+            return 0
+        var came_from = List[Int]()
+        var entered = self.object_sources(graph, store, path, came_from)
+        var before = len(entered)
+        var trips = self._trips_in(graph, store, requirement, True, entered)
+        if kind != EdgeKind.FIELD_MOVE or len(entered) == before:
+            return trips
+        for trip in self.trees[requirement].children:
+            if not self._is_trip(graph, trip):
+                continue
+            var subgraph = graph.nodes[self.trees[trip].node_index].subgraph
+            if subgraph in entered[before:] and not self._any_has_key(
+                graph, came_from, trip
+            ):
+                return trips + NON_FIELD_MOVE_COST
+        return trips
+
+    def _any_has_key(self, graph: Graph, nodes: List[Int], trip: Int) -> Bool:
+        """Return True if one of the nodes has every field of the key of a
+        trip."""
+        for node in nodes:
+            var has_all = True
+            for key in self.trees[trip].requirements:
+                for field in self.trees[key].children:
+                    ref edge = graph.edges[self.trees[field].edge_from_parent]
+                    if (
+                        edge.kind == EdgeKind.FIELD_MOVE
+                        and not graph.has_field(node, edge.name)
+                    ):
+                        has_all = False
+            if has_all:
+                return True
+        return False
+
+    def requirement_cost(
+        self,
+        graph: Graph,
+        store: Store,
+        path: OperationPath,
+        start: OperationPath,
+        entered: List[Int],
+    ) -> Int:
+        """Return what a path to a requirement of `start` costs, as upstream
+        `requirement_cost`. A trip into a subgraph of `entered` is free: the
+        fetch graph reads the field in the call that it makes there anyway.
+
+        Args:
+            graph: The graph.
+            store: The store with the names.
+            path: The path to the requirement.
+            start: The path that the search started from.
+            entered: The `object_sources` of `start`.
+
+        Returns:
+            The cost.
+        """
+        var known = entered.copy()
+        var free = 0
+        for index in self.segments_after(path, start):
+            ref segment = self.segments[index]
+            # The key of a move is read before it.
+            if segment.requirement_tree != NONE:
+                _ = self._trips_in(
+                    graph, store, segment.requirement_tree, True, known
+                )
+            ref edge = graph.edges[segment.edge]
+            if edge.kind == EdgeKind.FIELD_MOVE:
+                break
+            if edge.kind == EdgeKind.ENTITY_MOVE:
+                var subgraph = graph.nodes[segment.tail].subgraph
+                if subgraph in known:
+                    free += NON_FIELD_MOVE_COST
+                else:
+                    known.append(subgraph)
+        return max(path.cost - free, 0)
+
+    def segments_after(
+        self, path: OperationPath, start: OperationPath
+    ) -> List[Int]:
+        """Return the segments a path takes after the path it went on from,
+        first to last.
+
+        Args:
+            path: The path.
+            start: The path it went on from.
+
+        Returns:
+            The segments.
+        """
+        var out = List[Int]()
+        var depth = self.depth(start)
+        var current = path.last_segment
+        while current != NONE and self.segments[current].depth > depth:
+            out.append(current)
+            current = self.segments[current].prev
+        out.reverse()
+        return out^
+
+    # --- parts of paths -------------------------------------------------
 
     def can_resolve_union_member(
         self, path: OperationPath, member: Int
@@ -363,7 +652,7 @@ struct PlanSpace(Movable):
         var cost = 0
         if previous != NONE:
             cost = self.segments[previous].cumulative_cost
-        var out = OperationPath(path.root_node, previous, cost, NONE)
+        var out = OperationPath(path.root_node, previous, cost, NONE, NONE)
         ref tail = graph.nodes[self.tail(out)]
         if tail.is_union_members():
             self.unions.append(
@@ -471,13 +760,16 @@ struct PlanSpace(Movable):
         for index in range(common + 1, len(target_segments)):
             var copy = self.segments[target_segments[index]].copy()
             copy.prev = previous
+            copy.depth = index - common
             copy.cumulative_cost -= offset
             self.segments.append(copy^)
             previous = len(self.segments) - 1
         var cost = 0
         if previous != NONE:
             cost = self.segments[previous].cumulative_cost
-        return OperationPath(root, previous, cost, target.union_context)
+        return OperationPath(
+            root, previous, cost, target.union_context, target.held
+        )
 
     # --- trees ----------------------------------------------------------
 
@@ -577,6 +869,7 @@ struct PlanSpace(Movable):
             and left.args == right.args
             and left.mutation_field_position == right.mutation_field_position
             and left.cond == right.cond
+            and left.defer == right.defer
             and self._same_coordinate(left, right)
         )
 
@@ -716,6 +1009,7 @@ struct PlanSpace(Movable):
                     mutation_field_position if index == 0 else NONE,
                     context,
                     0,
+                    segment.defer,
                 ),
             )
             index -= 1
@@ -736,6 +1030,7 @@ struct PlanSpace(Movable):
                 NONE,
                 NONE,
                 0,
+                NONE,
             ),
         )
 

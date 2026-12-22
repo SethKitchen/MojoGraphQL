@@ -5,8 +5,8 @@
 
 """Tests for the query planner graph.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/graph/tests.rs`. The helpers mirror the
+Ports the tests of Hive Router `0.6.2`
+`query_planner/graph/tests.rs`. The helpers mirror the
 upstream `FoundEdges`, `find_node` and `follow`.
 """
 
@@ -32,6 +32,7 @@ from _fixtures import (
 from gql_language.parser import parse
 from gql_router.ast import NONE
 from gql_router.federation_spec import (
+    JoinFieldContextArgument,
     JoinFieldDirective,
     OperationKind,
     OverrideLabel,
@@ -612,7 +613,9 @@ def test_provides_fieldset_with_typename_on_list() raises:
         items_edge.kind == EdgeKind.FIELD_MOVE,
         "expected a field move edge, got " + items_edge.debug_text(store),
     )
-    assert_true(items_edge.is_list, "expected 'items' field move to be a list")
+    assert_true(
+        items_edge.list_depth == 1, "expected 'items' field move to be a list"
+    )
     var node = outgoing.others[at]
     assert_true(graph.nodes[node].is_using_provides())
     var node_outgoing = _outgoing(graph, graph.node_name(store, node))
@@ -716,6 +719,7 @@ def test_field_move_debug_text_shows_its_join_field() raises:
         String("b"),
         OverrideLabel(True, 50 * PERCENTAGE_SCALE_FACTOR, NONE),
         False,
+        List[JoinFieldContextArgument](),
     )
     assert_equal(
         field.debug_text(store),
@@ -733,16 +737,33 @@ def test_field_move_debug_text_shows_its_join_field() raises:
         String("b"),
         OverrideLabel(False, 0, store.sym("flag")),
         False,
+        List[JoinFieldContextArgument](),
     )
     assert_equal(
         field.debug_text(store), "price @override(from: b, label: flag)"
     )
     field.join_field = JoinFieldDirective(
-        store.sym("A"), None, None, None, False, String("b"), None, False
+        store.sym("A"),
+        None,
+        None,
+        None,
+        False,
+        String("b"),
+        None,
+        False,
+        List[JoinFieldContextArgument](),
     )
     assert_equal(field.debug_text(store), "price @override(from: b)")
     field.join_field = JoinFieldDirective(
-        store.sym("A"), None, None, None, False, None, None, False
+        store.sym("A"),
+        None,
+        None,
+        None,
+        False,
+        None,
+        None,
+        False,
+        List[JoinFieldContextArgument](),
     )
     assert_equal(field.debug_text(store), "price")
 
@@ -759,7 +780,7 @@ def test_reentry_moves_compare_name_type_and_list() raises:
     b.type_name = store.sym("Admin")
     assert_false(a.same_as(store, b))
     b = a.copy()
-    b.is_list = True
+    b.list_depth = 1
     assert_false(a.same_as(store, b))
 
 

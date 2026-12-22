@@ -9,7 +9,7 @@ Ports `issue_1308_requires_through_entity_interface_after_entity_hop`,
 `issue_1310_nested_requires_with_multiple_providers`,
 `issue_1311_different_arguments_under_type_conditions`,
 `recursion_bomb_test` and `requires_circular_keys_test` of Hive Router
-`1a29df9` `bin/router/src/query_planner/tests/issues.rs`. Upstream runs
+`0.6.2` `query_planner/tests/issues.rs`. Upstream runs
 the last two on a thread with a two-second limit; here the test time limit
 of the suite plays that part.
 """

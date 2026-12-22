@@ -5,8 +5,8 @@
 
 """Entity representation tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/executor/projection/request.rs`. Upstream compares pretty
+Ports the tests of Hive Router `0.6.2`
+`executor/projection/request.rs`. Upstream compares pretty
 `insta` snapshots; these tests compare the same JSON on one line.
 """
 
@@ -153,7 +153,7 @@ def test_project_requires_object_of_none_of_the_fragment_types() raises:
             '{"__typename":"Listing","id":"l1","pet":{"__typename":"Cat",'
             + '"id":"c1"}}',
         ),
-        '{"__typename":"Listing","id":"l1"}',
+        '{"__typename":"Listing","pet":null,"id":"l1"}',
     )
     assert_equal(
         _project(

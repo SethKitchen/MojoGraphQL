@@ -5,8 +5,8 @@
 
 """Tests for the validation step of the router, `gql_router.validation`.
 
-The cases follow Hive Router `1a29df9`
-`bin/router/src/pipeline/validation/mod.rs`, the rule list of
+The cases follow Hive Router `0.6.2`
+`pipeline/validation/mod.rs`, the rule list of
 `lib/graphql-tools/src/validation/rules/defaults.rs`, and the codes,
 messages and locations of the rules in
 `lib/graphql-tools/src/validation/rules/`. The expected response of an
@@ -334,6 +334,52 @@ def test_value_messages() raises:
             'Field \\"Filter.limit\\" of required type \\"Int!\\" was not'
             " provided."
         ),
+    )
+
+
+def test_an_object_where_the_type_is_not_an_input_object() raises:
+    # `object_literal_in_non_input_object_position` of graphql-tools 0.5.15.
+    assert_equal(
+        _errors("{ products(first: {a: 1}, tags: {a: 1}) { id } }"),
+        '{"errors":['
+        + _error(
+            'Expected value of type \\"Int\\", found {a: 1}.',
+            "ValuesOfCorrectType",
+        )
+        + ","
+        + _error(
+            'Expected value of type \\"String\\", found {a: 1}.',
+            "ValuesOfCorrectType",
+        )
+        + "]}",
+    )
+    assert_equal(
+        _errors("{ products(filter: {color: {a: 1}, limit: 1}) { id } }"),
+        _value_error(
+            'Enum \\"Color\\" cannot represent non-enum value: {a: 1}'
+        ),
+    )
+
+
+def test_list_arguments_conflict_unless_they_are_identical() raises:
+    # `list_arg_values_conflict_unless_identical` of graphql-tools 0.5.15.
+    var conflict = (
+        'Fields \\"products\\" conflict because they have differing arguments.'
+    )
+    for other in ["[]", '["a", "b"]']:
+        assert_true(
+            conflict
+            in _errors(
+                '{ products(tags: ["a"]) { id } products(tags: '
+                + other
+                + ") { id } }"
+            )
+        )
+    assert_equal(
+        _errors(
+            '{ products(tags: ["a"]) { id } products(tags: ["a"]) { id } }'
+        ),
+        '{"errors":[]}',
     )
 
 

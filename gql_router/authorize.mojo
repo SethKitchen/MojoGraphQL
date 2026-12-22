@@ -5,8 +5,8 @@
 
 """Apply `@authenticated`, `@requiresScopes` and `@policy` to a request.
 
-Port of `apply_authorization_to_operation` in Hive Router `1a29df9`
-`bin/router/src/pipeline/authorization/mod.rs`, on the normalized
+Port of `apply_authorization_to_operation` in Hive Router `0.6.2`
+`pipeline/authorization/mod.rs`, on the normalized
 operation of this router.
 
 `AuthRules.from_supergraph` reads the directives of each type and field of
@@ -60,19 +60,33 @@ def anonymous() -> UserAuth:
 def _groups(document: Document, value: Int) -> List[List[String]]:
     """Read a `[[String!]!]!` argument: an OR of AND groups. An outer item
     that is one string is a group of that string, as input coercion makes
-    it."""
+    it.
+
+    An empty list requires nothing, as upstream, so it gives one empty group,
+    which every request satisfies. A group with an item that is not a string
+    is left out: no request satisfies it. Upstream refuses such a supergraph.
+    """
     var out = List[List[String]]()
     if value == NO_NODE or document.kind(value) != Kind.LIST:
         return out^
+    if document.count(value, Role.LIST_ITEM) == 0:
+        out.append(List[String]())
+        return out^
     for item in document.children(value, Role.LIST_ITEM):
         var group = List[String]()
+        var valid = True
         if document.kind(item) == Kind.LIST:
             for name in document.children(item, Role.LIST_ITEM):
                 if document.kind(name) == Kind.STRING:
                     group.append(document.string_value(name))
+                else:
+                    valid = False
         elif document.kind(item) == Kind.STRING:
             group.append(document.string_value(item))
-        out.append(group^)
+        else:
+            valid = False
+        if valid:
+            out.append(group^)
     return out^
 
 
