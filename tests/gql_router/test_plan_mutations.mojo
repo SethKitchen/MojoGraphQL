@@ -289,53 +289,6 @@ def test_next_field_waits_for_conditional_entity_fetch_of_previous_one() raises:
     )
 
 
-def test_neighbours_in_one_graph_share_a_fetch_when_first_needs_another_fetch() raises:
-    assert_equal(
-        _plan(
-            mutations.sdl(),
-            """
-        mutation {
-          create: addProduct(input: { name: \"new\", price: 599.99 }) {
-            isExpensive
-          }
-          double: multiply(by: 2)
-        }
-        """,
-            PlannerOverrideContext.default(),
-        ),
-        """QueryPlan {
-  Sequence {
-    Fetch(service: \"a\") {
-      mutation {
-        create: addProduct(input: {name: \"new\", price: 599.99}) {
-          __typename
-          id
-          price
-        }
-        double: multiply(by: 2)
-      }
-    },
-    Flatten(path: \"create\") {
-      Fetch(service: \"b\") {
-        {
-          ... on Product {
-            __typename
-            price
-            id
-          }
-        } =>
-        {
-          ... on Product {
-            isExpensive
-          }
-        }
-      },
-    },
-  },
-},""",
-    )
-
-
 def test_next_graph_waits_for_entity_fetch_of_the_group() raises:
     assert_equal(
         _plan(

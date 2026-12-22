@@ -1028,10 +1028,11 @@ struct FetchGraphBuilder(Movable):
             local_only: Take only a key of the node's own subgraph.
 
         Returns:
-            The key of the most expensive satisfiable entity move.
+            The key of the most expensive satisfiable entity move, or
+            nothing when the subgraph can satisfy no key.
 
         Raises:
-            Error: When no key can be satisfied.
+            Error: When a requirement cannot be searched.
         """
         var moves = List[Int]()
         var costs = List[Int]()

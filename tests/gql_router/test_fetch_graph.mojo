@@ -9,7 +9,8 @@ Hive Router `0.6.2` has no separate tests for
 `planner/fetch/fetch_graph.rs`; its query plan tests in
 `query_planner/tests/` cover it. Each test here takes the operation of one
 upstream test (named in the test), builds the fetch graph, and compares it
-with the upstream trace "fetch graph before optimizations".
+with the upstream fetch graph as `fetch_graph.optimize` gets it: after
+`drop_covered_requirement_steps` and `finish_batched_steps`.
 """
 
 from _fixtures import (
@@ -141,11 +142,9 @@ def test_simple_requires() raises:
             " $.products.@\n"
             "[3] [inventory]: Product/{__typename price weight upc} ->"
             " Product/{shippingEstimate} at $.products.@ [@requires]\n"
-            "[4] [inventory]: Product/{__typename upc} ->"
-            " Product/{__typename upc} at $.products.@ [@requires]\n"
-            "[5] [products]: Product/{__typename upc} ->"
+            "[4] [products]: Product/{__typename upc} ->"
             " Product/{price weight} at $.products.@ [@requires]\n"
-            "\nTree:\n[1]\n  [2]\n  [4]\n    [5]\n      [3]\n"
+            "\nTree:\n[1]\n  [2]\n  [4]\n    [3]\n"
         ),
     )
 
@@ -179,11 +178,9 @@ def test_interface() raises:
             "Nodes:\n"
             "[1] [products]: Query/ -> Query/{products{id __typename ...on"
             " Book{__typename id} ...on Magazine{__typename id}}} at $.\n"
-            "[2] [reviews]: Book/{__typename id} -> Book/{reviews{id}} at"
-            " $.products.@.|[Book]\n"
-            "[3] [reviews]: Magazine/{__typename id} -> Magazine/{reviews{id}}"
-            " at $.products.@.|[Magazine]\n"
-            "\nTree:\n[1]\n  [2]\n  [3]\n"
+            "[2] [reviews]: Book/{__typename id} Magazine/{__typename id} ->"
+            " Book/{reviews{id}} Magazine/{reviews{id}} at $.products.@\n"
+            "\nTree:\n[1]\n  [2]\n"
         ),
     )
 
@@ -227,18 +224,11 @@ def test_include() raises:
             "[3] [c]: Product/{__typename isExpensive id} ->"
             " Product/{neverCalledInclude}"
             + C
-            + "[4] [c]: Product/{__typename id} -> Product/{__typename id}"
+            + "[4] [b]: Product/{__typename id} -> Product/"
             + C
-            + "[5] [b]: Product/{__typename id} -> Product/"
+            + "[5] [b]: Product/{__typename price id} -> Product/{isExpensive}"
             + C
-            + "[6] [b]: Product/{__typename price id} -> Product/{isExpensive}"
-            + C
-            + "[7] [b]: Product/{__typename id} -> Product/{__typename id}"
-            + C
-            + "[8] [a]: Product/{__typename id} -> Product/{price}"
-            + C
-            + "\nTree:\n[1]\n  [2]\n  [4]\n    [5]\n    [7]\n      [8]\n"
-            "        [6]\n          [3]\n"
+            + "\nTree:\n[1]\n  [2]\n  [4]\n  [5]\n    [3]\n"
         ),
     )
 
@@ -262,11 +252,9 @@ def test_mutation() raises:
             " $.addProduct\n"
             "[3] [b]: Product/{__typename price id} -> Product/{isExpensive}"
             " at $.addProduct [@requires]\n"
-            "[4] [b]: Product/{__typename id} -> Product/{__typename id} at"
+            "[4] [a]: Product/{__typename id} -> Product/{price} at"
             " $.addProduct [@requires]\n"
-            "[5] [a]: Product/{__typename id} -> Product/{price} at"
-            " $.addProduct [@requires]\n"
-            "\nTree:\n[1]\n  [2]\n  [4]\n    [5]\n      [3]\n"
+            "\nTree:\n[1]\n  [2]\n  [4]\n    [3]\n"
         ),
     )
 
@@ -294,13 +282,10 @@ def test_requires_gets_a_wire_key() raises:
             ' _internal_qp_alias_1(currency: "EUR") id} -> Cat/{eur}'
             + P
             + " [@requires]\n"
-            "[4] [pricing]: Cat/{__typename id} -> Cat/{__typename id}"
-            + P
-            + " [@requires]\n"
-            "[5] [shop]: Cat/{__typename id} -> Cat/{_internal_qp_alias_1:"
+            "[4] [shop]: Cat/{__typename id} -> Cat/{_internal_qp_alias_1:"
             ' price(currency: "EUR")}'
             + P
-            + " [@requires]\n\nTree:\n[1]\n  [2]\n  [4]\n    [5]\n      [3]\n"
+            + " [@requires]\n\nTree:\n[1]\n  [2]\n  [4]\n    [3]\n"
         ),
     )
 
@@ -508,23 +493,16 @@ def test_builder_reuses_a_step_for_the_same_key() raises:
     )
 
 
-def test_no_satisfiable_key_raises() raises:
+def test_a_node_without_entity_moves_has_no_satisfiable_key() raises:
     var store = Store()
     var state = new_supergraph_state(store, parse(abstract_types.sdl()))
     var graph = build_graph(store, state)
-    var space = PlanSpace()
-    var tree = _tree(NONE, List[Int]())
-    tree.node_index = graph.query_root
-    space.trees.append(tree^)
     var builder = FetchGraphBuilder(OperationKind.QUERY)
-    var message = String()
-    try:
-        _ = builder.find_satisfiable_key(
-            store, graph, state, PlannerOverrideContext.default(), 0, 0, False
-        )
-    except e:
-        message = String(e)
-    assert_equal(message, "Internal Error: Failed to find Satisfiable Key")
+    var root = graph.query_root
+    var key = builder.find_satisfiable_key(
+        store, graph, state, PlannerOverrideContext.default(), root, root, False
+    )
+    assert_false(key)
 
 
 def test_optimize_fetch_graph_cuts_the_subgraphs_itself() raises:

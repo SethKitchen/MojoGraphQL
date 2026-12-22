@@ -669,8 +669,8 @@ def test_provides_fieldset_with_typename_and_requires() raises:
 def test_kinds_are_valid_in_range() raises:
     assert_true(NodeKind.SUBGRAPH_TYPE.is_valid())
     assert_false(NodeKind(4).is_valid())
-    assert_true(Specialization.UNION_MEMBERS.is_valid())
-    assert_false(Specialization(3).is_valid())
+    assert_true(Specialization.NARROWED.is_valid())
+    assert_false(Specialization(4).is_valid())
     assert_true(EdgeKind.INTERFACE_OBJECT_TYPE_MOVE.is_valid())
     assert_false(EdgeKind(7).is_valid())
 

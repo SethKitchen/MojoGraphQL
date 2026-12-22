@@ -185,6 +185,7 @@ def test_a_batch_applies_alias_output_rewrites() raises:
 
 
 def test_batch_errors_split_by_alias() raises:
+    # The client did not ask for `x`, so "other" loses its path.
     var out = run_router(
         child_type_mismatch.sdl(),
         _batch(
@@ -204,7 +205,7 @@ def test_batch_errors_split_by_alias() raises:
         + '"path":["u1",0,"similarAccounts"],"extensions":{"code":'
         + '"DOWNSTREAM_SERVICE_ERROR","service":"b","affectedPath":"u1.@"}},'
         + '{"message":"none","extensions":{"code":"DOWNSTREAM_SERVICE_ERROR",'
-        + '"service":"b"}},{"message":"other","path":["x"],"extensions":'
+        + '"service":"b"}},{"message":"other","extensions":'
         + '{"code":"DOWNSTREAM_SERVICE_ERROR","service":"b"}},{"message":'
         + '"index","path":[0],"extensions":{"code":"DOWNSTREAM_SERVICE_ERROR",'
         + '"service":"b"}},{"message":"empty","path":[],"extensions":{"code":'
