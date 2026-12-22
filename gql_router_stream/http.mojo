@@ -6,7 +6,7 @@
 """The GraphQL over HTTP answers of a router that streams.
 
 Port of the response modes of `graphql_request_handler` and
-`execute_pipeline` of Hive Router `1a29df9` `bin/router/src/pipeline/mod.rs`,
+`execute_pipeline` of Hive Router `0.6.2` `pipeline/mod.rs`,
 `handle_pipeline_error` of `pipeline/error.rs`, and
 `SharedRouterStreamResponse::into_response` of `shared_state.rs`.
 
@@ -41,6 +41,7 @@ from gql_router_stream.negotiate import (
     ResponseMode,
     StreamContentType,
     negotiate,
+    not_acceptable,
 )
 from gql_router_stream.subscription import (
     RouterSubscription,
@@ -102,6 +103,7 @@ struct StreamAnswer[T: SubgraphTransport](Movable):
         var answer = Self(200, String(format.content_type()), List[UInt8]())
         answer.is_stream = True
         answer.format = format
+        format.begin(answer.body)
         return answer^
 
 
@@ -121,6 +123,29 @@ def _errors_answer[
         String(mode.single),
         body^,
     )
+
+
+def _single_answer[
+    T: SubgraphTransport
+](
+    mode: ResponseMode, status: Int, var body: List[UInt8]
+) raises PipelineError -> StreamAnswer[T]:
+    """Answer a query or a mutation with one response, as upstream
+    `single_response`. A client that accepts only a stream gets the response
+    as the only part of the stream."""
+    if mode.can_single():
+        return StreamAnswer[T](status, String(mode.single), body^)
+    if not mode.stream.carries_defer():
+        # Apollo multipart HTTP is for subscriptions.
+        raise not_acceptable()
+    var format = StreamFormat(mode.stream)
+    var answer = StreamAnswer[T].stream(format)
+    answer.status = status
+    answer.content_type = String(format.defer_content_type(False))
+    answer.is_stream = False
+    format.result(answer.body, Span(body))
+    format.end(answer.body)
+    return answer^
 
 
 def answer_request[
@@ -174,26 +199,6 @@ def answer_request[
         var query = params.query.value()
         var operation_name = params.operation_name
         var root = params.variables_root
-        if has_defer(query):
-            var deferred = DeferredResponse.start(
-                hub[].router,
-                query,
-                operation_name,
-                params^.take_variables(),
-                root,
-                method == Method.GET,
-                mode.can_stream(),
-            )
-            if not mode.can_stream():
-                return StreamAnswer[T](
-                    200, String(mode.single), deferred.initial.copy()
-                )
-            var format = StreamFormat(mode.stream)
-            if mode.stream == StreamContentType.APOLLO_MULTIPART_HTTP:
-                format = StreamFormat(StreamContentType.INCREMENTAL_DELIVERY)
-            var answer = StreamAnswer[T].stream(format)
-            answer.deferred = deferred^
-            return answer^
         var streams = hub[].config.enabled and mode.can_stream()
         var prepared = hub[].router.prepare_request(
             query,
@@ -207,16 +212,26 @@ def answer_request[
             var answer = StreamAnswer[T].stream(StreamFormat(mode.stream))
             answer.subscription = open_subscription(hub, prepared)
             return answer^
-        if not mode.can_single():
-            raise client_error(
-                "Content-Type header is not supported",
-                "UNSUPPORTED_CONTENT_TYPE",
-                415,
+        if has_defer(query):
+            var deferred = DeferredResponse.of_prepared(
+                hub[].router,
+                query,
+                operation_name,
+                prepared^,
+                mode.can_stream() and mode.stream.carries_defer(),
             )
+            if deferred.done:
+                return _single_answer[T](mode, 200, deferred.initial.copy())
+            deferred.legacy = (
+                mode.stream == StreamContentType.INCREMENTAL_DELIVERY_LEGACY
+            )
+            var format = StreamFormat(mode.stream)
+            var answer = StreamAnswer[T].stream(format)
+            answer.content_type = String(format.defer_content_type(True))
+            answer.deferred = deferred^
+            return answer^
         var response = hub[].router.run_prepared(prepared)
         var status = response.status
-        return StreamAnswer[T](
-            status, String(mode.single), response^.take_body()
-        )
+        return _single_answer[T](mode, status, response^.take_body())
     except error:
         return _errors_answer[T](error, mode)

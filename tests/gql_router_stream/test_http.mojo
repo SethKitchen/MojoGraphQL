@@ -6,7 +6,7 @@
 """Tests of the answer to one HTTP request of a router that streams.
 
 Follows `handle_pipeline_error` and the request tests of Hive Router
-`1a29df9` `bin/router/src/pipeline/mod.rs` and `pipeline/header.rs`: an
+`0.6.2` `pipeline/mod.rs` and `pipeline/header.rs`: an
 `Accept` that the router cannot serve is 415, a stream-only client gets
 its errors in the stream format, and a query that the client wants only as
 a stream is 415. The subgraphs answer in the same process.
@@ -31,7 +31,7 @@ def _hub() raises -> ArcPointer[StreamHub[CannedTransport]]:
     )
     return ArcPointer(
         StreamHub(
-            Router(RouterSchema(sdl("http://x")), transport^),
+            Router(RouterSchema(sdl("http://x"), max_defers=4), transport^),
             SubscriptionsConfig(),
         )
     )
@@ -54,9 +54,9 @@ def _body(answer: StreamAnswer[CannedTransport]) -> String:
     return String(unsafe_from_utf8=Span(answer.body))
 
 
-def test_an_accept_that_the_router_cannot_serve_is_415() raises:
+def test_an_accept_that_the_router_cannot_serve_is_406() raises:
     var answer = _answer(Method.POST, "text/html", '{"query":"{ a }"}')
-    assert_equal(answer.status, 415)
+    assert_equal(answer.status, 406)
     assert_false(answer.is_stream)
     assert_true("application/json" in answer.content_type)
 
@@ -77,28 +77,56 @@ def test_a_request_without_a_query_is_an_error() raises:
     assert_equal(_body(get), '{"data":{"topProducts":[]}}')
 
 
-def test_a_query_for_a_stream_only_client_is_415_in_the_stream() raises:
-    var answer = _answer(
-        Method.POST, "text/event-stream", '{"query":"{ topProducts { upc } }"}'
-    )
+def test_a_query_for_a_stream_only_client_is_one_part() raises:
+    var query = '{"query":"{ topProducts { upc } }"}'
+    var answer = _answer(Method.POST, "text/event-stream", query)
     assert_false(answer.is_stream)
     assert_equal(answer.status, 200)
     assert_equal(answer.content_type, "text/event-stream")
-    var body = _body(answer)
-    assert_true(body.startswith("event: next\ndata: "))
-    assert_true("UNSUPPORTED_CONTENT_TYPE" in body)
-    assert_true(body.endswith("event: complete\n\n"))
-
-
-def test_defer_to_an_apollo_multipart_client_is_incremental() raises:
-    var answer = _answer(
-        Method.POST,
-        'multipart/mixed;subscriptionSpec="1.0"',
-        '{"query":"{ topProducts { upc ... @defer { name } } }"}',
+    assert_equal(
+        _body(answer),
+        'event: next\ndata: {"data":{"topProducts":[]}}\n\n'
+        + "event: complete\n\n",
     )
-    assert_true(answer.is_stream)
-    assert_true(Bool(answer.deferred))
-    assert_equal(answer.content_type, 'multipart/mixed;boundary="-"')
+    # Apollo multipart HTTP is for subscriptions.
+    var apollo = _answer(
+        Method.POST, 'multipart/mixed;subscriptionSpec="1.0"', query
+    )
+    assert_false(apollo.is_stream)
+    assert_true("NOT_ACCEPTABLE" in _body(apollo))
+
+
+def test_defer_needs_a_client_that_takes_it() raises:
+    var query = '{"query":"{ topProducts { upc ... @defer { name } } }"}'
+    for accept in [
+        "application/json",
+        'application/json, multipart/mixed;subscriptionSpec="1.0"',
+    ]:
+        var answer = _answer(Method.POST, accept, query)
+        assert_equal(answer.status, 406)
+        assert_false(answer.is_stream)
+        assert_equal(
+            _body(answer),
+            '{"errors":[{"message":"The operation uses @defer, but the client'
+            + " doesn't accept an incremental response. Accept"
+            + ' multipart/mixed or text/event-stream.","extensions":{"code":'
+            + '"DEFER_TRANSPORT_NOT_SUPPORTED"}}]}',
+        )
+    var both = _answer(Method.POST, "", query)
+    assert_true(both.is_stream)
+    assert_true(Bool(both.deferred))
+    assert_false(both.deferred.value().legacy)
+    assert_equal(
+        both.content_type, 'multipart/mixed;boundary="-";incrementalSpec=v0.2'
+    )
+    # A client that takes one response gets one when nothing is deferred.
+    var inactive = _answer(
+        Method.POST,
+        "",
+        '{"query":"{ topProducts { upc ... @defer(if: false) { upc } } }"}',
+    )
+    assert_false(inactive.is_stream)
+    assert_equal(inactive.content_type, "application/json")
 
 
 def main() raises:

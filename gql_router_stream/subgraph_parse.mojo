@@ -5,7 +5,7 @@
 
 """Read the events of a subgraph subscription over HTTP streaming.
 
-Port of Hive Router `1a29df9` `bin/router/src/executor/executors/sse.rs`
+Port of Hive Router `0.6.2` `executor/executors/sse.rs`
 (`parse_to_stream`, `find_sse_event_boundary`, `parse`) and
 `executor/executors/multipart_subscribe.rs` (`parse_boundary_from_header`,
 `parse_to_stream`, `find_next_part`, `parse_part`,

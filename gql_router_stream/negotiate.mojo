@@ -6,17 +6,21 @@
 """The response mode of a request, from its `Accept` header.
 
 Port of `SingleContentType`, `StreamContentType`, `ResponseMode` and
-`RequestAccepts::negotiate` of Hive Router `1a29df9`
-`bin/router/src/pipeline/header.rs`, with the `Accept` parser and
-`Accept::negotiate` of headers-accept 0.3.0 (MIT) that upstream calls.
+`RequestAccepts::negotiate` of hive-router 0.6.2 `pipeline/header.rs`, with
+the `Accept` parser of headers-accept 0.3.0 (MIT) that upstream calls.
 
 The media ranges are sorted by specificity, then by `q`, and the sort is
-stable. For each type that the router can send, in the router's order,
-the first range that matches gives its quality. The type with the best
-quality wins, then the one whose range comes first, then the one the
-router lists first. A `q` of 0 refuses a type. The `boundary` parameter
-of `multipart/mixed` is removed first, because the server picks the
-boundary.
+stable. For each type that the router can send, the most specific range
+that matches gives its quality, as RFC 9110 section 12.5.1. A range matches
+when its type and its subtype match, and when the type has each of its
+parameters. The names are not case-sensitive, and `q`, `boundary` and
+`charset` do not count. A `q` of 0 refuses a type, whatever `*/*` says. The
+type with the best quality wins, then the one whose range comes first, then
+the one the router lists first. When nothing is left, the status is 406.
+
+`multipart/mixed` has two formats for `@defer`: `incrementalSpec=v0.2` and
+the older `deferSpec=20220824`. The client can name one of them. A plain
+`multipart/mixed` accepts both, and gets the first one.
 
 **Differences from upstream.** There is no Laboratory, so a browser
 `Accept` header negotiates as when upstream turns the Laboratory off. The
@@ -72,14 +76,27 @@ struct StreamContentType(Equatable, ImplicitlyCopyable, Writable):
     """`text/event-stream`: GraphQL over SSE, distinct connections."""
     comptime APOLLO_MULTIPART_HTTP = StreamContentType(2)
     """`multipart/mixed;subscriptionSpec="1.0"`: Apollo multipart HTTP."""
+    comptime INCREMENTAL_DELIVERY_SPEC = StreamContentType(3)
+    """`multipart/mixed`, and the client named `incrementalSpec=v0.2`."""
+    comptime INCREMENTAL_DELIVERY_LEGACY = StreamContentType(4)
+    """`multipart/mixed`, in the older format `deferSpec=20220824`."""
 
     def is_valid(self) -> Bool:
         """Tell if the index names a content type.
 
         Returns:
-            True for the three types.
+            True for the five types.
         """
-        return self.value <= 2
+        return self.value <= 4
+
+    def carries_defer(self) -> Bool:
+        """Tell if the parts of a `@defer` response can go out in this type,
+        as upstream `defer_format`.
+
+        Returns:
+            False for Apollo multipart HTTP, which is for subscriptions.
+        """
+        return self != StreamContentType.APOLLO_MULTIPART_HTTP
 
     def write_to(self, mut writer: Some[Writer]):
         """Write the media type, as upstream `strum` names it.
@@ -91,8 +108,12 @@ struct StreamContentType(Equatable, ImplicitlyCopyable, Writable):
             writer.write("multipart/mixed")
         elif self == StreamContentType.SSE:
             writer.write("text/event-stream")
-        else:
+        elif self == StreamContentType.APOLLO_MULTIPART_HTTP:
             writer.write('multipart/mixed;subscriptionSpec="1.0"')
+        elif self == StreamContentType.INCREMENTAL_DELIVERY_SPEC:
+            writer.write("multipart/mixed;incrementalSpec=v0.2")
+        else:
+            writer.write("multipart/mixed;deferSpec=20220824")
 
 
 @fieldwise_init
@@ -225,50 +246,37 @@ struct MediaRange(Copyable, Movable):
             count += 1
         return count
 
-    def param(self, name: StringSpan) -> Int:
-        """Find a parameter.
-
-        Args:
-            name: The name, in lower case.
-
-        Returns:
-            Its index, or -1.
-        """
-        var index = 0
-        while index < len(self.names):
-            if self.names[index] == name:
-                return index
-            index += 1
-        return -1
-
-    def matches(self, available: MediaRange) -> Bool:
-        """Tell if this range accepts a type, as headers-accept
-        `MediaRange == MediaType`.
+    def compared(self, available: MediaRange) -> Int:
+        """Match this range with a type, as upstream `entry_quality`.
 
         Args:
             available: The type that the router can send.
 
         Returns:
-            True for `*/*`, for `type/*` of the same type, and for the same
-            type, subtype and suffix with the same parameters.
+            How many parameters of the range the type has, or -1 when the
+            range does not match. `boundary` and `charset` do not count.
         """
-        if self.type == "*":
-            return True
-        if self.type != available.type:
-            return False
-        if self.subtype == "*":
-            return True
-        if self.subtype != available.subtype:
-            return False
-        if self.suffix != available.suffix:
-            return False
-        if len(self.names) != len(available.names):
-            return False
+        if self.type != "*" and self.type != available.type:
+            return -1
+        if self.subtype != "*" and (
+            self.subtype != available.subtype or self.suffix != available.suffix
+        ):
+            return -1
+        var count = 0
         for index in range(len(self.names)):
-            var other = available.param(self.names[index])
-            if other < 0 or available.values[other] != self.values[index]:
-                return False
-        return True
+            ref name = self.names[index]
+            if name == "boundary" or name == "charset":
+                continue
+            var found = False
+            for other in range(len(available.names)):
+                if available.names[other] == name:
+                    found = available.values[other] == _lower(
+                        self.values[index]
+                    )
+            if not found:
+                return -1
+            count += 1
+        return count
 
 
 def _lower(text: StringSpan) -> String:
@@ -445,56 +453,105 @@ def _before(a: MediaRange, b: MediaRange) -> Bool:
     return a.quality > b.quality
 
 
-def negotiate_types(
-    accept: List[MediaRange], available: List[MediaRange]
-) -> Int:
-    """Pick the best type, as headers-accept `Accept::negotiate`.
+@fieldwise_init
+struct Quality(ImplicitlyCopyable, Movable):
+    """How much a client wants a type, as upstream `Quality`."""
+
+    var q: Int
+    """The `q` in thousandths; 0 when the client refuses the type."""
+    var entry: Int
+    """The range that decided it. On a tie the first range wins."""
+    var named: Bool
+    """Whether that range names a parameter of the type."""
+
+    @staticmethod
+    def none() -> Quality:
+        """Return the quality of a type that the client does not accept.
+
+        Returns:
+            A quality with a `q` of 0.
+        """
+        return Quality(0, 0, False)
+
+    def beats(self, other: Quality) -> Bool:
+        """Tell if the client wants this type more than another one.
+
+        Args:
+            other: The other quality.
+
+        Returns:
+            True for a higher `q`, or for the same `q` from an earlier
+            range.
+        """
+        return self.q > other.q or (
+            self.q == other.q and self.entry < other.entry
+        )
+
+
+def quality(accept: List[MediaRange], available: MediaRange) -> Quality:
+    """Return the quality of a type, as upstream `quality`: the most
+    specific range that matches decides.
 
     Args:
         accept: The sorted ranges of the client.
-        available: The types the router can send, in its order.
+        available: The type that the router can send.
 
     Returns:
-        The index of the best type in `available`, or -1 when the client
-        accepts none.
+        The quality; its `q` is 0 when no range matches, or when the range
+        that decides refuses the type.
+    """
+    var best = Quality.none()
+    var most = -1
+    for entry in range(len(accept)):
+        ref media = accept[entry]
+        var compared = media.compared(available)
+        if compared < 0:
+            continue
+        # A type, then a subtype, then each parameter.
+        var specificity = compared
+        if media.type != "*":
+            specificity += 1 << 20
+        if media.subtype != "*":
+            specificity += 1 << 19
+        if specificity > most:
+            most = specificity
+            best = Quality(media.quality, entry, compared > 0)
+    return best
+
+
+def best_of(qualities: List[Quality]) -> Int:
+    """Return the type that the client wants most, as upstream `best`.
+
+    Args:
+        qualities: The quality of each type, in the order of the router.
+
+    Returns:
+        Its index, or -1 when the client refuses every type.
     """
     var best = -1
-    var best_quality = 0
-    var best_range = 0
-    # The router always has a type to offer.
-    var given = -1
-    while given + 1 < len(available):
-        given += 1
-        var matched = -1
-        for parsed in range(len(accept)):
-            if accept[parsed].matches(available[given]):
-                matched = parsed
-                break
-        if matched < 0 or accept[matched].quality == 0:
-            continue
-        var quality = accept[matched].quality
-        if (
-            best < 0
-            or quality > best_quality
-            or (quality == best_quality and matched < best_range)
+    for index in range(len(qualities)):
+        if qualities[index].q > 0 and (
+            best < 0 or qualities[index].beats(qualities[best])
         ):
-            best = given
-            best_quality = quality
-            best_range = matched
+            best = index
     return best
 
 
 def _type(
-    type: String, subtype: String, suffix: String = "", spec: Bool = False
+    type: String,
+    subtype: String,
+    suffix: String = "",
+    name: String = "",
+    value: String = "",
 ) -> MediaRange:
     """Make a type that the router sends."""
     var media = MediaRange()
     media.type = type
     media.subtype = subtype
     media.suffix = suffix
-    if spec:
-        media.names.append("subscriptionspec")
-        media.values.append("1.0")
+    if name:
+        media.names.append(name)
+        media.values.append(value)
     return media^
 
 
@@ -509,8 +566,8 @@ def negotiate(accept_header: StringSpan) raises PipelineError -> ResponseMode:
 
     Raises:
         PipelineError: `INVALID_HEADER` (400) for a bad header, and
-            `UNSUPPORTED_CONTENT_TYPE` (415) when the client accepts no
-            type of the router.
+            `NOT_ACCEPTABLE` (406) when the client accepts no type of the
+            router.
     """
     var header = String(accept_header)
     if header.byte_length() == 0:
@@ -522,36 +579,59 @@ def negotiate(accept_header: StringSpan) raises PipelineError -> ResponseMode:
         raise client_error(
             "Header 'accept' has invalid value", "INVALID_HEADER", 400
         )
-    for ref media in accept:
-        if media.type == "multipart" and media.subtype == "mixed":
-            var at = media.param("boundary")
-            if at >= 0:
-                _ = media.names.pop(at)
-                _ = media.values.pop(at)
-    var single = negotiate_types(
-        accept,
+    var single = best_of(
         [
-            _type("application", "json"),
-            _type("application", "graphql-response", "json"),
-        ],
+            quality(accept, _type("application", "json")),
+            quality(accept, _type("application", "graphql-response", "json")),
+        ]
     )
-    var stream = negotiate_types(
-        accept,
+    # `multipart/mixed` goes out in a format that the client accepts, as
+    # upstream `incremental_delivery`.
+    var spec = quality(
+        accept, _type("multipart", "mixed", "", "incrementalspec", "v0.2")
+    )
+    var legacy = quality(
+        accept, _type("multipart", "mixed", "", "deferspec", "20220824")
+    )
+    var incremental = StreamContentType.INCREMENTAL_DELIVERY
+    var multipart = spec
+    if best_of([spec, legacy]) == 1:
+        incremental = StreamContentType.INCREMENTAL_DELIVERY_LEGACY
+        multipart = legacy
+    elif spec.named:
+        incremental = StreamContentType.INCREMENTAL_DELIVERY_SPEC
+    var stream = best_of(
         [
-            _type("multipart", "mixed"),
-            _type("text", "event-stream"),
-            _type("multipart", "mixed", spec=True),
-        ],
+            multipart,
+            quality(accept, _type("text", "event-stream")),
+            quality(
+                accept,
+                _type("multipart", "mixed", "", "subscriptionspec", "1.0"),
+            ),
+        ]
     )
     if single < 0 and stream < 0:
-        raise client_error(
-            "Content-Type header is not supported",
-            "UNSUPPORTED_CONTENT_TYPE",
-            415,
-        )
+        raise not_acceptable()
+    var stream_type = incremental
+    if stream > 0:
+        stream_type = StreamContentType(UInt8(stream))
     return ResponseMode(
         single >= 0,
         SingleContentType(UInt8(max(single, 0))),
         stream >= 0,
-        StreamContentType(UInt8(max(stream, 0))),
+        stream_type,
+    )
+
+
+def not_acceptable() -> PipelineError:
+    """Make the error of a client that accepts no response type, as
+    upstream `ClientPipelineError::NotAcceptable`.
+
+    Returns:
+        The error, with status 406.
+    """
+    return client_error(
+        "None of the response types in the Accept header can be sent",
+        "NOT_ACCEPTABLE",
+        406,
     )

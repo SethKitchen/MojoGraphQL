@@ -67,8 +67,10 @@ from gql_json.parser import parse_bytes
 from gql_json.value import NO_NODE as NO_JSON, JsonDocument, JsonKind
 from gql_json.writer import JsonWriter
 from gql_router.exec_http import HttpTransport
+from gql_router.exec_variables import CoerceVariablesPayload
 from gql_router.pipeline import Router, RouterSchema
 from gql_router.router_server import HttpAnswer
+from gql_router.validation_defer import DEFAULT_MAX_DEFERS
 from gql_router_stream.config import SubscriptionsConfig
 from gql_router_stream.defer import has_defer, plan_defer
 from gql_router_stream.http import StreamAnswer, answer_request
@@ -457,7 +459,7 @@ struct Gateway(Handler):
         """Make a router and stream hub for a supergraph; keep the old one
         on failure."""
         try:
-            var schema = RouterSchema(sdl)
+            var schema = RouterSchema(sdl, max_defers=DEFAULT_MAX_DEFERS)
             var transport = HttpTransport(
                 schema.subgraph_names, schema.subgraph_urls
             )
@@ -630,7 +632,7 @@ struct Gateway(Handler):
         try:
             var source = query.value()
             if has_defer(source):
-                source = plan_defer(source, name, JsonDocument(), NO_JSON).full
+                source = plan_defer(source, name, CoerceVariablesPayload()).full
             var text = (
                 self.streams[0]
                 .hub[]

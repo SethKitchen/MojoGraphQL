@@ -5,8 +5,8 @@
 
 """Tests of a subgraph subscription over HTTP streaming.
 
-Follows the errors of `subscribe` in Hive Router `1a29df9`
-`bin/router/src/executor/executors/http.rs`: a status that is not 2xx, a
+Follows the errors of `subscribe` in Hive Router `0.6.2`
+`executor/executors/http.rs`: a status that is not 2xx, a
 content type that does not stream, a bad multipart boundary, and a stream
 that breaks. The subgraph is a socket in a child process that writes fixed
 bytes, so that each response can be wrong in one way.

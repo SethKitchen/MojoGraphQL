@@ -5,8 +5,8 @@
 
 """Subgraph subscriptions over `graphql-transport-ws`, and their pool.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/executors/websocket_pool.rs` (`WebSocketPool`,
+Port of Hive Router `0.6.2`
+`executor/executors/websocket_pool.rs` (`WebSocketPool`,
 `PooledWebSocketExecutor`, `ConnectionOwner::run`) and the message
 handling of `executor/executors/websocket_client.rs`
 (`handle_text_frame`, `WsClientError`).

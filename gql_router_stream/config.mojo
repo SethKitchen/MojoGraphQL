@@ -5,7 +5,7 @@
 
 """The `subscriptions` and `websocket` configuration of the router.
 
-Port of Hive Router `1a29df9` `bin/router/src/config/subscriptions.rs`
+Port of Hive Router `0.6.2` `config/subscriptions.rs`
 (`SubscriptionsConfig`, `CallbackConfig`, `WebSocketConfig`,
 `SupergraphSubscriptionsConfig`, `SubscriptionProtocol`) and
 `config/websocket.rs` (the WebSocket server of the router), with the

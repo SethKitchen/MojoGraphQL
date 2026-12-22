@@ -6,7 +6,7 @@
 """End-to-end subscriptions over HTTP streams: a client, the router and
 the Mojo subgraphs, each in its own process.
 
-Ports the cases of Hive Router `1a29df9` `e2e/src/subscriptions.rs`:
+Ports the cases of Hive Router `0.6.2` `e2e/src/subscriptions.rs`:
 `subscription_not_allowed_when_disabled`,
 `subscription_no_entity_resolution_sse_subgraph`,
 `subscription_no_entity_resolution_multipart_subgraph`,

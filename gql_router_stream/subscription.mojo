@@ -7,7 +7,7 @@
 rest of the plan for each event.
 
 Port of the subscription part of `execute_query_plan` of Hive Router
-`1a29df9` `bin/router/src/executor/execution/plan.rs`, with the protocol
+`0.6.2` `executor/execution/plan.rs`, with the protocol
 choice of `SubgraphExecutorMap::subscribe` (`executor/executors/map.rs`).
 
 `StreamHub` holds the router, the subscription configuration and the

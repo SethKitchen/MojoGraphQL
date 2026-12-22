@@ -630,7 +630,10 @@ def test_defer_in_gateway_answer() raises:
         accept=String("multipart/mixed"),
     )
     assert_equal(multipart.status, 200)
-    assert_equal(multipart.content_type, 'multipart/mixed;boundary="-"')
+    assert_equal(
+        multipart.content_type,
+        'multipart/mixed;boundary="-";incrementalSpec=v0.2',
+    )
     assert_true(
         '"pending":[{"id":"0","path":["products",0],"label":"r"}],"hasNext":true'
         in _text(multipart)

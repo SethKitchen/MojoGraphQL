@@ -5,11 +5,13 @@
 
 """Streamed `@defer` through the router.
 
-Hive Router `1a29df9` has a `Defer` plan node, but its planner never makes
-one and its executor does not run one. This module is the router's own
-delivery of `@defer`, in the payload format of the incremental delivery
-RFC and graphql-js 17.0.2: `pending`, `incremental`, `completed` and
-`hasNext`.
+This module is the router's own delivery of `@defer`. It writes the two
+wire formats of hive-router 0.6.2 `executor/projection/defer.rs`:
+
+- `incrementalSpec=v0.2`: `pending`, `incremental`, `completed` and
+  `hasNext`, as graphql-js 17.0.2.
+- `deferSpec=20220824`, for older Apollo clients: `incremental` with
+  `data`, `path` and `label`, and `hasNext`.
 
 `plan_defer` reads the operation and finds each deferred fragment: an
 inline fragment or a fragment spread with `@defer`, whose `if` is not
@@ -17,7 +19,9 @@ inline fragment or a fragment spread with `@defer`, whose `if` is not
 
 - **The primary document** has `__typename` in place of each deferred
   fragment, so that no selection set is empty.
-- **The full document** has each fragment with its `@defer` removed.
+- **The full document** has each fragment with its `@defer` removed. The
+  router runs the document of the request, because its normalizer ignores
+  `@defer`.
 
 `DeferredResponse.start` runs the primary document through the router and
 writes the initial payload at once. Each object at the path of a deferred
@@ -27,13 +31,16 @@ the full document, and writes one subsequent payload: for each pending
 entry, the fields of the fragment that the initial payload does not
 have, and the errors below them; then `completed` for each entry.
 
-**Differences from graphql-js.** The deferred fragments of one request
-are delivered together, in one payload, when the full document has run.
-A nested `@defer` is delivered with its parent. A fragment that has no
-field of its own in the response is completed without an `incremental`
-entry. A deferred fragment under a type condition gets a pending entry
-for each object at its path whose `__typename` is the condition, or that
-has a field of the fragment. The `@defer` validation rules do not run.
+**Differences from upstream.** Hive Router 0.6.2 plans the deferred
+fragments with the operation, and sends each one when its own fetches are
+done. This port does not have those plans. The deferred fragments of one
+request are delivered together, in one payload, when the full document has
+run, and a query sends the fetches of its primary part twice. A nested
+`@defer` is delivered with its parent. A fragment that has no field of its
+own in the response is completed without an `incremental` entry. A
+deferred fragment under a type condition gets a pending entry for each
+object at its path whose `__typename` is the condition, or that has a field
+of the fragment.
 """
 
 from gql_language.ast import NO_NODE, Document, Kind, Role
@@ -44,12 +51,13 @@ from gql_json.value import NO_NODE as NO_JSON, JsonDocument, JsonKind
 from gql_json.writer import write_string
 from gql_router.exec_http import SubgraphTransport
 from gql_router.exec_value import write_value
+from gql_router.exec_variables import CoerceVariablesPayload
 from gql_router.federation_spec import OperationKind
 from gql_router.pipeline import (
     PipelineError,
     PreparedRequest,
     Router,
-    client_error_prefer_ok,
+    client_error,
     internal_error,
 )
 from gql_router.schema_metadata import PossibleTypes
@@ -149,7 +157,7 @@ def _argument(doc: Document, directive: Int, name: StringSpan) -> Int:
 
 
 def _is_active(
-    doc: Document, directive: Int, variables: JsonDocument, root: Int
+    doc: Document, directive: Int, variables: CoerceVariablesPayload
 ) -> Bool:
     """Tell if `@defer(if:)` defers: a literal `false`, or a variable that
     is `false`, does not."""
@@ -158,11 +166,9 @@ def _is_active(
         return True
     if doc.kind(value) == Kind.BOOLEAN:
         return doc.boolean_value(value)
-    if doc.kind(value) == Kind.VARIABLE and root != NO_JSON:
-        var found = variables.find(root, doc.name(value))
-        if found != NO_JSON and variables.kind(found) == JsonKind.BOOLEAN:
-            return variables.bool_value(found)
-    return True
+    # Validation refuses every other kind. A variable with no value is
+    # `true`, the default of the argument.
+    return variables.bool_value(doc.name(value)) != 0
 
 
 def _fragment(doc: Document, name: StringSpan) -> Int:
@@ -255,8 +261,7 @@ def _walk(
     doc: Document,
     set: Int,
     path: List[String],
-    variables: JsonDocument,
-    root: Int,
+    variables: CoerceVariablesPayload,
     mut edits: List[_Edit],
     mut sites: List[DeferSite],
     depth: Int = 0,
@@ -275,7 +280,7 @@ def _walk(
             if sub != NO_NODE:
                 var inner = path.copy()
                 inner.append(_key(doc, selection))
-                _walk(doc, sub, inner, variables, root, edits, sites, depth + 1)
+                _walk(doc, sub, inner, variables, edits, sites, depth + 1)
             continue
         var body = doc.child(selection, Role.SELECTION_SET)
         var condition = _condition(doc, selection)
@@ -286,10 +291,8 @@ def _walk(
             body = doc.child(definition, Role.SELECTION_SET)
             condition = _condition(doc, definition)
         var directive = _defer_directive(doc, selection)
-        if directive == NO_NODE or not _is_active(
-            doc, directive, variables, root
-        ):
-            _walk(doc, body, path, variables, root, edits, sites, depth + 1)
+        if directive == NO_NODE or not _is_active(doc, directive, variables):
+            _walk(doc, body, path, variables, edits, sites, depth + 1)
             continue
         var site = DeferSite(path.copy())
         var label = _argument(doc, directive, "label")
@@ -330,8 +333,7 @@ def _apply(source: StringSpan, var edits: List[_Edit]) -> String:
 def plan_defer(
     query: String,
     operation_name: Optional[String],
-    variables: JsonDocument,
-    root: Int,
+    variables: CoerceVariablesPayload,
 ) raises -> DeferPlan:
     """Find the deferred fragments of an operation and make its two
     documents.
@@ -339,8 +341,7 @@ def plan_defer(
     Args:
         query: The document.
         operation_name: The operation to run, or None for the first.
-        variables: The request variables, for `@defer(if: $variable)`.
-        root: The variables object, or `NO_NODE` of `gql_json`.
+        variables: The coerced variables, for `@defer(if: $variable)`.
 
     Returns:
         The plan. Without an active deferred fragment, `sites` is empty and
@@ -367,7 +368,6 @@ def plan_defer(
             doc.child(operation, Role.SELECTION_SET),
             List[String](),
             variables,
-            root,
             edits,
             plan.sites,
         )
@@ -525,6 +525,8 @@ struct DeferredResponse(Movable):
     """The object of each pending entry in `primary`."""
     var full: Optional[PreparedRequest]
     """The full document; its slot is pinned until `next` runs it."""
+    var legacy: Bool
+    """Whether the payloads are in the older format `deferSpec=20220824`."""
     var first: List[UInt8]
     """The response of the primary document, before `write_initial`."""
     var full_body: List[UInt8]
@@ -542,6 +544,7 @@ struct DeferredResponse(Movable):
         self.full = None
         self.full_body = List[UInt8]()
         self.first = List[UInt8]()
+        self.legacy = False
 
     @staticmethod
     def start[
@@ -555,7 +558,7 @@ struct DeferredResponse(Movable):
         is_get: Bool,
         stream: Bool = True,
     ) raises PipelineError -> DeferredResponse:
-        """Run the primary document and make the initial payload.
+        """Prepare the full document, then call `of_prepared`.
 
         Args:
             router: The router.
@@ -577,21 +580,72 @@ struct DeferredResponse(Movable):
         Parameters:
             T: The transport of the router.
         """
-        var plan: DeferPlan
-        try:
-            plan = plan_defer(query, operation_name, variables, root)
-        except error:
-            raise client_error_prefer_ok(
-                "Failed to parse GraphQL operation: " + String(error),
-                "GRAPHQL_PARSE_FAILED",
-            )
         var full = router.prepare_request(
-            plan.full, operation_name, variables^, root, is_get, False
+            query, operation_name, variables^, root, is_get, False
         )
-        var response = DeferredResponse()
-        if len(plan.sites) == 0 or not stream:
+        if not stream:
+            var response = DeferredResponse()
             response.initial = router.run_prepared(full).take_body()
             return response^
+        return DeferredResponse.of_prepared(
+            router, query, operation_name, full^, True
+        )
+
+    @staticmethod
+    def of_prepared[
+        T: SubgraphTransport
+    ](
+        mut router: Router[T],
+        query: String,
+        operation_name: Optional[String],
+        var full: PreparedRequest,
+        can_stream: Bool,
+    ) raises PipelineError -> DeferredResponse:
+        """Run the primary document and make the initial payload.
+
+        The normalizer of `gql_router` ignores `@defer`, so the prepared
+        document with `@defer` is the full document.
+
+        Args:
+            router: The router.
+            query: The document, with `@defer`.
+            operation_name: The operation to run.
+            full: The document, prepared: a query or a mutation.
+            can_stream: Whether the client accepts a stream that carries
+                `@defer`.
+
+        Returns:
+            The response. Without an active deferred fragment, `initial` is
+            the whole response and `done` is True.
+
+        Raises:
+            PipelineError: The errors of the pipeline, and
+                `DEFER_TRANSPORT_NOT_SUPPORTED` (406) when a fragment is
+                deferred and the client accepts no stream for it. Nothing
+                runs then.
+
+        Parameters:
+            T: The transport of the router.
+        """
+        var plan: DeferPlan
+        try:
+            plan = plan_defer(query, operation_name, full.variables)
+        except error:
+            raise internal_error(String(error), "QUERY_PLAN_BUILD_FAILED")
+        var response = DeferredResponse()
+        if len(plan.sites) == 0:
+            response.initial = router.run_prepared(full).take_body()
+            return response^
+        if not can_stream:
+            raise client_error(
+                (
+                    "The operation uses @defer, but the client doesn't accept"
+                    " an incremental response. Accept multipart/mixed or"
+                    " text/event-stream."
+                ),
+                "DEFER_TRANSPORT_NOT_SUPPORTED",
+                406,
+            )
         var first: List[UInt8]
         if full.kind == OperationKind.MUTATION:
             response.full_body = router.run_prepared(full).take_body()
@@ -660,10 +714,26 @@ struct DeferredResponse(Movable):
             _append(out, _key_text(doc.key(member)))
             out.append(UInt8(ord(":")))
             _write_omitting(doc, member, self.primary_objects, omits, out)
-        if not first:
-            out.append(UInt8(ord(",")))
+        self.done = len(self.pending) == 0
+        if not self.legacy and self.done:
+            # The whole response after all: the format says that it has no
+            # `hasNext`.
+            out.append(UInt8(ord("}")))
+            self.initial = out^
+            return
+        # The response of the router always has a member.
+        out.append(UInt8(ord(",")))
+        if self.legacy:
+            _append(
+                out,
+                '"hasNext":' + ("false" if self.done else "true") + "}",
+            )
+            self.initial = out^
+            return
         _append(out, '"pending":[')
-        for index in range(len(self.pending)):
+        var index = 0
+        # There is a pending entry.
+        while index < len(self.pending):
             if index > 0:
                 out.append(UInt8(ord(",")))
             _append(out, '{"id":"' + String(index) + '","path":[')
@@ -673,13 +743,8 @@ struct DeferredResponse(Movable):
             if site.has_label:
                 _append(out, ',"label":' + _key_text(site.label))
             out.append(UInt8(ord("}")))
-        _append(
-            out,
-            '],"hasNext":'
-            + ("true" if len(self.pending) > 0 else "false")
-            + "}",
-        )
-        self.done = len(self.pending) == 0
+            index += 1
+        _append(out, '],"hasNext":true}')
         self.initial = out^
 
     def release[T: SubgraphTransport](mut self, mut router: Router[T]):
@@ -738,33 +803,41 @@ struct DeferredResponse(Movable):
             if index > 0:
                 completed.append(UInt8(ord(",")))
             _append(completed, '{"id":"' + String(index) + '"')
-            if failed:
-                _append(completed, ',"errors":')
-                write_value(doc, errors, completed)
-            completed.append(UInt8(ord("}")))
+            ref entry = self.pending[index]
+            var target = NO_JSON
             if not failed:
-                self._entry(doc, data, errors, index, entries)
+                target = self._target(doc, data, entry)
+            if target == NO_JSON:
+                var mine = List[UInt8]()
+                if failed:
+                    write_value(doc, errors, mine)
+                else:
+                    self._null_errors(doc, errors, entry, mine)
+                if self.legacy:
+                    self._open_legacy(index, entries)
+                    _append(entries, '"data":null,"errors":')
+                    entries.extend(Span(mine))
+                    entries.append(UInt8(ord("}")))
+                else:
+                    _append(completed, ',"errors":')
+                    completed.extend(Span(mine))
+            else:
+                self._entry(doc, target, errors, index, entries)
+            completed.append(UInt8(ord("}")))
             index += 1
         if len(entries) > 0:
             _append(out, ',"incremental":[')
             out.extend(Span(entries))
             out.append(UInt8(ord("]")))
-        _append(out, ',"completed":[')
-        out.extend(Span(completed))
-        _append(out, "]}")
+        if not self.legacy:
+            _append(out, ',"completed":[')
+            out.extend(Span(completed))
+            out.append(UInt8(ord("]")))
+        out.append(UInt8(ord("}")))
         return BodyPoll.READY
 
-    def _entry(
-        self,
-        doc: JsonDocument,
-        data: Int,
-        errors: Int,
-        index: Int,
-        mut out: List[UInt8],
-    ):
-        """Write the `incremental` entry of one pending entry, if it has a
-        field of its own."""
-        ref entry = self.pending[index]
+    def _target(self, doc: JsonDocument, data: Int, entry: _Pending) -> Int:
+        """Return the object of a pending entry, or `NO_NODE`."""
         ref site = self.sites[entry.site]
         var target = data
         var depth = 0
@@ -777,7 +850,54 @@ struct DeferredResponse(Movable):
             else:
                 target = doc.at(target, _digits(segment))
         if target == NO_JSON or doc.kind(target) != JsonKind.OBJECT:
-            return
+            return NO_JSON
+        return target
+
+    def _null_errors(
+        self,
+        doc: JsonDocument,
+        errors: Int,
+        entry: _Pending,
+        mut out: List[UInt8],
+    ):
+        """Write the errors of a fragment whose object is gone: the errors
+        below it, or a general one, as upstream `write_null_errors`."""
+        var mine = _errors_below(doc, errors, entry.path, None)
+        if len(mine) == 0:
+            _append(
+                mine,
+                '{"message":"Cannot return null for non-nullable field.",'
+                + '"path":['
+                + String(",").join(entry.path)
+                + "]}",
+            )
+        out.append(UInt8(ord("[")))
+        out.extend(Span(mine))
+        out.append(UInt8(ord("]")))
+
+    def _open_legacy(self, index: Int, mut out: List[UInt8]):
+        """Start an `incremental` entry of the older format: its path and
+        its label."""
+        ref entry = self.pending[index]
+        ref site = self.sites[entry.site]
+        if len(out) > 0:
+            out.append(UInt8(ord(",")))
+        _append(out, '{"path":[' + String(",").join(entry.path) + "],")
+        if site.has_label:
+            _append(out, '"label":' + _key_text(site.label) + ",")
+
+    def _entry(
+        self,
+        doc: JsonDocument,
+        target: Int,
+        errors: Int,
+        index: Int,
+        mut out: List[UInt8],
+    ):
+        """Write the `incremental` entry of one pending entry. Without a
+        field of its own, only the older format has an entry."""
+        ref entry = self.pending[index]
+        ref site = self.sites[entry.site]
         var before = self.primary_objects[index]
         var fields = List[UInt8]()
         var own = List[String]()
@@ -796,25 +916,41 @@ struct DeferredResponse(Movable):
             fields.append(UInt8(ord(":")))
             write_value(doc, member, fields)
             own.append(_key_text(key))
-        if len(own) == 0:
+        if self.legacy:
+            self._open_legacy(index, out)
+        elif len(own) == 0:
             return
-        if len(out) > 0:
-            out.append(UInt8(ord(",")))
-        _append(out, '{"id":"' + String(index) + '","data":{')
+        else:
+            if len(out) > 0:
+                out.append(UInt8(ord(",")))
+            _append(out, '{"id":"' + String(index) + '",')
+        _append(out, '"data":{')
         out.extend(Span(fields))
         out.append(UInt8(ord("}")))
-        var mine = List[UInt8]()
-        if errors != NO_JSON:
-            for error in doc.children(errors):
-                if _below(doc, error, entry.path, own):
-                    if len(mine) > 0:
-                        mine.append(UInt8(ord(",")))
-                    write_value(doc, error, mine)
+        var mine = _errors_below(doc, errors, entry.path, own^)
         if len(mine) > 0:
             _append(out, ',"errors":[')
             out.extend(Span(mine))
             out.append(UInt8(ord("]")))
         out.append(UInt8(ord("}")))
+
+
+def _errors_below(
+    doc: JsonDocument,
+    errors: Int,
+    path: List[String],
+    own: Optional[List[String]],
+) -> List[UInt8]:
+    """Write the errors under one of the fields of an entry, or under any
+    field when `own` is None."""
+    var mine = List[UInt8]()
+    if errors != NO_JSON:
+        for error in doc.children(errors):
+            if _below(doc, error, path, own):
+                if len(mine) > 0:
+                    mine.append(UInt8(ord(",")))
+                write_value(doc, error, mine)
+    return mine^
 
 
 def _digits(text: String) -> Int:
@@ -829,7 +965,10 @@ def _digits(text: String) -> Int:
 
 
 def _below(
-    doc: JsonDocument, error: Int, path: List[String], own: List[String]
+    doc: JsonDocument,
+    error: Int,
+    path: List[String],
+    own: Optional[List[String]],
 ) -> Bool:
     """Tell if an error is under one of the fields of an entry."""
     var found = doc.find(error, "path")
@@ -845,4 +984,6 @@ def _below(
             return False
     var next = List[UInt8]()
     write_value(doc, items[len(path)], next)
-    return String(unsafe_from_utf8=Span(next)) in own
+    if not own:
+        return True
+    return String(unsafe_from_utf8=Span(next)) in own.value()

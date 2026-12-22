@@ -5,7 +5,7 @@
 
 """The servers of the end-to-end suites, each in a child process.
 
-The subgraphs follow Hive Router `1a29df9` `bench/subgraphs`: `reviews`
+The subgraphs follow Hive Router `0.6.2` `bench/subgraphs`: `reviews`
 has `reviewAdded` and `reviewAddedForProduct`, with the 11 reviews of
 `reviews.rs`, and `products` resolves the `Product` entities of
 `products.rs`. `reviews` is a Mojo GraphQL server: `gql_execution` runs
@@ -323,7 +323,7 @@ def start_router(subgraphs: Int, config_json: String) raises -> Child:
         _ = sys.die_with_parent()
         try:
             var schema = RouterSchema(
-                sdl("http://127.0.0.1:" + String(subgraphs))
+                sdl("http://127.0.0.1:" + String(subgraphs)), max_defers=4
             )
             var transport = HttpTransport(
                 schema.subgraph_names, schema.subgraph_urls

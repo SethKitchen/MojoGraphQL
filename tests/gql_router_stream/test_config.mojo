@@ -5,8 +5,8 @@
 
 """Tests of the streaming configuration of the router.
 
-Ports the `tests` module of Hive Router `1a29df9`
-`bin/router/src/config/subscriptions.rs` (the absolute callback path), and
+Ports the `tests` module of Hive Router `0.6.2`
+`config/subscriptions.rs` (the absolute callback path), and
 adds the defaults, the protocol of each subgraph and the errors of the
 JSON reader.
 """

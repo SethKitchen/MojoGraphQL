@@ -6,7 +6,7 @@
 """Tests of the server of a router that streams, in this process.
 
 Follows the probes, the streamed responses and the heartbeat of Hive Router
-`1a29df9` `bin/router/src/pipeline/mod.rs` and `pipeline/sse.rs`, and the
+`0.6.2` `pipeline/mod.rs` and `pipeline/sse.rs`, and the
 `subscribe` checks of `pipeline/websocket_server.rs`. The subgraphs run in
 a child process; the router and the client run here.
 """
@@ -56,7 +56,7 @@ def _hub(
     )
     return ArcPointer(
         StreamHub(
-            Router(RouterSchema(sdl(base)), transport^),
+            Router(RouterSchema(sdl(base), max_defers=4), transport^),
             subscriptions_config_from_json(config),
         )
     )
