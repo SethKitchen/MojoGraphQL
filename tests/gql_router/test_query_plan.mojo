@@ -32,6 +32,7 @@ from gql_router.fetch_operation import (
     inner_selection_set,
 )
 from gql_router.fetch_step import (
+    QueryPlannerOptions,
     FetchGraph,
     FetchNodePathSegment,
     FetchRewrite,
@@ -44,6 +45,7 @@ from gql_router.merge_path import MergePath, Segment
 from gql_router.minification import generate_fragment_name, minify_operation
 from gql_router.normalize import selection_set_from_text
 from gql_router.operation import OperationDefinition, VariableDefinition
+from gql_router.plan_conditions import ConditionGroup
 from gql_router.plan_nodes import (
     BatchFetchNode,
     EntityBatchAlias,
@@ -1078,17 +1080,43 @@ struct _Fixture(Movable):
             self.plan.fetches[fetch].has_output_rewrites = True
         return node
 
-    def optimize(mut self, var nodes: List[Int]) raises -> String:
+    def with_run_if(mut self, node: Int, skip: String, include: String) -> Int:
+        """Set the conditions of a fetch, as upstream `with_run_if`.
+
+        Args:
+            node: A `Flatten(Fetch)` node.
+            skip: The variable of `@skip`, or empty.
+            include: The variable of `@include`, or empty.
+
+        Returns:
+            The node.
+        """
+        var group = ConditionGroup()
+        _ = group.add(
+            self.store,
+            NONE if skip == "" else self.store.sym(skip),
+            NONE if include == "" else self.store.sym(include),
+        )
+        var fetch = self.plan.nodes[self.plan.nodes[node].node].fetch
+        self.plan.fetches[fetch].run_if = [group^]
+        return node
+
+    def optimize(
+        mut self,
+        var nodes: List[Int],
+        options: QueryPlannerOptions = QueryPlannerOptions.default(),
+    ) raises -> String:
         """Optimize a parallel node of nodes and print the plan.
 
         Args:
             nodes: The children.
+            options: The planner options.
 
         Returns:
             The plan text.
         """
         var optimized = optimize_parallel_node(
-            self.store, self.plan, nodes, self.state
+            self.store, self.plan, nodes, self.state, options
         )
         self.plan.node = self.plan.parallel(optimized^)
         return self.plan.text(self.store)
@@ -1340,6 +1368,207 @@ def test_optimize_parallel_node_returns_original_when_no_entity_candidates() rai
         f.optimize([a, b]),
         snapshots.optimize_parallel_node_returns_original_when_no_entity_candidates(),
     )
+
+
+def test_optimize_parallel_node_splits_batches_over_max_aliases_per_request() raises:
+    var f = _Fixture()
+    var requires_name = String("{ ... on Product { name } }")
+    var a = f.entity(1, "inventory", "products", _REQUIRES_UPC, _SHIPPING)
+    var b = f.entity(2, "inventory", "products", _REQUIRES_UPC, _IN_STOCK)
+    var c = f.entity(3, "inventory", "products", requires_name, _SHIPPING)
+    var options = QueryPlannerOptions.default()
+    options.subgraph_max_aliases["inventory"] = 2
+    assert_equal(
+        f.optimize([a, b, c], options),
+        """QueryPlan {
+  Parallel {
+    BatchFetch(service: "inventory") {
+      {
+        _e0 {
+          paths: [
+            "products.@"
+          ]
+          {
+            ... on Product {
+              upc
+            }
+          }
+        }
+        _e1 {
+          paths: [
+            "products.@"
+          ]
+          {
+            ... on Product {
+              upc
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on Product {
+            shippingEstimate
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_0) {
+          ... on Product {
+            inStock
+          }
+        }
+      }
+    },
+    Flatten(path: "products.@") {
+      Fetch(service: "inventory") {
+        {
+          ... on Product {
+            name
+          }
+        } =>
+        {
+          ... on Product {
+            shippingEstimate
+          }
+        }
+      },
+    },
+  },
+},
+""",
+    )
+
+
+def test_optimize_parallel_node_batches_fetches_with_run_if_an_alias_each() raises:
+    var f = _Fixture()
+    var nodes = List[Int]()
+    for id in range(1, 5):
+        nodes.append(
+            f.entity(
+                id,
+                "inventory",
+                "topProducts" if id == 2 else "products",
+                _REQUIRES_UPC,
+                _IN_STOCK,
+            )
+        )
+    _ = f.with_run_if(nodes[0], "", "a")
+    _ = f.with_run_if(nodes[1], "", "a")
+    _ = f.with_run_if(nodes[2], "b", "")
+    assert_equal(
+        f.optimize(nodes^),
+        """QueryPlan {
+  BatchFetch(service: "inventory") {
+    {
+      _e0(if: $a) {
+        paths: [
+          "products.@"
+          "topProducts.@"
+        ]
+        {
+          ... on Product {
+            upc
+          }
+        }
+      }
+      _e1(if: !$b) {
+        paths: [
+          "products.@"
+        ]
+        {
+          ... on Product {
+            upc
+          }
+        }
+      }
+      _e2 {
+        paths: [
+          "products.@"
+        ]
+        {
+          ... on Product {
+            upc
+          }
+        }
+      }
+    }
+    {
+      _e0: _entities(representations: $__batch_reps_0) {
+        ... on Product {
+          ...a
+        }
+      }
+      _e1: _entities(representations: $__batch_reps_1) {
+        ... on Product {
+          ...a
+        }
+      }
+      _e2: _entities(representations: $__batch_reps_2) {
+        ... on Product {
+          ...a
+        }
+      }
+    }
+    fragment a on Product {
+      inStock
+    }
+  },
+},
+""",
+    )
+
+
+def test_optimize_parallel_node_does_not_split_batches_without_max_aliases_per_request() raises:
+    var f = _Fixture()
+    var nodes = List[Int]()
+    for index in range(20):
+        var alias = "a" + String(index)
+        nodes.append(
+            f.entity(
+                index,
+                "inventory",
+                "products",
+                _REQUIRES_UPC,
+                "{ _entities(representations: $representations)"
+                + " { ... on Product { "
+                + alias
+                + ": inStock } } }",
+            )
+        )
+    _ = f.optimize(nodes^)
+    assert_equal(len(f.plan.batches), 1)
+    assert_equal(len(f.plan.batches[0].aliases), 20)
+
+
+def test_optimize_parallel_node_declares_only_variables_used_in_each_chunk() raises:
+    var f = _Fixture()
+    var nodes: List[Int] = [
+        f.entity(0, "inventory", "products", _REQUIRES_UPC, _SHIPPING),
+        f.entity(1, "inventory", "products", _REQUIRES_UPC, _IN_STOCK),
+    ]
+    for id in range(2, 4):
+        nodes.append(
+            f.entity(
+                id,
+                "inventory",
+                "products",
+                _REQUIRES_UPC,
+                (
+                    "{ _entities(representations: $representations) { ... on"
+                    " Product { shippingEstimate @include(if: $b) } } }"
+                ),
+                [_variable(f.store, "b", "Boolean!")],
+            )
+        )
+    _ = f.optimize(nodes^, QueryPlannerOptions(max_aliases_per_request=2))
+    assert_equal(len(f.plan.batches), 2)
+    var b = f.store.sym("b")
+    for index in range(2):
+        var declares = False
+        for variable in f.plan.batches[
+            index
+        ].operation.document.operation.variables:
+            declares = declares or variable.name == b
+        assert_equal(declares, index == 1)
 
 
 def test_optimize_parallel_node_does_not_batch_single_candidate() raises:
