@@ -11,7 +11,7 @@ a publish that composes is accepted, and one that does not is refused.
 """
 
 from std.ffi import external_call
-from std.os import listdir, makedirs
+from std.os import listdir, makedirs, remove
 from std.os.path import exists
 
 from _fixtures import CONFLICT_SDL, PRODUCTS_SDL, REVIEWS_SDL, fresh_directory
@@ -272,6 +272,16 @@ def test_remove() raises:
     assert_equal(last.revision, 4)
     assert_false(registry.supergraph())
     assert_equal(len(registry.subgraphs()), 0)
+
+
+def test_remove_the_last_subgraph_with_no_supergraph_file() raises:
+    var registry = Registry(fresh_directory("remove_no_supergraph"))
+    _ = registry.publish("products", PRODUCTS_URL, PRODUCTS_SDL)
+    remove(registry.supergraph_path())
+    var last = registry.remove("products")
+    assert_true(last.accepted)
+    assert_equal(last.revision, 2)
+    assert_false(registry.supergraph())
 
 
 def test_refresh_skips_a_removed_or_moved_subgraph() raises:

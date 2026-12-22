@@ -661,6 +661,18 @@ def test_defer_in_gateway_answer() raises:
     )
     gateway.client.close_idle()
     assert_equal(subgraphs.stop(), 0)
+    # No product comes back, so no payload follows the first one.
+    var nothing = _call(
+        gateway,
+        Method.POST,
+        "/graphql",
+        '{"query":"{ products { name ... @defer { rating } } }"}',
+        accept=String("multipart/mixed"),
+    )
+    assert_equal(nothing.status, 200)
+    assert_false("pending" in _text(nothing))
+    assert_false("incremental" in _text(nothing))
+    assert_true('"errors":[' in _text(nothing))
 
 
 def _connect(mut sys: Sys, port: Int) raises -> Int:
