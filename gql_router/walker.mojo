@@ -33,7 +33,7 @@ from gql_router.query_tree import (
     OperationPath,
     PlanSpace,
 )
-from gql_router.selection_set import set_text
+from gql_router.selection_set import set_text, write_item
 from gql_router.store import Store
 from gql_router.supergraph_state import DefinitionKind, SupergraphState
 
@@ -342,14 +342,6 @@ def _has_type_move(graph: Graph, node: Int, type_name: Int) -> Bool:
 def _no_paths(name: String) -> Error:
     """Return upstream `NoPathsFound`."""
     return Error("No paths found for selection item: " + name)
-
-
-def _first_field_name(store: Store, item: Int) -> Int:
-    """Return the name of the first field of a root selection."""
-    var current = item
-    while store.items[current].kind == ItemKind.FRAGMENT:
-        current = store.items[current].first
-    return store.items[current].name
 
 
 struct Walker(Movable):
@@ -1486,7 +1478,9 @@ struct Walker(Movable):
                     graph, store, state, ctx, root_item, initial
                 )
                 self.stuck_field = NONE
-                raise _no_paths(store.name(_first_field_name(store, root_item)))
+                var text = String()
+                write_item(store, text, root_item)
+                raise _no_paths(text)
             if len(choices) == 1:
                 groups.append(choices[0].copy())
                 continue
