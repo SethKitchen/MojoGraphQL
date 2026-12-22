@@ -36,7 +36,10 @@ fragments with the operation, and sends each one when its own fetches are
 done. This port does not have those plans. The deferred fragments of one
 request are delivered together, in one payload, when the full document has
 run, and a query sends the fetches of its primary part twice. A nested
-`@defer` is delivered with its parent. A fragment that has no field of its
+`@defer` is delivered with its parent. A mutation runs once, and the
+initial payload has the fields that the primary document selects. The
+comparison with the initial payload is by response key, so a field of
+another deferred fragment below the same object can come twice. A fragment that has no field of its
 own in the response is completed without an `incremental` entry. A
 deferred fragment under a type condition gets a pending entry for each
 object at its path whose `__typename` is the condition, or that has a field
@@ -232,6 +235,154 @@ def _collect_keys(
                     keys,
                     depth + 1,
                 )
+
+
+def _select(
+    doc: Document, set: Int, key: String, mut subs: List[Int], depth: Int = 0
+) -> Bool:
+    """Tell if a selection set has a response key, through its fragments,
+    and add the selection sets of the fields with that key."""
+    if depth > 64:
+        return False
+    var found = False
+    # A selection set has a selection.
+    var selections = doc.children(set, Role.SELECTION)
+    var at = 0
+    while at < len(selections):
+        var selection = selections[at]
+        at += 1
+        var kind = doc.kind(selection)
+        if kind == Kind.FIELD:
+            if _key(doc, selection) == key:
+                found = True
+                var sub = doc.child(selection, Role.SELECTION_SET)
+                if sub != NO_NODE:
+                    subs.append(sub)
+            continue
+        var body = doc.child(selection, Role.SELECTION_SET)
+        if kind == Kind.FRAGMENT_SPREAD:
+            # The document is valid, so the fragment is there.
+            body = doc.child(
+                _fragment(doc, doc.name(selection)), Role.SELECTION_SET
+            )
+        if _select(doc, body, key, subs, depth + 1):
+            found = True
+    return found
+
+
+def _write_selected(
+    doc: Document,
+    sets: List[Int],
+    data: JsonDocument,
+    node: Int,
+    mut out: List[UInt8],
+):
+    """Write a value with only the fields that the selection sets select.
+    Without a selection set, write all of the value."""
+    var kind = data.kind(node)
+    if len(sets) == 0 or (kind != JsonKind.OBJECT and kind != JsonKind.ARRAY):
+        write_value(data, node, out)
+        return
+    var is_object = kind == JsonKind.OBJECT
+    _append(out, "{" if is_object else "[")
+    var first = True
+    for member in data.children(node):
+        var subs = List[Int]()
+        if is_object:
+            var key = String(data.key(member))
+            var found = False
+            # There is a selection set.
+            var at = 0
+            while at < len(sets):
+                if _select(doc, sets[at], key, subs):
+                    found = True
+                at += 1
+            if not found:
+                continue
+        if not first:
+            out.append(UInt8(ord(",")))
+        first = False
+        if is_object:
+            _append(out, _key_text(data.key(member)) + ":")
+            _write_selected(doc, subs, data, member, out)
+        else:
+            _write_selected(doc, sets, data, member, out)
+    _append(out, "}" if is_object else "]")
+
+
+def _select_body(
+    query: String, operation_name: Optional[String], body: List[UInt8]
+) raises -> List[UInt8]:
+    """Return a response with only the fields that a document selects."""
+    var doc = parse(query)
+    var sets: List[Int] = [
+        doc.child(_operation(doc, operation_name), Role.SELECTION_SET)
+    ]
+    var data = _parse_body(body)
+    var out = List[UInt8]()
+    var separator = String("{")
+    # The response of the router has a member.
+    var members = data.children(data.root)
+    var at = 0
+    while at < len(members):
+        var member = members[at]
+        at += 1
+        var key = data.key(member)
+        _append(out, separator + _key_text(key) + ":")
+        separator = ","
+        if key == "data":
+            _write_selected(doc, sets, data, member, out)
+        else:
+            write_value(data, member, out)
+    out.append(UInt8(ord("}")))
+    return out^
+
+
+def _write_new(
+    doc: JsonDocument,
+    node: Int,
+    base: JsonDocument,
+    before: Int,
+    mut out: List[UInt8],
+) -> Bool:
+    """Write the parts of a value that the same value of the initial payload
+    does not have, and tell if there are any. As upstream `without_sent`, a
+    field with a selection set keeps what is new in it."""
+    var kind = doc.kind(node)
+    if kind != base.kind(before):
+        return False
+    var separator = String()
+    var found = False
+    if kind == JsonKind.OBJECT:
+        out.append(UInt8(ord("{")))
+        for member in doc.children(node):
+            var key = String(doc.key(member))
+            var sent = base.find(before, key)
+            var value = List[UInt8]()
+            if sent == NO_JSON:
+                write_value(doc, member, value)
+            elif not _write_new(doc, member, base, sent, value):
+                continue
+            found = True
+            _append(out, separator + _key_text(key) + ":")
+            out.extend(Span(value))
+            separator = ","
+        out.append(UInt8(ord("}")))
+    elif kind == JsonKind.ARRAY:
+        var items = doc.children(node)
+        var sent = base.children(before)
+        if len(items) != len(sent):
+            return False
+        out.append(UInt8(ord("[")))
+        for index in range(len(items)):
+            _append(out, separator)
+            separator = ","
+            if _write_new(doc, items[index], base, sent[index], out):
+                found = True
+        out.append(UInt8(ord("]")))
+    else:
+        write_value(doc, node, out)
+    return found
 
 
 def _selects_typename(doc: Document, set: Int) -> Bool:
@@ -529,6 +680,10 @@ struct DeferredResponse(Movable):
     """Whether the payloads are in the older format `deferSpec=20220824`."""
     var first: List[UInt8]
     """The response of the primary document, before `write_initial`."""
+    var primary_query: String
+    """The primary document of a mutation, or empty."""
+    var operation_name: Optional[String]
+    """The operation of `primary_query`."""
     var full_body: List[UInt8]
     """The response of the full document, when it ran first: for a
     mutation, which must run once."""
@@ -542,6 +697,8 @@ struct DeferredResponse(Movable):
         self.primary = JsonDocument()
         self.primary_objects = List[Int]()
         self.full = None
+        self.primary_query = String()
+        self.operation_name = None
         self.full_body = List[UInt8]()
         self.first = List[UInt8]()
         self.legacy = False
@@ -649,6 +806,8 @@ struct DeferredResponse(Movable):
         var first: List[UInt8]
         if full.kind == OperationKind.MUTATION:
             response.full_body = router.run_prepared(full).take_body()
+            response.primary_query = plan.primary
+            response.operation_name = operation_name
             first = response.full_body.copy()
         else:
             # Pin the full document first: without a cache, the primary
@@ -678,6 +837,11 @@ struct DeferredResponse(Movable):
         """
         if self.done:
             return
+        if self.primary_query:
+            # A mutation ran once; its deferred fields wait.
+            self.first = _select_body(
+                self.primary_query, self.operation_name, self.first
+            )
         self.primary = _parse_body(self.first)
         var doc = self.primary.copy()
         var root = doc.root
@@ -699,10 +863,7 @@ struct DeferredResponse(Movable):
                 )
                 index += 1
         var omits = List[List[String]]()
-        for ref entry in self.pending:
-            if self.full_body:
-                # A mutation ran once; its deferred fields wait.
-                entry.omit.extend(self.sites[entry.site].keys.copy())
+        for entry in self.pending:
             omits.append(entry.omit.copy())
         var out = List[UInt8]()
         out.append(UInt8(ord("{")))
@@ -903,18 +1064,19 @@ struct DeferredResponse(Movable):
         var own = List[String]()
         for member in doc.children(target):
             var key = String(doc.key(member))
-            var listed = key in site.keys
-            var sent = (
-                self.primary.find(before, key) != NO_JSON
-                and key not in entry.omit
-            )
-            if not listed or sent:
+            if key not in site.keys:
+                continue
+            var value = List[UInt8]()
+            var sent = self.primary.find(before, key)
+            if sent == NO_JSON or key in entry.omit:
+                write_value(doc, member, value)
+            elif not _write_new(doc, member, self.primary, sent, value):
                 continue
             if len(fields) > 0:
                 fields.append(UInt8(ord(",")))
             _append(fields, _key_text(key))
             fields.append(UInt8(ord(":")))
-            write_value(doc, member, fields)
+            fields.extend(Span(value))
             own.append(_key_text(key))
         if self.legacy:
             self._open_legacy(index, out)

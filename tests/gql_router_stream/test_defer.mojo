@@ -199,7 +199,7 @@ def test_plan_parse_error() raises:
 def _response(
     query: String, first: String, full: String
 ) raises -> DeferredResponse:
-    """Make a response as a mutation does: the full document ran first."""
+    """Make a response whose full document already ran."""
     var response = DeferredResponse()
     response.sites = _plan(query).sites.copy()
     response.first = List[UInt8](first.as_bytes())
@@ -260,7 +260,7 @@ def test_payloads_through_lists_and_conditions() raises:
     response.write_initial(possible)
     assert_equal(
         _text(response.initial),
-        '{"data":{"list":[{},{"__typename":"B"},[{}],5,{},{}],'
+        '{"data":{"list":[{},{"__typename":"B"},[{}],5,{"x":0},{}],'
         + '"other":{}},"pending":['
         + '{"id":"0","path":["list",0]},'
         + '{"id":"1","path":["list",2,0]},'
@@ -274,7 +274,9 @@ def test_payloads_through_lists_and_conditions() raises:
         + '{"id":"0","data":{"x":1}},'
         + '{"id":"1","data":{"x":3}},'
         + '{"id":"4","data":{"y":9}}],"completed":['
-        + '{"id":"0"},{"id":"1"},{"id":"2"},{"id":"3"},{"id":"4"}]}',
+        + '{"id":"0"},{"id":"1"},{"id":"2"},{"id":"3","errors":[{"message":'
+        + '"Cannot return null for non-nullable field.","path":["list",5]}]},'
+        + '{"id":"4"}]}',
     )
 
 
@@ -349,6 +351,74 @@ def test_legacy_payloads() raises:
     assert_equal(
         _legacy("{ a { ... @defer { b } } }", '{"data":{"a":null}}', "{}"),
         '{"data":{"a":null},"hasNext":false}',
+    )
+
+
+def test_a_field_with_a_selection_keeps_what_is_new() raises:
+    # Upstream `without_sent`.
+    var response = _response(
+        (
+            "{ a { o { x } l { x } n { x } m { x } k { x } t s ... @defer {"
+            " o { x y } l { x y } n { x y } m { x y } k { x } t } } }"
+        ),
+        '{"data":{"a":{"o":{"x":1},"l":[{"x":1},{"x":2},null],'
+        + '"n":null,"m":[{"x":1}],"k":{"x":1},"t":["u"],"s":1}}}',
+        '{"data":{"a":{"o":{"x":1,"y":2,"z":3},"l":[{"x":1},{"x":2,"y":3},'
+        + 'null],"n":{"x":1,"y":2},"m":[{"x":1,"y":2},{"x":2,"y":3}],'
+        + '"k":{"x":1},"t":["u"],"s":1}}}',
+    )
+    response.write_initial(PossibleTypes())
+    assert_equal(
+        _next(response),
+        '{"hasNext":false,"incremental":[{"id":"0","data":{'
+        + '"o":{"y":2,"z":3},"l":[{},{"y":3},null]}}],'
+        + '"completed":[{"id":"0"}]}',
+    )
+
+
+def test_a_mutation_sends_the_primary_selection_first() raises:
+    var bodies = List[String]()
+    bodies.append('{"data":{"reentryTest":{"ok":true,"o":false}}}')
+    var router = _router(bodies^)
+    # `ok` is in both parts, so the initial payload has it.
+    var response = DeferredResponse.start(
+        router,
+        (
+            "mutation B { reentryTest { ...F ... @defer { ok o: ok } } }"
+            " fragment F on ReentryTest { ok }"
+        ),
+        String("B"),
+        JsonDocument(),
+        NO_NODE,
+        False,
+    )
+    response.write_initial(router.schema.metadata.possible_types)
+    assert_equal(
+        _text(response.initial),
+        '{"data":{"reentryTest":{"ok":true}},"pending":['
+        + '{"id":"0","path":["reentryTest"]}],"hasNext":true}',
+    )
+    assert_equal(
+        _next(response),
+        '{"hasNext":false,"incremental":[{"id":"0","data":{"o":false}}],'
+        + '"completed":[{"id":"0"}]}',
+    )
+
+
+def test_the_primary_selection_of_a_response() raises:
+    var response = _response(
+        "{ a { b ... @defer { c } } }",
+        '{"data":{"a":[{"b":1,"c":2},null],"j":{"k":[1]},"d":3},"errors":[]}',
+        '{"data":{"a":[{"b":1,"c":2},null]}}',
+    )
+    response.primary_query = (
+        "{ a { ... { b } __typename ...F } j } fragment F on T { ...F }"
+    )
+    response.write_initial(PossibleTypes())
+    assert_equal(
+        _text(response.initial),
+        '{"data":{"a":[{"b":1},null],"j":{"k":[1]}},"errors":[],'
+        + '"pending":[{"id":"0","path":["a",0]}],"hasNext":true}',
     )
 
 
