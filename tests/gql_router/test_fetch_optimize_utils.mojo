@@ -237,7 +237,7 @@ def test_a_call_at_the_root_keeps_its_context() raises:
                 selections(store, ["Query"], ["{ a }"]),
             )
         )
-        steps[-1].has_context_rewrites = True
+        steps[len(steps) - 1].has_context_rewrites = True
     steps[1].id = 1
     assert_true(can_merge_context(steps[0], steps[1]))
 

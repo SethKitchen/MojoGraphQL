@@ -362,7 +362,12 @@ def _walk_text(
     var set = selection_set_from_text(store, query)
     if clear_last_fragment:
         var field = store.items[set].first
-        store.clear(store.items[field].last)
+        var last = store.items[field].last
+        # The innermost fragment: the last one can hold another.
+        var inner = store.items[last].first
+        if store.items[inner].kind == ItemKind.FRAGMENT:
+            last = inner
+        store.clear(last)
     _ = walker.walk_operation(
         graph,
         store,
@@ -387,6 +392,16 @@ def test_walks_of_type_conditions() raises:
         "{ media { ... on Book { id } ... on Book { id } } }",
         True,
     )
+    # A fragment that holds only an emptied fragment resolves nothing.
+    with assert_raises(contains="No paths found for selection item: media"):
+        _walk_text(
+            provides_on_interface.sdl(),
+            (
+                "{ media { ... on Book { id } ... on Book { ... on Book { id }"
+                " } } }"
+            ),
+            True,
+        )
     # An object type of an `@interfaceObject`.
     _walk_text(
         simple_interface_object.sdl(),
@@ -399,6 +414,129 @@ def test_walks_of_type_conditions() raises:
         _walk_text(
             simple_interface_object.sdl(), "{ accounts { ... on Nope { id } } }"
         )
+
+
+def _union_field_sdl() -> String:
+    """Return a supergraph with a field whose members have a node each."""
+    return """
+schema
+  @link(url: "https://specs.apollo.dev/link/v1.0")
+  @link(url: "https://specs.apollo.dev/join/v0.5", for: EXECUTION) {
+  query: Query
+}
+
+enum join__Graph {
+  A @join__graph(name: "a", url: "http://a")
+  B @join__graph(name: "b", url: "http://b")
+}
+
+union Media
+  @join__type(graph: A)
+  @join__type(graph: B)
+  @join__unionMember(graph: A, member: "Book")
+  @join__unionMember(graph: A, member: "Movie")
+  @join__unionMember(graph: B, member: "Book")
+ = Book | Movie
+
+type Book
+  @join__type(graph: A, key: "id")
+  @join__type(graph: B, key: "id") {
+  id: ID!
+  title: String
+}
+
+type Movie
+  @join__type(graph: A, key: "id")
+  @join__type(graph: B, key: "id") {
+  id: ID!
+  title: String
+}
+
+type Query @join__type(graph: A) @join__type(graph: B) {
+  media: [Media] @join__field(graph: A) @join__field(graph: B)
+}
+"""
+
+
+def test_a_fragment_that_is_planned_for_several_types() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(_union_field_sdl()))
+    var graph = build_graph(store, state)
+    var walker = _walker(store, graph)
+    var ctx = PlannerOverrideContext.default()
+    var media = store.children(
+        selection_set_from_text(store, "{ media { id } }")
+    )[0]
+    var paths = List[OperationPath]()
+    for entrypoint in graph.entrypoints(OperationKind.QUERY):
+        paths.extend(
+            walker.find_direct_paths(
+                graph,
+                store,
+                state,
+                ctx,
+                walker.space.new_entrypoint(graph, store, entrypoint),
+                Target.for_field(media),
+            )
+        )
+    var types: List[Int] = [store.sym("Book"), store.sym("Movie")]
+    # The path at `Movie` cannot take `Book`, the first type. It takes its own
+    # type when no other path stands for the types.
+    var found = List[OperationPath]()
+    walker._find_planned_types(
+        graph,
+        store,
+        state,
+        ctx,
+        types,
+        Cond.none(),
+        [paths[0]],
+        True,
+        found,
+    )
+    assert_equal(len(found), 1)
+    assert_equal(
+        walker.space.path_text(graph, store, found[0]),
+        (
+            "root(Query) -(a)- Query/a -(media)- Media/a for Query.media:Movie"
+            " -(🔮)- Movie/a"
+        ),
+    )
+    found.clear()
+    walker._find_planned_types(
+        graph,
+        store,
+        state,
+        ctx,
+        types,
+        Cond.none(),
+        [paths[0], paths[1]],
+        True,
+        found,
+    )
+    assert_equal(len(found), 1)
+    var book = (
+        "root(Query) -(a)- Query/a -(media)- Media/a for Query.media:Book"
+        " -(🔮)- Book/a"
+    )
+    assert_equal(walker.space.path_text(graph, store, found[0]), book)
+    # A path at an object of one of the types keeps the condition there.
+    var kept = List[OperationPath]()
+    walker._find_planned_types(
+        graph,
+        store,
+        state,
+        ctx,
+        types,
+        Cond(NONE, store.sym("a")),
+        [found[0]],
+        True,
+        kept,
+    )
+    assert_equal(len(kept), 1)
+    assert_true(
+        walker.space.path_text(graph, store, kept[0]).startswith(book + " -(")
+    )
 
 
 def main() raises:
