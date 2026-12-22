@@ -604,5 +604,45 @@ def test_the_printer_escapes_tags_and_reasons() raises:
     assert_true(block in result.supergraph_sdl)
 
 
+def test_the_first_interface_object_is_in_the_error() raises:
+    # `legacy` is a Federation 1 subgraph: it has no `@interfaceObject`.
+    comptime OBJECT = 'type Product @key(fields: "id") @interfaceObject'
+    check(
+        [
+            sg(
+                "products",
+                _fed_at(
+                    "v2.15",
+                    (
+                        "type Query { product: Product }\n"
+                        + OBJECT
+                        + " { id: ID! }\n"
+                    ),
+                ),
+            ),
+            sg("stock", _fed_at("v2.15", OBJECT + " { id: ID! }")),
+            sg("legacy", "type Query { legacy: Int }"),
+            sg(
+                "reviews",
+                (
+                    "extend schema @link(url:"
+                    ' "https://specs.apollo.dev/federation/v2.15", import:'
+                    ' ["@key"])\n'
+                    "type Query { review: Special }\n"
+                    "interface Product { id: ID! }\n"
+                    "interface Special implements Product { id: ID! }\n"
+                    'type Book implements Product @key(fields: "id")'
+                    " { id: ID! }\n"
+                ),
+            ),
+        ],
+        [
+            '[INTERFACE_OBJECT_USAGE_ERROR] [reviews] Interface "Special"'
+            ' cannot implement @interfaceObject type "Product" from subgraph'
+            ' "products".'
+        ],
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

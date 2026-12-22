@@ -66,11 +66,13 @@ def _check_kind(
         if len(interfaces) == 0:
             continue
         var fields = field_names(facts, type_name, kind)
-        for field_index in range(len(fields)):
+        # A valid type has at least one field.
+        for field_index in range(len(fields)):  # pragma: no branch
             var field_name = String(fields[field_index])
             if not _is_deprecated(facts, type_name, kind, field_name):
                 continue
-            for interface_index in range(len(interfaces)):
+            # The type has an interface: see above.
+            for interface_index in range(len(interfaces)):  # pragma: no branch
                 _check_field(
                     facts,
                     type_name,
@@ -134,7 +136,8 @@ def _interfaces(
         The interface names, once each.
     """
     var names = List[String]()
-    for graph_index in range(len(facts)):
+    # A subgraph has the type, so there is at least one subgraph.
+    for graph_index in range(len(facts)):  # pragma: no branch
         ref graph = facts[graph_index]
         var at = graph.find_kind(type_name, kind)
         if at == -1:
@@ -161,7 +164,8 @@ def _is_deprecated(
     Returns:
         Whether the merged field is deprecated.
     """
-    for graph_index in range(len(facts)):
+    # The caller found the type in a subgraph.
+    for graph_index in range(len(facts)):  # pragma: no branch
         ref graph = facts[graph_index]
         var at = graph.find_kind(type_name, kind)
         if at == -1:

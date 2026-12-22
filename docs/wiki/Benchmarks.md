@@ -77,7 +77,7 @@ Until `gql_compiler` existed, the apollo-compiler build was a baseline of `graph
 
 `make bench` writes `bench/RESULTS.md`. It has one table for each workload, with the time of each implementation and its speedup. It also names the machine and the toolchains. The speedup is the baseline time divided by the Mojo time, so a speedup above 1.00 means that Mojo is faster.
 
-Do not edit `bench/RESULTS.md` by hand. Numbers from different machines are not comparable.
+Do not edit `bench/RESULTS.md` by hand. Numbers from different machines are not comparable. `bench/results/` keeps the report of each earlier Mojo version.
 
 ## The check
 

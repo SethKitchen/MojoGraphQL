@@ -301,7 +301,8 @@ def _report_feature(
                 continue
             ref graph = facts[site.graph]
             graphs.append(String(graph.graph_name))
-            for at in range(len(graph.directives)):
+            # The subgraph composes a directive, so it has a definition.
+            for at in range(len(graph.directives)):  # pragma: no branch
                 if "@" + graph.directives[at].name == name:
                     defined = True
         if defined:

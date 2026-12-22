@@ -512,5 +512,104 @@ def test_a_type_and_a_directive_can_have_one_name() raises:
     )
 
 
+def test_interface_objects_with_different_arguments() raises:
+    # An argument that one subgraph does not have is not in the supergraph.
+    check_definitions(
+        [
+            sg(
+                "a",
+                (
+                    "extend schema @link(url:"
+                    ' "https://specs.apollo.dev/federation/v2.3", import:'
+                    ' ["@key", "@shareable"])\n'
+                    "type Query { a: I }\n"
+                    'interface I @key(fields: "id") { id: ID! }\n'
+                    'type T implements I @key(fields: "id") { id: ID! }'
+                ),
+            ),
+            sg(
+                "b",
+                (
+                    "extend schema @link(url:"
+                    ' "https://specs.apollo.dev/federation/v2.3", import:'
+                    ' ["@key", "@interfaceObject", "@shareable", "@external",'
+                    ' "@requires"])\n'
+                    'type I @key(fields: "id") @interfaceObject { id: ID!'
+                    " f(x: Int, y: Int): Int @shareable }"
+                ),
+            ),
+            sg(
+                "c",
+                (
+                    "extend schema @link(url:"
+                    ' "https://specs.apollo.dev/federation/v2.3", import:'
+                    ' ["@key", "@interfaceObject", "@shareable", "@external",'
+                    ' "@requires"])\n'
+                    'type I @key(fields: "id") @interfaceObject { id: ID!'
+                    " f(x: Int): Int @shareable }"
+                ),
+            ),
+        ],
+        [
+            (
+                'type T implements I @join__type(graph: A, key: "id")'
+                ' @join__implements(graph: A, interface: "I") {\n'
+                "  id: ID!\n  f(x: Int): Int @join__field\n}"
+            ),
+            (
+                'interface I @join__type(graph: A, key: "id")'
+                ' @join__type(graph: B, key: "id", isInterfaceObject: true)'
+                ' @join__type(graph: C, key: "id", isInterfaceObject: true)'
+                " {\n  id: ID!\n  f(x: Int): Int @join__field(graph: B)"
+                " @join__field(graph: C)\n}"
+            ),
+        ],
+    )
+
+
+def test_an_external_field_of_an_interface_object() raises:
+    # Only the subgraph `a` resolves `T.f`, so it needs no `@shareable`.
+    check_definitions(
+        [
+            sg(
+                "a",
+                (
+                    "extend schema @link(url:"
+                    ' "https://specs.apollo.dev/federation/v2.3", import:'
+                    ' ["@key", "@shareable"])\n'
+                    "type Query { a: I }\n"
+                    'interface I @key(fields: "id") { id: ID! f: Int }\n'
+                    'type T implements I @key(fields: "id") { id: ID! f: Int }'
+                ),
+            ),
+            sg(
+                "b",
+                (
+                    "extend schema @link(url:"
+                    ' "https://specs.apollo.dev/federation/v2.3", import:'
+                    ' ["@key", "@interfaceObject", "@shareable", "@external",'
+                    ' "@requires"])\n'
+                    'type I @key(fields: "id") @interfaceObject { id: ID!'
+                    ' f: Int @external g: Int @requires(fields: "f") }'
+                ),
+            ),
+        ],
+        [
+            (
+                'type T implements I @join__type(graph: A, key: "id")'
+                ' @join__implements(graph: A, interface: "I") {\n'
+                "  id: ID!\n  f: Int\n  g: Int @join__field\n}"
+            ),
+            (
+                'interface I @join__type(graph: A, key: "id")'
+                ' @join__type(graph: B, key: "id", isInterfaceObject: true)'
+                " {\n  id: ID!\n  f: Int @join__field(graph: A)"
+                " @join__field(graph: B, external: true)\n  g: Int"
+                ' @join__field(graph: B, requires: "f")\n}'
+            ),
+        ],
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
