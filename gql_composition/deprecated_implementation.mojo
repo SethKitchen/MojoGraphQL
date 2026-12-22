@@ -136,7 +136,8 @@ def _interfaces(
         The interface names, once each.
     """
     var names = List[String]()
-    for graph_index in range(len(facts)):
+    # A subgraph has the type, so there is at least one subgraph.
+    for graph_index in range(len(facts)):  # pragma: no branch
         ref graph = facts[graph_index]
         var at = graph.find_kind(type_name, kind)
         if at == -1:
@@ -163,7 +164,8 @@ def _is_deprecated(
     Returns:
         Whether the merged field is deprecated.
     """
-    for graph_index in range(len(facts)):
+    # The caller found the type in a subgraph.
+    for graph_index in range(len(facts)):  # pragma: no branch
         ref graph = facts[graph_index]
         var at = graph.find_kind(type_name, kind)
         if at == -1:
