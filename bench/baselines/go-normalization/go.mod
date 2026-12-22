@@ -2,7 +2,7 @@ module github.com/SethKitchen/MojoGraphQL/bench/baselines/go-normalization
 
 go 1.26.0
 
-require github.com/wundergraph/graphql-go-tools/v2 v2.28.1-0.20261014111103-9ef6e244d2bf
+require github.com/wundergraph/graphql-go-tools/v2 v2.38.0
 
 require (
 	github.com/buger/jsonparser v1.1.2 // indirect

@@ -7,7 +7,7 @@
 
 They reach each case of `replaceFragmentSpread`, `couldInline`, the merge,
 the deduplication and the `@include` and `@skip` handling, with the
-behavior of graphql-go-tools v2 at 9ef6e24.
+behavior of graphql-go-tools v2 at 82a7f59.
 """
 
 from _norm import *

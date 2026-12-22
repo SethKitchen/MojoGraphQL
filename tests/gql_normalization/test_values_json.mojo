@@ -61,6 +61,8 @@ def test_value_to_json_scalars() raises:
     assert_equal(_json("-12"), "-12")
     assert_equal(_json("1.5e3"), "1.5e3")
     assert_equal(_json('"a\\"b"'), '"a\\"b"')
+    # A control character is not valid in a JSON string.
+    assert_equal(_json('"\x01a\tb\x1f"'), '"\\u0001a\\u0009b\\u001f"')
 
 
 def test_value_to_json_block_string() raises:

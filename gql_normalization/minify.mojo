@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """Operation minification: a port of graphql-go-tools v2 `v2/pkg/astminify`
-(`minify.go`) at 9ef6e24.
+(`minify.go`) at 82a7f59.
 
 The minifier finds the selection sets that occur more than once in an
 operation, with the same enclosing type and the same directives on their
