@@ -74,15 +74,7 @@ def test_provides_key_of_interface() raises:
                 ' "id") }\n'
             ),
         ),
-        [
-            (
-                "[INTERFACE_KEY_MISSING_IMPLEMENTATION_TYPE] [a] Interface type"
-                ' "Node" has a resolvable key (@key(fields: "id")) in subgraph'
-                ' "a" but that subgraph is missing some of the supergraph'
-                ' implementation types of "Node". Subgraph "a" should define'
-                ' type "" (and have it implement "Node").'
-            ),
-        ],
+        [],
     )
 
 

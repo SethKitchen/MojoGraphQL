@@ -196,8 +196,9 @@ def test_include_hides_enums_and_inputs() raises:
             _sg(
                 "shop",
                 _link(_KEY_TAG)
-                + 'type Query { a: String @tag(name: "public") b(size: Size):'
-                ' String @tag(name: "public") c(f: F): String @tag(name:'
+                + 'type Query { a: String @tag(name: "public") b(size: Size'
+                ' @tag(name: "team")):'
+                ' String @tag(name: "public") c(f: F @tag(name: "team")): String @tag(name:'
                 ' "public") }\n'
                 + "enum Size { S M }\n"
                 + "input F { x: String }\n",
@@ -236,6 +237,41 @@ comptime _INCLUDE_PUBLIC = """type Query {
   b: String
   c: String
 }"""
+
+
+def test_an_argument_uses_the_tags_of_its_field() raises:
+    # The arguments have no tag, so the tag of the field keeps them, and
+    # their hidden types are an error.
+    var result = compose_contract(
+        [
+            _sg(
+                "shop",
+                _link(_KEY_TAG)
+                + 'type Query { a: String @tag(name: "public") b(size: Size):'
+                ' String @tag(name: "public") c(f: F): String @tag(name:'
+                ' "public") }\n'
+                + "enum Size { S M }\n"
+                + "input F { x: String }\n",
+            )
+        ],
+        _tags("public"),
+        List[String](),
+    )
+    assert_equal(len(result.errors), 2)
+    assert_equal(
+        result.errors[0].message,
+        (
+            'Type "Size" is @inaccessible but is referenced by'
+            ' "Query.b(size:)", which is in the API schema.'
+        ),
+    )
+    assert_equal(
+        result.errors[1].message,
+        (
+            'Type "F" is @inaccessible but is referenced by "Query.c(f:)",'
+            " which is in the API schema."
+        ),
+    )
 
 
 comptime _SHAREABLE = '"@shareable", "@tag", "@inaccessible"'
