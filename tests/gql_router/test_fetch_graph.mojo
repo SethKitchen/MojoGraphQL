@@ -383,7 +383,6 @@ def _tree(edge: Int, var requirements: List[Int]) -> TreeNode:
         NONE,
         NONE,
         0,
-        NONE,
     )
 
 
@@ -433,7 +432,7 @@ def test_builder_reuses_a_step_for_the_same_key() raises:
     var book = store.sym("Book")
     var service = store.sym("s")
     var at = MergePath()
-    var always = Conditions(NONE, Cond.none(), NONE)
+    var always = Conditions(NONE, Cond.none())
     var by_id = TypeAwareSelection(
         book, selection_set_from_text(store, "{ id }")
     )
@@ -466,17 +465,12 @@ def test_builder_reuses_a_step_for_the_same_key() raises:
 
     var first = ensure(store, builder, by_id, always, False)
     assert_equal(ensure(store, builder, by_id, always, False), first)
-    # Another key, a condition, a deferred part or a requirement: a new call.
+    # Another key, a condition or a requirement: a new call.
     var other_key = ensure(store, builder, by_isbn, always, False)
     assert_true(other_key != first)
-    var under = Conditions(NONE, Cond(NONE, store.sym("x")), NONE)
+    var under = Conditions(NONE, Cond(NONE, store.sym("x")))
     var conditional = ensure(store, builder, by_id, under, False)
     assert_true(conditional != first)
-    var deferred = ensure(
-        store, builder, by_id, Conditions(NONE, Cond.none(), 0), False
-    )
-    assert_true(deferred != first)
-    assert_equal(builder.fetch_graph.steps[deferred].defer, 0)
     var requires = ensure(store, builder, by_id, always, True)
     assert_true(requires != first)
     assert_true(

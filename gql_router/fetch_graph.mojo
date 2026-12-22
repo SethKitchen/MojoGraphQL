@@ -277,8 +277,6 @@ def _planned_requires_key(
     var out = _producer_key(store, path, edge, response_key)
     out += ":"
     out += String(args)
-    out += ":"
-    out += String(conditions.defer)
     for gate in gates:
         out += ":"
         out += String(gate.skip)
@@ -361,9 +359,6 @@ struct Conditions(ImplicitlyCopyable, Movable):
     """The condition the next field or fragment puts on itself. It is most
     often the innermost of `from_root`. It is not set after a move into a
     subgraph, because the field of the move has it already."""
-    var defer: Int
-    """The deferred part the node is fetched for, or `NONE` for the primary
-    part. Steps of different parts never merge."""
 
     def without_current(self) -> Self:
         """Return the conditions for the nodes directly below a move into a
@@ -372,7 +367,7 @@ struct Conditions(ImplicitlyCopyable, Movable):
         Returns:
             The same chain, with no current condition.
         """
-        return Self(self.from_root, Cond.none(), self.defer)
+        return Self(self.from_root, Cond.none())
 
 
 @fieldwise_init
@@ -677,7 +672,6 @@ struct FetchGraphBuilder(Movable):
         self.fetch_graph.steps[step_index].gated_by = _gates(
             self.gates, conditions
         )
-        self.fetch_graph.steps[step_index].defer = conditions.defer
         self.entity_owners[step_index] = owner_index
         return step_index
 
@@ -726,47 +720,8 @@ struct FetchGraphBuilder(Movable):
             )
         )
         self.fetch_graph.steps[index].gated_by = _gates(self.gates, conditions)
-        self.fetch_graph.steps[index].defer = conditions.defer
         _ = self.fetch_graph.connect(root_step_index, index)
         return index
-
-    def _deferred_root_fetch(
-        mut self,
-        mut store: Store,
-        parent: Int,
-        fetch_path: MergePath,
-        conditions: Conditions,
-    ) -> Int:
-        """Return a new root fetch for the fields of a deferred part at the
-        root of a query, as upstream `deferred_root_fetch`, or `NONE`.
-
-        The root type has no key, so the deferred fields cannot go back into
-        the subgraph with an entity call."""
-        ref step = self.fetch_graph.steps[parent]
-        if (
-            conditions.defer == NONE
-            or step.defer == conditions.defer
-            or step.kind != FetchStepKind.ROOT
-            or step.operation_kind != OperationKind.QUERY
-            or not fetch_path.is_empty()
-            or self.fetch_graph.first_in[parent] == NONE
-        ):
-            return NONE
-        var service_name = step.service_name
-        var type_name = step.output.definition_name()
-        var position = step.mutation_field_position
-        # A root fetch can also be deeper, where a field returns `Query`.
-        var response_path = step.response_path.copy()
-        return self.create_fetch_step_for_root_move(
-            store,
-            self.fetch_graph.parent_steps(parent)[0],
-            service_name,
-            type_name,
-            OperationKind.QUERY,
-            position,
-            response_path,
-            conditions,
-        )
 
     def _matches_entity_call(
         self,
@@ -781,7 +736,6 @@ struct FetchGraphBuilder(Movable):
         return (
             step.service_name == subgraph_name
             and step.condition == conditions.current
-            and step.defer == conditions.defer
             and step.gated_by == gates
         )
 
@@ -1832,33 +1786,6 @@ struct FetchGraphBuilder(Movable):
         Raises:
             Error: When a step cannot be built.
         """
-        # A deferred fragment at the root of a query gets a root fetch of its
-        # own, so a slow field in it does not hold up the primary part. A
-        # fragment that is only there for its `@defer` stays in the parent.
-        var deferred_parent = self._deferred_root_fetch(
-            store, parent_fetch_step_index, fetch_path, conditions
-        )
-        if (
-            deferred_parent == NONE
-            and space.trees[query_node].defer != NONE
-            and not space.trees[query_node].cond.is_some()
-        ):
-            deferred_parent = parent_fetch_step_index
-        if deferred_parent != NONE:
-            return self.process_children_for_fetch_steps(
-                store,
-                graph,
-                state,
-                ctx,
-                space,
-                query_node,
-                deferred_parent,
-                response_path,
-                fetch_path,
-                requiring_fetch_step_index,
-                conditions,
-                created_from_requires,
-            )
         var condition = conditions.current
         var condition_on_step = condition.is_some() and (
             self.fetch_graph.is_condition_on_step(
@@ -2695,9 +2622,6 @@ struct FetchGraphBuilder(Movable):
         # A condition of the node itself goes on top of the ones around it.
         var own = space.trees[query_node].cond
         var conditions = around
-        # A node of a deferred part starts that part for all below it.
-        if space.trees[query_node].defer != NONE:
-            conditions.defer = space.trees[query_node].defer
         if own.is_some():
             conditions.current = own
             if (
@@ -2933,7 +2857,7 @@ def build_fetch_graph(
         MergePath(),
         MergePath(),
         NONE,
-        Conditions(NONE, Cond.none(), NONE),
+        Conditions(NONE, Cond.none()),
         False,
     )
     # Every step hangs under the no-op step of the root node, so the graph

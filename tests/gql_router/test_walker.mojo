@@ -172,7 +172,6 @@ def test_path_searches_report_what_they_cannot_reach() raises:
                 entrypoint,
                 store.sym("Product"),
                 Cond.none(),
-                NONE,
             )
         )
     )

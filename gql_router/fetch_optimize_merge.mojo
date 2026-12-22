@@ -623,17 +623,6 @@ def _wait_for(
         index += 1
 
 
-def _is_last_primary(fetch_graph: FetchGraph, step: Int) -> Bool:
-    """Return True for a step of the primary part with no child in it. The next
-    root field is primary, and it does not wait for deferred work."""
-    if fetch_graph.steps[step].defer != NONE:
-        return False
-    for child in fetch_graph.child_steps(step):
-        if fetch_graph.steps[child].defer == NONE:
-            return False
-    return True
-
-
 def turn_mutations_into_sequence(mut fetch_graph: FetchGraph) raises:
     """Make the root mutation fields run one after another, as upstream
     `turn_mutations_into_sequence`.
@@ -730,7 +719,7 @@ def turn_mutations_into_sequence(mut fetch_graph: FetchGraph) raises:
         while step < len(reached):
             if (
                 reached[step]
-                and _is_last_primary(fetch_graph, step)
+                and fetch_graph.first_out[step] == NONE
                 and not next_steps[step]
             ):
                 last_steps.append(step)

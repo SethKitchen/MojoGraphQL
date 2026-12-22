@@ -111,7 +111,7 @@ struct _SchedulingInput(Movable):
     var order: List[Int]
     """Every step but the root, the parents first."""
     var movable: List[List[Int]]
-    """The calls that can move, by subgraph and deferred part, for the ones
+    """The calls that can move, by subgraph, for the ones
     with two calls or more. The calls are in `order`."""
     var class_of: List[Int]
     """By step, when the step runs: one class for each different `RunsWhen`,
@@ -142,10 +142,7 @@ struct _SchedulingInput(Movable):
             var is_known = False
             for at in range(len(groups)):
                 ref other = fetch_graph.steps[groups[at][0]]
-                if (
-                    other.service_name == step.service_name
-                    and other.defer == step.defer
-                ):
+                if other.service_name == step.service_name:
                     groups[at].append(index)
                     is_known = True
                     break

@@ -47,7 +47,6 @@ def _node(
             NONE,
             NONE,
             0,
-            NONE,
         ),
     )
 

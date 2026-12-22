@@ -932,9 +932,6 @@ struct FetchStepData(Copyable, Movable):
     """False when upstream `variable_definitions` is `None`."""
     var mutation_field_position: Int
     """The position of the root mutation field, or `NONE`."""
-    var defer: Int
-    """The deferred part the step fetches for, or `NONE` for the primary part.
-    Steps of different parts never merge."""
     var input_rewrites: List[FetchRewrite]
     """The input rewrites."""
     var has_input_rewrites: Bool
@@ -995,7 +992,6 @@ struct FetchStepData(Copyable, Movable):
         self.variable_definitions = List[VariableDefinition]()
         self.has_variable_definitions = False
         self.mutation_field_position = mutation_field_position
-        self.defer = NONE
         self.input_rewrites = List[FetchRewrite]()
         self.has_input_rewrites = False
         self.output_rewrites = List[FetchRewrite]()

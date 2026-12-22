@@ -293,7 +293,6 @@ struct ResponseKeys(Copyable, Movable):
                     item.omit,
                 )
                 store.items[copy].directives = item.directives
-                store.items[copy].defer = item.defer
                 store.set_children(copy, store.children(mapped))
                 store.append(out, copy)
             else:

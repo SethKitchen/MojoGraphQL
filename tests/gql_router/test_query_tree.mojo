@@ -37,7 +37,6 @@ def _segment(prev: Int, edge: Int, tail: Int, cost: Int) -> PathSegment:
         NONE,
         NONE,
         Cond.none(),
-        NONE,
     )
 
 
@@ -54,7 +53,6 @@ def _leaf(node: Int, edge: Int) -> TreeNode:
         NONE,
         NONE,
         0,
-        NONE,
     )
 
 

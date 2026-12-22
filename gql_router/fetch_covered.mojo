@@ -118,14 +118,8 @@ def _covering_step(
             if other == candidate or not fetch_graph.contains_step(other):
                 continue
             ref other_step = fetch_graph.steps[other]
-            # A step can wait for its own deferred part or for the primary
-            # part, never for another part.
             if (
-                (other_step.defer != NONE and other_step.defer != step.defer)
-                or (
-                    same_subgraph
-                    and other_step.service_name != step.service_name
-                )
+                (same_subgraph and other_step.service_name != step.service_name)
                 or other_step.has_output_rewrites
                 or other_step.mutation_field_position
                 != step.mutation_field_position

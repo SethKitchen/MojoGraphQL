@@ -346,10 +346,9 @@ def can_share_a_request(step: FetchStepData, other: FetchStepData) -> Bool:
         other: The other step.
 
     Returns:
-        Whether both fetch for the same deferred part, and their
-        `@fromContext` values allow it.
+        Whether their `@fromContext` values allow it.
     """
-    return step.defer == other.defer and can_merge_context(step, other)
+    return can_merge_context(step, other)
 
 
 def _merge_source_condition_into_non_entity_target(

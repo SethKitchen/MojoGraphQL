@@ -83,8 +83,6 @@ struct PathSegment(Copyable, Movable):
     """The field's interned arguments, or `NONE`."""
     var cond: Cond
     """The `@skip`/`@include` condition."""
-    var defer: Int
-    """The `@defer` of the fragment that the path enters here, or `NONE`."""
 
 
 @fieldwise_init
@@ -161,8 +159,6 @@ struct TreeNode(Copyable, Movable):
     `NONE`."""
     var cost: Int
     """The cost of the tree below and with this node."""
-    var defer: Int
-    """The deferred part that starts here, or `NONE`."""
 
 
 comptime CROSS_SUBGRAPH_COST = 1000
@@ -255,7 +251,6 @@ struct PlanSpace(Movable):
                 NONE,
                 NONE,
                 Cond.none(),
-                NONE,
             )
         )
         return OperationPath(
@@ -272,7 +267,6 @@ struct PlanSpace(Movable):
         context: Int,
         field: Int,
         cond: Cond,
-        defer: Int = NONE,
     ) -> OperationPath:
         """Return a path one edge longer, as upstream `advance`.
 
@@ -320,7 +314,6 @@ struct PlanSpace(Movable):
                 alias,
                 args,
                 segment_cond,
-                defer,
             )
         )
         var union_context = path.union_context
@@ -869,7 +862,6 @@ struct PlanSpace(Movable):
             and left.args == right.args
             and left.mutation_field_position == right.mutation_field_position
             and left.cond == right.cond
-            and left.defer == right.defer
             and self._same_coordinate(left, right)
         )
 
@@ -1009,7 +1001,6 @@ struct PlanSpace(Movable):
                     mutation_field_position if index == 0 else NONE,
                     context,
                     0,
-                    segment.defer,
                 ),
             )
             index -= 1
@@ -1030,7 +1021,6 @@ struct PlanSpace(Movable):
                 NONE,
                 NONE,
                 0,
-                NONE,
             ),
         )
 

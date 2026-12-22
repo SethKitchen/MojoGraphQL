@@ -487,7 +487,6 @@ struct Store(Movable):
                 NONE,
                 NONE,
                 NONE,
-                NONE,
             )
         )
         return len(self.items) - 1
@@ -629,7 +628,6 @@ struct Store(Movable):
             found.omit,
         )
         self.items[copy].directives = found.directives
-        self.items[copy].defer = found.defer
         return copy
 
     def copy_set(mut self, set: Int) -> Int:

@@ -43,8 +43,7 @@ struct _Calls(Movable):
 
     One call per line: `name after parent, parent`. The subgraph is the name
     without its number, so `a1` and `a2` are calls to `a`. A call without
-    `after` runs right after the root. A name that ends in `*` is a call of a
-    `@defer` part. `if v` at the end puts the call under `@include(if: $v)`.
+    `after` runs right after the root. `if v` at the end puts the call under `@include(if: $v)`.
     """
 
     var store: Store
@@ -76,7 +75,7 @@ struct _Calls(Movable):
                     after.append(String(parent))
                 var call = String(parts[0])
                 line = call^
-            var subgraph = String(line.rstrip("*").rstrip("0123456789"))
+            var subgraph = String(line.rstrip("0123456789"))
             var input = FetchStepSelections.new(self.store, self.store.sym("T"))
             var output = selections(self.store, ["T"], ["{ __typename }"])
             var data = entity_step(
@@ -87,8 +86,6 @@ struct _Calls(Movable):
                 output^,
                 condition,
             )
-            if line.endswith("*"):
-                data.defer = 1
             var step = self.graph.add_step(data^)
             if len(after) == 0:
                 _ = self.graph.connect(root, step)
@@ -169,11 +166,6 @@ def _assert_falls_back(text: String, moved: String, result: String) raises:
         + calls.requests(baseline.earliest),
         result,
     )
-
-
-def test_calls_of_different_defer_parts_dont_move_together() raises:
-    assert_equal(_schedule("c1\nx\nc2 after x"), "x\nc1 c2 after x")
-    assert_equal(_schedule("c1\nx\nc2* after x"), "c1\nx\nc2* after x")
 
 
 # Upstream counts each subgraph here. This port counts only the subgraphs with

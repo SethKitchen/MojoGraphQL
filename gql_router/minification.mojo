@@ -427,7 +427,6 @@ def _with_children(mut store: Store, item: Int, set: Int) -> Int:
         found.omit,
     )
     store.items[copy].directives = found.directives
-    store.items[copy].defer = found.defer
     store.set_children(copy, store.children(set))
     return copy
 

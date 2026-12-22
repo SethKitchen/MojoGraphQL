@@ -150,8 +150,6 @@ struct Item(ImplicitlyCopyable, Movable):
     var directives: Int
     """The interned directive list, or `NONE`. Only normalization reads
     it; `skip` and `include` hold what the planner keeps."""
-    var defer: Int
-    """The number of the `@defer` of an inline fragment, or `NONE`."""
 
 
 @fieldwise_init

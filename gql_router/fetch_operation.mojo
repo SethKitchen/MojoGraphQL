@@ -355,6 +355,5 @@ def _inline_into(
             found.omit,
         )
         store.items[copy].directives = found.directives
-        store.items[copy].defer = found.defer
         _inline_into(store, child, copy, fragments, visiting)
         store.append(target, copy)

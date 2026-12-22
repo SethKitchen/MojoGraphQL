@@ -60,8 +60,6 @@ struct Target(Copyable, Movable):
     """The subgraphs that resolve a field target."""
     var has_subgraph_ids: Bool
     """Whether `subgraph_ids` limits the search."""
-    var defer: Int
-    """The `@defer` of a type target, or `NONE`."""
 
     @staticmethod
     def for_field(field: Int) -> Target:
@@ -73,10 +71,10 @@ struct Target(Copyable, Movable):
         Returns:
             The target.
         """
-        return Target(field, NONE, Cond.none(), List[Int](), False, NONE)
+        return Target(field, NONE, Cond.none(), List[Int](), False)
 
     @staticmethod
-    def for_type(type_name: Int, cond: Cond, defer: Int = NONE) -> Target:
+    def for_type(type_name: Int, cond: Cond) -> Target:
         """Return a type target.
 
         Args:
@@ -86,7 +84,7 @@ struct Target(Copyable, Movable):
         Returns:
             The target.
         """
-        return Target(NONE, type_name, cond, List[Int](), False, defer)
+        return Target(NONE, type_name, cond, List[Int](), False)
 
     def is_field(self) -> Bool:
         """Return True for a field target.
@@ -433,7 +431,6 @@ struct Walker(Movable):
             context,
             target.field,
             target.cond,
-            target.defer,
         )
 
     # --- direct paths ---------------------------------------------------
@@ -542,7 +539,6 @@ struct Walker(Movable):
         path: OperationPath,
         type_name: Int,
         cond: Cond,
-        defer: Int,
     ) raises -> Optional[OperationPath]:
         """Return the path one selfie longer, as upstream
         `find_self_referencing_direct_path`.
@@ -555,7 +551,6 @@ struct Walker(Movable):
             path: The path.
             type_name: The type condition, as a symbol.
             cond: The condition.
-            defer: The `@defer` of the fragment, or `NONE`.
 
         Returns:
             The path, or None when the type has no selfie of that name.
@@ -575,69 +570,10 @@ struct Walker(Movable):
                     ctx,
                     path,
                     edge,
-                    Target.for_type(type_name, cond, defer),
+                    Target.for_type(type_name, cond),
                 )
             edge = found.next_out
         return None
-
-    def find_deferred_self_key_path(
-        mut self,
-        graph: Graph,
-        store: Store,
-        state: SupergraphState,
-        ctx: PlannerOverrideContext,
-        path: OperationPath,
-    ) raises -> OperationPath:
-        """Move a path that just entered a deferred fragment back into its
-        subgraph through a key of the type, as upstream
-        `find_deferred_self_key_path`.
-
-        A field that resolves there then gets an entity call of its own, in
-        the deferred part. Otherwise it goes into the fetch of the parent, and
-        a slow resolver holds up the part of the parent.
-
-        Args:
-            graph: The graph.
-            store: The store with the names.
-            state: The supergraph.
-            ctx: The request's override context.
-            path: The path.
-
-        Returns:
-            The path with the move. It is the same path when it did not just
-            enter a deferred fragment, when an entity call got it there, or
-            when the type has no key that it can use.
-
-        Raises:
-            Error: When the requirements of an edge cannot be checked.
-        """
-        if path.last_segment == NONE:
-            return path
-        ref segment = self.space.segments[path.last_segment]
-        if (
-            segment.defer == NONE
-            or graph.edges[segment.edge].kind.is_entity_call()
-        ):
-            return path
-        var tail = self.space.tail(path)
-        for edge in graph.edges_from(tail):
-            if (
-                graph.edges[edge].kind != EdgeKind.ENTITY_MOVE
-                or graph.edges[edge].tail != tail
-            ):
-                continue
-            var advanced = self._try_advance_direct_path(
-                graph,
-                store,
-                state,
-                ctx,
-                path,
-                edge,
-                Target.for_type(graph.nodes[tail].name, Cond.none()),
-            )
-            if advanced:
-                return advanced.value()
-        return path
 
     # --- indirect paths -------------------------------------------------
 
@@ -1571,7 +1507,6 @@ struct Walker(Movable):
                 ctx,
                 item,
                 paths,
-                List[OperationPath](),
                 False,
                 next_items,
                 next_paths,
@@ -1592,7 +1527,6 @@ struct Walker(Movable):
         ctx: PlannerOverrideContext,
         item: Int,
         paths: List[OperationPath],
-        self_key_paths: List[OperationPath],
         local_only: Bool,
         mut next_items: List[Int],
         mut next_paths: List[List[OperationPath]],
@@ -1622,7 +1556,6 @@ struct Walker(Movable):
                 ctx,
                 item,
                 paths,
-                self_key_paths,
                 next_items,
                 next_paths,
                 per_leaf,
@@ -1643,21 +1576,6 @@ struct Walker(Movable):
     ) raises:
         """Resolve each selection of a set, as upstream
         `process_selection_set`."""
-        # Right inside a deferred fragment, a field of this subgraph goes
-        # through the key of the type, so it gets an entity call of its own.
-        var self_key_paths = List[OperationPath]()
-        for path in paths:
-            if (
-                path.last_segment != NONE
-                and self.space.segments[path.last_segment].defer != NONE
-            ):
-                for each in paths:
-                    self_key_paths.append(
-                        self.find_deferred_self_key_path(
-                            graph, store, state, ctx, each
-                        )
-                    )
-                break
         for child in store.children(set):
             self._process_selection(
                 graph,
@@ -1666,7 +1584,6 @@ struct Walker(Movable):
                 ctx,
                 child,
                 paths,
-                self_key_paths,
                 local_only,
                 next_items,
                 next_paths,
@@ -1721,7 +1638,7 @@ struct Walker(Movable):
         if not node.is_union_members():
             if path.held == NONE or len(self.space.held_types[path.held]) != 1:
                 return self.find_self_referencing_direct_path(
-                    graph, store, state, ctx, path, held, cond, item.defer
+                    graph, store, state, ctx, path, held, cond
                 )
             held = self.space.held_types[path.held][0]
         var direct = self.find_direct_paths(
@@ -1730,7 +1647,7 @@ struct Walker(Movable):
             state,
             ctx,
             path,
-            Target.for_type(held, cond, item.defer),
+            Target.for_type(held, cond),
         )
         if len(direct) == 0:
             return None
@@ -1754,19 +1671,17 @@ struct Walker(Movable):
 
         A fragment on the type at the tail of a path applies to every object
         there, so there is nothing to look for. Without a condition, the path
-        goes to the selections of the fragment. With one, or with `@defer`,
-        the path keeps the fragment through a selfie edge.
+        goes to the selections of the fragment. With one, the
+        path keeps the fragment through a selfie edge.
         """
         var type_condition = store.items[fragment].name
         var cond = Cond(
             store.items[fragment].skip, store.items[fragment].include
         )
-        var defer = store.items[fragment].defer
-        var is_plain = not cond.is_some() and defer == NONE
         var possible = state.possible_types(type_condition)
         var found = List[OperationPath]()
         var is_at_the_type = False
-        var target = Target.for_type(type_condition, cond, defer)
+        var target = Target.for_type(type_condition, cond)
         for path in paths:
             if path.held != NONE and not self._holds(
                 path.held, type_condition, possible
@@ -1777,7 +1692,7 @@ struct Walker(Movable):
                 continue
             if self._applies_at(graph, state, path, type_condition, possible):
                 is_at_the_type = True
-                if is_plain:
+                if not cond.is_some():
                     found.append(path)
                     continue
                 var kept = self.find_self_referencing_direct_path(
@@ -1788,7 +1703,6 @@ struct Walker(Movable):
                     path,
                     graph.nodes[self.space.tail(path)].name,
                     cond,
-                    defer,
                 )
                 if not kept:
                     kept = self._held_type_path(
@@ -1992,30 +1906,24 @@ struct Walker(Movable):
         ctx: PlannerOverrideContext,
         field: Int,
         paths: List[OperationPath],
-        self_key_paths: List[OperationPath],
         mut next_items: List[Int],
         mut next_paths: List[List[OperationPath]],
         mut per_leaf: List[List[OperationPath]],
     ) raises:
-        """Resolve a field, as upstream `process_field`. `self_key_paths` is
-        empty, or it has a path to use for the direct moves of each path."""
+        """Resolve a field, as upstream `process_field`."""
         var tracker = BestPathTracker()
         var name = store.items[field].name
         var is_leaf = store.items[field].first == NONE
         # A field always comes with paths to its parent.
         var target_ids = Optional[List[Int]](None)
         var has_target_ids = False
-        for at in range(len(paths)):
-            var path = paths[at]
-            var from_path = path
-            if len(self_key_paths) > 0:
-                from_path = self_key_paths[at]
+        for path in paths:
             # A leaf in this subgraph cannot be beaten by going elsewhere,
             # unless it needs `@requires`: that is another fetch, and a
             # subgraph that has the field without it can be one hop away.
             var found_leaf = False
             for direct_path in self.find_direct_paths(
-                graph, store, state, ctx, from_path, Target.for_field(field)
+                graph, store, state, ctx, path, Target.for_field(field)
             ):
                 if (
                     is_leaf
@@ -2113,7 +2021,6 @@ struct Walker(Movable):
                     ctx,
                     child,
                     [candidate],
-                    List[OperationPath](),
                     True,
                     child_items,
                     child_paths,

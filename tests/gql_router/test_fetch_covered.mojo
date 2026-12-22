@@ -196,14 +196,6 @@ def test_a_step_that_can_miss_the_value_does_not_cover() raises:
     var gated = _Covered()
     gated.graph.steps[gated.cover].gated_by = [Cond(gated.store.sym("s"), NONE)]
     assert_false(gated.drops())
-    var deferred = _Covered()
-    deferred.graph.steps[deferred.cover].defer = 1
-    assert_false(deferred.drops())
-    # A step of the same deferred part covers.
-    var same_part = _Covered()
-    same_part.graph.steps[same_part.cover].defer = 1
-    same_part.graph.steps[same_part.requirement].defer = 1
-    assert_true(same_part.drops())
     var rewritten = _Covered()
     rewritten.graph.steps[rewritten.cover].has_output_rewrites = True
     assert_false(rewritten.drops())
