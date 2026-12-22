@@ -366,6 +366,36 @@ def test_deferred_data_without_a_pending_array() raises:
     assert_equal(request.stringify(result), '{"data":{"a":"x"}}')
 
 
+def test_deferred_data_that_is_an_array() raises:
+    """Later items go after the items of the data. The expected results
+    are from Apollo Client 4.3.12."""
+    var request = GraphQL17Alpha9Handler().start_request(gql("{ list }"))
+    _ = request.handle(
+        None,
+        json(
+            '{"data":{"list":[1]},"pending":[{"id":"0","path":["list"]},'
+            '{"id":"1","path":["other"]}],"hasNext":true}'
+        ),
+    )
+    _ = request.handle(
+        None,
+        json(
+            '{"incremental":[{"id":"1","data":[7,8]}],"completed":[{"id":"1"}],'
+            '"hasNext":true}'
+        ),
+    )
+    var result = request.handle(
+        None,
+        json(
+            '{"incremental":[{"id":"1","items":[9]}],"completed":[{"id":"1"}],'
+            '"hasNext":false}'
+        ),
+    )
+    assert_true(
+        '{"data":{"list":[1],"other":[7,8,9]}' in request.stringify(result)
+    )
+
+
 def test_paths_that_are_not_arrays() raises:
     """A `path` or a `subPath` that is not an array has no segments."""
     var request = GraphQL17Alpha9Handler().start_request(gql("{ a }"))
