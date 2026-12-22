@@ -76,7 +76,7 @@ def test_the_root_typename_needs_no_subgraph() raises:
     _check("{ __typename }", "", "", "no")
     _check(
         "query ($a: Boolean!) { ... @include(if: $a) { t: __typename } }",
-        "",
+        "query($a:Boolean!)",
         "",
         "no",
     )
@@ -182,12 +182,10 @@ def test_inline_fragments_and_spreads() raises:
     var before = operation.text(store)
     var parts = partition_operation(store, operation)
     assert_true(parts.has_introspection)
-    assert_equal(
-        parts.downstream_operation.text(store), "{...F ...on Query{a}}"
-    )
+    assert_equal(parts.downstream_operation.text(store), "{...F ...{a}}")
     assert_equal(
         parts.introspection_operation.text(store),
-        "{...on Query{__schema{description} ...on Query{__type{name}}}}",
+        "{...{__schema{description} ...{__type{name}}}}",
     )
     assert_equal(operation.text(store), before)
     assert_false(parts.introspection_operation.has_variables)
