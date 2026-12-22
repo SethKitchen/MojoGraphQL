@@ -393,6 +393,7 @@ struct _Requires[
             parent_has_key: Whether there is a key to write.
             parent_first: Whether nothing was written in the parent.
             keys_known: Whether the keys of the entity type are known.
+            found: Receives the names of the fields that the object has.
 
         Returns:
             What the selections that apply ask for.

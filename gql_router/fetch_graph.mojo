@@ -1663,6 +1663,7 @@ struct FetchGraphBuilder(Movable):
             subgraph_name: The subgraph, as a symbol.
             type_name: The root type, as a symbol.
             operation_kind: The operation kind.
+            conditions: The conditions.
             created_from_requires: Whether the planner adds the fields.
 
         Returns:

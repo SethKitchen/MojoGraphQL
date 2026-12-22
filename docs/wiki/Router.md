@@ -270,7 +270,9 @@ The response type is `application/graphql-response+json` when the `Accept` heade
 
 ## Executor
 
-`Executor[T].execute` runs a query plan through a `SubgraphTransport`, as upstream `execute_query_plan`. A sequence runs its children in order. A parallel node prepares each child from the same data. Then it starts each request, and then it reads and merges each response. A condition node runs the branch that its variable selects. A mutation stops when a field of it that ran makes the whole response `null`: the fields after it do not run. A subscription node and a defer node raise `Error`.
+`Executor[T].execute` runs a query plan through a `SubgraphTransport`, as upstream `execute_query_plan`. A sequence runs its children in order. A parallel node prepares each child from the same data. Then it starts each request, and then it reads and merges each response. A condition node runs the branch that its variable selects. A subscription node and a defer node raise `Error`.
+
+A mutation stops when a field of it that ran makes the whole response `null`: the fields after it do not run.
 
 `Router.prepare_request`, `subscription_start` and `subscription_event` are the steps of a subscription. `subscription_start` gives the request of the `Subscription` node. `subscription_event` runs the rest of the plan for one subgraph event, as `Executor.execute_event`, and projects it. `gql_router_stream` calls them; see [RouterStream](RouterStream). `pin` keeps the cached operation of an open subscription.
 
