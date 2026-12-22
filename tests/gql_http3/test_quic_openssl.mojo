@@ -79,12 +79,10 @@ def test_partial_write_and_close() raises:
     assert_true(taken >= 0 and taken < len(big))
     raw.quic.reset_stream(stream, 0x10C)
     raw.quic.free(stream)
-    # An empty write with FIN ends a stream; the server answers a bad
-    # request with a reset.
+    # An empty write with FIN ends a stream; the server answers a request
+    # with an empty `:path` with a reset.
     var bad = raw.open(False)
-    var request = request_bytes("/echo", "x")
-    request.resize(3, 0)
-    raw.send(bad, request, False)
+    raw.send(bad, request_bytes("", "x"), False)
     assert_equal(raw.quic.write(bad, big.unsafe_ptr(), 0, True), 0)
     var answer = raw.receive(server, bad)
     assert_equal(answer[1], ReadState.RESET)
