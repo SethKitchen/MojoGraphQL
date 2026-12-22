@@ -416,5 +416,20 @@ def test_plain_field_names() raises:
         assert_false(Bool(plain_field_names(store, text)), text)
 
 
+def test_a_root_type_is_planned_alone() raises:
+    # The query type can implement an interface too.
+    var plain = _BOTH + _PRODUCT + " { id: ID! name: String }"
+    var sdl = _sdl(plain, plain).replace(
+        "type Query ",
+        (
+            "type Query implements Product @join__implements(graph: A,"
+            ' interface: "Product") '
+        ),
+    )
+    var types = _Types(sdl)
+    assert_true(types.same("Book", "Movie"))
+    assert_false(types.same("Query", "Movie"))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

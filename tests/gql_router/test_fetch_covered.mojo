@@ -12,6 +12,7 @@ from gql_language.parser import parse
 from gql_router.ast import NONE, Cond
 from gql_router.federation_spec import OperationKind
 from gql_router.fetch_covered import (
+    _abstract_typename,
     _input_is_ready,
     drop_covered_requirement_steps,
 )
@@ -21,6 +22,7 @@ from gql_router.fetch_step import (
     FetchStepFlags,
     FetchStepSelections,
 )
+from gql_router.normalize import selection_set_from_text
 from gql_router.store import Store
 from gql_router.supergraph_state import SupergraphState, new_supergraph_state
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
@@ -240,6 +242,22 @@ def test_an_abstract_typename_comes_from_one_subgraph() raises:
         step.flags = FetchStepFlags.FETCHES_REQUIREMENTS
         made.graph.steps[made.requirement] = step^
         assert_equal(made.drops(), service == "b")
+
+
+def test_an_abstract_typename_in_a_fragment() raises:
+    var store = Store()
+    var supergraph = new_supergraph_state(
+        store, parse(group_key_resolvable.sdl())
+    )
+    var book = store.sym("Book")
+    for abstract in [False, True]:
+        var set = selection_set_from_text(
+            store,
+            "{ id ... on "
+            + ("Media" if abstract else "Book")
+            + " { __typename } }",
+        )
+        assert_equal(_abstract_typename(store, supergraph, book, set), abstract)
 
 
 def main() raises:

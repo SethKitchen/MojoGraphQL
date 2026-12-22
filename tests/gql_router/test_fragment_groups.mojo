@@ -239,5 +239,17 @@ def test_a_supergraph_with_no_groups() raises:
     assert_equal(_group("{ price }", sdl), "{price}")
 
 
+def test_a_join_field_without_a_subgraph_resolves_nothing() raises:
+    assert_equal(
+        _group(
+            "{ items { ... on Book { title } ... on Movie { title } } }",
+            String(_SDL).replace(
+                "items: [Product]\n", "items: [Product] @join__field\n"
+            ),
+        ),
+        "{items{...on Book{title} ...on Movie{title}}}",
+    )
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
