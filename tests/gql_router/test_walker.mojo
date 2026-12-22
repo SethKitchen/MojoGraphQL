@@ -243,9 +243,11 @@ def test_local_resolution_is_for_an_interface() raises:
     var graph = build_graph(store, state)
     var walker = _walker(store, graph)
     var path = _id_leaf_path(store, walker, graph, state)
+    # The path to the field `product`.
+    path.last_segment = walker.space.segments[path.last_segment].prev
     var edge = walker.space.segments[path.last_segment].edge
     assert_true(graph.edges[edge].kind == EdgeKind.FIELD_MOVE)
-    # The scalar `ID` is not an interface, and one fragment is not enough.
+    # The object `Product` is not an interface, and one fragment is not enough.
     assert_false(
         walker._resolves_locally(graph, state, store, _two(store), [path])
     )
@@ -378,12 +380,12 @@ def test_walks_of_type_conditions() raises:
         provides_on_interface.sdl(),
         "{ media { ... on Book { animals { id } } ... on Book { id } } }",
     )
-    with assert_raises(contains="No paths found for selection item: media"):
-        _walk_text(
-            provides_on_interface.sdl(),
-            "{ media { ... on Book { id } ... on Book { id } } }",
-            True,
-        )
+    # A fragment that normalization emptied has nothing to resolve.
+    _walk_text(
+        provides_on_interface.sdl(),
+        "{ media { ... on Book { id } ... on Book { id } } }",
+        True,
+    )
     # An object type of an `@interfaceObject`.
     _walk_text(
         simple_interface_object.sdl(),
