@@ -191,9 +191,11 @@ def _links_to(document: Document, identity: String) -> List[Int]:
     var out = List[Int]()
     var index = 0
     while index < len(links):
-        var url = _string_argument(document, links[index], "url").or_else(String(""))
+        var url = _string_argument(document, links[index], "url").or_else(
+            String("")
+        )
         if url.startswith(prefix):
-            var rest = String(url[byte=prefix.byte_length() :])
+            var rest = String(url[byte = prefix.byte_length() :])
             if "/" not in rest.removesuffix("/"):
                 out.append(links[index])
         index += 1
@@ -206,26 +208,26 @@ def _parse_number(text: StringSpan) -> Int:
     var bytes = text.as_bytes()
     if len(bytes) == 0:
         return -1
-    var out = 0
+    var number = 0
     var index = 0
     while index < len(bytes):
         var digit = Int(bytes[index]) - 48
         if digit < 0 or digit > 9:
             return -1
-        out = min(out * 10 + digit, 1_000_000)
+        number = min(number * 10 + digit, 1_000_000)
         index += 1
-    return out
+    return number
 
 
 def _parse_version(url: String, identity: String) -> Optional[SpecVersion]:
     """Return the `vX.Y` version at the end of a URL, as upstream
     `parseVersion`."""
-    var text = String(url[byte=identity.byte_length() + 1 :])
+    var text = String(url[byte = identity.byte_length() + 1 :])
     var dot = text.find(".").or_else(-1)
     if dot < 0 or not text.startswith("v"):
         return None
     var major = _parse_number(text[byte=1:dot])
-    var minor = _parse_number(text[byte=dot + 1 :])
+    var minor = _parse_number(text[byte = dot + 1 :])
     if major < 0 or minor < 0:
         return None
     return SpecVersion(major, minor)
@@ -426,7 +428,7 @@ def apply_link_naming(
         var end = index + 1
         while end < len(bytes) and _is_name_byte(bytes[end]):
             end += 1
-        var name = String(sdl[byte=index + 1 : end])
+        var name = String(sdl[byte = index + 1 : end])
         # A name is after the first word of the definition, so there is a
         # byte before the `$`. A directive has the `@` there.
         if bytes[index - 1] == 64:
