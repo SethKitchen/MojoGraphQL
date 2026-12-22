@@ -16,7 +16,7 @@
 // - subgraph/entities-100: execute `_entities` with 100 Product
 //   representations and a __resolveReference.
 //
-// The operations are parsed once. They run with graphql-js 16.14.2
+// The operations are parsed once. They run with graphql-js 16.15.0
 // `execute`, which returns a plain value here: no resolver is async.
 
 import { readFileSync } from 'node:fs';

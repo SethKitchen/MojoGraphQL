@@ -51,6 +51,12 @@ The fastest round is the time with the least noise from the machine. Each progra
 
 The tool does all of this three times, and keeps the fastest time of each program. The passes are far apart. So a slow minute of the machine does not decide a comparison. The rule is the same for Mojo and for each baseline.
 
+## A program that only starts
+
+On the machine of the latest run, Rover is faster than Mojo on one workload: `seamstress/subgraph-introspect-catalog`. Rover takes 8.3 ms, and `seamstress` takes 9.8 ms. So `make bench-check` fails there.
+
+The workload times a whole process, from its start to its exit. A Mojo program that only prints two letters takes 9.7 ms to 10.8 ms on the same machine. The Mojo runtime reads the devices of the machine, starts its threads and measures the clock before `main` runs. This project cannot change that code. On the Intel N150 of the run of 2026-10-23, `seamstress` took 12.3 ms and Rover took 23.1 ms.
+
 ## Fixtures
 
 All implementations read the same bytes. The fixtures are in `bench/fixtures/`, and its `README.md` gives the origin of each file.

@@ -200,88 +200,90 @@ The dependencies of a planned package can change before it is written. `packages
 
 ## Benchmarks
 
-Mojo is faster than every baseline on every workload. Each package with a hot path has a benchmark against its upstream library, on the same fixtures. Mojo must be faster than every baseline.
+Mojo is faster than every baseline on 127 of the 128 workloads. Each package with a hot path has a benchmark against its upstream library, on the same fixtures. Mojo must be faster than every baseline.
 
-| Package | Workload | Mojo 1.2 | Mojo 1.1 | Fastest other library | Mojo speedup |
+The exception is `subgraph introspect` in `gql_seamstress`, at 0.85x of the speed of Rover on this machine. The command does almost no work, so its time is the start of the Mojo runtime. [Benchmarks](https://github.com/SethKitchen/MojoGraphQL/wiki/Benchmarks#a-program-that-only-starts) gives the measurements.
+
+| Package | Workload | Mojo 1.3 | Mojo 1.2 | Fastest other library | Mojo speedup |
 | --- | --- | ---: | ---: | --- | ---: |
-| `gql_language` | Parse the GitHub schema (368 KB of SDL) | 1.03 ms | 1.02 ms | graphql-go-tools, 3.07 ms | 2.98x |
-| `gql_language` | Parse the introspection query (graphql-js benchmark) | 7.76 µs | 8.00 µs | graphql-go-tools, 13.9 µs | 1.79x |
-| `gql_language` | Print the kitchen sink (graphql-js benchmark) | 4.29 µs | 4.23 µs | apollo-compiler, 4.37 µs | 1.02x |
-| `gql_language` | Strip ignored characters from the GitHub schema | 1.40 ms | 1.38 ms | graphql-js, 6.80 ms | 4.8x |
-| `gql_json` | Parse the introspection result | 2.63 ms | 2.55 ms | Node.js `JSON.parse`, 6.17 ms | 2.34x |
-| `gql_json` | Stringify a small response | 3.00 µs | 3.17 µs | astjson, 4.44 µs | 1.48x |
-| `gql_http` | Parse a request | 412 ns | 409 ns | httparse, 417 ns | 1.01x |
-| `gql_http` | Keep-alive request with a JSON body | 7.76 µs | 7.79 µs | hyper, 12.2 µs | 1.57x |
-| `gql_http` | Stream a chunked response of 16 parts | 8.68 µs | 8.97 µs | hyper, 22.5 µs | 2.59x |
-| `gql_http` | Parse a `multipart/mixed` body of 100 parts | 200 µs | 201 µs | meros, 737 µs | 3.68x |
-| `gql_sse` | Subscribe and send 1000 `next` events | 1.93 ms | 2.01 ms | graphql-sse, 7.30 ms | 3.79x |
-| `gql_sse` | Parse 1000 `next` events | 867 µs | 869 µs | graphql-sse, 1.98 ms | 2.29x |
-| `gql_http2` | HPACK encode a GraphQL request header block | 1.54 µs | 1.52 µs | h2, 1.78 µs | 1.15x |
-| `gql_http2` | HPACK decode the same block | 1.62 µs | 1.63 µs | h2, 3.29 µs | 2.04x |
-| `gql_http2` | h2c round trip with a small JSON body | 27.5 µs | 27.4 µs | hyper and h2, 35.1 µs | 1.28x |
-| `gql_tls` | TLS keep-alive request round trip | 36.8 µs | 37.7 µs | hyper and rustls, 37.9 µs | 1.03x |
-| `gql_https2` | h2 over TLS round trip with a small JSON body | 43.2 µs | 57.6 µs | hyper, h2 and rustls, 67.7 µs | 1.57x |
-| `gql_quic` | Echo 32 bytes on one QUIC stream | 40.6 µs | 41.2 µs | quinn, 45.2 µs | 1.11x |
-| `gql_http3` | QPACK encode a request header block | 1.35 µs | 1.30 µs | h3, 4.05 µs | 3.01x |
-| `gql_http3` | QPACK decode a request header block | 1.49 µs | 1.50 µs | h3, 4.18 µs | 2.80x |
-| `gql_http3` | HTTP/3 round trip with a small JSON body | 48.1 µs | 47.9 µs | h3 and quinn, 69.7 µs | 1.45x |
-| `gql_schema` | Parse and build the GitHub schema | 2.00 ms | 2.00 ms | apollo-compiler, 14.6 ms | 7.33x |
-| `gql_schema` | Validate the GitHub schema SDL (graphql-js benchmark) | 5.58 ms | 6.10 ms | graphql-js, 14.6 ms | 2.62x |
-| `gql_schema` | Build a schema from a parsed AST, as graphql-js `buildASTSchema` (graphql-js benchmark) | 874 µs | 885 µs | graphql-js, 9.04 ms | 10.4x |
-| `gql_compiler` | Build a schema from a parsed AST, as apollo-compiler `Schema::from_ast` | 419 µs | 426 µs | apollo-compiler, 599 µs | 1.43x |
-| `gql_compiler` | Build the GitHub query against the GitHub schema | 75.6 µs | 76.1 µs | apollo-compiler, 158 µs | 2.09x |
-| `gql_compiler` | Print the GitHub schema, as apollo-compiler `Schema::to_string` | 876 µs | 887 µs | apollo-compiler, 1.51 ms | 1.72x |
-| `gql_compiler` | Validate `many_arguments` (apollo-compiler benchmark) | 3.16 ms | 3.24 ms | apollo-compiler, 7.37 ms | 2.33x |
-| `gql_compiler` | Validate `big_schema_many_fragments` (apollo-compiler benchmark) | 2.28 ms | 2.31 ms | apollo-compiler, 8.52 ms | 3.73x |
-| `gql_compiler` | Parse with syntax error recovery: `many_aliases` (apollo-parser benchmark) | 838 µs | 819 µs | apollo-parser, 4.44 ms | 5.30x |
-| `gql_compiler` | Parse with syntax error recovery: the supergraph (apollo-parser benchmark) | 89.7 µs | 85.0 µs | apollo-parser, 432 µs | 4.81x |
-| `gql_normalization` | Normalize an operation (graphql-go-tools benchmark) | 900 ns | 927 ns | graphql-go-tools, 1.17 µs | 1.30x |
-| `gql_normalization` | Minify an operation (graphql-go-tools benchmark) | 22.0 µs | 22.0 µs | graphql-go-tools, 56.9 µs | 2.59x |
-| `gql_normalization` | Fragment spread depth (graphql-go-tools benchmark) | 171 ns | 176 ns | graphql-go-tools, 1.42 µs | 8.28x |
-| `gql_stream` | Publish to 1000 subscribers | 330 µs | 319 µs | graphql-subscriptions, 1.77 ms | 5.37x |
-| `gql_execution` | Subscribe, publish 100 events and execute each | 375 µs | 389 µs | graphql-js, 1.19 ms | 3.19x |
-| `gql_execution` | Execute 100 `@defer` fragments and deliver each payload | 277 µs | 278 µs | graphql-js 17.0.2, 422 µs | 1.52x |
-| `gql_execution` | Execute a `@stream` of 1000 items | 551 µs | 562 µs | graphql-js 17.0.2, 1.83 ms | 3.32x |
-| `gql_ws` | Parse a WebSocket frame | 143 ns | 146 ns | tungstenite, 2.83 µs | 19.8x |
-| `gql_ws` | Echo a message over a WebSocket | 6.53 µs | 6.45 µs | tokio-tungstenite, 16.5 µs | 2.53x |
-| `gql_ws_http2` | Echo a message over a WebSocket on HTTP/2 (RFC 8441) | 6.99 µs | 7.11 µs | h2 with tungstenite, 17.3 µs | 2.47x |
-| `gql_ws` | Send 1000 subscription events over graphql-transport-ws | 2.53 µs per event | 2.58 µs per event | graphql-ws, 25.3 µs | 10.0x |
-| `gql_validation` | Validate the introspection query (graphql-js benchmark) | 68.7 µs | 69.3 µs | graphql-js, 719 µs | 10.5x |
-| `gql_validation` | `many_same_nested_field` (apollo-compiler benchmark) | 1.28 ms | 1.26 ms | apollo-compiler, 3.74 ms | 2.92x |
-| `gql_validation` | `big_schema_many_fragments` (apollo-compiler benchmark) | 731 µs | 748 µs | apollo-compiler, 8.48 ms | 11.6x |
-| `gql_execution` | Execute the introspection query on the GitHub schema (graphql-js benchmark) | 4.12 ms | 4.13 ms | apollo-compiler, 35.9 ms | 8.71x |
-| `gql_execution` | Parse and execute many repeated fields (graphql-js benchmark, no validation) | 28.2 µs | 28.7 µs | graphql-js, 249 µs | 8.85x |
-| `gql_execution` | Build a client schema from the GitHub introspection result | 5.67 ms | 5.81 ms | graphql-js, 12.2 ms | 2.15x |
-| `gql_client` | Write a 1000-item query result into a new cache | 3.33 ms | 3.37 ms | Apollo Client, 43.8 ms | 13.2x |
-| `gql_client` | Read a 1000-item query from the cache | 1.72 ms | 1.71 ms | Apollo Client, 25.5 ms | 14.9x |
-| `gql_client` | Extract the cache as JSON text | 1.14 ms | 1.11 ms | Apollo Client, 1.95 ms | 1.72x |
-| `gql_client` | Merge 100 deferred chunks into one result | 306 µs | 311 µs | Apollo Client, 752 µs | 2.45x |
-| `gql_server` | Execute a small operation | 4.25 µs | 4.26 µs | Apollo Server, 27.5 µs | 6.48x |
-| `gql_server` | Answer an automatic persisted query hit | 5.10 µs | 5.22 µs | Apollo Server, 21.1 µs | 4.14x |
-| `gql_server` | Serve a small POST over HTTP | 23.6 µs | 23.8 µs | Apollo Server, 234 µs | 9.91x |
-| `gql_server` | Execute with a federated trace (`ftv1`) | 33.5 µs | 34.1 µs | Apollo Server, 167 µs | 4.98x |
-| `gql_server` | Answer a `@defer` request over `multipart/mixed` | 64.0 µs | 63.3 µs | Apollo Server, 199 µs | 3.12x |
-| `gql_subgraph` | Build a catalog subgraph schema | 711 µs | 766 µs | `@apollo/subgraph`, 9.03 ms | 12.7x |
-| `gql_subgraph` | Print the catalog subgraph schema | 61.2 µs | 61.9 µs | `@apollo/subgraph`, 4.10 ms | 67x |
-| `gql_subgraph` | Answer `_service { sdl }` | 3.00 µs | 2.94 µs | `@apollo/subgraph`, 4.88 µs | 1.63x |
-| `gql_subgraph` | Resolve 100 entities | 167 µs | 166 µs | `@apollo/subgraph`, 565 µs | 3.38x |
-| `gql_mcp` | List 200 operation tools | 732 µs | 727 µs | Apollo MCP Server, 4.78 ms | 6.53x |
-| `gql_mcp` | Call an operation tool | 52.9 µs | 54.1 µs | Apollo MCP Server, 244 µs | 4.62x |
-| `gql_mcp` | Call the search tool | 963 µs | 962 µs | Apollo MCP Server, 6.26 ms | 6.50x |
-| `gql_mcp` | Call the introspect tool | 240 µs | 264 µs | Apollo MCP Server, 650 µs | 2.71x |
-| `gql_mcp` | Call the validate tool | 43.2 µs | 43.6 µs | Apollo MCP Server, 246 µs | 5.70x |
-| `gql_mcp` | Make a tool from a large operation | 1.16 ms | 1.16 ms | Apollo MCP Server, 6.16 ms | 5.32x |
-| `gql_codegen` | Generate code for four operations on the GitHub schema | 8.25 ms | 8.59 ms | Apollo Kotlin, 463 ms | 56x |
-| `gql_composition` | Validate the subgraphs of the Netflix DGS example | 15.0 ms | 16.0 ms | Hive, 55.9 ms | 3.72x |
-| `gql_composition` | Validate a huge subgraph schema | 71.5 ms | 74.8 ms | Hive, 331 ms | 4.63x |
-| `gql_router` | Plan the Hive Router benchmark query (`qp_benches.rs`) | 1.12 ms | 1.15 ms | Hive Router, 1.54 ms | 1.37x |
-| `gql_router` | Execute the plan of that query against canned subgraph responses | 332 µs | 336 µs | Hive Router, 464 µs | 1.40x |
-| `gql_router_stream` | Run one subscription event with an entity fetch (Hive e2e supergraph) | 4.84 µs | 5.07 µs | Hive Router, 6.83 µs | 1.41x |
-| `gql_seamstress` | `supergraph compose` of three subgraphs | 2.21 ms | 2.23 ms | Hive `composeServices`, 11.3 ms | 5.12x |
-| `gql_seamstress` | `graph introspect` of the GitHub schema | 25.4 ms | 25.7 ms | Rover, 39.3 ms | 1.55x |
-| `gql_seamstress` | `subgraph introspect` of the catalog subgraph | 12.3 ms | 12.1 ms | Rover, 23.1 ms | 1.87x |
+| `gql_language` | Parse the GitHub schema (368 KB of SDL) | 419 µs | 528 µs | graphql-go-tools, 2.62 ms | 6.27x |
+| `gql_language` | Parse the introspection query (graphql-js benchmark) | 3.82 µs | 3.53 µs | graphql-go-tools, 8.07 µs | 2.11x |
+| `gql_language` | Print the kitchen sink (graphql-js benchmark) | 2.04 µs | 2.30 µs | apollo-compiler, 2.32 µs | 1.14x |
+| `gql_language` | Strip ignored characters from the GitHub schema | 703 µs | 776 µs | graphql-js, 4.49 ms | 6.39x |
+| `gql_json` | Parse the introspection result | 1.53 ms | 1.33 ms | Node.js `JSON`, 2.72 ms | 1.77x |
+| `gql_json` | Stringify a small response | 1.47 µs | 1.38 µs | astjson, 1.97 µs | 1.34x |
+| `gql_http` | Parse a request | 176 ns | 200 ns | hyper and httparse, 180 ns | 1.02x |
+| `gql_http` | Keep-alive request with a JSON body | 5.95 µs | 5.79 µs | hyper and httparse, 9.59 µs | 1.61x |
+| `gql_http` | Stream a chunked response of 16 parts | 6.47 µs | 5.96 µs | hyper and httparse, 16.7 µs | 2.57x |
+| `gql_http` | Parse a `multipart/mixed` body of 100 parts | 79.2 µs | 65.7 µs | meros, 184 µs | 2.32x |
+| `gql_sse` | Subscribe and send 1000 `next` events | 935 µs | 968 µs | graphql-sse, 2.36 ms | 2.53x |
+| `gql_sse` | Parse 1000 `next` events | 307 µs | 298 µs | graphql-sse, 692 µs | 2.25x |
+| `gql_http2` | HPACK encode a GraphQL request header block | 671 ns | 680 ns | hyper and h2, 876 ns | 1.31x |
+| `gql_http2` | HPACK decode the same block | 960 ns | 960 ns | hyper and h2, 2.36 µs | 2.46x |
+| `gql_http2` | h2c round trip with a small JSON body | 34.6 µs | 35.1 µs | hyper and h2, 38.8 µs | 1.12x |
+| `gql_tls` | TLS keep-alive request round trip | 38.2 µs | 39.4 µs | hyper, h2 and rustls, 41.0 µs | 1.07x |
+| `gql_https2` | h2 over TLS round trip with a small JSON body | 40.9 µs | 41.6 µs | hyper, h2 and rustls, 53.8 µs | 1.32x |
+| `gql_quic` | Echo 32 bytes on one QUIC stream | 40.7 µs | 41.6 µs | quinn, 47.6 µs | 1.17x |
+| `gql_http3` | QPACK encode a request header block | 590 ns | 630 ns | h3 and quinn, 2.05 µs | 3.47x |
+| `gql_http3` | QPACK decode a request header block | 1.01 µs | 1.08 µs | h3 and quinn, 2.61 µs | 2.59x |
+| `gql_http3` | HTTP/3 round trip with a small JSON body | 49.0 µs | 50.6 µs | h3 and quinn, 57.8 µs | 1.18x |
+| `gql_schema` | Parse and build the GitHub schema | 1.06 ms | 1.13 ms | apollo-compiler, 8.15 ms | 7.71x |
+| `gql_schema` | Validate the GitHub schema SDL (graphql-js benchmark) | 2.69 ms | 3.11 ms | graphql-js, 7.54 ms | 2.80x |
+| `gql_schema` | Build a schema from a parsed AST, as graphql-js `buildASTSchema` (graphql-js benchmark) | 480 µs | 526 µs | graphql-js, 4.71 ms | 9.81x |
+| `gql_compiler` | Build a schema from a parsed AST, as apollo-compiler `Schema::from_ast` | 170 µs | 167 µs | apollo-compiler, 347 µs | 2.04x |
+| `gql_compiler` | Build the GitHub query against the GitHub schema | 35.0 µs | 34.2 µs | apollo-compiler, 73.8 µs | 2.11x |
+| `gql_compiler` | Print the GitHub schema, as apollo-compiler `Schema::to_string` | 489 µs | 492 µs | apollo-compiler, 892 µs | 1.82x |
+| `gql_compiler` | Validate `many_arguments` (apollo-compiler benchmark) | 1.47 ms | 1.67 ms | apollo-compiler, 3.95 ms | 2.69x |
+| `gql_compiler` | Validate `big_schema_many_fragments` (apollo-compiler benchmark) | 1.11 ms | 1.11 ms | apollo-compiler, 3.62 ms | 3.27x |
+| `gql_compiler` | Parse with syntax error recovery: `many_aliases` (apollo-parser benchmark) | 374 µs | 434 µs | apollo-parser, 2.62 ms | 7.00x |
+| `gql_compiler` | Parse with syntax error recovery: the supergraph (apollo-parser benchmark) | 37.3 µs | 44.0 µs | apollo-parser, 278 µs | 7.43x |
+| `gql_normalization` | Normalize an operation (graphql-go-tools benchmark) | 465 ns | 480 ns | graphql-go-tools, 634 ns | 1.36x |
+| `gql_normalization` | Minify an operation (graphql-go-tools benchmark) | 11.3 µs | 10.5 µs | graphql-go-tools, 33.5 µs | 2.96x |
+| `gql_normalization` | Fragment spread depth (graphql-go-tools benchmark) | 79.3 ns | 80.0 ns | graphql-go-tools, 894 ns | 11.3x |
+| `gql_stream` | Publish to 1000 subscribers | 157 µs | 176 µs | graphql-subscriptions, 1.04 ms | 6.66x |
+| `gql_execution` | Subscribe, publish 100 events and execute each | 187 µs | 206 µs | graphql-js, 549 µs | 2.94x |
+| `gql_execution` | Execute 100 `@defer` fragments and deliver each payload | 124 µs | 133 µs | graphql-js 17.1.0, 297 µs | 2.39x |
+| `gql_execution` | Execute a `@stream` of 1000 items | 265 µs | 313 µs | graphql-js 17.1.0, 1.16 ms | 4.36x |
+| `gql_ws` | Parse a WebSocket frame | 88.1 ns | 100 ns | tungstenite and tokio-tungstenite, 1.05 µs | 11.9x |
+| `gql_ws` | Echo a message over a WebSocket | 4.78 µs | 4.88 µs | ws, 10.8 µs | 2.25x |
+| `gql_ws_http2` | Echo a message over a WebSocket on HTTP/2 (RFC 8441) | 4.74 µs | 4.84 µs | h2 and tungstenite, 9.86 µs | 2.08x |
+| `gql_ws` | Send 1000 subscription events over graphql-transport-ws | 1.46 µs per event | 1.47 µs per event | graphql-ws, 18.1 µs | 12.3x |
+| `gql_validation` | Validate the introspection query (graphql-js benchmark) | 32.8 µs | 38.5 µs | graphql-js, 301 µs | 9.18x |
+| `gql_validation` | `many_same_nested_field` (apollo-compiler benchmark) | 111 µs | 622 µs | apollo-compiler, 2.14 ms | 19.4x |
+| `gql_validation` | `big_schema_many_fragments` (apollo-compiler benchmark) | 331 µs | 384 µs | apollo-compiler, 3.81 ms | 11.5x |
+| `gql_execution` | Execute the introspection query on the GitHub schema (graphql-js benchmark) | 1.70 ms | 2.36 ms | graphql-js, 22.2 ms | 13.0x |
+| `gql_execution` | Parse and execute many repeated fields (graphql-js benchmark, no validation) | 10.6 µs | 13.8 µs | graphql-js, 190 µs | 17.8x |
+| `gql_execution` | Build a client schema from the GitHub introspection result | 2.57 ms | 2.99 ms | graphql-js, 5.73 ms | 2.23x |
+| `gql_client` | Write a 1000-item query result into a new cache | 1.64 ms | 1.71 ms | Apollo Client, 16.5 ms | 10.1x |
+| `gql_client` | Read a 1000-item query from the cache | 844 µs | 811 µs | Apollo Client, 9.61 ms | 11.4x |
+| `gql_client` | Extract the cache as JSON text | 498 µs | 594 µs | Apollo Client, 1.07 ms | 2.15x |
+| `gql_client` | Merge 100 deferred chunks into one result | 139 µs | 139 µs | Apollo Client, 447 µs | 3.22x |
+| `gql_server` | Execute a small operation | 1.77 µs | 2.05 µs | Apollo Server, 14.3 µs | 8.06x |
+| `gql_server` | Answer an automatic persisted query hit | 2.10 µs | 2.21 µs | Apollo Server, 12.9 µs | 6.14x |
+| `gql_server` | Serve a small POST over HTTP | 17.1 µs | 17.2 µs | Apollo Server, 78.7 µs | 4.61x |
+| `gql_server` | Execute with a federated trace (`ftv1`) | 16.3 µs | 17.4 µs | Apollo Server, 62.3 µs | 3.81x |
+| `gql_server` | Answer a `@defer` request over `multipart/mixed` | 26.1 µs | 31.5 µs | Apollo Server, 76.2 µs | 2.92x |
+| `gql_subgraph` | Build a catalog subgraph schema | 274 µs | 406 µs | `@apollo/subgraph`, 1.06 ms | 3.89x |
+| `gql_subgraph` | Print the catalog subgraph schema | 61.0 µs | 32.8 µs | `@apollo/subgraph`, 411 µs | 6.74x |
+| `gql_subgraph` | Answer `_service { sdl }` | 1.30 µs | 1.20 µs | `@apollo/subgraph`, 243 µs | 187x |
+| `gql_subgraph` | Resolve 100 entities | 88.9 µs | 85.3 µs | `@apollo/subgraph`, 263 µs | 2.96x |
+| `gql_mcp` | List 200 operation tools | 562 µs | 582 µs | Apollo MCP Server, 2.82 ms | 5.02x |
+| `gql_mcp` | Call an operation tool | 66.6 µs | 66.3 µs | Apollo MCP Server, 264 µs | 3.97x |
+| `gql_mcp` | Call the search tool | 558 µs | 601 µs | Apollo MCP Server, 3.72 ms | 6.67x |
+| `gql_mcp` | Call the introspect tool | 139 µs | 154 µs | Apollo MCP Server, 680 µs | 4.89x |
+| `gql_mcp` | Call the validate tool | 52.3 µs | 54.3 µs | Apollo MCP Server, 234 µs | 4.48x |
+| `gql_mcp` | Make a tool from a large operation | 510 µs | 575 µs | Apollo MCP Server, 3.30 ms | 6.48x |
+| `gql_codegen` | Generate code for four operations on the GitHub schema | 3.53 ms | 4.48 ms | Apollo Kotlin, 140 ms | 39.5x |
+| `gql_composition` | Validate the subgraphs of the Netflix DGS example | 7.88 ms | 8.29 ms | Hive, 34.4 ms | 4.36x |
+| `gql_composition` | Validate a huge subgraph schema | 43.9 ms | 44.4 ms | Hive, 183 ms | 4.16x |
+| `gql_router` | Plan the Hive Router benchmark query (`qp_benches.rs`) | 522 µs | 569 µs | Hive Router, 644 µs | 1.23x |
+| `gql_router` | Execute the plan of that query against canned subgraph responses | 161 µs | 157 µs | Hive Router, 180 µs | 1.12x |
+| `gql_router_stream` | Run one subscription event with an entity fetch (Hive e2e supergraph) | 2.50 µs | 2.48 µs | Hive Router, 3.85 µs | 1.54x |
+| `gql_seamstress` | `supergraph compose` of five subgraphs | 1.10 ms | 1.25 ms | Hive `composeServices`, 6.11 ms | 5.56x |
+| `gql_seamstress` | `graph introspect` of the GitHub schema | 18.2 ms | 18.0 ms | Rover, 18.6 ms | 1.02x |
+| `gql_seamstress` | `subgraph introspect` of the catalog subgraph | 9.82 ms | 9.23 ms | Rover, 8.32 ms | 0.85x |
 
-Each time is one operation: the fastest of 5 rounds of at least one second, after a warm-up. The numbers are from one full run on 2026-10-23, on Linux with an Intel N150 and 4 hardware threads. Both Mojo 1.2.0 and Mojo 1.1.0 are measured on the same machine. Other machines give other times, but the ratios stay close. Each workload compares libraries that do the same work: [Benchmarks](https://github.com/SethKitchen/MojoGraphQL/wiki/Benchmarks#like-for-like) explains the schema builds.
+Each time is one operation: the fastest of 5 rounds of at least one second, after a warm-up. Every program ran three times, and the fastest time counts. The numbers are from one full run on 2026-12-22, on a Linux cloud machine with an Intel Xeon at 2.10 GHz and 4 logical cores. Mojo 1.3.0 runs this version, and Mojo 1.2.0 runs the version before the upgrade, on the same machine. Other machines give other times, but the ratios stay close. Each workload compares libraries that do the same work: [Benchmarks](https://github.com/SethKitchen/MojoGraphQL/wiki/Benchmarks#like-for-like) explains the schema builds.
 
 ```bash
 make bench         # run the benchmarks and write bench/RESULTS.md
