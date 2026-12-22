@@ -6,7 +6,7 @@
 """A public field must not reference an `@inaccessible` type.
 
 Port of `ReferencedInaccessibleRule` of Hive Federation Composition
-v0.27.0
+v0.30.0
 `src/supergraph/validation/rules/referenced-inaccessible-rule.ts`.
 
 An output field may reference an enum, object, interface, union, or

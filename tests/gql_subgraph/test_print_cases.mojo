@@ -3,260 +3,792 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Tests for `_service.sdl` and `print_subgraph_schema` on SDL that the
-upstream suites do not cover: extensions before definitions, directive
-arguments, definitions of the graphql-js directives, schema extensions,
-the link specification, descriptions and the order of `_Entity`.
+"""Tests for `print_schema_with_directives`: each kind of definition, value and
+directive.
 
-`@apollo/subgraph` 2.14.4 has no tests of these cases. The expected text
-comes from `@apollo/subgraph` 2.14.4 itself, run in Node.js with the same
-SDL: `printSubgraphSchema`, `_service.sdl`, and graphql-js `printType` of
-the query type of the executable schema.
+`@apollo/subgraph` 2.17.1 and `@graphql-tools/utils` 12.1.0 ship no tests.
+The expected text comes from `printSubgraphSchema` and `_service.sdl` of
+`@apollo/subgraph` 2.17.1 itself, run in Node.js with the same SDL.
 """
 
-from std.testing import TestSuite, assert_equal, assert_true
+from std.testing import TestSuite, assert_equal
 from _helpers import assert_service_sdl, subgraph, type_sdl
 from gql_subgraph.print_subgraph_schema import print_subgraph_schema
 
-comptime FED = 'extend schema @link(url: "https://specs.apollo.dev/federation/'
-comptime QUERY = "type Query {\n  a: Int\n}"
+
+def test_a_directive_on_each_definition() raises:
+    assert_equal(
+        print_subgraph_schema(
+            subgraph(
+                '''directive @d(a: J, b: [E], c: In, d: ID, e: Float, f: Boolean, g: [Int!], h: Int) repeatable on SCHEMA | OBJECT | FIELD_DEFINITION | ARGUMENT_DEFINITION | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION | UNION | SCALAR | INTERFACE
+"""
+A
+ B
+"""
+schema @d(a: {x: [1, "s", null, true, false, 1.5, ENUM]}) { query: Query }
+extend schema @d(b: A)
+"  " scalar J @specifiedBy(url: "u") @d(d: "12", g: 1) @deprecated2
+directive @deprecated2 on SCALAR
+enum E @d(b: [A, B]) { A @d(e: 5) @deprecated @d(f: true) B }
+input In @oneOf @d(c: {b: "x", a: [1]}) { a: [Int] @d(d: "x1") b: String }
+input In2 { c: J = {a: 1, b: [2]} e: E = A }
+interface I @d(g: [1, 2], h: null) { a(x: Int @d, y: J = "a\\nb"): Int @d }
+type Query implements I @d { a(x: Int, """
+multi
+ line
+""" y: J): Int } union Un @d = Query'''
+            )
+        ),
+        '''"""
+A
+ B
+"""
+schema @d(a: {x: [1, "s", null, true, false, 1.5, "ENUM"]}) @d(b: A) {
+  query: Query
+}
+
+directive @d(a: J, b: [E], c: In, d: ID, e: Float, f: Boolean, g: [Int!], h: Int) repeatable on SCHEMA | OBJECT | FIELD_DEFINITION | ARGUMENT_DEFINITION | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION | UNION | SCALAR | INTERFACE
+
+directive @deprecated2 on SCALAR
+
+directive @key(fields: _FieldSet!) repeatable on OBJECT | INTERFACE
+
+directive @requires(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @provides(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @external on FIELD_DEFINITION
+
+directive @extends on OBJECT | INTERFACE
+
+directive @tag(name: String!) repeatable on FIELD_DEFINITION | INTERFACE | OBJECT | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+scalar J @specifiedBy(url: "u") @d(d: 12, g: 1) @deprecated2
+
+enum E @d(b: [A, B]) {
+  A @d(e: 5) @d(f: true) @deprecated
+  B
+}
+
+input In @d(c: {a: [1], b: "x"}) @oneOf {
+  a: [Int] @d(d: "x1")
+  b: String
+}
+
+input In2 {
+  c: J = {a: 1, b: [2]}
+  e: E = A
+}
+
+interface I @d(g: [1, 2], h: null) {
+  a(x: Int @d, y: J = "a\\nb"): Int @d
+}
+
+type Query implements I @d {
+  a(
+    x: Int
+    """
+    multi
+     line
+    """
+    y: J
+  ): Int
+  _service: _Service!
+}
+
+union Un @d = Query
+
+scalar _FieldSet
+
+type _Service {
+  sdl: String
+}''',
+    )
 
 
-def _print(sdl: String) raises -> String:
-    return print_subgraph_schema(subgraph(sdl))
+def test_values_and_descriptions() raises:
+    assert_equal(
+        print_subgraph_schema(
+            subgraph(
+                """"q" type Query { "f" a(x: Int = 1, "d" y: [String!] = ["a"]): Int @deprecated b(x: Int, y: In = {a: 1, b: A}): String @deprecated(reason: "no") } input In { a: Int = 5 b: E = A c: Float = 5 d: ID = "7" } enum E { "va" A B @deprecated }
+type User @key(fields: "id") @key(fields: "email name") { id: ID! email: String name: String }
+interface I { a: Int } type X implements I @extends { a: Int } union U = X | User scalar Date @specifiedBy(url: "http://x")"""
+            )
+        ),
+        '''schema {
+  query: Query
+}
+
+directive @key(fields: _FieldSet!) repeatable on OBJECT | INTERFACE
+
+directive @requires(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @provides(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @external on FIELD_DEFINITION
+
+directive @extends on OBJECT | INTERFACE
+
+directive @tag(name: String!) repeatable on FIELD_DEFINITION | INTERFACE | OBJECT | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+"""q"""
+type Query {
+  """f"""
+  a(
+    x: Int = 1
+    """d"""
+    y: [String!] = ["a"]
+  ): Int @deprecated
+  b(x: Int, y: In = {a: 1, b: A, c: 5, d: 7}): String @deprecated(reason: "no")
+  _entities(representations: [_Any!]!): [_Entity]!
+  _service: _Service!
+}
+
+input In {
+  a: Int = 5
+  b: E = A
+  c: Float = 5
+  d: ID = 7
+}
+
+enum E {
+  """va"""
+  A
+  B @deprecated
+}
+
+type User @key(fields: "id") @key(fields: "email name") {
+  id: ID!
+  email: String
+  name: String
+}
+
+interface I {
+  a: Int
+}
+
+type X implements I @extends {
+  a: Int
+}
+
+union U = X | User
+
+scalar Date @specifiedBy(url: "http://x")
+
+scalar _FieldSet
+
+type _Service {
+  sdl: String
+}
+
+scalar _Any
+
+union _Entity = User''',
+    )
 
 
-def test_an_import_without_an_alias() raises:
-    var schema = subgraph(
-        FED
-        + 'v2.0", import: [{ name: "@key" }]) type Query { a: Int } type T'
-        ' @key(fields: "id") { id: ID }'
+def test_repeated_directives() raises:
+    # The same application prints once.
+    assert_equal(
+        print_subgraph_schema(
+            subgraph(
+                """type T @tag(name: "a") @key(fields: "id") @tag(name: "a") @tag(name: "b") { id: ID! }"""
+            )
+        ),
+        """schema {
+  query: Query
+}
+
+directive @key(fields: _FieldSet!) repeatable on OBJECT | INTERFACE
+
+directive @requires(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @provides(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @external on FIELD_DEFINITION
+
+directive @extends on OBJECT | INTERFACE
+
+directive @tag(name: String!) repeatable on FIELD_DEFINITION | INTERFACE | OBJECT | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+type T @tag(name: "a") @tag(name: "b") @key(fields: "id") {
+  id: ID!
+}
+
+scalar _FieldSet
+
+type _Service {
+  sdl: String
+}
+
+scalar _Any
+
+union _Entity = T
+
+type Query {
+  _entities(representations: [_Any!]!): [_Entity]!
+  _service: _Service!
+}""",
+    )
+
+
+def test_extensions_without_a_definition() raises:
+    assert_service_sdl(
+        subgraph(
+            """extend type Query { a: Int } extend type User @key(fields: "id") { id: ID! @external } extend enum E { A } extend scalar S @tag(name: "x") extend input In { a: Int } extend union U = User extend interface I { a: Int }
+extend type User { b: Int @requires(fields: "id") }
+directive @tag(name: String!) repeatable on SCALAR
+directive @mine on OBJECT"""
+        ),
+        """extend type Query {
+  a: Int
+}
+
+extend type User @key(fields: "id") {
+  id: ID! @external
+}
+
+extend enum E {
+  A
+}
+
+extend scalar S @tag(name: "x")
+
+extend input In {
+  a: Int
+}
+
+extend union U = User
+
+extend interface I {
+  a: Int
+}
+
+extend type User {
+  b: Int @requires(fields: "id")
+}
+
+directive @mine on OBJECT
+
+type Query
+
+type User
+
+enum E
+
+scalar S
+
+input In
+
+union U
+
+interface I""",
     )
     assert_equal(
-        print_subgraph_schema(schema),
-        (
-            'extend schema\n  @link(url: "https://specs.apollo.dev/federation/'
-            'v2.0", import: [{name: "@key"}])\n\n'
-            + QUERY
-            + '\n\ntype T\n  @key(fields: "id")\n{\n  id: ID\n}'
+        print_subgraph_schema(
+            subgraph(
+                """extend type Query { a: Int } extend type User @key(fields: "id") { id: ID! @external } extend enum E { A }"""
+            )
         ),
-    )
-    assert_true(schema.sdl.endswith("\n\nunion _Entity = T"))
+        """schema {
+  query: Query
+}
 
+directive @key(fields: _FieldSet!) repeatable on OBJECT | INTERFACE
 
-def test_a_custom_directive_on_the_schema() raises:
-    assert_equal(
-        _print(
-            "directive @custom on SCHEMA\nschema @custom { query: Query } type"
-            " Query { a: Int }"
-        ),
-        (
-            "schema\n  @custom\n{\n  query: Query\n}\n\ndirective @custom on"
-            " SCHEMA\n\n"
-            + QUERY
-        ),
+directive @requires(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @provides(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @external on FIELD_DEFINITION
+
+directive @extends on OBJECT | INTERFACE
+
+directive @tag(name: String!) repeatable on FIELD_DEFINITION | INTERFACE | OBJECT | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+type Query {
+  a: Int
+  _entities(representations: [_Any!]!): [_Entity]!
+  _service: _Service!
+}
+
+type User @key(fields: "id") {
+  id: ID! @external
+}
+
+enum E {
+  A
+}
+
+scalar _FieldSet
+
+type _Service {
+  sdl: String
+}
+
+scalar _Any
+
+union _Entity = User""",
     )
 
 
 def test_extensions_before_their_definitions() raises:
     assert_equal(
-        _print(
-            "directive @custom on SCALAR | INTERFACE | UNION | ENUM |"
-            " INPUT_OBJECT\nextend scalar X @custom\nscalar X\nextend"
-            " interface I @custom\ninterface I { a: Int }\nextend union U"
-            " @custom\nunion U = Query\nextend enum E @custom\nenum E {"
-            " A }\nextend input In @custom\ninput In { a: Int }\ntype Query {"
-            " a: Int x: X i: I u: U e: E f(in: In): Int }"
+        print_subgraph_schema(
+            subgraph(
+                """directive @custom on SCALAR | INTERFACE | UNION | ENUM | INPUT_OBJECT
+extend scalar X @custom
+scalar X
+extend interface I @custom
+interface I { a: Int }
+extend union U @custom
+union U = Query
+extend enum E @custom
+enum E { A }
+extend input In @custom
+input In { a: Int }
+type Query { a: Int x: X i: I u: U e: E f(in: In): Int }"""
+            )
         ),
-        (
-            "directive @custom on SCALAR | INTERFACE | UNION | ENUM |"
-            " INPUT_OBJECT\n\nscalar X\n\nextend scalar X\n  @custom\n\n"
-            "interface I {\n  a: Int\n}\n\nextend interface I\n  @custom\n\n"
-            "union U = Query\n\nextend union U\n  @custom\n\nenum E {\n  A\n}"
-            "\n\nextend enum E\n  @custom\n\ninput In {\n  a: Int\n}\n\n"
-            "extend input In\n  @custom\n\ntype Query {\n  a: Int\n  x: X\n"
-            "  i: I\n  u: U\n  e: E\n  f(in: In): Int\n}"
-        ),
-    )
+        """schema {
+  query: Query
+}
 
+directive @custom on SCALAR | INTERFACE | UNION | ENUM | INPUT_OBJECT
 
-def test_directive_arguments_of_each_kind() raises:
-    assert_equal(
-        _print(
-            "directive @custom(a: String, b: [Int], c: Point) on"
-            " FIELD_DEFINITION\ninput Point { x: Int y: Int }\ntype Query { a:"
-            " Int @custom(a: null, b: [1, 2], c: { x: 1, y: 2 }) }"
-        ),
-        (
-            "directive @custom(a: String, b: [Int], c: Point) on"
-            " FIELD_DEFINITION\n\ninput Point {\n  x: Int\n  y: Int\n}\n\ntype"
-            " Query {\n  a: Int @custom(a: null, b: [1, 2], c: {x: 1, y:"
-            " 2})\n}"
-        ),
+directive @key(fields: _FieldSet!) repeatable on OBJECT | INTERFACE
+
+directive @requires(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @provides(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @external on FIELD_DEFINITION
+
+directive @extends on OBJECT | INTERFACE
+
+directive @tag(name: String!) repeatable on FIELD_DEFINITION | INTERFACE | OBJECT | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+scalar X @custom
+
+interface I @custom {
+  a: Int
+}
+
+union U @custom = Query
+
+enum E @custom {
+  A
+}
+
+input In @custom {
+  a: Int
+}
+
+type Query {
+  a: Int
+  x: X
+  i: I
+  u: U
+  e: E
+  f(in: In): Int
+  _service: _Service!
+}
+
+scalar _FieldSet
+
+type _Service {
+  sdl: String
+}""",
     )
 
 
 def test_definitions_of_the_graphql_directives() raises:
     assert_equal(
-        _print(
-            "directive @skip(if: Boolean!) on FIELD | FRAGMENT_SPREAD |"
-            " INLINE_FRAGMENT\ndirective @include(if: Boolean!) on FIELD |"
-            " FRAGMENT_SPREAD | INLINE_FRAGMENT\ndirective @specifiedBy(url:"
-            " String!) on SCALAR\ndirective @oneOf on INPUT_OBJECT\ntype"
-            " Query { a: Int }"
+        print_subgraph_schema(
+            subgraph(
+                """directive @skip(if: Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+directive @specifiedBy(url: String!) on SCALAR
+directive @oneOf on INPUT_OBJECT
+directive @deprecated(reason: String = "No longer supported") on FIELD_DEFINITION | ENUM_VALUE | ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
+type Query { a: Int @deprecated }"""
+            )
         ),
-        QUERY,
+        """schema {
+  query: Query
+}
+
+directive @key(fields: _FieldSet!) repeatable on OBJECT | INTERFACE
+
+directive @requires(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @provides(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @external on FIELD_DEFINITION
+
+directive @extends on OBJECT | INTERFACE
+
+directive @tag(name: String!) repeatable on FIELD_DEFINITION | INTERFACE | OBJECT | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+type Query {
+  a: Int @deprecated
+  _service: _Service!
+}
+
+scalar _FieldSet
+
+type _Service {
+  sdl: String
+}""",
     )
-    var schema = subgraph(
-        'directive @deprecated(reason: String = "No longer supported") on'
-        " FIELD_DEFINITION | ENUM_VALUE | ARGUMENT_DEFINITION |"
-        " INPUT_FIELD_DEFINITION\n"
-        + FED
-        + 'v2.0", import: ["@key"])\ntype Query { a: Int @deprecated }'
+
+
+def test_root_types() raises:
+    # A subgraph with no operation type but another root type gets a query
+    # root.
+    assert_equal(
+        print_subgraph_schema(
+            subgraph(
+                """schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@key"], for: EXECUTION) { query: Q subscription: S }
+type Q { x: Int } type S { x: Int }"""
+            )
+        ),
+        '''schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@key"], for: EXECUTION) {
+  query: Q
+  subscription: S
+}
+
+directive @link(url: String, as: String, for: link__Purpose, import: [link__Import]) repeatable on SCHEMA
+
+directive @key(fields: federation__FieldSet!, resolvable: Boolean = true) repeatable on OBJECT | INTERFACE
+
+directive @federation__requires(fields: federation__FieldSet!) on FIELD_DEFINITION
+
+directive @federation__provides(fields: federation__FieldSet!) on FIELD_DEFINITION
+
+directive @federation__external on OBJECT | FIELD_DEFINITION
+
+directive @federation__extends on OBJECT | INTERFACE
+
+directive @federation__inaccessible on FIELD_DEFINITION | OBJECT | INTERFACE | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+directive @federation__shareable repeatable on OBJECT | FIELD_DEFINITION
+
+directive @federation__override(from: String!) on FIELD_DEFINITION
+
+directive @federation__tag(name: String!) repeatable on FIELD_DEFINITION | INTERFACE | OBJECT | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION | SCHEMA
+
+directive @federation__composeDirective(name: String) repeatable on SCHEMA
+
+directive @federation__interfaceObject on OBJECT
+
+type Q {
+  x: Int
+  _service: _Service!
+}
+
+type S {
+  x: Int
+}
+
+scalar link__Import
+
+enum link__Purpose {
+  """
+  `SECURITY` features provide metadata necessary to securely resolve fields.
+  """
+  SECURITY
+  """
+  `EXECUTION` features provide metadata necessary for operation execution.
+  """
+  EXECUTION
+}
+
+scalar federation__FieldSet
+
+type _Service {
+  sdl: String
+}''',
     )
     assert_equal(
-        print_subgraph_schema(schema),
-        (
-            'extend schema\n  @link(url: "https://specs.apollo.dev/federation/'
-            'v2.0", import: ["@key"])\n\ntype Query {\n  a: Int @deprecated\n}'
+        print_subgraph_schema(
+            subgraph(
+                """extend schema { mutation: M } type Query { a: Int } type M { b: Int }"""
+            )
         ),
-    )
-    assert_true(
-        '\n\ndirective @deprecated(reason: String = "No longer supported") on'
-        in schema.sdl
-    )
+        """schema {
+  query: Query
+  mutation: M
+}
 
+directive @key(fields: _FieldSet!) repeatable on OBJECT | INTERFACE
 
-def test_a_root_type_in_a_schema_extension() raises:
-    assert_equal(
-        _print(
-            "extend schema { mutation: M } type Query { a: Int } type M {"
-            " b: Int }"
-        ),
-        (
-            "schema {\n  query: Query\n}\n\nextend schema {\n  mutation: M\n}"
-            "\n\n"
-            + QUERY
-            + "\n\ntype M {\n  b: Int\n}"
-        ),
-    )
+directive @requires(fields: _FieldSet!) on FIELD_DEFINITION
 
+directive @provides(fields: _FieldSet!) on FIELD_DEFINITION
 
-comptime LINK_SPEC = '@link(url: "https://specs.apollo.dev/link/v1.0")'
+directive @external on FIELD_DEFINITION
 
+directive @extends on OBJECT | INTERFACE
 
-def test_the_definitions_of_the_link_specification() raises:
-    assert_equal(
-        _print(
-            "extend schema "
-            + LINK_SPEC
-            + " @link(url:"
-            ' "https://specs.apollo.dev/federation/v2.0", import:'
-            ' ["@key"])\ndirective @link(url: String, as: String, for:'
-            " link__Purpose, import: [link__Import]) repeatable on"
-            " SCHEMA\nscalar link__Import\nenum link__Purpose { SECURITY"
-            " EXECUTION }\ntype Query { a: Int }"
-        ),
-        (
-            'extend schema\n  @link(url: "https://specs.apollo.dev/federation/'
-            'v2.0", import: ["@key"])\n\n'
-            + QUERY
-        ),
-    )
+directive @tag(name: String!) repeatable on FIELD_DEFINITION | INTERFACE | OBJECT | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
 
+type Query {
+  a: Int
+  _service: _Service!
+}
 
-def test_a_link_to_the_link_specification_alone() raises:
-    var schema = subgraph(
-        "extend schema " + LINK_SPEC + " type Query { a: Int }"
-    )
-    assert_equal(print_subgraph_schema(schema), QUERY)
-    assert_service_sdl(
-        schema,
-        (
-            "extend schema\n  "
-            + LINK_SPEC
-            + "\n\ndirective @link(url: String, as: String, for:"
-            " link__Purpose, import: [link__Import]) repeatable on"
-            " SCHEMA\n\ndirective @key(fields: _FieldSet!, resolvable: Boolean"
-            " = true) repeatable on OBJECT | INTERFACE\n\ndirective"
-            " @requires(fields: _FieldSet!) on FIELD_DEFINITION\n\ndirective"
-            " @provides(fields: _FieldSet!) on FIELD_DEFINITION\n\ndirective"
-            " @external(reason: String) on OBJECT |"
-            " FIELD_DEFINITION\n\ndirective @tag(name: String!) repeatable on"
-            " FIELD_DEFINITION | OBJECT | INTERFACE | UNION |"
-            " ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT"
-            " | INPUT_FIELD_DEFINITION\n\ndirective @extends on OBJECT |"
-            " INTERFACE\n\ntype Query {\n  a: Int\n  _service:"
-            ' _Service!\n}\n\nenum link__Purpose {\n  """\n  `SECURITY`'
-            " features provide metadata necessary to securely resolve"
-            ' fields.\n  """\n  SECURITY\n\n  """\n  `EXECUTION` features'
-            " provide metadata necessary for operation execution.\n "
-            ' """\n  EXECUTION\n}\n\nscalar link__Import\n\nscalar'
-            " _FieldSet\n\nscalar _Any\n\ntype _Service {\n  sdl: String\n}"
-        ),
+type M {
+  b: Int
+}
+
+scalar _FieldSet
+
+type _Service {
+  sdl: String
+}""",
     )
 
 
 def test_the_order_of_the_entities() raises:
-    var schema = subgraph(
-        'type Query { a: Int } type b1 @key(fields: "id") { id: ID } type B1'
-        ' @key(fields: "id") { id: ID } type _b @key(fields: "id") { id: ID }'
-        ' type B0 @key(fields: "id") { id: ID } type Ba @key(fields: "id") {'
-        ' id: ID } type bA @key(fields: "id") { id: ID } type b @key(fields:'
-        ' "id") { id: ID }'
+    # JavaScript sorts the names by code unit. An object that implements an
+    # interface with a `@key` is an entity.
+    assert_service_sdl(
+        subgraph(
+            """type Query { a: Int } type b1 @key(fields: "id") { id: ID } type B1 @key(fields: "id") { id: ID } type _b @key(fields: "id") { id: ID } type B0 @key(fields: "id") { id: ID } extend type b1 @key(fields: "id") { x: Int }"""
+        ),
+        """type Query {
+  a: Int
+}
+
+type b1 @key(fields: "id") {
+  id: ID
+}
+
+type B1 @key(fields: "id") {
+  id: ID
+}
+
+type _b @key(fields: "id") {
+  id: ID
+}
+
+type B0 @key(fields: "id") {
+  id: ID
+}
+
+extend type b1 @key(fields: "id") {
+  x: Int
+}""",
     )
-    assert_true(
-        schema.sdl.endswith(
-            "\n\nunion _Entity = _b | b | B0 | b1 | B1 | bA | Ba"
-        )
+    assert_equal(
+        type_sdl(
+            subgraph(
+                """extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@key"])
+type Query { x: Int } interface K @key(fields: "id") { id: ID! } type T implements K { id: ID! } type B implements Z & K { id: ID! } interface Z { id: ID! } type a @key(fields: "id") { id: ID! }
+type C implements Z { id: ID! } extend interface K2 @key(fields: "id") { id: ID! } type _K implements K2 { id: ID! }"""
+            ),
+            "_Entity",
+        ),
+        """union _Entity = B | T | _K | a""",
+    )
+
+
+def test_the_router_types_of_the_user() raises:
+    assert_equal(
+        print_subgraph_schema(
+            subgraph(
+                """type _Service { sdl: String } scalar _Any union _Entity = T type T @key(fields: "id") { id: ID! } type Query { x: Int } extend type _Service { y: Int }"""
+            )
+        ),
+        """schema {
+  query: Query
+}
+
+directive @key(fields: _FieldSet!) repeatable on OBJECT | INTERFACE
+
+directive @requires(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @provides(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @external on FIELD_DEFINITION
+
+directive @extends on OBJECT | INTERFACE
+
+directive @tag(name: String!) repeatable on FIELD_DEFINITION | INTERFACE | OBJECT | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+type _Service {
+  sdl: String
+  y: Int
+}
+
+scalar _Any
+
+union _Entity = T
+
+type T @key(fields: "id") {
+  id: ID!
+}
+
+type Query {
+  x: Int
+  _entities(representations: [_Any!]!): [_Entity]!
+  _service: _Service!
+}
+
+scalar _FieldSet""",
+    )
+    assert_service_sdl(
+        subgraph(
+            """type _Service { sdl: String } scalar _Any union _Entity = T type T @key(fields: "id") { id: ID! } type Query { x: Int } extend type _Service { y: Int }"""
+        ),
+        """type T @key(fields: "id") {
+  id: ID!
+}
+
+type Query {
+  x: Int
+}""",
+    )
+
+
+def test_the_federation_1_definitions_of_the_user() raises:
+    assert_service_sdl(
+        subgraph(
+            """scalar _FieldSet directive @key(fields: _FieldSet!) repeatable on OBJECT | INTERFACE
+type T @key(fields: "id") { id: ID! }"""
+        ),
+        """type T @key(fields: "id") {
+  id: ID!
+}""",
     )
 
 
 def test_descriptions_that_a_block_string_cannot_hold() raises:
-    var schema = subgraph(
-        '"\\nschema description"\nschema { query: Q }\n"\\ndirective'
-        ' description"\ndirective @d("\\narg" a: Int) on'
-        ' FIELD_DEFINITION\n"\\nenum"\nenum E { "\\nvalue" A }\ntype Q {'
-        ' "\\nfield" a: E @d }'
-    )
     assert_equal(
-        print_subgraph_schema(schema),
-        (
-            '"""schema description"""\nschema {\n  query: Q\n}\n\n"""directive'
-            ' description"""\ndirective @d(\n  """arg"""\n  a: Int\n) on'
-            ' FIELD_DEFINITION\n\n"""enum"""\nenum E {\n  """value"""\n '
-            ' A\n}\n\ntype Q {\n  """field"""\n  a: E @d\n}'
+        print_subgraph_schema(
+            subgraph(
+                """"\\nschema description"
+schema { query: Q }
+"\\ndirective description"
+directive @d("\\narg" a: Int) on FIELD_DEFINITION
+"\\nenum"
+enum E { "\\nvalue" A }
+type Q { "\\nfield" a: E @d }"""
+            )
         ),
-    )
-    assert_true(
-        schema.sdl.startswith(
-            '"""\n\nschema description\n"""\nschema {\n  query: Q\n}\n\n'
-            '"""\n\ndirective description\n"""\ndirective @d(\n  """\n  \n '
-            ' arg\n  """\n  a: Int\n) on FIELD_DEFINITION\n\n'
-        )
-    )
-    assert_equal(
-        type_sdl(schema, "Q"),
-        'type Q {\n  """field"""\n  a: E\n  _service: _Service!\n}',
+        '''"""
+
+schema description
+"""
+schema {
+  query: Q
+}
+
+"""
+
+directive description
+"""
+directive @d(
+  """
+  
+  arg
+  """
+  a: Int
+) on FIELD_DEFINITION
+
+directive @key(fields: _FieldSet!) repeatable on OBJECT | INTERFACE
+
+directive @requires(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @provides(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @external on FIELD_DEFINITION
+
+directive @extends on OBJECT | INTERFACE
+
+directive @tag(name: String!) repeatable on FIELD_DEFINITION | INTERFACE | OBJECT | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+"""
+
+enum
+"""
+enum E {
+  """
+  
+  value
+  """
+  A
+}
+
+type Q {
+  """
+  
+  field
+  """
+  a: E @d
+  _service: _Service!
+}
+
+scalar _FieldSet
+
+type _Service {
+  sdl: String
+}''',
     )
 
 
-def test_a_description_that_a_block_string_holds() raises:
-    assert_equal(
-        _print('"plain" type Query { a: Int }'), '"""plain"""\n' + QUERY
+def test_executable_definitions() raises:
+    # Upstream keeps them in the SDL.
+    assert_service_sdl(
+        subgraph("""type Query { a: Int } query { a }"""),
+        """type Query {
+  a: Int
+}
+
+{
+  a
+}""",
     )
 
 
 def test_a_description_with_a_control_character() raises:
-    var schema = subgraph(
-        '"a\\u0001b"\ntype Query { a("a\\u0001b" x: Int): Int }'
-    )
     assert_equal(
-        print_subgraph_schema(schema),
-        (
-            '"""a\x01b"""\ntype Query {\n  a(\n    """a\x01b"""\n    x: Int\n '
-            " ): Int\n}"
+        print_subgraph_schema(
+            subgraph(
+                """"a\\u0001b"
+type Query { a("a\\u0001b" x: Int): Int }"""
+            )
         ),
+        '''schema {
+  query: Query
+}
+
+directive @key(fields: _FieldSet!) repeatable on OBJECT | INTERFACE
+
+directive @requires(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @provides(fields: _FieldSet!) on FIELD_DEFINITION
+
+directive @external on FIELD_DEFINITION
+
+directive @extends on OBJECT | INTERFACE
+
+directive @tag(name: String!) repeatable on FIELD_DEFINITION | INTERFACE | OBJECT | UNION | ARGUMENT_DEFINITION | SCALAR | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+"""a\x01b"""
+type Query {
+  a(
+    """a\x01b"""
+    x: Int
+  ): Int
+  _service: _Service!
+}
+
+scalar _FieldSet
+
+type _Service {
+  sdl: String
+}''',
     )
 
 

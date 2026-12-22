@@ -6,7 +6,7 @@
 """An `@override` chain cannot visit a subgraph twice.
 
 Port of `OverrideSourceHasOverrideRule` of Hive Federation Composition
-v0.27.0 `src/supergraph/validation/rules/override-source-has-override.ts`.
+v0.30.0 `src/supergraph/validation/rules/override-source-has-override.ts`.
 
 The rule follows `@override(from:)` from each subgraph that sets it. It
 reports an error when that walk returns to a subgraph it already

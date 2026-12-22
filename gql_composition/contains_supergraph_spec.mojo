@@ -5,7 +5,7 @@
 
 """Detect supergraph specification text in SDL.
 
-Port of Hive Federation Composition v0.27.0
+Port of Hive Federation Composition v0.30.0
 `src/graphql/contains-supergraph-spec.ts`. A spec name matches after
 whitespace or `[`. `@core`, `@join__owner`, `@join__directive`, and
 `@context` match as directives.

@@ -3,22 +3,20 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Tests for `Query._entities`, ported from `@apollo/subgraph` 2.14.4
+"""Tests for `Query._entities`, with the cases of `@apollo/subgraph` 2.14.4
 `src/__tests__/buildSubgraphSchema.test.ts` (`_entities root field`).
 
 The upstream resolvers that return promises are synchronous here. The
 other cases check each path of upstream `src/types.ts`; their expected
-results come from `@apollo/subgraph` 2.14.4 itself, run in Node.js with
-the same SDL, resolvers and representations. One message differs: upstream
-writes the value of a `__resolveType` that is not a string with Node.js
-`util.inspect` (`{ id: '1' }`), and this port with graphql-js `inspect`
-(`{ id: "1" }`).
+results come from `@apollo/subgraph` 2.17.1 itself, run in Node.js with
+the same SDL, resolvers and representations.
 """
 
 from std.testing import TestSuite, assert_equal, assert_true
 from _helpers import run, sdl_document
 from gql_execution.execute import ExecutionArgs, ResolveInfo, execute
 from gql_execution.value import Values
+from gql_json.parser import parse as parse_json
 from gql_subgraph.build_subgraph_schema import (
     SchemaModule,
     SubgraphResolvers,
@@ -286,6 +284,20 @@ def _type_five(
     return values.add_number(5)
 
 
+def _nested(
+    mut values: Values, reference: Int, context: Int, info: ResolveInfo
+) raises -> Int:
+    """`{ tags: ["a", 1, null, [true]], none: {} }`."""
+    var json = parse_json('{"tags":["a",1,null,[true]],"none":{}}')
+    return values.add_json(json, json.root)
+
+
+def _type_object(
+    mut values: Values, value: Int, info: ResolveInfo, abstract_type: Int
+) raises -> Int:
+    return _object(values, "a", "b")
+
+
 def _type_nope(
     mut values: Values, value: Int, info: ResolveInfo, abstract_type: Int
 ) raises -> Int:
@@ -366,8 +378,21 @@ def test_an_interface_entity_with_a_bad_runtime_type() raises:
         _entities(resolvers^, PRODUCT),
         _item_error(
             'Abstract type \\"Product\\" `__resolveReference` method must'
-            ' resolve to an Object type at runtime with value { id: \\"1\\" },'
-            ' received \\"5\\".'
+            " resolve to an Object type at runtime with value"
+            ' {\\"id\\":\\"1\\"}, received \\"5\\".'
+        ),
+    )
+    # The values are JSON text, as upstream `inspect` writes them.
+    resolvers = SubgraphResolvers()
+    resolvers.resolve_reference("Product", _nested)
+    resolvers.resolve_type("Product", _type_object)
+    assert_equal(
+        _entities(resolvers^, PRODUCT),
+        _item_error(
+            'Abstract type \\"Product\\" `__resolveReference` method must'
+            " resolve to an Object type at runtime with value"
+            ' {\\"tags\\":[\\"a\\",1,null,[true]],\\"none\\":{}}, received'
+            ' \\"{\\"a\\":\\"b\\"}\\".'
         ),
     )
     resolvers = SubgraphResolvers()
@@ -549,7 +574,7 @@ def test_federation_fields_find_the_subgraph_past_other_handles() raises:
     var schema = _build(ENTITY_SDL, resolvers^)
     assert_true(
         run(schema, "{ x _service { sdl } }").startswith(
-            '{"data":{"x":1,"_service":{"sdl":"schema\\n'
+            '{"data":{"x":1,"_service":{"sdl":"extend schema @link('
         )
     )
 

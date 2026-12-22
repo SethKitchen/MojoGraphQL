@@ -5,7 +5,7 @@
 
 """Helpers of the subgraph rules: field sets and directive definitions.
 
-Port of Hive Federation Composition v0.27.0 `src/subgraph/helpers.ts`:
+Port of Hive Federation Composition v0.30.0 `src/subgraph/helpers.ts`:
 `visitFields`, `parseFields`, `getFieldsArgument`, `printOutputType`,
 `namedTypeFromTypeNode` and `validateDirectiveAgainstOriginal`.
 

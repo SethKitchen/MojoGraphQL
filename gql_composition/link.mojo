@@ -6,7 +6,7 @@
 """The `@link` directive: its URL and its imports.
 
 Port of `parseLinkUrl`, `parseLinkImport`, `parseLink` and
-`parseLinkDirective` of Hive Federation Composition v0.27.0
+`parseLinkDirective` of Hive Federation Composition v0.30.0
 `src/specifications/link.ts`.
 
 A link URL such as `https://specs.apollo.dev/federation/v2.3` has an

@@ -3,7 +3,7 @@
 // Noncommercial use is free; commercial use requires a paid license.
 // See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-// The @apollo/subgraph 2.14.4 baseline of the gql_subgraph benchmarks.
+// The @apollo/subgraph 2.17.1 baseline of the gql_subgraph benchmarks.
 //
 // `node bench.mjs` times the workloads of bench/gql_subgraph/subgraph.mojo
 // with the method of bench/baselines/js/bench.mjs: warm up, then rounds of

@@ -6,7 +6,7 @@
 """Tests for `gql_composition.validate_state`.
 
 Upstream has no test file for these cases. The expected errors are those of
-the subgraph phase of Hive Federation Composition v0.27.0 `validate` in
+the subgraph phase of Hive Federation Composition v0.30.0 `validate` in
 Node.js on the same subgraphs.
 """
 
@@ -134,10 +134,6 @@ def test_directive_definitions() raises:
             (
                 "[INVALID_GRAPHQL] [a] The type of @__d(b:) must be Input Type"
                 " but got: T."
-            ),
-            (
-                '[INVALID_GRAPHQL] [a] Name "__d" must not begin with "__",'
-                " which is reserved by GraphQL introspection."
             ),
         ],
     )

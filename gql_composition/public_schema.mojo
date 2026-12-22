@@ -5,7 +5,7 @@
 
 """Print the public API schema of a supergraph.
 
-Port of Hive Federation Composition v0.27.0
+Port of Hive Federation Composition v0.30.0
 `src/graphql/transform-supergraph-to-public-schema.ts`. The schema
 definition, join and link definitions, and imported federation directives
 are removed. An element marked `@inaccessible` is removed. An inaccessible

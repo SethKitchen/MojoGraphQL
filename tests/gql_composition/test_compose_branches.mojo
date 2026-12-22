@@ -6,7 +6,7 @@
 """Composition of subgraphs that reach the less common printer paths.
 
 The cases follow the style of upstream `__tests__/composition.spec.ts` and
-`__tests__/supergraph/*.spec.ts` of Hive Federation Composition v0.27.0:
+`__tests__/supergraph/*.spec.ts` of Hive Federation Composition v0.30.0:
 feature links, executable directives, `@cost` and `@listSize` merges,
 argument directives from more than one subgraph, `@requires` and
 `@provides` field sets, and `@interfaceObject` fields. Each expected
@@ -423,35 +423,30 @@ def test_spec_links_unused() raises:
         ],
         (
             'schema @link(url: "https://specs.apollo.dev/link/v1.0") @link(url:'
-            ' "https://specs.apollo.dev/join/v0.3", for: EXECUTION) @link(url:'
-            ' "https://specs.apollo.dev/link/v1.0", import: ["@link"])'
-            ' @link(url: "https://specs.apollo.dev/tag/v0.2", import: ["@tag"])'
-            ' @link(url: "https://specs.apollo.dev/inaccessible/v0.2", import:'
-            ' ["@inaccessible"]) @link(url:'
-            ' "https://specs.apollo.dev/join/v0.3", import: ["@join__type"])'
-            " {\n  query: Query\n}\n\ndirective @join__enumValue(graph:"
-            " join__Graph!) repeatable on ENUM_VALUE\n\ndirective"
-            " @join__graph(name: String!, url: String!) on"
-            " ENUM_VALUE\n\ndirective @join__field(\n  graph: join__Graph\n "
-            " requires: join__FieldSet\n  provides: join__FieldSet\n  type:"
-            " String\n  external: Boolean\n  override: String\n "
-            " usedOverridden: Boolean\n) repeatable on FIELD_DEFINITION |"
-            " INPUT_FIELD_DEFINITION\n\ndirective @join__implements(graph:"
-            " join__Graph!, interface: String!) repeatable on OBJECT |"
-            " INTERFACE\n\ndirective @join__type(\n  graph: join__Graph!\n "
-            " key: join__FieldSet\n  extension: Boolean! = false\n  resolvable:"
-            " Boolean! = true\n  isInterfaceObject: Boolean! = false\n)"
-            " repeatable on OBJECT | INTERFACE | UNION | ENUM | INPUT_OBJECT |"
-            " SCALAR\n\ndirective @join__unionMember(graph: join__Graph!,"
-            " member: String!) repeatable on UNION\n\nscalar"
-            " join__FieldSet\n\ndirective @link(url: String, as: String, for:"
-            " link__Purpose, import: [link__Import]) repeatable on"
-            ' SCHEMA\n\nscalar link__Import\n\nenum link__Purpose {\n  """\n '
-            " `SECURITY` features provide metadata necessary to securely"
-            ' resolve fields.\n  """\n  SECURITY\n  """\n  `EXECUTION` features'
-            ' provide metadata necessary for operation execution.\n  """\n '
-            ' EXECUTION\n}\n\nenum join__Graph {\n  A @join__graph(name: "a",'
-            ' url: "")\n}\n\ntype Query @join__type(graph: A) {\n  a: String\n}'
+            ' "https://specs.apollo.dev/join/v0.3", for: EXECUTION) {\n  query:'
+            " Query\n}\n\ndirective @join__enumValue(graph: join__Graph!)"
+            " repeatable on ENUM_VALUE\n\ndirective @join__graph(name: String!,"
+            " url: String!) on ENUM_VALUE\n\ndirective @join__field(\n  graph:"
+            " join__Graph\n  requires: join__FieldSet\n  provides:"
+            " join__FieldSet\n  type: String\n  external: Boolean\n  override:"
+            " String\n  usedOverridden: Boolean\n) repeatable on"
+            " FIELD_DEFINITION | INPUT_FIELD_DEFINITION\n\ndirective"
+            " @join__implements(graph: join__Graph!, interface: String!)"
+            " repeatable on OBJECT | INTERFACE\n\ndirective @join__type(\n "
+            " graph: join__Graph!\n  key: join__FieldSet\n  extension: Boolean!"
+            " = false\n  resolvable: Boolean! = true\n  isInterfaceObject:"
+            " Boolean! = false\n) repeatable on OBJECT | INTERFACE | UNION |"
+            " ENUM | INPUT_OBJECT | SCALAR\n\ndirective"
+            " @join__unionMember(graph: join__Graph!, member: String!)"
+            " repeatable on UNION\n\nscalar join__FieldSet\n\ndirective"
+            " @link(url: String, as: String, for: link__Purpose, import:"
+            " [link__Import]) repeatable on SCHEMA\n\nscalar"
+            ' link__Import\n\nenum link__Purpose {\n  """\n  `SECURITY`'
+            " features provide metadata necessary to securely resolve fields.\n"
+            '  """\n  SECURITY\n  """\n  `EXECUTION` features provide metadata'
+            ' necessary for operation execution.\n  """\n  EXECUTION\n}\n\nenum'
+            ' join__Graph {\n  A @join__graph(name: "a", url: "")\n}\n\ntype'
+            " Query @join__type(graph: A) {\n  a: String\n}"
         ),
     )
 
@@ -479,37 +474,30 @@ def test_spec_links_unused2() raises:
         ],
         (
             'schema @link(url: "https://specs.apollo.dev/link/v1.0") @link(url:'
-            ' "https://specs.apollo.dev/join/v0.3", for: EXECUTION) @link(url:'
-            ' "https://specs.apollo.dev/context/v0.1", import: ["@context"])'
-            ' @link(url: "https://specs.apollo.dev/cost/v0.1", import:'
-            ' ["@cost"]) @link(url: "https://specs.apollo.dev/policy/v0.1",'
-            ' import: ["@policy"]) @link(\n  url:'
-            ' "https://specs.apollo.dev/requiresScopes/v0.1"\n  import:'
-            ' ["@requiresScopes"]\n) @link(url:'
-            ' "https://specs.apollo.dev/authenticated/v0.1", import:'
-            ' ["@authenticated"]) {\n  query: Query\n}\n\ndirective'
-            " @join__enumValue(graph: join__Graph!) repeatable on"
-            " ENUM_VALUE\n\ndirective @join__graph(name: String!, url: String!)"
-            " on ENUM_VALUE\n\ndirective @join__field(\n  graph: join__Graph\n "
-            " requires: join__FieldSet\n  provides: join__FieldSet\n  type:"
-            " String\n  external: Boolean\n  override: String\n "
-            " usedOverridden: Boolean\n) repeatable on FIELD_DEFINITION |"
-            " INPUT_FIELD_DEFINITION\n\ndirective @join__implements(graph:"
-            " join__Graph!, interface: String!) repeatable on OBJECT |"
-            " INTERFACE\n\ndirective @join__type(\n  graph: join__Graph!\n "
-            " key: join__FieldSet\n  extension: Boolean! = false\n  resolvable:"
-            " Boolean! = true\n  isInterfaceObject: Boolean! = false\n)"
-            " repeatable on OBJECT | INTERFACE | UNION | ENUM | INPUT_OBJECT |"
-            " SCALAR\n\ndirective @join__unionMember(graph: join__Graph!,"
-            " member: String!) repeatable on UNION\n\nscalar"
-            " join__FieldSet\n\ndirective @link(url: String, as: String, for:"
-            " link__Purpose, import: [link__Import]) repeatable on"
-            ' SCHEMA\n\nscalar link__Import\n\nenum link__Purpose {\n  """\n '
-            " `SECURITY` features provide metadata necessary to securely"
-            ' resolve fields.\n  """\n  SECURITY\n  """\n  `EXECUTION` features'
-            ' provide metadata necessary for operation execution.\n  """\n '
-            ' EXECUTION\n}\n\nenum join__Graph {\n  A @join__graph(name: "a",'
-            ' url: "")\n}\n\ntype Query @join__type(graph: A) {\n  a: String\n}'
+            ' "https://specs.apollo.dev/join/v0.3", for: EXECUTION) {\n  query:'
+            " Query\n}\n\ndirective @join__enumValue(graph: join__Graph!)"
+            " repeatable on ENUM_VALUE\n\ndirective @join__graph(name: String!,"
+            " url: String!) on ENUM_VALUE\n\ndirective @join__field(\n  graph:"
+            " join__Graph\n  requires: join__FieldSet\n  provides:"
+            " join__FieldSet\n  type: String\n  external: Boolean\n  override:"
+            " String\n  usedOverridden: Boolean\n) repeatable on"
+            " FIELD_DEFINITION | INPUT_FIELD_DEFINITION\n\ndirective"
+            " @join__implements(graph: join__Graph!, interface: String!)"
+            " repeatable on OBJECT | INTERFACE\n\ndirective @join__type(\n "
+            " graph: join__Graph!\n  key: join__FieldSet\n  extension: Boolean!"
+            " = false\n  resolvable: Boolean! = true\n  isInterfaceObject:"
+            " Boolean! = false\n) repeatable on OBJECT | INTERFACE | UNION |"
+            " ENUM | INPUT_OBJECT | SCALAR\n\ndirective"
+            " @join__unionMember(graph: join__Graph!, member: String!)"
+            " repeatable on UNION\n\nscalar join__FieldSet\n\ndirective"
+            " @link(url: String, as: String, for: link__Purpose, import:"
+            " [link__Import]) repeatable on SCHEMA\n\nscalar"
+            ' link__Import\n\nenum link__Purpose {\n  """\n  `SECURITY`'
+            " features provide metadata necessary to securely resolve fields.\n"
+            '  """\n  SECURITY\n  """\n  `EXECUTION` features provide metadata'
+            ' necessary for operation execution.\n  """\n  EXECUTION\n}\n\nenum'
+            ' join__Graph {\n  A @join__graph(name: "a", url: "")\n}\n\ntype'
+            " Query @join__type(graph: A) {\n  a: String\n}"
         ),
     )
 
@@ -1840,17 +1828,9 @@ def test_io_missing_arg() raises:
                     ' "id") {\n  id: ID!\n  posts(first: Int):'
                     " [String]\n}\n\ntype User implements Node @key(fields:"
                     ' "id") {\n  id: ID!\n  posts(first: Int): [String]'
+                    " @shareable\n}\n\ntype Book implements Node @key(fields:"
+                    ' "id") {\n  id: ID!\n  posts(first: Int): [String]'
                     " @shareable\n}\n\ntype Query {\n  node: Node\n}"
-                ),
-            ),
-            sg(
-                "d",
-                (
-                    "extend schema @link(url:"
-                    ' "https://specs.apollo.dev/federation/v2.3", import:'
-                    ' ["@key"])\n\ninterface Node @key(fields: "id") {\n  id:'
-                    ' ID!\n}\n\ntype Book implements Node @key(fields: "id")'
-                    " {\n  id: ID!\n}\n\ntype Query {\n  book: Book\n}"
                 ),
             ),
         ],
@@ -1879,20 +1859,17 @@ def test_io_missing_arg() raises:
             '  """\n  SECURITY\n  """\n  `EXECUTION` features provide metadata'
             ' necessary for operation execution.\n  """\n  EXECUTION\n}\n\nenum'
             ' join__Graph {\n  A @join__graph(name: "a", url: "")\n  B'
-            ' @join__graph(name: "b", url: "")\n  D @join__graph(name: "d",'
-            ' url: "")\n}\n\ntype Query @join__type(graph: A)'
-            " @join__type(graph: B) @join__type(graph: D) {\n  a: String"
-            " @join__field(graph: A)\n  node: Node @join__field(graph: B)\n "
-            " book: Book @join__field(graph: D)\n}\n\ntype User implements Node"
-            ' @join__type(graph: B, key: "id") @join__implements(graph: B,'
+            ' @join__graph(name: "b", url: "")\n}\n\ntype Query'
+            " @join__type(graph: A) @join__type(graph: B) {\n  a: String"
+            " @join__field(graph: A)\n  node: Node @join__field(graph:"
+            " B)\n}\n\ntype User implements Node @join__type(graph: B, key:"
+            ' "id") @join__implements(graph: B, interface: "Node") {\n  id:'
+            " ID!\n  posts(first: Int): [String]\n}\n\ntype Book implements"
+            ' Node @join__type(graph: B, key: "id") @join__implements(graph: B,'
             ' interface: "Node") {\n  id: ID!\n  posts(first: Int):'
-            " [String]\n}\n\ntype Book implements Node @join__type(graph: D,"
-            ' key: "id") @join__implements(graph: D, interface: "Node") {\n '
-            " id: ID!\n  posts(first: Int): [String]"
-            " @join__field\n}\n\ninterface Node @join__type(graph: A, key:"
-            ' "id", isInterfaceObject: true) @join__type(graph: B, key: "id")'
-            ' @join__type(graph: D, key: "id") {\n  id: ID!\n  posts(first:'
-            " Int): [String] @join__field(graph: A) @join__field(graph: B)\n}"
+            ' [String]\n}\n\ninterface Node @join__type(graph: A, key: "id",'
+            ' isInterfaceObject: true) @join__type(graph: B, key: "id") {\n '
+            " id: ID!\n  posts(first: Int): [String]\n}"
         ),
     )
 

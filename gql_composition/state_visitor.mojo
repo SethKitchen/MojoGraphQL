@@ -6,7 +6,7 @@
 """The visitor that builds the state of a subgraph during the walk.
 
 Port of the `visitor` of `createSubgraphStateBuilder` in Hive Federation
-Composition v0.27.0 `src/subgraph/state.ts`.
+Composition v0.30.0 `src/subgraph/state.ts`.
 
 **Differences from upstream.** Upstream visits every `StringValue` and
 compares its parent with the definitions. This port reads only the strings
@@ -244,9 +244,17 @@ def _set_roots(mut context: SubgraphContext, type_name: String):
         context.state.set_root(RootKind.SUBSCRIPTION, renamed)
 
 
-def _has_interface_object_directive(document: Document, node: Int) -> Bool:
+def has_interface_object_directive(document: Document, node: Int) -> Bool:
     """Return True if a type has a directive named `interfaceObject`, as
-    upstream `hasInterfaceObjectDirective`."""
+    upstream `hasInterfaceObjectDirective`.
+
+    Args:
+        document: The subgraph's document.
+        node: A type definition or extension.
+
+    Returns:
+        Whether one of the directives of the node has the name.
+    """
     var child = document.first_child(node)
     while child != NO_NODE:
         if (
@@ -272,7 +280,7 @@ def enter_type_definition(mut context: SubgraphContext, node: Int) raises:
     var kind = context.document.kind(node)
     var name = String(context.document.name(node))
     if kind == Kind.OBJECT_TYPE_DEFINITION:
-        if _has_interface_object_directive(context.document, node):
+        if has_interface_object_directive(context.document, node):
             var index = context.state.interface_type(name)
             context.state.types[index].is_definition = True
             context.state.types[index].is_interface_object = True
@@ -606,7 +614,7 @@ def _set_deprecated(
 
 def _set_one_of(mut context: SubgraphContext, type_name: String) raises:
     """Mark an input object type as `@oneOf`, as upstream `setOneOf`."""
-    var existing = context.state.find_type("oneOf")
+    var existing = context.state.find_directive("oneOf")
     if existing == -1:
         var index = context.state.get_or_create(
             TypeKind.DIRECTIVE, "oneOf", "a directive"
@@ -616,8 +624,7 @@ def _set_one_of(mut context: SubgraphContext, type_name: String) raises:
     else:
         ref directive = context.state.types[existing]
         if not (
-            directive.kind == TypeKind.DIRECTIVE
-            and len(directive.locations) == 1
+            len(directive.locations) == 1
             and directive.locations.contains("INPUT_OBJECT")
             and not directive.repeatable
             and len(directive.input_fields) == 0

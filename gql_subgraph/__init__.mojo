@@ -6,9 +6,7 @@
 """Apollo Federation subgraphs: build a subgraph schema, print it, and
 resolve its entities.
 
-Port of `@apollo/subgraph` 2.14.4 (`subgraph-js/`, MIT). The parts that
-upstream takes from `@apollo/federation-internals` (Elastic License 2.0)
-are implemented from the public Apollo Federation subgraph specification
-and from Hive Federation Composition (MIT). See the Subgraph page of the
-wiki.
+Port of `@apollo/subgraph` 2.17.1 (`apollographql/subgraph-js`, MIT) and of
+`printSchemaWithDirectives` of `@graphql-tools/utils` 12.1.0 (MIT). See the
+Subgraph page of the wiki.
 """

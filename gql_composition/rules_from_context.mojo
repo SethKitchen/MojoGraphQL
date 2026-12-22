@@ -5,7 +5,7 @@
 
 """The `@fromContext` rules.
 
-Port of Hive Federation Composition v0.27.0
+Port of Hive Federation Composition v0.30.0
 `src/subgraph/validation/rules/elements/from-context.ts`, and of
 `parseContextReference` of `src/subgraph/context.ts`.
 

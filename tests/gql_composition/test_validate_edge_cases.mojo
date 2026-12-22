@@ -6,10 +6,10 @@
 """Edge cases of `gql_composition.validate`, `state_visitor` and `helpers`.
 
 Upstream has no test file for these cases. The expected errors are those of
-Hive Federation Composition v0.27.0 `validate` in Node.js on the same
+Hive Federation Composition v0.30.0 `validate` in Node.js on the same
 subgraphs, and the expected ids are the `join__Graph` values of its
 `composeServices`. The `@cacheTag` case is a feature of this port that Hive
-v0.27.0 does not have.
+v0.30.0 does not have.
 """
 
 from _harness import check, sg
@@ -145,7 +145,9 @@ def test_interface_object_twice() raises:
         [
             (
                 '[INTERFACE_OBJECT_USAGE_ERROR] Type "T" is declared with'
-                " @interfaceObject in all the subgraphs in which is is defined"
+                " @interfaceObject in all the subgraphs in which it is defined"
+                ' (it is defined in subgraph "a" but should be defined as an'
+                " interface in at least one subgraph)"
             ),
         ],
     )

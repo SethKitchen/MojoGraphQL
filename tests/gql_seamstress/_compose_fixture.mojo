@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """Subgraphs of the Hive Federation Composition fixtures, and the
-supergraph that Hive `composeServices` 0.27.0 prints for them.
+supergraph that Hive `composeServices` 0.30.0 prints for them.
 
 The subgraphs are `bench/fixtures/hive-<name>/*.graphql`, which copy the
 upstream `__tests__/fixtures`. Each subgraph is named after its file and

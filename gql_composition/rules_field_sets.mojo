@@ -6,7 +6,7 @@
 """The rules of the field set directives: `@key`, `@provides` and
 `@requires`.
 
-Port of Hive Federation Composition v0.27.0
+Port of Hive Federation Composition v0.30.0
 `src/subgraph/validation/rules/elements/key.ts`, `provides.ts` and
 `requires.ts`. The callbacks that each rule gives `visitFields` are one
 `FieldSetHandler` here, with the rule as its mode.
@@ -112,12 +112,12 @@ struct _FieldSetHandler(FieldsHandler, Movable):
                 self.from_extension = self.from_extension or _is_extension(
                     context, type
                 )
+        elif is_object and self.mode == _PROVIDES:
+            var at = context.state.entity_field(name, field)
+            context.state.types[at.type].fields[at.field].provided = True
         elif is_object and not context.state.is_interface_object(name):
             var at = context.state.object_field(name, field)
-            if self.mode == _PROVIDES:
-                context.state.types[at.type].fields[at.field].provided = True
-            else:
-                context.state.types[at.type].fields[at.field].required = True
+            context.state.types[at.type].fields[at.field].required = True
 
     def on_other(
         mut self,
@@ -623,8 +623,8 @@ def _provides_on(mut context: SubgraphContext, node: Int, target: Int) raises:
         target,
         handler.mask(),
     )
-    if handler.valid and not context.state.is_interface_object(type_name):
-        var at = context.state.object_field(type_name, field_name)
+    if handler.valid:
+        var at = context.state.entity_field(type_name, field_name)
         context.state.types[at.type].fields[at.field].provides = text
 
 

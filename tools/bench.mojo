@@ -225,7 +225,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "Hive Federation Composition 0.27.0 (Node.js)",
+            "Hive Federation Composition 0.30.0 (Node.js)",
             "bench/baselines/js-composition",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs",
@@ -344,7 +344,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "@apollo/subgraph 2.14.4 (Node.js)",
+            "@apollo/subgraph 2.17.1 (Node.js)",
             "bench/baselines/js-subgraph",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs",
@@ -386,7 +386,7 @@ def baselines() -> List[Baseline]:
     # the same process driver as the seamstress program.
     out.append(
         Baseline(
-            "Hive Federation Composition 0.27.0 composeServices (Node.js)",
+            "Hive Federation Composition 0.30.0 composeServices (Node.js)",
             "bench/baselines/js-seamstress",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs",

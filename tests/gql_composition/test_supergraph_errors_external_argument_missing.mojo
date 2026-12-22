@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Port of Hive Federation Composition v0.27.0 `__tests__/supergraph/errors/EXTERNAL_ARGUMENT_MISSING.spec.ts`.
+"""Port of Hive Federation Composition v0.30.0 `__tests__/supergraph/errors/EXTERNAL_ARGUMENT_MISSING.spec.ts`.
 
 Each test is one upstream test, for the Guild implementation. Each check is
 the input of one `composeServices` call in it.
@@ -817,7 +817,7 @@ def test_v2_9_external_argument_missing() raises:
 
 
 def test_hive_case_ea1() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(

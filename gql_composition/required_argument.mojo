@@ -6,7 +6,7 @@
 """A required argument must appear in every subgraph that defines the field.
 
 Port of `RequiredArgumentMissingInSomeSubgraph` of Hive Federation
-Composition v0.27.0
+Composition v0.30.0
 `src/supergraph/validation/rules/required-argument-missing-in-some-subgraph-rule.ts`.
 
 The merged argument type is non-null when any subgraph adds `!`. The

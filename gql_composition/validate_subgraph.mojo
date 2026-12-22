@@ -5,7 +5,7 @@
 
 """The validation of one subgraph.
 
-Port of `validateSubgraph` of Hive Federation Composition v0.27.0
+Port of `validateSubgraph` of Hive Federation Composition v0.30.0
 `src/subgraph/validation/validate-subgraph.ts`.
 
 The subgraph is walked twice. The first walk builds the state and runs the
@@ -321,7 +321,12 @@ def _full_definitions(
         while position < len(link_spec.types):
             ref definition = link_spec.types[position]
             position += 1
-            if context.state.find_type(definition.name) == -1:
+            var defined: Int
+            if definition.is_directive:
+                defined = context.state.find_directive(definition.name)
+            else:
+                defined = context.state.find_type(definition.name)
+            if defined == -1:
                 full.append(
                     copy_spec_definition(
                         context.document, link_spec, definition, definition.name
@@ -397,7 +402,7 @@ def validate_subgraph(
         id: The id of the subgraph.
         federation: The federation version and imports.
         state: The state that `create_state` started.
-        facts: Receives the facts the `v2.14` and `v2.15` checks read.
+        facts: Receives the facts the supergraph checks read.
 
     Returns:
         The errors, each with the `[<name>] ` prefix and the subgraph

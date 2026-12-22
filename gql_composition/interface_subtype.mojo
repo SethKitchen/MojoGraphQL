@@ -5,7 +5,7 @@
 
 """An object field must be a subtype of each interface field it implements.
 
-Port of `InterfaceSubtypeRule` of Hive Federation Composition v0.27.0
+Port of `InterfaceSubtypeRule` of Hive Federation Composition v0.30.0
 `src/supergraph/validation/rules/interface-subtype-rule.ts`.
 
 The merged output type is compared. A non-null type is a subtype of its

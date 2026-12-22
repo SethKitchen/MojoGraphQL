@@ -6,7 +6,7 @@
 """An `@external` field must repeat the arguments of its base.
 
 Port of `ExternalArgumentMissingRule` of Hive Federation Composition
-v0.27.0
+v0.30.0
 `src/supergraph/validation/rules/external-argument-missing-rule.ts`.
 
 When one subgraph declares an argument and another marks the same field

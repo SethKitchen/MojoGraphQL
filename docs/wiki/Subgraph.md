@@ -5,19 +5,19 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Subgraph
 
-`gql_subgraph` builds an executable Apollo Federation subgraph from SDL. It is a port of `@apollo/subgraph` 2.14.4 (`b95c124`): `buildSubgraphSchema`, `printSubgraphSchema` and the `_entities` resolver. It needs `gql_language`, `gql_schema`, `gql_execution` and `gql_json`.
+`gql_subgraph` builds an executable Apollo Federation subgraph from SDL. It is a port of `@apollo/subgraph` 2.17.1 (the npm package, MIT): `buildSubgraphSchema`, `printSubgraphSchema` and the `_entities` resolver. It needs `gql_language`, `gql_schema`, `gql_execution` and `gql_json`.
 
-`@apollo/subgraph` calls `buildSubgraph` of `@apollo/federation-internals`. That package has the Elastic License 2.0, so this port does not read it. The port implements `buildSubgraph` from the public federation specifications, with Hive Federation Composition v0.27.0 (MIT) as the reference. The output and the error messages come from `@apollo/subgraph` 2.14.4, run as a black box.
+`@apollo/subgraph` 2.17.1 does not import `@apollo/federation-internals`, which has the Elastic License 2.0. This port does not read that package.
 
 | Module | Contents | Upstream source |
 | --- | --- | --- |
-| `gql_subgraph.build_subgraph_schema` | `build_subgraph_schema`, `SchemaModule`, `SubgraphResolvers`, `SubgraphSchema` | `buildSubgraphSchema.ts`, `schema-helper/buildSchemaFromSDL.ts` |
-| `gql_subgraph.print_subgraph_schema` | `print_subgraph_schema` | `printSubgraphSchema.ts` |
+| `gql_subgraph.build_subgraph_schema` | `build_subgraph_schema`, `SchemaModule`, `SubgraphResolvers`, `SubgraphSchema` | `buildSubgraphSchema.ts`, `resolvers.ts` |
+| `gql_subgraph.print_subgraph_schema` | `print_subgraph_schema`, `print_schema_with_directives` | `printSubgraphSchema.ts`, and `printSchemaWithDirectives` of `@graphql-tools/utils` 12.1.0 (MIT) |
 | `gql_subgraph.entities` | `entities_resolver`, `ReferenceResolver`, `ReferenceResolvers` | `types.ts` |
-| `gql_subgraph.subgraph` | `build_subgraph`, `locale_compare` | `buildSubgraph`, from the specifications |
-| `gql_subgraph.link` | `read_links`, `LinkInfo` | The link specification v1.0 |
-| `gql_subgraph.spec` | `FederationVersion` and the definitions of each federation version | The federation v2.x specifications |
-| `gql_subgraph.model`, `printer`, `sdl_printer` | The model of the SDL, and its printer | `printSchema`, from its output |
+| `gql_subgraph.subgraph` | `build_subgraph`, `Subgraph` | `buildSubgraph` of `buildSubgraphSchema.ts` |
+| `gql_subgraph.link` | `find_federation_link`, `find_connect_link`, `LinkImports`, `SpecLink` | `link.ts` |
+| `gql_subgraph.specs` | `SpecVersion`, and the definitions of the federation, link and connect specifications | `specs.ts` |
+| `gql_subgraph.errors` | The messages of the `@link` errors | `errors.ts` |
 
 ```mojo
 from gql_execution.execute import ExecutionArgs
@@ -41,7 +41,7 @@ print(print_subgraph_schema(subgraph))
 | --- | --- |
 | `build_subgraph_schema(document)` | `buildSubgraphSchema(typeDefs)` |
 | `build_subgraph_schema(modules)` | `buildSubgraphSchema([{ typeDefs, resolvers }, ...])` |
-| `build_subgraph_schema(documents, resolvers)` | `buildSubgraphSchema({ typeDefs: [...], resolvers })` |
+| `build_subgraph_schema(documents)` | `buildSubgraphSchema([typeDefs, ...])` |
 
 The SDL of the modules is joined, as graphql-js `concatAST` joins it. The resolvers of each module are added in order, so a later module wins.
 
@@ -57,12 +57,23 @@ The resolvers of `_service` and `_entities` find the subgraph through a handle i
 
 ## What federation adds
 
+- An empty definition for each type that the SDL only extends.
 - For federation 1: the definitions of `@key`, `@requires`, `@provides`, `@external`, `@tag` and `@extends`, and `scalar _FieldSet`.
-- For federation 2: the `@link` definition and its types, and each directive and type of the linked version. A name that is not imported gets the `federation__` prefix, or the prefix of the `as` argument.
-- `scalar _Any`, `type _Service`, and `union _Entity` of each object type with a `@key`. The members are in the order of JavaScript `localeCompare`.
+- For federation 2: each directive and type of the linked version. A name that is not imported gets the `federation__` prefix, or the prefix of the `as` argument.
+- For a schema with a `@link`: the `@link` definition and its types.
+- For a schema that links the connect specification: the definitions of `@connect` and `@source`, and their types.
+- `type _Service`. When there is an entity, also `scalar _Any` and `union _Entity`. The members are in the order of the JavaScript `sort`.
 - `_entities(representations: [_Any!]!): [_Entity]!` when there is an entity, and `_service: _Service!`, on the query root type.
 
-The supported versions are federation 1 and federation 2.0 to 2.15.
+An entity is an object type with a `@key`, or an object type that implements an interface with a `@key`. A definition of the user replaces the definition with the same name.
+
+`_service.sdl` depends on the subgraph:
+
+- Federation 2: the complete document, with the federation definitions.
+- Federation 1: the SDL of the user, without the federation definitions.
+- Federation 2 with connectors: the document without `_Service`, `_entities` and `_service`.
+
+The supported versions are federation 1, federation 2.0 to 2.15, and connect 0.1 to 0.4.
 
 ## Resolvers
 
@@ -86,27 +97,26 @@ A `subscribe` function returns the source event stream: a value that `Values.add
 
 ## Print a subgraph
 
-`print_subgraph_schema(subgraph)` prints the SDL without what federation adds. It leaves out the federation definitions, the definitions of the graphql-js directives, `_entities`, `_service`, and the `@link` to the link specification.
+`print_subgraph_schema(subgraph)` prints the complete schema with its directives, as `printSubgraphSchema` does. The text has the federation definitions, `_entities` and `_service`. It leaves out the scalars and the directives of the GraphQL specification. `print_schema_with_directives(schema)` prints any `Schema` in the same way.
+
+Until 2.14.4, `printSubgraphSchema` left out what federation adds.
 
 ## Differences from @apollo/subgraph
 
-- **Federation checks.** Only the checks that a GraphQL schema needs run. These are the type, directive and `@link` checks, the graphql-js SDL rules and the schema validation. The checks of field sets, `@external`, `@requires`, `@provides`, `@shareable`, `@override` and the other federation directives do not run. Use [Composition](Composition) to validate a subgraph.
+- **Federation checks.** As upstream 2.17.1, `build_subgraph_schema` checks the `@link` directives and the GraphQL rules, and checks no federation rule. Use [Composition](Composition) to validate a subgraph.
 - **Resolver maps.** A `GraphQLScalarType` and the internal values of an enum cannot be given. A `subscribe` function returns a `gql_stream` event stream, not an async iterator.
 - **Execution.** Execution is synchronous. A `__resolveReference` that raises fails the whole `_entities` field. One that returns an error value fails its item only, as a rejected promise does.
-- **Errors.** An error message has no source excerpt. A value in a message is written as graphql-js `inspect` writes it, not as Node.js `util.inspect`.
-- **Links.** Only the federation and link specifications can be linked. The link specification cannot be renamed, and its `import` argument is ignored.
-- **Malformed links.** A `url` or an `as` that is not a string is ignored, and an `import` that is not a list is ignored. Upstream fails with a JavaScript `TypeError` or reads a string as a list of characters.
-- **Schema definitions.** A second `schema` definition is an error, as the graphql-js rule `LoneSchemaDefinition` says. Upstream accepts it.
-- **Version 2.15.** `@apollo/subgraph` 2.14.4 refuses `v2.15`. The specification of `v2.15` adds no directives or types, so this port accepts it.
-- **Not ported.** `buildFederatedSchema`, the deprecated name, and `@cacheControl` hints.
+- **Errors.** An error has the message of upstream, and no error class. An error message has no source excerpt.
+- **Names.** An alias that is not a GraphQL name, such as `"@a-b"`, is a syntax error.
+- **Not ported.** `@cacheControl` hints.
 
 ## Tests
 
-The tests are in `tests/gql_subgraph/`. They port `src/__tests__/buildSubgraphSchema.test.ts` and `src/__tests__/printSubgraphSchema.test.ts`. In `test_subscriptions.mojo`, the subscription of upstream runs, and each result is that of graphql-js `subscribe` in Node.js. The other cases compare the output of each path with `@apollo/subgraph` 2.14.4 in Node.js.
+The tests are in `tests/gql_subgraph/`. `@apollo/subgraph` 2.17.1 ships no tests in its npm package. The expected results come from `@apollo/subgraph` 2.17.1 in Node.js, with the cases of the upstream suites of 2.14.4 and one case for each new behavior. In `test_subscriptions.mojo`, the subscription of upstream runs, and each result is that of graphql-js `subscribe` in Node.js.
 
 ## Benchmarks
 
-`bench/gql_subgraph/subgraph.mojo` runs against `@apollo/subgraph` 2.14.4 in `bench/baselines/js-subgraph/`. Both use `bench/fixtures/subgraph-catalog.graphql`, a federation 2.3 subgraph of 24 types.
+`bench/gql_subgraph/subgraph.mojo` runs against `@apollo/subgraph` 2.17.1 in `bench/baselines/js-subgraph/`. Both use `bench/fixtures/subgraph-catalog.graphql`, a federation 2.3 subgraph of 24 types.
 
 | Workload | What it times |
 | --- | --- |

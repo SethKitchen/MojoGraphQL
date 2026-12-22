@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Port of Hive Federation Composition v0.27.0 `__tests__/supergraph/errors/FIELD_ARGUMENT_TYPE_MISMATCH.spec.ts`.
+"""Port of Hive Federation Composition v0.30.0 `__tests__/supergraph/errors/FIELD_ARGUMENT_TYPE_MISMATCH.spec.ts`.
 
 Each test is one upstream test, for the Guild implementation. Each check is
 the input of one `composeServices` call in it.
@@ -1733,7 +1733,7 @@ def test_a_directive_argument_missing_from_one_subgraph_is_not_checked() raises:
 
 
 def test_hive_case_fa1() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -1782,7 +1782,7 @@ def test_hive_case_fa1() raises:
 
 
 def test_hive_case_fa2() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -1853,7 +1853,7 @@ def test_hive_case_fa2() raises:
 
 
 def test_hive_case_fa3() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -1901,7 +1901,7 @@ def test_hive_case_fa3() raises:
 
 
 def test_hive_case_fa4_partial_directive() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     # Subgraph "c" defines no directive, so `@d` is not checked.
     comptime link = (
         "extend schema @link(url:"

@@ -5,7 +5,7 @@
 
 """An object extension needs a type definition in some subgraph.
 
-Port of `ExtensionWithBaseRule` of Hive Federation Composition v0.27.0
+Port of `ExtensionWithBaseRule` of Hive Federation Composition v0.30.0
 `src/supergraph/validation/rules/extension-with-base.ts`.
 
 `Query`, `Mutation` and `Subscription` are skipped. A Federation 1

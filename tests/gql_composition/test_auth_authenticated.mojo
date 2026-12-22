@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Port of Hive Federation Composition v0.27.0 `__tests__/auth/authenticated.spec.ts`.
+"""Port of Hive Federation Composition v0.30.0 `__tests__/auth/authenticated.spec.ts`.
 
 Each test is one upstream test, for the Guild implementation. Each check is
 the input of one `composeServices` call in it.
@@ -668,7 +668,7 @@ def test_authenticated_requires_has_access_to_referenced_interface_type() raises
 
 
 def test_hive_case_ar1_nested() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -713,7 +713,7 @@ def test_hive_case_ar1_nested() raises:
 
 
 def test_hive_case_ar2_context() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -745,7 +745,7 @@ def test_hive_case_ar2_context() raises:
 
 
 def test_hive_case_ar3_union_typename() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -789,7 +789,7 @@ def test_hive_case_ar3_union_typename() raises:
 
 
 def test_hive_case_ar4_union_fragment() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -833,7 +833,7 @@ def test_hive_case_ar4_union_fragment() raises:
 
 
 def test_hive_case_ar4_union_fragment_field() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -877,7 +877,7 @@ def test_hive_case_ar4_union_fragment_field() raises:
 
 
 def test_hive_case_ar3b_union_typename_ok() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -923,7 +923,7 @@ def test_hive_case_ar3b_union_typename_ok() raises:
 
 
 def test_hive_case_ar3c_union_typename_denied_3() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(

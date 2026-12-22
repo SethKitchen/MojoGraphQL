@@ -3,23 +3,19 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Composition checks from federation `v2.14` and `v2.15`.
+"""The facts of the supergraph phase, and the check of federation `v2.15`.
 
-The public Apollo GraphOS page "Federation versions" states these rules.
-Hive Federation Composition v0.27.0 does not implement them. The page names
-`INTERFACE_OBJECT_USAGE_ERROR` for an interface that implements an
-`@interfaceObject` type. It does not give the sentences. The sentences in
-this module are from this port.
+The public Apollo GraphOS page "Federation versions" states the `v2.15`
+rule, and names `INTERFACE_OBJECT_USAGE_ERROR` for it. Hive Federation
+Composition v0.30.0 does not implement it. The page does not give the
+sentence. The sentence in this module is from this port.
 
-`v2.14` reports an error only when a Federation 1 subgraph puts `@key` on
-an interface `T` and a Federation 2 subgraph puts `@interfaceObject` on
-`T`. `v2.15` reports an error when an interface implements an
-`@interfaceObject` type. The composition version is the highest version
-of the subgraphs. The `v2.14` check runs only when that version is
-`v2.14` or higher, and the `v2.15` check runs only when it is `v2.15` or higher.
-At a lower version, the result is the result of Hive v0.27.0.
+`v2.15` reports an error when an interface implements an `@interfaceObject`
+type. The composition version is the highest version of the subgraphs. The
+check runs only when that version is `v2.15` or higher. At a lower version,
+the result is the result of Hive v0.30.0.
 
-`check_version_2_14_and_2_15` also runs two Hive supergraph rules.
+`check_version_2_15` also runs two Hive supergraph rules.
 `TypesOfTheSameKindRule` (`types-of-the-same-kind-rule.ts`) reports
 `TYPE_KIND_MISMATCH`. It skips a type when one subgraph marks it
 `@interfaceObject`. `LinkImportNameMismatchRule`
@@ -122,6 +118,8 @@ struct FieldFact(Movable):
     """Whether a federation directive selects this field."""
     var required: Bool
     """Whether `@requires` or `@provides` selects this field directly."""
+    var provided: Bool
+    """Whether `@provides` selects this field directly."""
     var default_value: String
     """The printed default value, or empty when there is none."""
     var inaccessible: Bool
@@ -168,7 +166,7 @@ struct FieldFact(Movable):
 
 @fieldwise_init
 struct TypeFacts(Movable):
-    """The fields of one type that the `v2.14` and `v2.15` checks read."""
+    """The fields of one type that the supergraph checks read."""
 
     var kind: TypeKind
     """The kind of the type."""
@@ -253,7 +251,7 @@ struct TypeFacts(Movable):
 
 @fieldwise_init
 struct GraphFacts(Movable):
-    """The fields of one subgraph that the `v2.14` and `v2.15` checks
+    """The fields of one subgraph that the supergraph checks
     read."""
 
     var graph_name: String
@@ -337,6 +335,13 @@ def graph_facts(state: SubgraphState, document: Document) -> GraphFacts:
     while index + 1 < len(state.types):
         index += 1
         ref type = state.types[index]
+        if type.kind == TypeKind.DIRECTIVE:
+            directives.append(
+                _directive_fact(
+                    type, document, _plain_name(state.specs.cost_name)
+                )
+            )
+            continue
         var interfaces = List[String]()
         for ref name in type.interfaces.items:
             interfaces.append(String(name))
@@ -387,6 +392,7 @@ def graph_facts(state: SubgraphState, document: Document) -> GraphFacts:
                         False,
                         False,
                         List[ArgFact](),
+                        False,
                         False,
                         False,
                         _text(field.default_value),
@@ -486,12 +492,6 @@ def graph_facts(state: SubgraphState, document: Document) -> GraphFacts:
                 field_at^,
             )
         )
-        if type.kind == TypeKind.DIRECTIVE:
-            directives.append(
-                _directive_fact(
-                    type, document, _plain_name(state.specs.cost_name)
-                )
-            )
     var imports = List[LinkImport]()
     for index in range(len(state.federation_imports)):
         ref item = state.federation_imports[index]
@@ -590,6 +590,7 @@ def _field_fact(
         _arg_facts(field, document, cost_name),
         field.used,
         field.required or field.provided,
+        field.provided,
         String(""),
         field.inaccessible,
         _slicing_names(field),
@@ -1260,10 +1261,10 @@ def _arguments(
     return out
 
 
-def check_version_2_14_and_2_15(
+def check_version_2_15(
     facts: List[GraphFacts],
 ) -> List[CompositionError]:
-    """Check the `v2.14` and `v2.15` rules across subgraphs.
+    """Check the query root, the type kinds, the import names and `v2.15`.
 
     Args:
         facts: The subgraph facts, in id order, after a clean subgraph
@@ -1271,8 +1272,8 @@ def check_version_2_14_and_2_15(
 
     Returns:
         The errors. A missing query root comes first, then type-kind
-        mismatches, then import-name mismatches. Federation 1 `@key`
-        conflicts come before interface implementation conflicts.
+        mismatches, then import-name mismatches, then the interfaces that
+        implement an `@interfaceObject` type.
     """
     var errors = List[CompositionError]()
     _check_required_query(errors, facts)
@@ -1281,19 +1282,13 @@ def check_version_2_14_and_2_15(
     var highest = 0
     for index in range(len(facts)):
         highest = max(highest, facts[index].version_number)
-    if highest < 214:
+    if highest < 215:
         return errors^
     var owners = Dict[String, String]()
     var index = 0
     while index < len(facts):
         _record_interface_objects(owners, facts[index])
         index += 1
-    index = 0
-    while index < len(facts):
-        _check_federation_1_key(errors, owners, facts[index])
-        index += 1
-    if highest < 215:
-        return errors^
     index = 0
     while index < len(facts):
         _check_interface_implements(errors, owners, facts[index])
@@ -1324,50 +1319,6 @@ def _record_interface_objects(
         if owners.get(type.name):
             continue
         owners[type.name] = String(graph.graph_name)
-
-
-def _check_federation_1_key(
-    mut errors: List[CompositionError],
-    owners: Dict[String, String],
-    graph: GraphFacts,
-):
-    """Report a Federation 1 `@key` on an `@interfaceObject` type name.
-
-    Args:
-        errors: The errors to append.
-        owners: Type name to the subgraph that defines `@interfaceObject`.
-        graph: One subgraph.
-    """
-    if graph.version_number != 100:
-        return
-    var index = 0
-    while index < len(graph.types):
-        ref type = graph.types[index]
-        index += 1
-        if type.kind != TypeKind.INTERFACE:
-            continue
-        if type.key_count == 0:
-            continue
-        var found = owners.get(type.name)
-        if not found:
-            continue
-        errors.append(
-            CompositionError(
-                "["
-                + graph.graph_name
-                + '] Federation 1 subgraph "'
-                + graph.graph_name
-                + '" defines @key on interface "'
-                + type.name
-                + '", and subgraph "'
-                + found.value()
-                + '" defines @interfaceObject on "'
-                + type.name
-                + '".',
-                ErrorCode.INTERFACE_OBJECT_USAGE_ERROR,
-                graph.graph_name,
-            )
-        )
 
 
 def _check_interface_implements(
@@ -1487,19 +1438,18 @@ def _kind_label(kind: TypeKind) -> StaticString:
     """Return Hive's printed kind, such as `InputObject`.
 
     Args:
-        kind: The type kind.
+        kind: The kind of a type. A directive is not a type.
 
     Returns:
         The label Hive uses in `TYPE_KIND_MISMATCH`.
     """
-    comptime labels: Array[StaticString, 7] = [
+    comptime labels: Array[StaticString, 6] = [
         "Object",
         "Interface",
         "Enum",
         "Union",
         "Scalar",
         "InputObject",
-        "Directive",
     ]
     return materialize[labels]()[Int(kind.value)]
 

@@ -6,7 +6,7 @@
 """Tests for the federation versions `v1.0` and `v2.0` to `v2.15`.
 
 Upstream has no test file for this. For `v2.0` to `v2.9` the expected
-errors come from Hive Federation Composition v0.27.0 in Node.js. For
+errors come from Hive Federation Composition v0.30.0 in Node.js. For
 `v2.10` to `v2.15` they follow the Apollo GraphOS page "Federation
 versions": `v2.12` adds `@cacheTag`, and the other versions add nothing.
 """

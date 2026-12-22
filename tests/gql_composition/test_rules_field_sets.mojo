@@ -6,7 +6,7 @@
 """Tests for `gql_composition.rules_field_sets`.
 
 Upstream has no test file for these cases. The expected errors are those of
-the subgraph phase of Hive Federation Composition v0.27.0 `validate` in
+the subgraph phase of Hive Federation Composition v0.30.0 `validate` in
 Node.js on the same subgraphs.
 """
 
@@ -74,15 +74,7 @@ def test_provides_key_of_interface() raises:
                 ' "id") }\n'
             ),
         ),
-        [
-            (
-                "[INTERFACE_KEY_MISSING_IMPLEMENTATION_TYPE] [a] Interface type"
-                ' "Node" has a resolvable key (@key(fields: "id")) in subgraph'
-                ' "a" but that subgraph is missing some of the supergraph'
-                ' implementation types of "Node". Subgraph "a" should define'
-                ' type "" (and have it implement "Node").'
-            ),
-        ],
+        [],
     )
 
 
@@ -189,7 +181,9 @@ def test_provides_on_interface_object() raises:
             ),
             (
                 '[INTERFACE_OBJECT_USAGE_ERROR] Type "Node" is declared with'
-                " @interfaceObject in all the subgraphs in which is is defined"
+                " @interfaceObject in all the subgraphs in which it is defined"
+                ' (it is defined in subgraph "a" but should be defined as an'
+                " interface in at least one subgraph)"
             ),
         ],
     )
@@ -558,7 +552,9 @@ def test_requires_on_interface_object() raises:
         [
             (
                 '[INTERFACE_OBJECT_USAGE_ERROR] Type "IO" is declared with'
-                " @interfaceObject in all the subgraphs in which is is defined"
+                " @interfaceObject in all the subgraphs in which it is defined"
+                ' (it is defined in subgraph "a" but should be defined as an'
+                " interface in at least one subgraph)"
             ),
         ],
     )

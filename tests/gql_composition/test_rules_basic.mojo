@@ -6,7 +6,7 @@
 """Tests for `gql_composition.rules_basic`.
 
 Upstream has no test file for these cases. The expected errors are those of
-Hive Federation Composition v0.27.0 `validate` in Node.js on the same
+Hive Federation Composition v0.30.0 `validate` in Node.js on the same
 subgraphs.
 """
 

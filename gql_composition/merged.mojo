@@ -217,3 +217,38 @@ def and_list(names: List[String]) -> String:
     if last == 1:
         return head + '" and "' + names[last] + '"'
     return head + '", and "' + names[last] + '"'
+
+
+def join_and(names: List[String]) -> String:
+    """Quote names with Hive's `andList` and no Oxford comma.
+
+    Args:
+        names: The names. The list must not be empty.
+
+    Returns:
+        Such as `"a"`, `"a" and "b"` or `"a", "b" and "c"`.
+    """
+    var last = len(names) - 1
+    if last == 0:
+        return '"' + names[0] + '"'
+    var head = '"' + names[0]
+    var index = 1
+    while index < last:
+        head += '", "' + names[index]
+        index += 1
+    return head + '" and "' + names[last] + '"'
+
+
+def subgraph_names(names: List[String]) -> String:
+    """Return the subgraph list of a Hive message, as upstream
+    `printSubgraphNames`.
+
+    Args:
+        names: The subgraph names. The list must not be empty.
+
+    Returns:
+        Such as `subgraph "a"` or `subgraphs "a" and "b"`.
+    """
+    if len(names) == 1:
+        return "subgraph " + join_and(names)
+    return "subgraphs " + join_and(names)

@@ -5,7 +5,7 @@
 
 """The federation rules of a subgraph that check names and root types.
 
-Port of these rules of Hive Federation Composition v0.27.0
+Port of these rules of Hive Federation Composition v0.30.0
 `src/subgraph/validation/rules/`: `reserved-subgraph-name-rule.ts`,
 `known-federation-directive-rule.ts`, `elements/field-set.ts`,
 `query-root-type-inaccessible-rule.ts`, `known-type-names-rule.ts`,

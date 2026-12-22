@@ -5,7 +5,7 @@
 
 """Tests for supergraph composition of object types.
 
-The expected SDL is what Hive Federation Composition v0.27.0
+The expected SDL is what Hive Federation Composition v0.30.0
 `composeServices` prints for the same subgraphs.
 """
 
@@ -1298,7 +1298,7 @@ type Query @join__type(graph: ALPHA) @join__type(graph: ZETA) {
 
 interface Node @join__type(graph: ALPHA, key: "id") @join__type(graph: ZETA, key: "id") {
   id: ID!
-  name: String
+  name: String @join__field(graph: ALPHA, type: "String!") @join__field(graph: ZETA)
 }"""
 
 

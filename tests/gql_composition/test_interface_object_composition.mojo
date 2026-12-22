@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Port of Hive Federation Composition v0.27.0 `__tests__/interface-object-composition.spec.ts`.
+"""Port of Hive Federation Composition v0.30.0 `__tests__/interface-object-composition.spec.ts`.
 
 Each test is one upstream test, for the Guild implementation. Each check is
 the input of one `composeServices` call in it.
@@ -264,8 +264,9 @@ def test_interface_object_composition_interfaceobject_definition_at_least_one_ot
         [
             (
                 '[INTERFACE_OBJECT_USAGE_ERROR] Type "MyInterface" is declared'
-                " with @interfaceObject in all the subgraphs in which is is"
-                " defined"
+                " with @interfaceObject in all the subgraphs in which it is"
+                ' defined (it is defined in subgraph "b" but should be defined'
+                " as an interface in at least one subgraph)"
             ),
         ],
     )

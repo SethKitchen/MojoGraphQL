@@ -5,18 +5,16 @@
 
 """The `@join__` definitions of a supergraph.
 
-Port of Hive Federation Composition v0.27.0 `src/specifications/join.ts`
+Port of Hive Federation Composition v0.30.0 `src/specifications/join.ts`
 (`sdl`) and the `federationVersionToJoinVersion` table of `src/compose.ts`.
 
 `@join__field` gains `overrideLabel` in federation `v2.7` and
 `contextArguments` in `v2.8`. The join specification URL is `v0.3` below
 `v2.7`, `v0.4` in `v2.7`, and `v0.5` from `v2.8`.
 
-**Differences from upstream.** Upstream compares versions with
-`parseFloat`, which puts `v2.10` below `v2.9`. This port treats `v2.10`
-to `v2.15` as later than `v2.8`, so they use join `v0.5` and the `v2.8`
-arguments. Hive v0.27.0 has no row for those versions. An invalid
-`FederationVersion` raises an `Error`.
+**Differences from upstream.** Hive v0.30.0 has no row for `v2.15`. Here it
+uses join `v0.5`, as `v2.14` does. An invalid `FederationVersion` raises an
+`Error`.
 """
 
 from gql_composition.version import FederationVersion

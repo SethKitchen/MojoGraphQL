@@ -6,7 +6,7 @@
 """The printer of Hive Federation Composition, for values, types and
 directives.
 
-Port of Hive Federation Composition v0.27.0 `src/graphql/printer.ts`, the
+Port of Hive Federation Composition v0.30.0 `src/graphql/printer.ts`, the
 part that prints value literals, type references, arguments and directive
 applications. The error messages of composition print these nodes.
 

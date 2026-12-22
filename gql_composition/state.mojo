@@ -8,7 +8,7 @@
 The validation walk finds them.
 
 Port of the data types and the type factories of Hive Federation
-Composition v0.27.0 `src/subgraph/state.ts`, and of `src/utils/auth.ts`.
+Composition v0.30.0 `src/subgraph/state.ts`, and of `src/utils/auth.ts`.
 
 The walk of a subgraph builds the state, and the validation rules add to
 it: `@key` adds a key, `@shareable` marks a field, and so on. The
@@ -912,7 +912,13 @@ struct SubgraphState(Movable):
     var types: List[TypeState]
     """The types and directives, in order of creation."""
     var type_index: Dict[String, Int]
-    """The index in `types` of each name."""
+    """The index in `types` of each type name."""
+    var directive_index: Dict[String, Int]
+    """The index in `types` of each directive name. A type and a directive
+    can have the same name."""
+    var interface_object_names: Dict[String, Bool]
+    """The object types that have `@interfaceObject` on a definition or an
+    extension."""
     var root_order: List[RootKind]
     """The root kinds in the order the walk set them."""
     var root_names: List[String]
@@ -954,6 +960,8 @@ struct SubgraphState(Movable):
         self.version = version
         self.types = List[TypeState]()
         self.type_index = Dict[String, Int]()
+        self.directive_index = Dict[String, Int]()
+        self.interface_object_names = Dict[String, Bool]()
         self.root_order = List[RootKind]()
         self.root_names = [String(""), String(""), String("")]
         self.expected_roots = [
@@ -971,7 +979,7 @@ struct SubgraphState(Movable):
         self.scalar_names = Dict[String, Bool]()
 
     def find_type(self, name: String) -> Int:
-        """Return the index of the type or directive with a name.
+        """Return the index of the type with a name.
 
         Args:
             name: The name.
@@ -980,6 +988,21 @@ struct SubgraphState(Movable):
             The index in `types`, or -1.
         """
         var found = self.type_index.get(name)
+        if found:
+            return found.value()
+        return -1
+
+    def find_directive(self, name: String) -> Int:
+        """Return the index of the directive with a name, as upstream
+        `state.directives.get`.
+
+        Args:
+            name: The name, without `@`.
+
+        Returns:
+            The index in `types`, or -1.
+        """
+        var found = self.directive_index.get(name)
         if found:
             return found.value()
         return -1
@@ -1037,20 +1060,17 @@ struct SubgraphState(Movable):
             name: A type name.
 
         Returns:
-            Whether the state has an interface type with the name and
-            `is_interface_object`.
+            Whether a definition or an extension of the object type has
+            the directive. The answer does not depend on the order of the
+            definitions.
         """
-        var found = self.find_type(name)
-        if found == -1:
-            return False
-        ref type = self.types[found]
-        return type.kind == TypeKind.INTERFACE and type.is_interface_object
+        return name in self.interface_object_names
 
     def get_or_create(
         mut self, kind: TypeKind, name: String, what: StaticString
     ) raises -> Int:
-        """Return the index of a type, and add it when it is missing, as
-        upstream `getOrCreate...Type`.
+        """Return the index of a type or directive, and add it when it is
+        missing, as upstream `getOrCreate...Type` and `getOrCreateDirective`.
 
         Args:
             kind: The kind the type must have.
@@ -1064,6 +1084,13 @@ struct SubgraphState(Movable):
             Error: `Expected <name> to be <what>` when a type of another
                 kind has the name.
         """
+        if kind == TypeKind.DIRECTIVE:
+            var directive = self.find_directive(name)
+            if directive != -1:
+                return directive
+            self.directive_index[name] = len(self.types)
+            self.types.append(TypeState(kind, name))
+            return len(self.types) - 1
         var found = self.find_type(name)
         if found != -1:
             if self.types[found].kind != kind:

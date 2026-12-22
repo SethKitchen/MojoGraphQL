@@ -5,7 +5,7 @@
 
 """The validation of the state that the walk of a subgraph built.
 
-Port of `validateSubgraphState` of Hive Federation Composition v0.27.0
+Port of `validateSubgraphState` of Hive Federation Composition v0.30.0
 `src/subgraph/validation/validate-state.ts`, with `andList` of
 `src/utils/format.ts` and the type helpers of `src/utils/state.ts`.
 
@@ -220,6 +220,8 @@ struct _Validator:
                         self.implementations[interface] = StringSet()
                     self.implementations[interface].add(type.name)
         for ref type in state.types:
+            if type.kind == TypeKind.DIRECTIVE:
+                continue
             if not _is_introspection_type(type.name):
                 self.validate_name(type.name)
             if type.kind == TypeKind.OBJECT or type.kind == TypeKind.INTERFACE:

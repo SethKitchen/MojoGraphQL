@@ -22,14 +22,15 @@ the Elastic License 2.0. The exclusions are listed with each project.
 | graphql-js 17 (incremental delivery) | [graphql/graphql-js](https://github.com/graphql/graphql-js), the files that the "graphql-js 17" section lists | `v17.0.2` (`71606d7`) | MIT | Copyright (c) GraphQL Contributors |
 | graphql-subscriptions | [apollographql/graphql-subscriptions](https://github.com/apollographql/graphql-subscriptions) | `v3.0.0` (`d74107c`) | MIT | Copyright (c) 2015 - 2016 Meteor Development Group, Inc. |
 | apollo-rs | [apollographql/apollo-rs](https://github.com/apollographql/apollo-rs) | `b7eee5c` | MIT (dual MIT OR Apache-2.0) | Copyright 2021 Apollo Graph, Inc. |
-| @apollo/subgraph | [apollographql/federation](https://github.com/apollographql/federation), `subgraph-js/` only | `2.14.4` (`b95c124`) | MIT | Copyright (c) 2020- Apollo Graph, Inc.; Copyright (c) 2019-2020 Meteor Development Group, Inc. |
+| @apollo/subgraph | [apollographql/subgraph-js](https://github.com/apollographql/subgraph-js) | `2.17.1` (npm package) | MIT | Copyright (c) 2020- Apollo Graph, Inc.; Copyright (c) 2019-2020 Meteor Development Group, Inc. |
+| @graphql-tools/utils | [ardatan/graphql-tools](https://github.com/ardatan/graphql-tools), `printSchemaWithDirectives` and what it calls | `12.1.0` (npm package) | MIT | The npm package has no copyright line; its author is Dotan Simha |
 | Apollo Server | [apollographql/apollo-server](https://github.com/apollographql/apollo-server) | `6.0.1` (`e0f069f`) | MIT | Copyright (c) 2016-2020 Apollo Graph, Inc. (Formerly Meteor Development Group, Inc.) |
 | Apollo Client | [apollographql/apollo-client](https://github.com/apollographql/apollo-client) | `4.3.12` (`f653ad4`) | MIT | Copyright (c) 2022 Apollo Graph, Inc. (Formerly Meteor Development Group, Inc.) |
 | Apollo Kotlin | [apollographql/apollo-kotlin](https://github.com/apollographql/apollo-kotlin) | `afe947c` | MIT | Copyright (c) 2016-2024 Apollo Graph, Inc. (Formerly Meteor Development Group, Inc.) |
 | Apollo MCP Server | [apollographql/apollo-mcp-server](https://github.com/apollographql/apollo-mcp-server) | `2.0.0` (`04e4e6e`) | MIT | Copyright (c) 2025 Apollo Graph, Inc. |
 | apollo-federation-types | [apollographql/federation-rs](https://github.com/apollographql/federation-rs) | crate `0.18.0-rc.1` | MIT | Copyright (c) 2021 Apollo Graph, Inc. |
 | Rover | [apollographql/rover](https://github.com/apollographql/rover) | `1.0.0` (`39a041a`) | MIT (the repository default) | Copyright (c) 2021 Apollo Graph, Inc. |
-| Hive Federation Composition | [the-guild-org/federation](https://github.com/the-guild-org/federation) | `v0.27.0` (`6272ad8`) | MIT | Copyright (c) 2023 The Guild |
+| Hive Federation Composition | [the-guild-org/federation](https://github.com/the-guild-org/federation) | `v0.30.0` (npm package `@theguild/federation-composition`) | MIT | Copyright (c) 2023 The Guild |
 | Hive Router | [graphql-hive/router](https://github.com/graphql-hive/router) | `1a29df9` | MIT | Copyright (c) 2018 Dotan Simha <dotan@the-guild.dev> |
 | graphql-go-tools | [wundergraph/graphql-go-tools](https://github.com/wundergraph/graphql-go-tools) | `9ef6e24` | MIT | Copyright (c) 2022 WunderGraph UG (haftungsbeschränkt) |
 | Apollo Federation subgraph compatibility | [apollographql/apollo-federation-subgraph-compatibility](https://github.com/apollographql/apollo-federation-subgraph-compatibility) | `f9520a4` | MIT | Copyright (c) 2022 Apollo Graph |
@@ -56,13 +57,12 @@ the values of the public OpenSSL headers. A program that does not import
 
 ## Exclusions
 
-- **apollographql/federation.** Only `subgraph-js/` is MIT. The rest of the
-  repository is Elastic License 2.0: `internals-js`, `composition-js`,
-  `query-planner-js`, `query-graphs-js`, `gateway-js` and the others.
-  MojoGraphQL ports none of it. `subgraph-js` imports
-  `@apollo/federation-internals`. The port implements that logic from the
-  public Apollo Federation specification and from Hive Federation
-  Composition, never from `internals-js`.
+- **apollographql/federation.** The repository is Elastic License 2.0:
+  `internals-js`, `composition-js`, `query-planner-js`, `query-graphs-js`,
+  `gateway-js` and the others. MojoGraphQL ports none of it.
+  `@apollo/subgraph` is MIT. From 2.17.1 it is in the repository
+  `apollographql/subgraph-js`, and it does not import
+  `@apollo/federation-internals`.
 - **apollo-rs.** The project is dual licensed MIT OR Apache-2.0. MojoGraphQL
   uses it under the MIT License only. `gql_compiler` ports these files of
   `crates/apollo-compiler` at `b7eee5c` (apollo-compiler 1.33.0):
@@ -228,7 +228,7 @@ the values of the public OpenSSL headers. A program that does not import
   `graphql` `17.0.0-alpha.2` and `17.0.0-alpha.9` (MIT), which are not part
   of any MojoGraphQL package.
 - **Hive Federation Composition.** `gql_composition` ports these MIT files
-  of `v0.27.0` (`6272ad8`): `src/validate.ts` (the subgraph phase),
+  of `v0.30.0` (the npm package): `src/validate.ts` (the subgraph phase),
   `src/specifications/` (`federation.ts`, `link.ts`, `tag.ts`,
   `inaccessible.ts`, `authenticated.ts`, `policy.ts`, `requires-scopes.ts`,
   `cost.ts`, `context.ts`), `src/subgraph/` (`state.ts`, `helpers.ts`,
@@ -239,10 +239,12 @@ the values of the public OpenSSL headers. A program that does not import
   `moveSchemaAndDirectiveDefinitionsToTop` of `src/graphql/helpers.ts`,
   `src/utils/auth.ts`, `src/utils/format.ts`, `src/utils/state.ts` and
   `src/utils/version.ts`, and `constantCase` of the `constant-case` package
-  (MIT). It does not yet port `src/compose.ts`, `src/supergraph/`,
-  `src/contracts/`, `src/specifications/join.ts`, or the other files of
-  `src/graphql/` and `src/utils/`. The federation versions `v2.10` to
-  `v2.15` come from the public Apollo GraphOS documentation, not from code.
+  (MIT). It ports `src/specifications/join.ts`, the validation rules, the
+  printed supergraph of `src/compose.ts` and `src/supergraph/`, and the tag
+  filter of `src/contracts/`; [Composition](docs/wiki/Composition.md) lists
+  the parts that it does not port. The composition of `@cacheTag` and the
+  federation version `v2.15` come from the public Apollo GraphOS
+  documentation, not from code.
 
 - **quinn and quinn-udp.** The repository is dual licensed MIT OR
   Apache-2.0 (`LICENSE-MIT` and `LICENSE-APACHE`). MojoGraphQL uses it under
@@ -403,7 +405,7 @@ MIT License. Everything else of graphql-js comes from `v16.14.2`.
   `benchmark.ts`, one file per subgraph. They are MIT licensed, Copyright
   (c) 2023 The Guild.
 - `bench/baselines/js-composition/` installs the npm packages
-  `@theguild/federation-composition` `0.27.0` (MIT) and `graphql` `16.14.2`
+  `@theguild/federation-composition` `0.30.0` (MIT) and `graphql` `16.14.2`
   (MIT). They run only as the benchmark baseline of `gql_composition` and
   are not part of any MojoGraphQL package.
 - `bench/baselines/kotlin-codegen/` resolves the Maven artifact

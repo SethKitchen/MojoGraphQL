@@ -5,7 +5,7 @@
 
 """Resolve the representations of `Query._entities`.
 
-Port of `@apollo/subgraph` 2.14.4 `src/types.ts` (MIT):
+Port of `@apollo/subgraph` 2.17.1 `src/types.ts` (MIT):
 `entitiesResolver`, `withResolvedType`, `ensureValidRuntimeType` and
 `maybeAddTypeNameToPossibleReturn`, with the messages of upstream.
 
@@ -24,9 +24,6 @@ object type when the interface has none.
   An error of the interface steps fails its item, as upstream.
 - `@cacheControl` hints are not applied: there is no Apollo Server cache
   control.
-- The value in `must resolve to an Object type at runtime with value X`
-  is written as graphql-js `inspect` writes it, not as Node.js
-  `util.inspect`.
 """
 
 from gql_execution.execute import (
@@ -36,6 +33,7 @@ from gql_execution.execute import (
     TypeResolver,
 )
 from gql_execution.value import UNDEFINED, ValueKind, Values, inspect
+from gql_language.error import quote_json_string
 from gql_schema.definition import NO_TYPE, Schema, TypeKind
 
 comptime ReferenceResolver = def(
@@ -93,6 +91,26 @@ def _js_string(values: Values, value: Int) -> String:
     if kind == ValueKind.OBJECT:
         return String("[object Object]")
     return inspect(values, value)
+
+
+def _inspect(values: Values, value: Int) -> String:
+    """Return a value as the JSON text of upstream `inspect`."""
+    var kind = values.kind(value)
+    if kind == ValueKind.STRING:
+        return quote_json_string(String(values.string(value)))
+    var is_list = kind == ValueKind.LIST
+    if not is_list and kind != ValueKind.OBJECT:
+        return inspect(values, value)
+    var out = String("[") if is_list else String("{")
+    var item = values.first(value)
+    while item != UNDEFINED:
+        if out.byte_length() > 1:
+            out += ","
+        if not is_list:
+            out += quote_json_string(String(values.key(item))) + ":"
+        out += _inspect(values, item)
+        item = values.next(item)
+    return out + ("]" if is_list else "}")
 
 
 def add_typename(mut values: Values, value: Int, typename: String) -> Int:
@@ -177,9 +195,9 @@ def _ensure_valid_runtime_type(
             + name
             + " `__resolveReference` method must resolve to an Object type at"
             " runtime with value "
-            + inspect(values, result)
+            + _inspect(values, result)
             + ', received "'
-            + inspect(values, runtime)
+            + _inspect(values, runtime)
             + '".'
         )
     var runtime_name = String(values.string(runtime))

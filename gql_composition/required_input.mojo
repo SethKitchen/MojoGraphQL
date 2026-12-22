@@ -6,7 +6,7 @@
 """A required input field must appear in every subgraph that defines the input.
 
 Port of `RequiredInputFieldMissingInSomeSubgraphRule` of Hive Federation
-Composition v0.27.0
+Composition v0.30.0
 `src/supergraph/validation/rules/required-input-field-missing-in-some-subgraph-rule.ts`.
 
 The merged field type is non-null when any subgraph adds `!`. The rule

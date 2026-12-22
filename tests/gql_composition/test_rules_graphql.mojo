@@ -6,7 +6,7 @@
 """Tests for `gql_composition.rules_graphql`.
 
 Upstream has no test file for these cases. The expected errors are those of
-the subgraph phase of Hive Federation Composition v0.27.0 `validate` in
+the subgraph phase of Hive Federation Composition v0.30.0 `validate` in
 Node.js on the same subgraphs.
 """
 

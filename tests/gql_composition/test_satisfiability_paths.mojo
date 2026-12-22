@@ -5,7 +5,7 @@
 
 """More tests for object satisfiability.
 
-Port of cases in the style of Hive Federation Composition v0.27.0
+Port of cases in the style of Hive Federation Composition v0.30.0
 `__tests__/supergraph/errors/SATISFIABILITY_ERROR.spec.ts`. The expected
 messages are the `SATISFIABILITY_ERROR` messages of Hive `composeServices`
 in Node.js for the same subgraphs. The order of the messages is not
