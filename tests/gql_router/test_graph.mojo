@@ -43,6 +43,7 @@ from gql_router.graph import (
     Edge,
     EdgeKind,
     Graph,
+    NarrowedField,
     NodeKind,
     PlannerOverrideContext,
     ProvidedPool,
@@ -1079,6 +1080,16 @@ def test_interface_objects_without_a_resolvable_key_add_no_type_moves() raises:
     # Only `NodeWithName` in `b` keeps its type moves.
     assert_equal(len(type_moves), 1)
     assert_equal(type_moves[0], "NodeWithName/b")
+
+
+def test_a_narrowed_field_that_no_subgraph_lists() raises:
+    # Each subgraph that narrows the field returns an `@interfaceObject`.
+    var graph = Graph()
+    graph.narrowed_fields.append(
+        NarrowedField(1, 2, List[Int](), List[List[Int]]())
+    )
+    assert_equal(len(graph.narrowed_types(1, 2, 3)), 0)
+    assert_equal(len(graph.narrowed_types(1, 4, 3)), 0)
 
 
 def main() raises:

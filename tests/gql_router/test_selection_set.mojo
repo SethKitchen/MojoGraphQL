@@ -350,6 +350,8 @@ def test_path_through_a_condition() raises:
     assert_equal(_through(direct, ["@", "c"]), "none")
     assert_equal(_through(direct, ["|T"]), "none")
     assert_equal(_through("{ b }", ["a"]), "none")
+    # The path goes through a leaf.
+    assert_equal(_through("{ a }", ["a", "b"]), "none")
     # The path goes on below the fragment with the condition, not below one
     # with another condition or one without the field.
     assert_equal(

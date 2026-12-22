@@ -173,10 +173,12 @@ def find_leaf_paths(paths: List[OperationPath]) -> List[OperationPath]:
         The paths within `LEAF_PATH_WINDOW` of the cheapest one.
     """
     var cheapest = Int.max
-    for path in paths:
+    for path in paths:  # pragma: no branch
+        # A leaf has at least one path.
         cheapest = min(cheapest, path.cost)
     var out = List[OperationPath]()
-    for path in paths:
+    for path in paths:  # pragma: no branch
+        # A leaf has at least one path.
         if path.cost < cheapest + LEAF_PATH_WINDOW:
             out.append(path)
     return out^
@@ -1704,7 +1706,8 @@ struct Walker(Movable):
                 found,
             )
         else:
-            for path in paths:
+            for path in paths:  # pragma: no branch
+                # A selection always comes with paths.
                 if path.held != NONE and not self._holds(
                     path.held, type_condition, possible
                 ):
@@ -1963,7 +1966,8 @@ struct Walker(Movable):
         """Return the paths to `__typename`, for a selection that has nothing
         else to read, as upstream `typename_leaf`."""
         var tracker = BestPathTracker()
-        for path in paths:
+        for path in paths:  # pragma: no branch
+            # A selection always comes with paths.
             var direct = self.find_direct_paths(
                 graph,
                 store,
@@ -2116,7 +2120,8 @@ struct Walker(Movable):
         # A field always comes with paths to its parent.
         var target_ids = Optional[List[Int]](None)
         var has_target_ids = False
-        for path in paths:
+        for path in paths:  # pragma: no branch
+            # A field always comes with paths to its parent.
             # A leaf in this subgraph cannot be beaten by going elsewhere,
             # unless it needs `@requires`: that is another fetch, and a
             # subgraph that has the field without it can be one hop away.

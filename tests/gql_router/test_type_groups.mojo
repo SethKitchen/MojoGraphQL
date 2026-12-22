@@ -151,6 +151,18 @@ def test_a_difference_in_one_place_keeps_the_types_apart() raises:
         _BOTH
         + _PRODUCT
         + "@authenticated { id: ID! name(a: Int, b: Int): String }",
+        _BOTH
+        + _PRODUCT
+        + '@requiresScopes(scopes: [["a"]]) { id: ID! name(a: Int, b: Int):'
+        + " String }",
+        _BOTH
+        + _PRODUCT
+        + " { id: ID! name(a: Int, b: Int): String"
+        + ' @policy(policies: [["a"]]) }',
+        _BOTH
+        + _PRODUCT
+        + " { id: ID! name(a: Int, b: Int): String"
+        + " @listSize(assumedSize: 2) }",
         # Another key, or no entity call.
         '@join__type(graph: A, key: "id") @join__type(graph: B)'
         + _PRODUCT

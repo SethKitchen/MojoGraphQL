@@ -18,6 +18,7 @@ from gql_router.query_plan_slack import (
     _batch_group,
     _Schedule,
     _SchedulingInput,
+    _topological_order,
     schedule_entity_batches,
 )
 from gql_router.store import Store
@@ -252,6 +253,26 @@ def test_a_call_that_cant_move_doesnt_decide_which_subgraph_goes_first() raises:
         """
         ),
         "c0\nd0 d2 after c0\nd1 after d0\nc1 c2 after c0 d2",
+    )
+
+
+def test_a_call_that_waits_for_one_step_in_two_ways() raises:
+    # `c1` waits for `a1`, and for `b1` that waits for `a1`. The order has it
+    # one time.
+    var calls = _Calls(
+        """
+        a1
+        c1 after a1
+        b1 after a1
+        """,
+        OperationKind.QUERY,
+    )
+    for call in calls.calls:
+        if call.name == "b1":
+            _ = calls.graph.connect(call.step, calls.calls[1].step)
+    assert_equal(
+        _topological_order(calls.graph),
+        [calls.calls[0].step, calls.calls[2].step, calls.calls[1].step],
     )
 
 

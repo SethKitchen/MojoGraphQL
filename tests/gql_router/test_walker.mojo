@@ -12,6 +12,7 @@ walk finds for the `root_types.rs` fixture.
 """
 
 from _fixtures import (
+    interface_field_narrowed,
     provides_on_interface,
     shared_root,
     simple_interface_object,
@@ -29,7 +30,13 @@ from gql_router.graph import (
     build_graph,
 )
 from gql_router.normalize import normalize_operation, selection_set_from_text
-from gql_router.query_tree import OperationPath, PlanSpace, UnionContext
+from gql_router.query_tree import (
+    NodeContext,
+    OperationPath,
+    PlanSpace,
+    TreeNode,
+    UnionContext,
+)
 from gql_router.store import Store
 from gql_router.supergraph_state import SupergraphState, new_supergraph_state
 from gql_router.walker import (
@@ -260,6 +267,49 @@ def test_local_resolution_is_for_an_interface() raises:
     )
 
 
+def test_the_cost_of_a_context_tree() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(shared_root.sdl()))
+    var graph = build_graph(store, state)
+    var walker = _walker(store, graph)
+    # A node that only holds context trees for the fields below it.
+    walker.space.node_contexts.append(
+        NodeContext(List[Int](), NONE, NONE, List[Int]())
+    )
+    var node = TreeNode(
+        graph.query_root,
+        NONE,
+        List[Int](),
+        List[Int](),
+        False,
+        NONE,
+        NONE,
+        NONE,
+        Cond.none(),
+        NONE,
+        0,
+        0,
+    )
+    var tree = walker.space.add_tree(graph, node^)
+    assert_equal(walker._tree_cost(graph, store, tree), 0)
+
+
+def test_an_operation_with_no_field_has_no_paths() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(shared_root.sdl()))
+    var graph = build_graph(store, state)
+    var walker = _walker(store, graph)
+    var resolved = walker.walk_operation(
+        graph,
+        store,
+        state,
+        PlannerOverrideContext.default(),
+        OperationKind.QUERY,
+        store.new_set(),
+    )
+    assert_equal(len(resolved.root_field_groups), 0)
+
+
 def test_a_type_condition_requirement_nothing_reaches_fails() raises:
     var store = Store()
     var state = new_supergraph_state(store, parse(simplest_requires.sdl()))
@@ -458,27 +508,41 @@ type Query @join__type(graph: A) @join__type(graph: B) {
 """
 
 
+def _paths_to(
+    mut store: Store,
+    mut walker: Walker,
+    graph: Graph,
+    state: SupergraphState,
+    kind: OperationKind,
+    query: String,
+) raises -> List[OperationPath]:
+    """Return the direct paths of each subgraph to the root field of a
+    query."""
+    var field = store.children(selection_set_from_text(store, query))[0]
+    var paths = List[OperationPath]()
+    for entrypoint in graph.entrypoints(kind):
+        paths.extend(
+            walker.find_direct_paths(
+                graph,
+                store,
+                state,
+                PlannerOverrideContext.default(),
+                walker.space.new_entrypoint(graph, store, entrypoint),
+                Target.for_field(field),
+            )
+        )
+    return paths^
+
+
 def test_a_fragment_that_is_planned_for_several_types() raises:
     var store = Store()
     var state = new_supergraph_state(store, parse(_union_field_sdl()))
     var graph = build_graph(store, state)
     var walker = _walker(store, graph)
     var ctx = PlannerOverrideContext.default()
-    var media = store.children(
-        selection_set_from_text(store, "{ media { id } }")
-    )[0]
-    var paths = List[OperationPath]()
-    for entrypoint in graph.entrypoints(OperationKind.QUERY):
-        paths.extend(
-            walker.find_direct_paths(
-                graph,
-                store,
-                state,
-                ctx,
-                walker.space.new_entrypoint(graph, store, entrypoint),
-                Target.for_field(media),
-            )
-        )
+    var paths = _paths_to(
+        store, walker, graph, state, OperationKind.QUERY, "{ media { id } }"
+    )
     var types: List[Int] = [store.sym("Book"), store.sym("Movie")]
     # The path at `Movie` cannot take `Book`, the first type. It takes its own
     # type when no other path stands for the types.
@@ -537,6 +601,81 @@ def test_a_fragment_that_is_planned_for_several_types() raises:
     assert_true(
         walker.space.path_text(graph, store, kept[0]).startswith(book + " -(")
     )
+    # A path at an object came through a type move and leads to no other type.
+    assert_equal(
+        len(walker._reachable_types(graph, found[0], [types[1]])),
+        0,
+    )
+    assert_equal(len(walker._reachable_types(graph, paths[0], [])), 0)
+
+
+def test_a_condition_on_a_narrowed_type() raises:
+    # The subgraph `a` returns `[Book]` for a field that returns `[Media]`.
+    var store = Store()
+    var state = new_supergraph_state(
+        store, parse(interface_field_narrowed.sdl())
+    )
+    var graph = build_graph(store, state)
+    var walker = _walker(store, graph)
+    var paths = _paths_to(
+        store, walker, graph, state, OperationKind.QUERY, "{ media { id } }"
+    )
+    var fragment = store.children(
+        selection_set_from_text(
+            store, "{ ... on Media @include(if: $x) { id } }"
+        )
+    )[0]
+    for path in paths:
+        # Before the walk notes what the field holds, no type is known, and
+        # `a` has no node for the interface.
+        assert_equal(path.held, NONE)
+        assert_false(
+            Bool(
+                walker._held_type_path(
+                    graph,
+                    store,
+                    state,
+                    PlannerOverrideContext.default(),
+                    path,
+                    fragment,
+                )
+            )
+        )
+
+
+def test_a_planned_type_in_another_subgraph() raises:
+    # `accounts` returns an `@interfaceObject`, which has no type moves.
+    var store = Store()
+    var state = new_supergraph_state(
+        store, parse(simple_interface_object.sdl())
+    )
+    var graph = build_graph(store, state)
+    var walker = _walker(store, graph)
+    var paths = _paths_to(
+        store, walker, graph, state, OperationKind.QUERY, "{ accounts { id } }"
+    )
+    assert_equal(len(paths), 1)
+    var found = List[OperationPath]()
+    walker._find_planned_types(
+        graph,
+        store,
+        state,
+        PlannerOverrideContext.default(),
+        [store.sym("Admin"), store.sym("Regular")],
+        Cond.none(),
+        paths,
+        False,
+        found,
+    )
+    # The first type is enough: the paths end at `Admin`, or at the interface
+    # that stands for it in another subgraph.
+    var ends = List[String]()
+    for path in found:
+        var end = store.name(graph.nodes[walker.space.tail(path)].name)
+        if end not in ends:
+            ends.append(String(end))
+    assert_true("Admin" in ends)
+    assert_false("Regular" in ends)
 
 
 def main() raises:

@@ -186,5 +186,29 @@ def test_trees_without_children_and_merges() raises:
     assert_equal(len(space.trees[again].children), 1)
 
 
+def test_a_path_before_its_first_segment_is_empty() raises:
+    var planner = Planner(shared_root.sdl())
+    var space = PlanSpace()
+    space.segments.append(_segment(NONE, 0, 1, 7))
+    space.segments.append(_segment(0, 1, 2, 9))
+    var path = OperationPath(4, 1, 9, NONE, NONE)
+    var before = space.before_segment(planner.graph, path, 0)
+    assert_equal(before.root_node, 4)
+    assert_equal(before.last_segment, NONE)
+    assert_equal(before.cost, 0)
+    before = space.before_segment(planner.graph, path, 1)
+    assert_equal(before.last_segment, 0)
+    assert_equal(before.cost, 7)
+
+
+def test_a_trip_without_a_key_needs_nothing() raises:
+    # A move to the interface of an object type can have no key.
+    var planner = Planner(shared_root.sdl())
+    var space = PlanSpace()
+    var trip = space.add_tree(planner.graph, _leaf(0, NONE))
+    assert_true(space._any_has_key(planner.graph, [0], trip))
+    assert_false(space._any_has_key(planner.graph, List[Int](), trip))
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()
