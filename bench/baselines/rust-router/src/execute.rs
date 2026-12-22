@@ -17,15 +17,15 @@
 //! `CannedExecutor::execute` does what `HTTPSubgraphExecutor::execute` does
 //! around the network call: it builds the request body with the upstream
 //! `build_request_body`, and it turns the response bytes into a
-//! `SubgraphResponse` with `SubgraphResponse::deserialize_from_bytes`, with
-//! status 200 and a `content-type: application/json` header map. The
+//! `SubgraphResponse` with `SubgraphResponse::deserialize_with_shape`, or
+//! with `deserialize_from_bytes` when the fetch has no shape, with status 200 and a `content-type: application/json` header map. The
 //! response bytes are looked up by the query string of the request. When a
 //! subgraph has more than one recorded response for one query string, the
 //! `variables` member of the built body selects the response.
 //!
 //! The canned responses are `bench/fixtures/hive-router-exec/responses.json`.
-//! `--record` regenerates it from the real upstream bench subgraphs (see
-//! `record` in this module).
+//! `--record` regenerates it from live subgraphs (see `record` in this
+//! module).
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -68,10 +68,11 @@ use hive_router::executor::response::graphql_error::GraphQLError;
 use hive_router::executor::response::subgraph_response::SubgraphResponse;
 use hive_router::http;
 use hive_router::ntex;
+use hive_router::ntex::url::Url;
 use hive_router::query_planner::ast::normalization::normalize_operation;
 use hive_router::query_planner::ast::operation::OperationDefinition;
 use hive_router::query_planner::graph::PlannerOverrideContext;
-use hive_router::query_planner::planner::plan_nodes::{PlanNode, QueryPlan};
+use hive_router::query_planner::planner::plan_nodes::QueryPlan;
 use hive_router::query_planner::planner::Planner;
 use hive_router::query_planner::state::supergraph_state::OperationKind;
 use hive_router::query_planner::utils::cancellation::CancellationToken;
@@ -152,8 +153,11 @@ impl SubgraphExecutor for CannedExecutor {
         let body = build_request_body(&execution_request)?;
         let bytes = self.lookup(&execution_request, &body);
         std::hint::black_box(&body);
-        let mut response =
-            SubgraphResponse::deserialize_from_bytes(bytes, execution_request.custom_scalar_paths)?;
+        let scalars = execution_request.custom_scalar_paths;
+        let mut response = match execution_request.response_shape {
+            Some(shape) => SubgraphResponse::deserialize_with_shape(bytes, shape, scalars)?,
+            None => SubgraphResponse::deserialize_from_bytes(bytes, scalars)?,
+        };
         response.headers = Some(self.headers.clone());
         response.status = Some(http::StatusCode::OK);
         Ok(response)
@@ -304,16 +308,15 @@ pub struct Execution {
     plugin_context: Arc<PluginContext>,
     request_context: SharedRequestContext,
     method: http::Method,
-    url: http::Uri,
+    url: Url,
     client_headers: Arc<ntex::http::HeaderMap>,
     router_headers: ntex::http::HeaderMap,
-    match_info: ntex::router::Path<http::Uri>,
+    match_info: ntex::router::Path<Url>,
     jwt: Arc<JwtRequestDetails>,
     query_text: String,
     operation_name: Option<&'static str>,
     kind_text: &'static str,
-    /// The nodes after the `Subscription` node of a subscription plan, as
-    /// the synthetic plan of upstream `execute_query_plan`.
+    /// The nodes after the `Subscription` node of a subscription plan.
     rest_plan: QueryPlan,
 }
 
@@ -343,7 +346,7 @@ impl Execution {
         let planner =
             Planner::new_from_supergraph(&parsed_schema, Default::default()).expect("planner");
         let document = parse_operation(&query_text);
-        let operation = normalize_operation(&planner.supergraph, &document, operation_name)
+        let operation = normalize_operation(&planner.supergraph(), &document, operation_name)
             .expect("normalize")
             .operation;
         let operation_kind = operation.operation_kind.clone().unwrap_or(OperationKind::Query);
@@ -359,7 +362,7 @@ impl Execution {
                 &CancellationToken::new(),
             )
             .expect("plan")
-            .into_executable();
+            .into_executable(&planner.supergraph());
         let variables = Arc::new(CoerceVariablesPayload::default());
         let introspection_context = Arc::new(IntrospectionContext {
             query: partitioned.introspection_operation.map(Arc::new),
@@ -368,7 +371,7 @@ impl Execution {
             variables: variables.clone(),
         });
         let endpoints: HashMap<String, String> = planner
-            .supergraph
+            .supergraph()
             .subgraph_endpoint_map
             .iter()
             .map(|(name, url)| {
@@ -393,19 +396,13 @@ impl Execution {
             &Default::default(),
             endpoints.keys(),
         ));
-        let url: http::Uri = "http://localhost:4000/graphql".parse().unwrap();
+        let url = Url::try_from("http://localhost:4000/graphql").expect("url");
         let plugin: RouterPluginBoxed = Box::new(CannedPlugin { mode });
-        // Upstream `execute_query_plan`: after a first `Subscription` node of
-        // a root `Sequence`, the other nodes run for each event.
-        let rest = match &query_plan.node {
-            Some(PlanNode::Sequence(sequence)) if sequence.nodes.len() == 2 => {
-                Some(sequence.nodes[1].clone())
-            }
-            _ => None,
-        };
-        let rest_plan = QueryPlan {
-            kind: "QueryPlan",
-            node: rest,
+        // Upstream `execute_query_plan`: after the subscription fetch, the
+        // other nodes run for each event.
+        let rest_plan = match query_plan.split_subscription() {
+            Some((_, rest)) => rest,
+            None => QueryPlan::empty(),
         };
         let kind_text = match operation_kind {
             OperationKind::Subscription => "subscription",
@@ -462,7 +459,7 @@ impl Execution {
         let opts = self.opts(&self.query_plan, Vec::new());
         match execute_query_plan(opts).await.expect("execute_query_plan") {
             QueryPlanExecutionResult::Single(output) => output.body,
-            QueryPlanExecutionResult::Stream(_) => unreachable!("TestQuery is a query"),
+            _ => unreachable!("TestQuery is a query without @defer"),
         }
     }
 
@@ -540,6 +537,7 @@ impl Execution {
             response_header_sink: ResponseHeaderSink::default(),
             error_masking_runtime: self.error_masking.clone(),
             connection_fingerprint: None,
+            defer: None,
         }
     }
 }
@@ -597,16 +595,11 @@ fn load_canned(file: &str) -> HashMap<String, SubgraphExecutorBoxedArc> {
         .collect()
 }
 
-/// `--record`: regenerate the fixtures from the real upstream bench
-/// subgraphs.
+/// `--record`: regenerate the fixtures from live subgraphs.
 ///
-/// Start the subgraphs first. From `upstream/`:
-///
-/// ```sh
-/// cargo build --release -p subgraphs --features hive-router/graphiql
-/// ./target/release/subgraphs   # serves http://0.0.0.0:4200/<subgraph>
-/// ```
-///
+/// Start the subgraphs first, at the URLs of the supergraph
+/// (`http://0.0.0.0:4200/<subgraph>`). The crate does not have the upstream
+/// bench subgraphs: they are in `bench/subgraphs` of the upstream repository.
 /// Then, from bench/baselines/rust-router/:
 ///
 /// ```sh
