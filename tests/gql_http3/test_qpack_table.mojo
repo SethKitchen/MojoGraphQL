@@ -8,7 +8,7 @@
 Upstream: `h3/src/qpack/vas.rs` (every test; the proptest cases run for
 each count from 1 to 300) and the table tests of `h3/src/qpack/dynamic.rs`
 (`test_table_size_is_sum_of_its_entries` to `test_eviction_is_fifo`) of
-hyperium/h3 h3-v0.0.8. The encoder tests of `dynamic.rs` are in
+hyperium/h3 h3-v0.0.9. The encoder tests of `dynamic.rs` are in
 `test_qpack_encoder.mojo`.
 """
 

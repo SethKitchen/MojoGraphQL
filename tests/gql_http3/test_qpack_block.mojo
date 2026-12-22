@@ -11,7 +11,7 @@ Upstream: `h3/src/qpack/block.rs` (`indexed_static`, `indexed_dynamic`,
 `header_prefix_table_size_0`, `base_index_too_small`) and
 `h3/src/qpack/stream.rs` (`insert_with_name_ref`, `insert_without_name_ref`,
 `insert_duplicate`, `dynamic_table_size_update`, `insert_count_increment`,
-`header_ack`, `stream_cancel`) of hyperium/h3 h3-v0.0.8. Upstream decodes
+`header_ack`, `stream_cancel`) of hyperium/h3 h3-v0.0.9. Upstream decodes
 each representation with its own type; here the bytes are checked, and the
 kinds are read back from the first byte.
 """

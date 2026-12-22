@@ -109,7 +109,7 @@ The client tries HTTP/2 over TLS when HTTP/3 times out, when the connection fail
 
 ## Differences from upstream
 
-The settings and the `:protocol` rules port hyperium/h3 h3-v0.0.8 `h3/src/config.rs` and `h3/src/proto/headers.rs`. The server, the client and the fallback port no code.
+The settings and the `:protocol` rules port hyperium/h3 h3-v0.0.9 `h3/src/config.rs` and `h3/src/proto/headers.rs`. The server, the client and the fallback port no code.
 
 - **`:protocol` without `CONNECT`.** h3 drops the field from such a request. Here the request is malformed, as RFC 9220 section 3 and RFC 8441 section 4 tell.
 - **The handler source.** The `fd` of a `WsHandler` does not wake the loop of `Server`, because the loop waits on its UDP socket only. Use `wait_ms`.
@@ -124,4 +124,4 @@ The tests are in `tests/gql_ws_http3/`. There is no upstream suite.
 
 ## Benchmarks
 
-`gql_ws_http3` has no benchmark. The only HTTP/3 baseline of the project, hyperium/h3 0.0.8, cannot open a WebSocket. Its `ext::Protocol` knows only `webtransport` and `connect-udp` (`h3/src/ext.rs`). The header parser turns `:protocol websocket` into an invalid value, so the server refuses the request (`h3/src/proto/headers.rs`). A baseline with a patched h3 is not the upstream. The QUIC and the HTTP/3 paths have their benchmarks in [Http3](Http3).
+`gql_ws_http3` has no benchmark yet. hyperium/h3 accepts `:protocol websocket` from 0.0.9 on (`h3/src/ext.rs`), so a baseline with h3 and tungstenite is now possible. The QUIC and the HTTP/3 paths have their benchmarks in [Http3](Http3).

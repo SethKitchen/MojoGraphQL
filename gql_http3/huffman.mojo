@@ -23,7 +23,7 @@ A decoder must refuse padding of more than 7 bits, padding that is not the
 prefix of EOS, and the EOS symbol in a string (RFC 7541 section 5.2).
 
 This module ports `h3/src/qpack/prefix_string/encode.rs` and `decode.rs`
-of hyperium/h3 h3-v0.0.8 (22c1aa3), MIT. The code table is upstream's
+of hyperium/h3 h3-v0.0.9 (e67c880), MIT. The code table is upstream's
 `HPACK_STRING` table, which is RFC 7541 Appendix B.
 
 Differences from upstream: upstream walks a tree of tables bit window by

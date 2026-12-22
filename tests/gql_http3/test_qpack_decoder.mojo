@@ -5,7 +5,7 @@
 
 """Tests for `gql_http3.qpack_decoder`.
 
-Upstream: `h3/src/qpack/decoder.rs` of hyperium/h3 h3-v0.0.8
+Upstream: `h3/src/qpack/decoder.rs` of hyperium/h3 h3-v0.0.9
 (`test_header_too_long`, `test_insert_field_with_name_ref_into_dynamic_table`,
 `test_insert_field_with_wrong_name_index_from_static_table`,
 `test_insert_field_with_wrong_name_index_from_dynamic_table`,

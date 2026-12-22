@@ -10,8 +10,8 @@ name into a table of 256 slots that is built at compile time, and compares
 the name once. The entries that share a name are linked, so the exact match
 of the value walks only those entries.
 
-This module ports `h3/src/qpack/static_.rs` of hyperium/h3 h3-v0.0.8
-(22c1aa3), MIT.
+This module ports `h3/src/qpack/static_.rs` of hyperium/h3 h3-v0.0.9
+(e67c880), MIT.
 
 Differences from upstream: upstream matches each pair with a `match` on
 byte strings, and returns an `Option`. Here `static_find` returns the exact

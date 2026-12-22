@@ -11,8 +11,8 @@ section 6. A connection error or a stream error sends one of them to the
 peer. `H3Error` is the error that the framing, the QPACK coder and the
 connection raise: a code and a message.
 
-This module ports `h3/src/error/codes.rs` of hyperium/h3 h3-v0.0.8
-(22c1aa3), MIT. The names and the values are the names and the values of
+This module ports `h3/src/error/codes.rs` of hyperium/h3 h3-v0.0.9
+(e67c880), MIT. The names and the values are the names and the values of
 upstream.
 
 Differences from upstream: upstream wraps the code in a large error type

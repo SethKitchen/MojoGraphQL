@@ -17,7 +17,7 @@ for each entry, which only the encoder uses: an entry with references is
 not evictable (RFC 9204 section 2.1.1).
 
 This module ports the storage of `h3/src/qpack/dynamic.rs` of hyperium/h3
-h3-v0.0.8 (22c1aa3), MIT.
+h3-v0.0.9 (e67c880), MIT.
 
 Differences from upstream: upstream keeps a `HeaderField` for each entry
 in a `VecDeque`, and two hash maps of the latest index of each field and

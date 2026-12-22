@@ -157,6 +157,8 @@ h2c is off by default, because a server without HTTP/2 must first refuse the pre
 - A field section over the size limit raises `H3_EXCESSIVE_LOAD`.
 - `FieldList` keeps the names and values of a field section in one buffer.
 - `FrameReader` reads frames as bytes arrive. It skips reserved frame types, and it refuses the HTTP/2 frame types.
+- A `HEADERS` or `PUSH_PROMISE` frame over 1 MiB, or a `SETTINGS` frame over 64 KiB, raises `H3_EXCESSIVE_LOAD`.
+- `IgnoredFrames` limits the unknown frames of a connection: 16 MiB or 4096 frames in one second. More raise `H3_EXCESSIVE_LOAD`.
 
 ## QUIC
 
@@ -178,7 +180,8 @@ The OpenSSL QUIC stack remains an option. It sends each ACK in its own datagram,
 - **Encoder base:** the encoder base is the insert count, and the prefix is encoded against the SETTINGS maximum.
 - **Checks:** the decoder refuses a dynamic reference at or above the Required Insert Count. It also refuses an Insert Count Increment of 0, and a boolean setting above 1.
 - **Duplicate:** the encoder does not emit the Duplicate instruction. The decoder accepts it.
-- **Extended CONNECT:** h3 gives each request to the application at its head, with the `Protocol` extension. Here only a tunnel is given at its head, as events. h3 0.0.8 accepts only the `:protocol` values `webtransport` and `connect-udp`, and refuses a request with another value. Here any value opens a tunnel, such as `websocket` of RFC 9220.
+- **Not ported:** the WebTransport streams, the datagrams and the 0-RTT flag of h3.
+- **Extended CONNECT:** h3 gives each request to the application at its head, with the `Protocol` extension. Here only a tunnel is given at its head, as events. h3 accepts only the `:protocol` values `webtransport`, `connect-udp`, `connect-ip` and `websocket`, and refuses a request with another value. Here any value opens a tunnel.
 
 ## License
 

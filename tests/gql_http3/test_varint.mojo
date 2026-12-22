@@ -6,7 +6,7 @@
 """Tests for `gql_http3.varint` and `gql_http3.error`.
 
 Upstream: `h3/src/proto/varint.rs` and `h3/src/error/codes.rs` of
-hyperium/h3 h3-v0.0.8 have no unit tests. The vectors are the examples of
+hyperium/h3 h3-v0.0.9 have no unit tests. The vectors are the examples of
 RFC 9000 Appendix A.1.
 """
 

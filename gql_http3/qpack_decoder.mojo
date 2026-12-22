@@ -27,8 +27,8 @@ The field section size limit: the sum of the field sizes (the name, the
 value and 32) must not exceed `max_field_section_size`, or `decode` raises
 `H3_EXCESSIVE_LOAD`. A server answers that with status 431.
 
-This module ports `h3/src/qpack/decoder.rs` of hyperium/h3 h3-v0.0.8
-(22c1aa3), MIT.
+This module ports `h3/src/qpack/decoder.rs` of hyperium/h3 h3-v0.0.9
+(e67c880), MIT.
 
 Differences from upstream: upstream returns `MissingRefs` for a blocked
 section; here `decode` returns False and counts the blocked stream. The

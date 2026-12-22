@@ -5,7 +5,7 @@
 
 """Tests for the error paths of `gql_http3.client`: URLs, failed calls, a
 handshake that times out or does not verify, a reset stream and bad
-responses. The cases follow hyperium/h3 h3-v0.0.8 h3/src/tests/request.rs
+responses. The cases follow hyperium/h3 h3-v0.0.9 h3/src/tests/request.rs
 (responses without `:status`, streams that end early) and RFC 9114
 section 4.1."""
 

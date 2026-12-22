@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """Tests for the stream rules of `gql_http3.server`, with a raw QUIC
-client in this process. The cases follow hyperium/h3 h3-v0.0.8
+client in this process. The cases follow hyperium/h3 h3-v0.0.9
 h3/src/tests/connection.rs (control stream first frame, duplicate control
 streams, push streams from a client, unknown stream types) and RFC 9114
 sections 6.2, 7.2 and 8."""
@@ -79,6 +79,16 @@ def test_second_control_stream() raises:
     assert_true(client.closed(server))
 
 
+def control_code(data: List[UInt8]) -> UInt64:
+    """The error code of the bytes of a control stream, or 0."""
+    var reader = ControlReader()
+    try:
+        reader.feed(data)
+    except e:
+        return e.code.value
+    return 0
+
+
 def test_control_frames() raises:
     var reader = ControlReader()
     var data = List[UInt8]()
@@ -114,6 +124,28 @@ def test_control_frames() raises:
     while at < 5:
         assert_equal(codes[at], H3ErrorCode.H3_FRAME_UNEXPECTED.value)
         at += 1
+    # The type alone of the first frame, or of an HTTP/2 frame, is enough.
+    assert_equal(
+        control_code([UInt8(7)]), H3ErrorCode.H3_MISSING_SETTINGS.value
+    )
+    assert_equal(
+        control_code([UInt8(4), 0, 6]), H3ErrorCode.H3_FRAME_UNEXPECTED.value
+    )
+    # GOAWAY and the push frames hold one integer.
+    assert_equal(
+        control_code([UInt8(4), 0, 7, 0]), H3ErrorCode.H3_FRAME_ERROR.value
+    )
+    assert_equal(
+        control_code([UInt8(4), 0, 13, 2, 0, 0]),
+        H3ErrorCode.H3_FRAME_ERROR.value,
+    )
+    assert_equal(control_code([UInt8(4), 0, 13, 1, 0]), 0)
+    # An unknown frame is dropped as it arrives.
+    var skipping = ControlReader()
+    skipping.feed([UInt8(4), 0, 0x21, 4, 1, 2])
+    assert_equal(len(skipping._buffer), 0)
+    skipping.feed([UInt8(3), 4, 7, 1, 0])
+    assert_true(skipping.goaway)
     # A frame whose payload has not arrived waits.
     var partial = ControlReader()
     var head = List[UInt8]()
@@ -214,6 +246,36 @@ def test_settings_on_request_stream_closes() raises:
     write_frame_header(settings, FrameType.SETTINGS, 0)
     client.send(unexpected, settings, False)
     assert_true(client.closed(server))
+
+
+def test_truncated_and_ignored_frames_close() raises:
+    # A request that ends inside a frame (RFC 9114 section 7.1).
+    var server = make_server()
+    var client = RawClient(server)
+    var cut = request_bytes("/a", "hi")
+    cut.resize(len(cut) - 1, 0)
+    client.send(client.open(False), cut, True)
+    assert_true(client.closed(server))
+    # The budget of unknown frames is one for the connection.
+    var other = make_server()
+    var peer = RawClient(other)
+    var frame = List[UInt8]()
+    write_frame_header(frame, FrameType.grease(0), 9 << 20)
+    peer.send(peer.open(False), frame, False)
+    peer.pump(other, 3)
+    assert_equal(other.connections(), 1)
+    peer.send(peer.open(False), frame, False)
+    assert_true(peer.closed(other))
+
+
+def test_large_content_resets_stream() raises:
+    var server = make_server()
+    server.config.limits.max_body_bytes = 1
+    var client = RawClient(server)
+    var stream = client.open(False)
+    client.send(stream, request_bytes("/a", "large"), True)
+    assert_equal(client.receive(server, stream)[1], ReadState.RESET)
+    assert_equal(server.connections(), 1)
 
 
 def test_rejected_request() raises:

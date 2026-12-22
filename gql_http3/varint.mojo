@@ -14,8 +14,8 @@ settings in this form.
 ends before the integer does, it returns an `INCOMPLETE` result, and the
 caller waits for more bytes. `encode_varint` appends the shortest form.
 
-This module ports `h3/src/proto/varint.rs` of hyperium/h3 h3-v0.0.8
-(22c1aa3), MIT.
+This module ports `h3/src/proto/varint.rs` of hyperium/h3 h3-v0.0.9
+(e67c880), MIT.
 
 Differences from upstream: upstream reads from a `Buf` cursor and returns
 `UnexpectedEnd`. Here `decode_varint` reads at an offset, and returns its
