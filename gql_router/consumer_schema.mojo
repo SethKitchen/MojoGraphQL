@@ -5,8 +5,8 @@
 
 """The consumer schema: the schema that a client of the router sees.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/consumer_schema/`: `mod.rs`,
+Port of Hive Router `0.6.2`
+`query_planner/consumer_schema/`: `mod.rs`,
 `prune_inacessible.rs`, `strip_schema_internals.rs` and
 `introspection_schema.graphql`.
 
@@ -180,7 +180,7 @@ enum __DirectiveLocation {
 scalars, and the introspection types."""
 
 
-def _is_stripped_directive(name: StringSlice) -> Bool:
+def _is_stripped_directive(name: StringSpan) -> Bool:
     """Return True if a directive is one of upstream `DIRECTIVES_TO_STRIP`."""
     var names: List[StaticString] = [
         "join__type",
@@ -200,6 +200,8 @@ def _is_stripped_directive(name: StringSlice) -> Bool:
         "policy",
         "cost",
         "listSize",
+        "context",
+        "context__fromContext",
     ]
     var index = 0
     while index < len(names):
@@ -209,7 +211,7 @@ def _is_stripped_directive(name: StringSlice) -> Bool:
     return False
 
 
-def _is_stripped_definition(name: StringSlice) -> Bool:
+def _is_stripped_definition(name: StringSpan) -> Bool:
     """Return True if a type is one of upstream `DEFINITIONS_TO_STRIP`."""
     var names: List[StaticString] = [
         "link__Purpose",
@@ -220,6 +222,9 @@ def _is_stripped_definition(name: StringSlice) -> Bool:
         "core__Purpose",
         "requiresScopes__Scope",
         "policy__Policy",
+        "context__ContextFieldValue",
+        "join__ContextArgument",
+        "join__FieldValue",
     ]
     var index = 0
     while index < len(names):
@@ -438,7 +443,7 @@ def _query_type_name(document: Document) raises -> String:
     raise Error("Query type not found in schema")
 
 
-def _find(document: Document, kind: Kind, name: StringSlice) -> Int:
+def _find(document: Document, kind: Kind, name: StringSpan) -> Int:
     """Return the first definition of a kind and a name, or `NO_NODE`."""
     var definition = document.first_child(document.root)
     while definition != NO_NODE:
@@ -451,12 +456,43 @@ def _find(document: Document, kind: Kind, name: StringSlice) -> Int:
     return NO_NODE
 
 
-def create_consumer_schema(supergraph: Document) raises -> Document:
+comptime DEFER_DIRECTIVE = (
+    "directive @defer(if: Boolean! = true, label: String)"
+    " on FRAGMENT_SPREAD | INLINE_FRAGMENT"
+)
+"""The definition of `@defer`."""
+
+
+def add_defer_directive(mut schema: Document) raises:
+    """Add the definition of `@defer` to a schema that does not have it.
+
+    Args:
+        schema: The schema document.
+
+    Raises:
+        Error: Never; the definition parses.
+    """
+    if _find(schema, Kind.DIRECTIVE_DEFINITION, "defer") != NO_NODE:
+        return
+    var definition = parse(DEFER_DIRECTIVE)
+    schema.append_child(
+        schema.root,
+        schema.copy_subtree(
+            definition, definition.first_child(definition.root), Role.DEFINITION
+        ),
+    )
+
+
+def create_consumer_schema(
+    supergraph: Document, defer: Bool = False
+) raises -> Document:
     """Make the consumer schema of a supergraph, as upstream
     `create_consumer_schema`.
 
     Args:
         supergraph: The supergraph.
+        defer: Whether to add the `@defer` directive, so that introspection
+            shows it.
 
     Returns:
         The pruned and stripped supergraph, with the introspection schema.
@@ -498,6 +534,8 @@ def create_consumer_schema(supergraph: Document) raises -> Document:
                 result.copy_subtree(introspection, definition, Role.DEFINITION),
             )
         definition = introspection.next_sibling(definition)
+    if defer:
+        add_defer_directive(result)
     return result^
 
 
@@ -520,12 +558,15 @@ struct ConsumerSchema(Movable):
         self.document = document^
 
     @staticmethod
-    def new_from_supergraph(supergraph: Document) raises -> ConsumerSchema:
+    def new_from_supergraph(
+        supergraph: Document, defer: Bool = False
+    ) raises -> ConsumerSchema:
         """Make the consumer schema of a supergraph, as upstream
         `ConsumerSchema::new_from_supergraph`.
 
         Args:
             supergraph: The supergraph.
+            defer: Whether to add the `@defer` directive.
 
         Returns:
             The consumer schema.
@@ -534,4 +575,4 @@ struct ConsumerSchema(Movable):
             Error: When the supergraph has a type extension or no query
                 type.
         """
-        return ConsumerSchema(create_consumer_schema(supergraph))
+        return ConsumerSchema(create_consumer_schema(supergraph, defer))

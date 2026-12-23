@@ -6,8 +6,8 @@
 """Tests for the split of an operation into its downstream and
 introspection parts.
 
-Upstream Hive Router `1a29df9`
-`bin/router/src/executor/introspection/partition.rs` has no tests. These
+Upstream Hive Router `0.6.2`
+`executor/introspection/partition.rs` has no tests. These
 tests check the rules of upstream `partition_selection_set`. The expected
 texts are upstream `OperationDefinition` `Display`.
 """
@@ -66,10 +66,17 @@ def test_root_type_field_goes_to_introspection() raises:
     )
 
 
-def test_typename_stays_downstream() raises:
+def test_the_root_typename_needs_no_subgraph() raises:
     _check(
         "{ __typename products { __typename upc } }",
-        "{__typename products{__typename upc}}",
+        "{products{__typename upc}}",
+        "",
+        "no",
+    )
+    _check("{ __typename }", "", "", "no")
+    _check(
+        "query ($a: Boolean!) { ... @include(if: $a) { t: __typename } }",
+        "query($a:Boolean!)",
         "",
         "no",
     )
@@ -142,12 +149,12 @@ def test_introspection_keeps_the_variables_it_uses() raises:
     )
 
 
-def _field(mut store: Store, name: StringSlice) -> Int:
+def _field(mut store: Store, name: StringSpan) -> Int:
     """Add a field with no children."""
     return store.add_item(ItemKind.FIELD, store.sym(name))
 
 
-def _fragment(mut store: Store, type_name: StringSlice) -> Int:
+def _fragment(mut store: Store, type_name: StringSpan) -> Int:
     """Add an inline fragment with no children."""
     return store.add_item(ItemKind.FRAGMENT, store.sym(type_name))
 
@@ -175,12 +182,10 @@ def test_inline_fragments_and_spreads() raises:
     var before = operation.text(store)
     var parts = partition_operation(store, operation)
     assert_true(parts.has_introspection)
-    assert_equal(
-        parts.downstream_operation.text(store), "{...F ...on Query{a}}"
-    )
+    assert_equal(parts.downstream_operation.text(store), "{...F ...{a}}")
     assert_equal(
         parts.introspection_operation.text(store),
-        "{...on Query{__schema{description} ...on Query{__type{name}}}}",
+        "{...{__schema{description} ...{__type{name}}}}",
     )
     assert_equal(operation.text(store), before)
     assert_false(parts.introspection_operation.has_variables)

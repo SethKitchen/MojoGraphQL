@@ -8,7 +8,7 @@
 The validation walk finds them.
 
 Port of the data types and the type factories of Hive Federation
-Composition v0.27.0 `src/subgraph/state.ts`, and of `src/utils/auth.ts`.
+Composition v0.30.0 `src/subgraph/state.ts`, and of `src/utils/auth.ts`.
 
 The walk of a subgraph builds the state, and the validation rules add to
 it: `@key` adds a key, `@shareable` marks a field, and so on. The
@@ -253,7 +253,7 @@ struct StringSet(Copyable, Sized):
         """Start an empty set."""
         self.items = List[String]()
 
-    def contains(self, item: StringSlice) -> Bool:
+    def contains(self, item: StringSpan) -> Bool:
         """Return True if the set holds a string.
 
         Args:
@@ -447,7 +447,7 @@ struct FieldState(Copyable):
         self.deprecated = None
         self.directives = List[Int]()
 
-    def find_arg(self, name: StringSlice) -> Int:
+    def find_arg(self, name: StringSpan) -> Int:
         """Return the index of the argument with a name.
 
         Args:
@@ -633,7 +633,7 @@ struct TypeState(Copyable):
         self.fields.append(FieldState(name))
         return len(self.fields) - 1
 
-    def find_input_field(self, name: StringSlice) -> Int:
+    def find_input_field(self, name: StringSpan) -> Int:
         """Return the index of the input field or directive argument with a
         name.
 
@@ -664,7 +664,7 @@ struct TypeState(Copyable):
         self.input_fields.append(InputValueState(name))
         return len(self.input_fields) - 1
 
-    def find_value(self, name: StringSlice) -> Int:
+    def find_value(self, name: StringSpan) -> Int:
         """Return the index of the enum value with a name.
 
         Args:
@@ -799,15 +799,15 @@ def _is_subset(subset: List[String], superset: List[String]) -> Bool:
     return True
 
 
-def _add_unique(mut union: List[String], group: List[String]):
+def _add_unique(mut combined: List[String], group: List[String]):
     """Append the strings of a group that a list does not hold yet."""
     for ref item in group:
         var seen = False
-        for ref existing in union:
+        for ref existing in combined:
             if existing == item:
                 seen = True
         if not seen:
-            union.append(item)
+            combined.append(item)
 
 
 def _joined(group: List[String]) -> String:
@@ -873,15 +873,15 @@ def merge_scope_policies(
     while index_a < len(left):
         var index_b = 0
         while index_b < len(right):
-            var union = List[String]()
-            _add_unique(union, left[index_a])
-            _add_unique(union, right[index_b])
+            var combined = List[String]()
+            _add_unique(combined, left[index_a])
+            _add_unique(combined, right[index_b])
             index_b += 1
-            _sort_strings(union)
-            var key = _joined(union)
+            _sort_strings(combined)
+            var key = _joined(combined)
             if key not in keys:
                 keys.append(key)
-                merged.append(union^)
+                merged.append(combined^)
         index_a += 1
     _sort_groups(merged, False)
     var final_groups = List[List[String]]()
@@ -912,7 +912,13 @@ struct SubgraphState(Movable):
     var types: List[TypeState]
     """The types and directives, in order of creation."""
     var type_index: Dict[String, Int]
-    """The index in `types` of each name."""
+    """The index in `types` of each type name."""
+    var directive_index: Dict[String, Int]
+    """The index in `types` of each directive name. A type and a directive
+    can have the same name."""
+    var interface_object_names: Dict[String, Bool]
+    """The object types that have `@interfaceObject` on a definition or an
+    extension."""
     var root_order: List[RootKind]
     """The root kinds in the order the walk set them."""
     var root_names: List[String]
@@ -954,6 +960,8 @@ struct SubgraphState(Movable):
         self.version = version
         self.types = List[TypeState]()
         self.type_index = Dict[String, Int]()
+        self.directive_index = Dict[String, Int]()
+        self.interface_object_names = Dict[String, Bool]()
         self.root_order = List[RootKind]()
         self.root_names = [String(""), String(""), String("")]
         self.expected_roots = [
@@ -971,7 +979,7 @@ struct SubgraphState(Movable):
         self.scalar_names = Dict[String, Bool]()
 
     def find_type(self, name: String) -> Int:
-        """Return the index of the type or directive with a name.
+        """Return the index of the type with a name.
 
         Args:
             name: The name.
@@ -980,6 +988,21 @@ struct SubgraphState(Movable):
             The index in `types`, or -1.
         """
         var found = self.type_index.get(name)
+        if found:
+            return found.value()
+        return -1
+
+    def find_directive(self, name: String) -> Int:
+        """Return the index of the directive with a name, as upstream
+        `state.directives.get`.
+
+        Args:
+            name: The name, without `@`.
+
+        Returns:
+            The index in `types`, or -1.
+        """
+        var found = self.directive_index.get(name)
         if found:
             return found.value()
         return -1
@@ -1037,20 +1060,17 @@ struct SubgraphState(Movable):
             name: A type name.
 
         Returns:
-            Whether the state has an interface type with the name and
-            `is_interface_object`.
+            Whether a definition or an extension of the object type has
+            the directive. The answer does not depend on the order of the
+            definitions.
         """
-        var found = self.find_type(name)
-        if found == -1:
-            return False
-        ref type = self.types[found]
-        return type.kind == TypeKind.INTERFACE and type.is_interface_object
+        return name in self.interface_object_names
 
     def get_or_create(
         mut self, kind: TypeKind, name: String, what: StaticString
     ) raises -> Int:
-        """Return the index of a type, and add it when it is missing, as
-        upstream `getOrCreate...Type`.
+        """Return the index of a type or directive, and add it when it is
+        missing, as upstream `getOrCreate...Type` and `getOrCreateDirective`.
 
         Args:
             kind: The kind the type must have.
@@ -1064,6 +1084,13 @@ struct SubgraphState(Movable):
             Error: `Expected <name> to be <what>` when a type of another
                 kind has the name.
         """
+        if kind == TypeKind.DIRECTIVE:
+            var directive = self.find_directive(name)
+            if directive != -1:
+                return directive
+            self.directive_index[name] = len(self.types)
+            self.types.append(TypeState(kind, name))
+            return len(self.types) - 1
         var found = self.find_type(name)
         if found != -1:
             if self.types[found].kind != kind:

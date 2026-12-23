@@ -52,7 +52,7 @@ def _lower(byte: UInt8) -> UInt8:
     return byte
 
 
-def capitalize_first_letter(text: StringSlice) -> String:
+def capitalize_first_letter(text: StringSpan) -> String:
     """Capitalize the first letter, as Apollo `capitalizeFirstLetter`.
     Characters before the first letter, such as `_`, stay.
 
@@ -72,7 +72,7 @@ def capitalize_first_letter(text: StringSlice) -> String:
     return String(unsafe_from_utf8=bytes)
 
 
-def decapitalize_first_letter(text: StringSlice) -> String:
+def decapitalize_first_letter(text: StringSpan) -> String:
     """Make the first letter small, as Apollo `decapitalizeFirstLetter`.
 
     Args:
@@ -91,7 +91,7 @@ def decapitalize_first_letter(text: StringSlice) -> String:
     return String(unsafe_from_utf8=bytes)
 
 
-def is_first_letter_upper_case(text: StringSlice) -> Bool:
+def is_first_letter_upper_case(text: StringSpan) -> Bool:
     """Return True when the first letter is a capital, as Apollo
     `isFirstLetterUpperCase` of `checkCapitalizedFields.kt`. A name
     without a letter counts as capitalized.
@@ -110,7 +110,7 @@ def is_first_letter_upper_case(text: StringSlice) -> Bool:
     return True
 
 
-def _ends_with(word: List[UInt8], suffix: StringSlice) -> Bool:
+def _ends_with(word: List[UInt8], suffix: StringSpan) -> Bool:
     """Return True when a lowercased word ends with a suffix."""
     var tail = suffix.as_bytes()
     if len(tail) > len(word):
@@ -168,7 +168,7 @@ comptime _IRREGULAR: Array[StaticString, 14] = [
 """The pairs of upstream `irregular`: each singular, then its plural."""
 
 
-def _replace_tail(text: StringSlice, drop: Int, add: StringSlice) -> String:
+def _replace_tail(text: StringSpan, drop: Int, add: StringSpan) -> String:
     """Drop bytes from the end of a text and append a replacement."""
     var bytes = text.as_bytes()
     var out = String(unsafe_from_utf8=Span(bytes)[: len(bytes) - drop])
@@ -284,7 +284,7 @@ def _rule(word: List[UInt8]) -> Tuple[Int, StaticString]:
     return (-1, "")
 
 
-def singularize(text: StringSlice) -> String:
+def singularize(text: StringSpan) -> String:
     """Return the singular of a word, as Apollo `String.singularize`. The
     generator names the model of a list field after the singular.
 
@@ -334,7 +334,7 @@ def upper_camel_case(names: List[String]) -> String:
     return out^
 
 
-def minify(document: StringSlice) -> String:
+def minify(document: StringSpan) -> String:
     """Minify a printed document, as Apollo `QueryDocumentMinifier.minify`:
     the regular expression `\\s *` is replaced by one space. So each
     whitespace character, with the spaces that follow it, becomes one
@@ -372,7 +372,7 @@ comptime _HEX = "0123456789abcdef"
 """The digits of a `\\u00XX` escape."""
 
 
-def encode_single_quoted(text: StringSlice) -> String:
+def encode_single_quoted(text: StringSpan) -> String:
     """Escape text for a GraphQL string literal, as Apollo
     `encodeToGraphQLSingleQuoted`.
 
@@ -422,7 +422,7 @@ def _append_unicode_escape(mut out: List[UInt8], code: Int):
     out.append(digits[code & 15])
 
 
-comptime _MOJO_KEYWORDS: Array[StaticString, 50] = [
+comptime _MOJO_KEYWORDS: Array[StaticString, 56] = [
     "False",
     "None",
     "True",
@@ -434,6 +434,7 @@ comptime _MOJO_KEYWORDS: Array[StaticString, 50] = [
     "async",
     "await",
     "break",
+    "case",
     "class",
     "comptime",
     "continue",
@@ -442,17 +443,21 @@ comptime _MOJO_KEYWORDS: Array[StaticString, 50] = [
     "del",
     "elif",
     "else",
+    "enum",
     "except",
     "finally",
     "fn",
     "for",
     "from",
     "global",
+    "guard",
     "if",
+    "imm",
     "import",
     "in",
     "is",
     "lambda",
+    "match",
     "mut",
     "nonlocal",
     "not",
@@ -469,6 +474,7 @@ comptime _MOJO_KEYWORDS: Array[StaticString, 50] = [
     "struct",
     "trait",
     "try",
+    "union",
     "var",
     "while",
     "with",
@@ -477,7 +483,7 @@ comptime _MOJO_KEYWORDS: Array[StaticString, 50] = [
 """The words that a generated name must not be."""
 
 
-def escape_mojo_keyword(name: StringSlice) -> String:
+def escape_mojo_keyword(name: StringSpan) -> String:
     """Append `_` to a name that is a Mojo keyword or a name that the
     generated code uses, as Apollo `escapeKotlinReservedWord` does for
     Kotlin.

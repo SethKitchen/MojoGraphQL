@@ -5,130 +5,126 @@
 
 """The fetch graph optimizer pass that batches entity calls of many types.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/fetch/optimize/batch_multi_type.rs`.
+Port of Hive Router `0.6.2`
+`query_planner/planner/fetch/optimize/batch_multi_type.rs`.
 
 Sibling entity calls to one subgraph whose response paths differ only by
 type conditions merge into one call with a selection set per type.
-
-**Differences from upstream.** Upstream keys the possible types of each
-path slot by a hash of the path without type conditions and by the slot.
-The hash is always the hash of the same path, so this port keys them by
-the slot alone: `possible_types_by_position` returns one type set id per
-slot, or `NONE`.
 """
 
 from gql_router.ast import NONE, Cond
 from gql_router.fetch_optimize_utils import (
     MergedSteps,
+    can_share_a_request,
     has_arguments_conflicts_with,
+    inputs_hold_when_merged,
     perform_fetch_step_merge,
-    require_step,
     root_index_of,
 )
 from gql_router.fetch_step import (
     FetchGraph,
     FetchStepData,
     FetchStepFlags,
-    type_condition_types,
+    FetchStepSelections,
 )
 from gql_router.merge_path import MergePath, Segment, SegmentKind
-from gql_router.selection_set import response_keys_conflict
+from gql_router.selection_set import sets_equal
 from gql_router.selection_tools import insert_sorted_once, sorted_union
 from gql_router.store import Store
 from gql_router.supergraph_state import DefinitionKind, SupergraphState
 
 
-def possible_object_types(
-    mut store: Store, supergraph: SupergraphState, type_name: Int
-) -> Int:
-    """Return the object types a value of a type can be, as upstream
-    `possible_object_types`.
-
-    Args:
-        store: The store.
-        supergraph: The supergraph.
-        type_name: The type, as a symbol.
-
-    Returns:
-        A type set id: the type for an object, the implementations of an
-        interface, the members of a union; `NONE` for another type.
-    """
+def _object_types(supergraph: SupergraphState, type_name: Int) -> List[Int]:
+    """Return the object types a value of a type can be, or none for a type
+    that is not composite."""
     var index = supergraph.definition(type_name)
     if index == NONE:
-        return NONE
+        return List[Int]()
     ref definition = supergraph.definitions[index]
     if definition.kind == DefinitionKind.OBJECT:
-        return store.single_type_set(type_name)
+        return [type_name]
     if definition.kind == DefinitionKind.INTERFACE:
-        if not supergraph.has_interface_members(type_name):
-            return NONE
-        return store.type_set(supergraph.interface_members(type_name))
-    if definition.kind == DefinitionKind.UNION:
-        # A union always has a member.
-        var members = List[Int]()
-        var at = 0
-        while at < len(definition.union_members):
-            members.append(definition.union_members[at].member)
-            at += 1
-        return store.type_set(members)
-    return NONE
+        return supergraph.interface_members(type_name)
+    var members = List[Int]()
+    for member in definition.union_members:
+        members.append(member.member)
+    return members^
 
 
-def possible_types_by_position(
-    mut store: Store,
+def possible_types_at(
+    store: Store,
     supergraph: SupergraphState,
     root_type: Int,
     path: MergePath,
+    position: Int,
 ) -> List[Int]:
-    """Return every object type the value at each slot of a path can be, as
-    upstream `possible_types_by_position`.
+    """Return every object type the value at a slot of a path can be, as
+    upstream `possible_types_at`.
+
+    A slot is a field or a list, not a type condition.
 
     Args:
         store: The store.
         supergraph: The supergraph.
-        root_type: The root type, as a symbol.
+        root_type: The root type of the operation, as a symbol.
         path: The response path.
+        position: The slot.
 
     Returns:
-        One type set id per slot, indexed by the number of steps that are
-        not type conditions; `NONE` when the type is not known.
+        The object types; none when the type is not known, or for an interface
+        that nothing implements.
     """
-    var result = List[Int](length=len(path.segments) + 1, fill=NONE)
     var current_type = root_type
     var type_condition = NONE
-    var position = 0
-    var at = 0
-    while at < len(path.segments):
-        ref segment = path.segments[at]
-        at += 1
+    var slot = 0
+    for segment in path.segments:
         if segment.kind == SegmentKind.TYPE_CONDITION:
             type_condition = segment.types
             continue
-        if segment.kind == SegmentKind.LIST:
-            position += 1
-        else:
-            var parent_type = current_type
-            if (
-                type_condition != NONE
-                and len(store.type_sets[type_condition]) > 0
-            ):
-                parent_type = store.type_sets[type_condition][0]
-            if parent_type != NONE:
+        if segment.kind == SegmentKind.FIELD:
+            if type_condition != NONE:
+                # The field can return another type on each type of the
+                # condition. Only a type that all of them agree on is known.
+                ref names = store.type_sets[type_condition]
                 current_type = supergraph.field_return_type_name(
-                    store, parent_type, segment.name
+                    store, names[0], segment.name
                 )
-            else:
-                current_type = NONE
+                for index in range(1, len(names)):
+                    if current_type != supergraph.field_return_type_name(
+                        store, names[index], segment.name
+                    ):
+                        current_type = NONE
+                        break
+            elif current_type != NONE:
+                current_type = supergraph.field_return_type_name(
+                    store, current_type, segment.name
+                )
             type_condition = NONE
-            position += 1
-        if current_type != NONE:
-            var possible = possible_object_types(
-                store, supergraph, current_type
-            )
-            if possible != NONE:
-                result[position] = possible
-    return result^
+        slot += 1
+        if slot == position:
+            if current_type == NONE:
+                break
+            return _object_types(supergraph, current_type)
+    return List[Int]()
+
+
+def _covers_possible_types(
+    store: Store,
+    supergraph: SupergraphState,
+    root_type: Int,
+    path: MergePath,
+    position: Int,
+    members: List[Int],
+) -> Bool:
+    """Return True if types are every type the objects at a slot can be, as
+    upstream `covers_possible_types`."""
+    var possible = possible_types_at(
+        store, supergraph, root_type, path, position
+    )
+    for name in possible:
+        if name not in members:
+            return False
+    return len(possible) > 0
 
 
 def _consume_type_conditions(
@@ -160,7 +156,8 @@ def merge_batched_response_paths(
     mut store: Store,
     me: MergePath,
     other: MergePath,
-    possible_types: List[Int],
+    supergraph: SupergraphState,
+    root_type: Int,
 ) -> MergePath:
     """Return the response path of two batched entity calls, as upstream
     `merge_batched_response_paths`.
@@ -173,7 +170,8 @@ def merge_batched_response_paths(
         store: The store.
         me: The path of the step that stays.
         other: The path of the step merged into it.
-        possible_types: The result of `possible_types_by_position` for `me`.
+        supergraph: The supergraph.
+        root_type: The root type of the operation, as a symbol.
 
     Returns:
         The merged path, or `me` when the paths differ outside type
@@ -199,31 +197,13 @@ def merge_batched_response_paths(
         var changed = me_members != other_members
         var members = sorted_union(store, me_members, other_members)
         if me_had and other_had and len(members) > 0:
-            var keep = True
-            if changed and not condition.is_some():
-                var possible = (
-                    possible_types[position] if position
-                    < len(possible_types) else NONE
+            if (
+                not changed
+                or condition.is_some()
+                or not _covers_possible_types(
+                    store, supergraph, root_type, me, position, members
                 )
-                if possible != NONE:
-                    var all_in = True
-                    ref names = store.type_sets[possible]
-                    var at = 0
-                    while at < len(names):
-                        var found = False
-                        var member = 0
-                        while member < len(members):
-                            if members[member] == names[at]:
-                                found = True
-                                break
-                            member += 1
-                        if not found:
-                            all_in = False
-                            break
-                        at += 1
-                    if all_in:
-                        keep = False
-            if keep:
+            ):
                 merged.append(
                     Segment.type_condition(store.type_set(members), condition)
                 )
@@ -250,14 +230,59 @@ def _has_stacked_type_conditions(path: MergePath) -> Bool:
     return False
 
 
+def _outputs_differ_for_a_shared_type(
+    store: Store,
+    supergraph: SupergraphState,
+    left: FetchStepSelections,
+    right: FetchStepSelections,
+) -> Bool:
+    """Return True if an object type gets other fields from one side than
+    from the other, as upstream `outputs_differ_for_a_shared_type`. A type
+    that only one side asks for is fine: the paths differ at one type
+    condition only."""
+    if left.types == right.types:
+        var is_equal = True
+        for index in range(len(left.sets)):  # pragma: no branch
+            # An entity call has an output type.
+            if not sets_equal(store, left.sets[index], right.sets[index]):
+                is_equal = False
+                break
+        if is_equal:
+            return False
+    for a in range(len(left.types)):  # pragma: no branch
+        # An entity call has an output type.
+        for b in range(len(right.types)):  # pragma: no branch
+            # An entity call has an output type.
+            if _types_overlap(
+                supergraph, left.types[a], right.types[b]
+            ) and not sets_equal(store, left.sets[a], right.sets[b]):
+                return True
+    return False
+
+
+def _types_overlap(supergraph: SupergraphState, a: Int, b: Int) -> Bool:
+    """Return True if a value can have both types."""
+    if a == b:
+        return True
+    var members = _object_types(supergraph, b)
+    for name in _object_types(supergraph, a):
+        if name in members:
+            return True
+    return False
+
+
 def can_be_batched_with(
-    store: Store, step: FetchStepData, other: FetchStepData
+    store: Store,
+    supergraph: SupergraphState,
+    step: FetchStepData,
+    other: FetchStepData,
 ) -> Bool:
     """Return True if two entity calls can go in one multi-type call, as
     upstream `can_be_batched_with`.
 
     Args:
         store: The store.
+        supergraph: The supergraph.
         step: A step.
         other: Another step.
 
@@ -265,6 +290,16 @@ def can_be_batched_with(
         Whether the steps call one subgraph at paths that differ only by
         the types of one type condition, with no conflict.
     """
+    if not can_share_a_request(step, other):
+        return False
+    # The merged call declares every variable, and an object has a value only
+    # for its own type, so a non-null context value needs its own call.
+    for variable in step.context_variable_definitions:
+        if variable.variable_type.is_non_null():
+            return False
+    for variable in other.context_variable_definitions:
+        if variable.variable_type.is_non_null():
+            return False
     if step.kind != other.kind:
         return False
     if step.service_name != other.service_name:
@@ -300,6 +335,8 @@ def can_be_batched_with(
         index += 1
     if _has_stacked_type_conditions(step.response_path):
         return False
+    if not inputs_hold_when_merged(store, step, other):
+        return False
     var slots_with_other_types = 0
     index = 0
     while index < length:
@@ -315,16 +352,19 @@ def can_be_batched_with(
         return False
     if has_arguments_conflicts_with(store, step, other):
         return False
-    index = 0
-    while index < len(step.output.types):
-        var other_set = other.output.selections_for_definition(
-            step.output.types[index]
+    if step.output.response_keys_conflict_with(store, other.output):
+        return False
+    # Merged, every entity at either path gets the fields of both.
+    # `... on Product { a }` under `ComponentA` and `... on Product { b }`
+    # under `ComponentB` would ask the products of `ComponentA` for `b` too.
+    # `BatchFetch` still sends these in one request, with an alias each.
+    if (
+        step.response_path != other.response_path
+        and _outputs_differ_for_a_shared_type(
+            store, supergraph, step.output, other.output
         )
-        if other_set != NONE and response_keys_conflict(
-            store, step.output.sets[index], other_set
-        ):
-            return False
-        index += 1
+    ):
+        return False
     var self_requires = step.flags.contains(FetchStepFlags.USED_FOR_REQUIRES)
     var other_requires = other.flags.contains(FetchStepFlags.USED_FOR_REQUIRES)
     if self_requires != other_requires:
@@ -347,11 +387,7 @@ def batch_multi_type(
         Error: When there is no root type or root step, a step is missing,
             or a merge fails.
     """
-    var root_type: Int
-    try:
-        root_type = supergraph.root_type_name(fetch_graph.operation_kind)
-    except e:
-        raise Error("Internal Error: " + String(e))
+    var root_type = _root_type(supergraph, fetch_graph)
     var root_index = root_index_of(fetch_graph)
     var queue: List[Int] = [root_index]
     var head = 0
@@ -359,38 +395,34 @@ def batch_multi_type(
     while head < len(queue):
         var parent_index = merged_steps.resolve(queue[head])
         head += 1
-        var merges = List[Tuple[Int, Int]]()
-        var siblings = fetch_graph.child_steps(parent_index)
-        for i in range(len(siblings)):
-            var sibling_index = siblings[i]
-            queue.append(sibling_index)
-            require_step(fetch_graph, sibling_index)
-            for j in range(i + 1, len(siblings)):
-                var other_index = siblings[j]
-                require_step(fetch_graph, other_index)
-                if can_be_batched_with(
+        var targets = List[Int]()
+        for source_index in fetch_graph.child_steps(parent_index):
+            queue.append(source_index)
+            var merged = False
+            for target_index in targets:
+                # The walk of the graph goes last.
+                if not can_be_batched_with(
                     store,
-                    fetch_graph.steps[sibling_index],
-                    fetch_graph.steps[other_index],
+                    supergraph,
+                    fetch_graph.steps[target_index],
+                    fetch_graph.steps[source_index],
+                ) or fetch_graph.is_ancestor_or_descendant(
+                    target_index, source_index
                 ):
-                    merges.append((sibling_index, other_index))
-        for pair in merges:
-            var child = merged_steps.resolve(pair[0])
-            var other_child = merged_steps.resolve(pair[1])
-            if child == other_child:
-                continue
-            if fetch_graph.is_ancestor_or_descendant(child, other_child):
-                continue
-            require_step(fetch_graph, child)
-            require_step(fetch_graph, other_child)
-            if not can_be_batched_with(
-                store, fetch_graph.steps[child], fetch_graph.steps[other_child]
-            ):
-                continue
-            _batch_pair(
-                store, supergraph, root_type, fetch_graph, child, other_child
-            )
-            merged_steps.record(other_child, child)
+                    continue
+                _batch_pair(
+                    store,
+                    supergraph,
+                    root_type,
+                    fetch_graph,
+                    target_index,
+                    source_index,
+                )
+                merged_steps.record(source_index, target_index)
+                merged = True
+                break
+            if not merged:
+                targets.append(source_index)
 
 
 def _batch_pair(
@@ -406,9 +438,6 @@ def _batch_pair(
     var original_other_path = fetch_graph.steps[
         other_child
     ].response_path.copy()
-    var possible = possible_types_by_position(
-        store, supergraph, root_type, original_me_path
-    )
     var other_input_types = fetch_graph.steps[other_child].input.types.copy()
     var other_output_types = fetch_graph.steps[other_child].output.types.copy()
     # An entity call has an input type and an output type.
@@ -426,20 +455,130 @@ def _batch_pair(
         at += 1
     perform_fetch_step_merge(store, child, other_child, fetch_graph, True)
     var merged_path = merge_batched_response_paths(
-        store, original_me_path, original_other_path, possible
+        store, original_me_path, original_other_path, supergraph, root_type
     )
     fetch_graph.steps[child].response_path = merged_path^
     if not fetch_graph.steps[child].is_fetching_multiple_types():
         return
-    var condition = fetch_graph.steps[child].condition
-    if not condition.is_some():
-        return
-    var types = type_condition_types(
-        store, fetch_graph.steps[child].response_path
-    )
-    if len(types) == 0:
-        return
-    fetch_graph.steps[child].output.wrap_with_condition_for_types(
-        store, condition, types
-    )
-    fetch_graph.steps[child].condition = Cond.none()
+    fetch_graph.steps[child].move_condition_to_path_types(store)
+
+
+def _root_type(
+    supergraph: SupergraphState, fetch_graph: FetchGraph
+) raises -> Int:
+    """Return the root type of the operation."""
+    try:
+        return supergraph.root_type_name(fetch_graph.operation_kind)
+    except e:
+        raise Error("Internal Error: " + String(e))
+
+
+def finish_batched_steps(
+    mut store: Store,
+    supergraph: SupergraphState,
+    mut fetch_graph: FetchGraph,
+    steps: List[Int],
+) raises:
+    """Finish the entity calls that took several types while the graph was
+    built, as upstream `finish_batched_steps`, as if this pass batched them.
+
+    Args:
+        store: The store.
+        supergraph: The supergraph.
+        fetch_graph: The fetch graph.
+        steps: The steps with several types.
+
+    Raises:
+        Error: When the supergraph has no root type for the operation.
+    """
+    var root_type = _root_type(supergraph, fetch_graph)
+    for index in steps:
+        ref step = fetch_graph.steps[index]
+        var last = len(step.response_path) - 1
+        var segment = step.response_path.segments[last]
+        var members = store.type_sets[segment.types].copy()
+        # A type with nothing to fetch: its fields went to other calls.
+        var kept = List[Int]()
+        for at in range(len(step.output.types)):  # pragma: no branch
+            # An entity call has an output type.
+            if not store.is_empty(step.output.sets[at]):
+                kept.append(step.output.types[at])
+        if 0 < len(kept) < len(step.output.types):
+            var types = step.output.types.copy()
+            members.clear()
+            for type_name in types:  # pragma: no branch
+                # There is more than one type.
+                if type_name in kept:
+                    members.append(type_name)
+                else:
+                    step.output.remove_definition(type_name)
+                    step.input.remove_definition(type_name)
+            step.response_path = step.response_path.with_segment_at(
+                last,
+                Segment.type_condition(store.type_set(members), segment.cond),
+            )
+        # The type condition at the end goes when it has every type there. The
+        # others stay until the merges are done: the output of a step that
+        # merges into its parent goes under each of their types.
+        if len(members) > 1 and not segment.cond.is_some():
+            var position = 0
+            for at in range(last):  # pragma: no branch
+                # A field is before the type condition.
+                if (
+                    step.response_path.segments[at].kind
+                    != SegmentKind.TYPE_CONDITION
+                ):
+                    position += 1
+            if _covers_possible_types(
+                store,
+                supergraph,
+                root_type,
+                step.response_path,
+                position,
+                members,
+            ):
+                step.response_path = step.response_path.without_last()
+        if step.is_fetching_multiple_types():
+            step.move_condition_to_path_types(store)
+
+
+def strip_exhaustive_type_conditions(
+    store: Store, supergraph: SupergraphState, mut fetch_graph: FetchGraph
+) raises:
+    """Drop each type condition that has every type the objects there can be,
+    as upstream `strip_exhaustive_type_conditions`. Only a condition with
+    several types and no `@include` or `@skip` goes.
+
+    Args:
+        store: The store.
+        supergraph: The supergraph.
+        fetch_graph: The fetch graph.
+
+    Raises:
+        Error: When the supergraph has no root type for the operation.
+    """
+    var root_type = _root_type(supergraph, fetch_graph)
+    for index in fetch_graph.step_indices():  # pragma: no branch
+        # The graph has at least its root step.
+        ref path = fetch_graph.steps[index].response_path
+        var kept = List[Segment]()
+        var position = 0
+        for segment in path.segments:
+            if segment.kind != SegmentKind.TYPE_CONDITION:
+                position += 1
+            elif (
+                len(store.type_sets[segment.types]) > 1
+                and not segment.cond.is_some()
+                and _covers_possible_types(
+                    store,
+                    supergraph,
+                    root_type,
+                    path,
+                    position,
+                    store.type_sets[segment.types],
+                )
+            ):
+                continue
+            kept.append(segment)
+        if len(kept) != len(path):
+            fetch_graph.steps[index].response_path = MergePath(kept^)

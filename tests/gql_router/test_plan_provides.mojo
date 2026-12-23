@@ -5,11 +5,14 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/provides.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/provides.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import provides_narrowed_nested
+from _fixtures import provides_missing_external_entry
+from _fixtures import provides_typename_union
 from _fixtures import simple_provides
 from _fixtures import nested_provides
 from _fixtures import provides_on_union
@@ -92,7 +95,6 @@ def test_nested_provides() raises:
             }
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Fetch(service: \"category\") {
@@ -100,8 +102,8 @@ def test_nested_provides() raises:
       products {
         id
         categories {
-          id
           name
+          id
         }
       }
     }
@@ -125,9 +127,7 @@ def test_provides_on_union() raises:
               id
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Fetch(service: \"b\") {
@@ -135,8 +135,8 @@ def test_provides_on_union() raises:
       media {
         __typename
         ... on Book {
-          title
           id
+          title
         }
         ... on Movie {
           id
@@ -161,9 +161,7 @@ def test_provides_on_union() raises:
               title
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -172,8 +170,8 @@ def test_provides_on_union() raises:
         media {
           __typename
           ... on Book {
-            title
             id
+            title
           }
           ... on Movie {
             __typename
@@ -215,15 +213,14 @@ def test_provides_on_interface_1_test() raises:
                 name
               }
             }
-          }
-        """,
-            PlannerOverrideContext.default(),
+          }""",
         ),
         """QueryPlan {
   Fetch(service: \"b\") {
     {
       media {
         __typename
+        id
         ... on Book {
           animals {
             __typename
@@ -231,7 +228,6 @@ def test_provides_on_interface_1_test() raises:
             name
           }
         }
-        id
       }
     }
   },
@@ -387,9 +383,7 @@ def test_provides_on_interface_2_test() raises:
                 }
               }
             }
-          }
-        """,
-            PlannerOverrideContext.default(),
+          }""",
         ),
         """QueryPlan {
   Sequence {
@@ -397,6 +391,7 @@ def test_provides_on_interface_2_test() raises:
       {
         media {
           __typename
+          id
           ... on Book {
             animals {
               __typename
@@ -411,7 +406,6 @@ def test_provides_on_interface_2_test() raises:
               }
             }
           }
-          id
         }
       }
     },
@@ -430,6 +424,183 @@ def test_provides_on_interface_2_test() raises:
         }
       },
     },
+  },
+},""",
+    )
+
+
+def test_provides_external_union_field_with_typename() raises:
+    assert_equal(
+        _plan(
+            provides_typename_union.sdl(),
+            """
+        query {
+          holder {
+            media {
+              __typename
+              ... on Book {
+                title
+              }
+            }
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"provider\") {
+    {
+      holder {
+        media {
+          __typename
+          ... on Book {
+            title
+          }
+        }
+      }
+    }
+  },
+},""",
+    )
+
+
+def test_provided_field_missing_from_the_subgraph_and_a_field_under_it_get_aliases() raises:
+    assert_equal(
+        _plan(
+            provides_missing_external_entry.sdl(),
+            """{ media { ... on Book { extras { ... on Print { x } } } ... on Movie { extras { ... on Print { x } ... on Film { x } } } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"shelf\") {
+    {
+      media {
+        __typename
+        ... on Book {
+          extras {
+            __typename
+            ... on Print {
+              ...a
+            }
+          }
+        }
+        ... on Movie {
+          _internal_qp_alias_0: extras {
+            __typename
+            ... on Print {
+              ...a
+            }
+            ... on Film {
+              _internal_qp_alias_0: x
+            }
+          }
+        }
+      }
+    }
+    fragment a on Print {
+      x
+    }
+  },
+},""",
+    )
+
+
+def test_provided_field_missing_from_the_subgraph_gets_an_alias() raises:
+    assert_equal(
+        _plan(
+            provides_missing_external_entry.sdl(),
+            """{ media { ... on Book { title } ... on Movie { title } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"shelf\") {
+    {
+      media {
+        __typename
+        ... on Book {
+          title
+        }
+        ... on Movie {
+          _internal_qp_alias_0: title
+        }
+      }
+    }
+  },
+},""",
+    )
+
+
+def test_provided_field_missing_from_the_subgraph_stays_one_field() raises:
+    assert_equal(
+        _plan(
+            provides_missing_external_entry.sdl(),
+            """query ($show: Boolean!) { media { ... on Movie { details { x } details @include(if: $show) { y } } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"shelf\") {
+    query ($show:Boolean!) {
+      media {
+        __typename
+        ... on Movie {
+          details {
+            x
+          }
+          details @include(if: $show) {
+            y
+          }
+        }
+      }
+    }
+  },
+},""",
+    )
+    assert_equal(
+        _plan(
+            provides_missing_external_entry.sdl(),
+            """query ($show: Boolean!) { media { ... on Book { details { x } } ... on Movie { details { x } details @include(if: $show) { y } } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"shelf\") {
+    query ($show:Boolean!) {
+      media {
+        __typename
+        ... on Book {
+          details {
+            ...a
+          }
+        }
+        ... on Movie {
+          _internal_qp_alias_0: details {
+            ...a
+          }
+          _internal_qp_alias_0: details @include(if: $show) {
+            y
+          }
+        }
+      }
+    }
+    fragment a on Details {
+      x
+    }
+  },
+},""",
+    )
+
+
+def test_provides_through_a_field_narrowed_in_that_subgraph() raises:
+    assert_equal(
+        _plan(
+            provides_narrowed_nested.sdl(),
+            """{ shelf { item { title } } }""",
+        ),
+        """QueryPlan {
+  Fetch(service: \"a\") {
+    {
+      shelf {
+        item {
+          __typename
+          ... on Book {
+            title
+          }
+        }
+      }
+    }
   },
 },""",
     )

@@ -5,8 +5,8 @@
 
 """The projection plan: the shape of the client response.
 
-Port of `ProjectionPlan` of Hive Router `1a29df9`
-`bin/router/src/executor/projection/plan.rs` and `plan/`: `ir.rs` (type
+Port of `ProjectionPlan` of Hive Router `0.6.2`
+`executor/projection/plan.rs` and `plan/`: `ir.rs` (type
 sets and conditions), `collect.rs` (`Collector`), `merge.rs` (`Merger`)
 and `display.rs`.
 
@@ -166,7 +166,7 @@ struct ProjectionTables(Copyable, Movable):
         """
         return self.intern_sorted([name])
 
-    def matches(self, set: Int, name: StringSlice) -> Bool:
+    def matches(self, set: Int, name: StringSpan) -> Bool:
         """Return True if a set holds a name.
 
         Args:
@@ -181,7 +181,7 @@ struct ProjectionTables(Copyable, Movable):
         var high = len(members)
         while low < high:
             var middle = (low + high) // 2
-            var member = StringSlice(members[middle])
+            var member = StringSpan(members[middle])
             if member == name:
                 return True
             if member < name:
@@ -205,7 +205,7 @@ struct ProjectionTables(Copyable, Movable):
                 return False
         return True
 
-    def union(mut self, set: Int, other: Int) -> Int:
+    def `union`(mut self, set: Int, other: Int) -> Int:
         """Intern the union of two sets.
 
         Args:
@@ -336,7 +336,7 @@ struct ProjectionTables(Copyable, Movable):
             return ALWAYS
         if self._same_set_kind(left, right):
             var kind = self.conds[left].kind
-            var set = self.union(self.conds[left].set, self.conds[right].set)
+            var set = self.`union`(self.conds[left].set, self.conds[right].set)
             return self.set_cond(kind, set)
         return self._pair(CondKind.OR, left, right)
 
@@ -437,7 +437,7 @@ struct ProjectionTables(Copyable, Movable):
             return left
         if kind == CondKind.AND:
             return self.intersect(left, right)
-        return self.union(left, right)
+        return self.`union`(left, right)
 
 
 @fieldwise_init
@@ -834,6 +834,29 @@ struct ProjectionPlan(Copyable, Movable):
             var children = self.fields[index].children.copy()
             var merged_children = self._merge_set(schema, children^, child_type)
             self.fields[index].children = merged_children^
+        # A scope that lists every type the object can be filters nothing.
+        # `orders { id }` and the same field under a conditional fragment on
+        # the parent type would else split `id` into one copy for each type,
+        # and the subgraph was not asked for the `__typename` to choose one.
+        var object_types = List[String]()
+        var have_object_types = False
+        for index in siblings:  # pragma: no branch
+            # There is a field; see above.
+            var scope = self.fields[index].parent_scope
+            if scope == NO_SET:
+                continue
+            if not have_object_types:
+                object_types = self._object_types(schema, parent_type)
+                have_object_types = True
+            if self._is_every_type(scope, object_types) and (
+                self._output_on(
+                    schema, parent_type, self.fields[index].field_name
+                )
+                == self._child_parent_type(
+                    schema, parent_type, scope, self.fields[index].field_name
+                )
+            ):
+                self.fields[index].parent_scope = NO_SET
         var keys = List[String]()
         var groups = List[List[Int]]()
         var key_index = Dict[String, Int]()
@@ -863,7 +886,15 @@ struct ProjectionPlan(Copyable, Movable):
                 groups[group].append(next)
             else:
                 self._merge_into(schema, kept, next, parent_type)
-        return self._merge_groups(schema, groups^, parent_type)
+        return self._merge_groups(schema, groups^, parent_type, object_types^)
+
+    def _is_every_type(self, scope: Int, object_types: List[String]) -> Bool:
+        """Return True if a scope has each of the object types, and there is
+        one or more."""
+        for name in object_types:
+            if not self.tables.matches(scope, name):
+                return False
+        return len(object_types) > 0
 
     def _merge_into(
         mut self,
@@ -919,6 +950,7 @@ struct ProjectionPlan(Copyable, Movable):
         schema: SchemaMetadata,
         var groups: List[List[Int]],
         parent_type: String,
+        var object_types: List[String],
     ) -> List[Int]:
         """Collapse the variants of each response key, as upstream
         `merge_groups`.
@@ -927,10 +959,9 @@ struct ProjectionPlan(Copyable, Movable):
         group or more, so the loops over them are `while` loops. A group
         with a variant for every type or with a multi-type scope can match
         each object type: normalization keeps an abstract fragment only on
-        the parent type itself. So each object type finds a variant."""
+        the parent type itself. So each object type finds a variant. One of
+        two variants has a scope, so `_merge_set` has the object types."""
         var merged = List[Int]()
-        var object_types = List[String]()
-        var have_object_types = False
         var group = 0
         while group < len(groups):
             ref variants = groups[group]
@@ -948,9 +979,6 @@ struct ProjectionPlan(Copyable, Movable):
             if exclusive:
                 merged.extend(variants.copy())
                 continue
-            if not have_object_types:
-                object_types = self._object_types(schema, parent_type)
-                have_object_types = True
             for object_type in object_types:
                 var kept = -1
                 var position = 0

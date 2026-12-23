@@ -5,15 +5,16 @@
 
 """Selection set algorithms: print, compare, merge and find by path.
 
-Port of Hive Router `1a29df9` `bin/router/src/query_planner/ast/`:
+Port of Hive Router `0.6.2` `query_planner/ast/`:
 `selection_set.rs`, `selection_item.rs`, `semantic_eq.rs` and the
 pretty printer of `utils/pretty_display.rs`.
 
 Every function takes the `Store` and the index of a set: a field, an
 inline fragment or a `ROOT` item. Upstream has three equalities, and so
-does this port: `items_equal` is `SelectionItem` `PartialEq` (names and
-nested selections only), `fields_equal` is `FieldSelection` `PartialEq`
-(name, alias and arguments), and `semantic_eq` compares everything.
+does this port: `items_equal` is `SelectionItem` `PartialEq` (everything,
+in order), `fields_equal` is `FieldSelection` `PartialEq`
+(name, alias and arguments), and `semantic_eq` compares
+everything, in any order.
 """
 
 from gql_router.ast import NONE, Cond, ItemKind
@@ -292,8 +293,9 @@ def fields_equal(store: Store, a: Int, b: Int) -> Bool:
 def items_equal(store: Store, a: Int, b: Int) -> Bool:
     """Return upstream `SelectionItem` `PartialEq`.
 
-    A field compares its name and nested selections, an inline fragment its
-    type condition and nested selections. A spread is never equal.
+    A field compares its name, alias, arguments, conditions and nested
+    selections. An inline fragment compares its type condition, conditions
+    and nested selections. A spread compares its name.
 
     Args:
         store: The store.
@@ -305,9 +307,14 @@ def items_equal(store: Store, a: Int, b: Int) -> Bool:
     """
     var x = store.items[a]
     var y = store.items[b]
-    if x.kind != y.kind or x.kind == ItemKind.SPREAD:
-        return False
-    if x.name != y.name:
+    if (
+        x.kind != y.kind
+        or x.name != y.name
+        or x.alias != y.alias
+        or x.args != y.args
+        or x.skip != y.skip
+        or x.include != y.include
+    ):
         return False
     return sets_equal(store, a, b)
 
@@ -555,56 +562,200 @@ def find_by_path(store: Store, root: Int, path: MergePath) -> Int:
         The field or fragment the path ends at, `root` for an empty path,
         or `NONE` when a step selects nothing.
     """
-    var current = root
-    for segment in path.segments:
-        if segment.kind == SegmentKind.LIST:
-            continue
-        var child = store.items[current].first
-        var next = NONE
-        while child != NONE:
-            if segment_selects(store, segment, child):
-                next = child
-                break
-            child = store.items[child].next
-        if next == NONE:
-            return NONE
-        current = next
-    return current
+    return find_by_segments(store, root, path.segments, 0)
 
 
-def find_arguments_conflicts(
-    store: Store, source: Int, other: Int
-) -> List[Tuple[Int, Int]]:
-    """Return upstream `find_arguments_conflicts`.
+def find_by_segments(
+    store: Store, set: Int, segments: List[Segment], start: Int
+) -> Int:
+    """Return the set at the end of a path, as upstream
+    `find_selection_set_by_segments`.
+
+    A step can select more than one item: two equal fragments stay apart when
+    the fields between them must keep their order. The first item that has the
+    rest of the path wins.
 
     Args:
         store: The store.
-        source: A set.
-        other: Another set.
+        set: The set to start from.
+        segments: The steps of the path.
+        start: The first step to take.
 
     Returns:
-        Pairs of (index in `source`, index in `other`) of fields with one
-        response key and other arguments.
+        The field or fragment the path ends at, `set` when no step is left,
+        or `NONE`.
     """
-    var out = List[Tuple[Int, Int]]()
-    var other_items = store.children(other)
-    var source_items = store.children(source)
-    for index in range(len(other_items)):
-        var other_item = other_items[index]
-        if not is_field(store, other_item):
+    var at = start
+    while at < len(segments) and segments[at].kind == SegmentKind.LIST:
+        at += 1
+    if at == len(segments):
+        return set
+    var child = store.items[set].first
+    while child != NONE:
+        if segment_selects(store, segments[at], child):
+            var found = find_by_segments(store, child, segments, at + 1)
+            if found != NONE:
+                return found
+        child = store.items[child].next
+    return NONE
+
+
+def find_each_by_segments(
+    store: Store,
+    set: Int,
+    segments: List[Segment],
+    start: Int,
+    mut found: List[Int],
+) -> Bool:
+    """Find a set for each type of the type conditions on a path, as upstream
+    `find_selection_sets_by_path_mut`.
+
+    Args:
+        store: The store.
+        set: The set to start from.
+        segments: The steps of the path.
+        start: The first step to take.
+        found: Receives the sets.
+
+    Returns:
+        False when one of the sets is not there.
+    """
+    var at = start
+    while at < len(segments) and segments[at].kind == SegmentKind.LIST:
+        at += 1
+    if at == len(segments):
+        found.append(set)
+        return True
+    var several = (
+        segments[at].kind == SegmentKind.TYPE_CONDITION
+        and len(store.type_sets[segments[at].types]) > 1
+    )
+    var before = len(found)
+    var taken = List[Int]()
+    var child = store.items[set].first
+    while child != NONE:
+        var item = child
+        child = store.items[child].next
+        if not segment_selects(store, segments[at], item):
             continue
-        var key = store.response_key(other_item)
-        var args = store.items[other_item].args
-        for self_index in range(len(source_items)):
-            var self_item = source_items[self_index]
-            if (
-                is_field(store, self_item)
-                and store.response_key(self_item) == key
-                and store.items[self_item].args != args
-            ):
-                out.append((self_index, index))
-                break
-    return out^
+        if several and store.items[item].name in taken:
+            continue
+        var is_found = find_each_by_segments(
+            store, item, segments, at + 1, found
+        )
+        if several:
+            if not is_found:
+                return False
+            taken.append(store.items[item].name)
+        elif is_found:
+            return True
+        else:
+            found.shrink(before)
+    return several and len(taken) == len(store.type_sets[segments[at].types])
+
+
+def path_through_condition(
+    mut store: Store,
+    set: Int,
+    segments: List[Segment],
+    start: Int,
+    cond: Cond,
+) -> Optional[List[Segment]]:
+    """Return a path as the lookup finds it, through a fragment with a
+    condition that the path does not say, as upstream
+    `path_through_condition`.
+
+    A step that runs only under `@include(if: $a)` can merge into a step that
+    has the object in `... on Customer @include(if: $a)`. The object is there
+    each time the first step runs.
+
+    Args:
+        store: The store; it receives the type sets of the new steps.
+        set: The set to start from.
+        segments: The steps of the path.
+        start: The first step to take.
+        cond: The condition.
+
+    Returns:
+        The rest of the path from `start` on, or none when it is not there.
+    """
+    if start == len(segments):
+        return List[Segment]()
+    var segment = segments[start]
+    if segment.kind == SegmentKind.LIST:
+        return _with_prefix(
+            segment,
+            path_through_condition(store, set, segments, start + 1, cond),
+        )
+    var children = store.children(set)
+    for child in children:
+        if segment_selects(store, segment, child):
+            var found = path_through_condition(
+                store, child, segments, start + 1, cond
+            )
+            if found:
+                return _with_prefix(segment, found^)
+    if segment.kind != SegmentKind.FIELD:
+        return None
+    for child in children:
+        var item = store.items[child]
+        if item.kind != ItemKind.FRAGMENT or Cond(item.skip, item.include) != (
+            cond
+        ):
+            continue
+        var found = path_through_condition(store, child, segments, start, cond)
+        if found:
+            return _with_prefix(
+                Segment.type_condition(store.single_type_set(item.name), cond),
+                found^,
+            )
+    return None
+
+
+def _with_prefix(
+    segment: Segment, var rest: Optional[List[Segment]]
+) -> Optional[List[Segment]]:
+    """Put a step before a path, when there is a path."""
+    if rest:
+        rest.value().insert(0, segment)
+    return rest^
+
+
+def merge_mutation_root(mut store: Store, target: Int, source: Int) raises:
+    """Merge a copy of `source` into the root of a mutation, as upstream
+    `merge_mutation_root`.
+
+    The fields of a mutation run in order. So a fragment merges only into the
+    item right before it, and the rest goes after. The same field with the same
+    condition runs once, at its first place.
+
+    Args:
+        store: The store.
+        target: The set that receives the items.
+        source: The set to merge.
+
+    Raises:
+        Error: When two fields would share a response key, as in
+            `merge_selection_set`.
+    """
+    for item in store.children(source):
+        var source_item = store.items[item]
+        if source_item.kind == ItemKind.FIELD:
+            var single = store.new_set()
+            store.append(single, store.copy_item(item))
+            merge_selection_set(store, target, single, False)
+            continue
+        var last = store.items[target].last
+        if (
+            last != NONE
+            and store.items[last].kind == ItemKind.FRAGMENT
+            and store.items[last].name == source_item.name
+            and store.items[last].skip == source_item.skip
+            and store.items[last].include == source_item.include
+        ):
+            merge_mutation_root(store, last, item)
+        else:
+            store.append(target, store.copy_item(item))
 
 
 def fields_through_fragments(store: Store, set: Int, mut out: List[Int]):

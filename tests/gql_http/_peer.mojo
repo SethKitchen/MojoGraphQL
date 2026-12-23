@@ -60,14 +60,14 @@ def _read_request(mut sys: Sys, fd: Int, mut pending: String) -> Int:
     Returns 0 for a request, 1 when the client closed, 2 on a timeout.
     """
     var buffer = List[UInt8](length=65536, fill=0)
-    while pending.find("\r\n\r\n") < 0:
+    while "\r\n\r\n" not in pending:
         if sys.poll(fd, POLLIN, 3000) <= 0:
             return 2
         var n = sys.recv(fd, buffer.unsafe_ptr(), len(buffer))
         if n <= 0:
             return 1
         pending += String(unsafe_from_utf8=Span(buffer)[:n])
-    var end = pending.find("\r\n\r\n") + 4
+    var end = pending.find("\r\n\r\n").or_else(-1) + 4
     var rest = String(pending[byte=end:])
     pending = rest^
     return 0

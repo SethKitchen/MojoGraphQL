@@ -12,7 +12,7 @@ graphql-ws `validateMessage`, with the same error texts. The `*_message`
 functions write the JSON text of each message type, with the members in
 the order of `JSON.stringify` in graphql-ws.
 
-This module ports graphql-ws 6.4.1 `src/common.ts` (`CloseCode`,
+This module ports graphql-ws 6.5.0 `src/common.ts` (`CloseCode`,
 `MessageType`, `validateMessage`, `parseMessage`, `stringifyMessage`) and
 `src/utils.ts` (`extendedTypeof`, `isObject`,
 `areGraphQLFormattedErrors`, `limitCloseReason`), with
@@ -113,7 +113,7 @@ struct MessageType(Equatable, ImplicitlyCopyable, Writable):
         return materialize[names]()[Int(self.value)]
 
     @staticmethod
-    def from_text(text: StringSlice) -> MessageType:
+    def from_text(text: StringSpan) -> MessageType:
         """Return the type of a wire name.
 
         Args:
@@ -219,7 +219,7 @@ struct ProtocolMessage(Movable):
             return String()
         return stringify(self.document, self.payload)
 
-    def member(self, name: StringSlice) -> Int:
+    def member(self, name: StringSpan) -> Int:
         """Return a member of the payload object.
 
         Args:
@@ -235,7 +235,7 @@ struct ProtocolMessage(Movable):
             return NO_NODE
         return node
 
-    def member_json(self, name: StringSlice) -> String:
+    def member_json(self, name: StringSpan) -> String:
         """Return the JSON text of a member of the payload object.
 
         Args:
@@ -249,7 +249,7 @@ struct ProtocolMessage(Movable):
             return String()
         return stringify(self.document, node)
 
-    def member_string(self, name: StringSlice) -> String:
+    def member_string(self, name: StringSpan) -> String:
         """Return a string member of the payload object, decoded.
 
         Args:
@@ -274,7 +274,7 @@ def _nullish(document: JsonDocument, node: Int) -> Bool:
     return node == NO_NODE or document.kind(node) == JsonKind.NULL
 
 
-def _quote(type: StringSlice) -> String:
+def _quote(type: StringSpan) -> String:
     """Return `"<type>"`, the start of the upstream error texts."""
     return '"' + String(type) + '"'
 
@@ -315,7 +315,7 @@ def _formatted_errors(document: JsonDocument, node: Int) -> Bool:
 
 
 def _optional_object(
-    document: JsonDocument, payload: Int, key: StringSlice, type: String
+    document: JsonDocument, payload: Int, key: StringSpan, type: String
 ) raises:
     """Check that a member of a subscribe payload is an object or nullish."""
     var node = document.find(payload, key)
@@ -451,7 +451,7 @@ def validate_message(var document: JsonDocument) raises -> ProtocolMessage:
     return ProtocolMessage(type, id, document^, payload)
 
 
-def parse_message(text: StringSlice) raises -> ProtocolMessage:
+def parse_message(text: StringSpan) raises -> ProtocolMessage:
     """Parse and check the JSON text of a message, as graphql-ws
     `parseMessage`.
 
@@ -468,7 +468,7 @@ def parse_message(text: StringSlice) raises -> ProtocolMessage:
     return validate_message(document^)
 
 
-def _start(mut out: List[UInt8], id: StringSlice):
+def _start(mut out: List[UInt8], id: StringSpan):
     """Write `{"id":"<id>",`."""
     out.extend(StaticString('{"id":').as_bytes())
     write_string(out, id.as_bytes())
@@ -480,7 +480,7 @@ def _text(var out: List[UInt8]) -> String:
     return String(unsafe_from_utf8=out)
 
 
-def payload_message(type: MessageType, payload: StringSlice = "") -> String:
+def payload_message(type: MessageType, payload: StringSpan = "") -> String:
     """Write a `connection_init`, `connection_ack`, `ping` or `pong`.
 
     Args:
@@ -502,7 +502,7 @@ def payload_message(type: MessageType, payload: StringSlice = "") -> String:
 
 
 def id_message(
-    type: MessageType, id: StringSlice, payload: StringSlice = ""
+    type: MessageType, id: StringSpan, payload: StringSpan = ""
 ) -> String:
     """Write a `subscribe`, `next`, `error` or `complete`, with its id
     first, as graphql-ws writes `{ id, type, payload }`.
@@ -529,7 +529,7 @@ def id_message(
     return _text(out^)
 
 
-def error_payload(message: StringSlice) -> String:
+def error_payload(message: StringSpan) -> String:
     """Write the payload of an `error` with one GraphQL error.
 
     Args:

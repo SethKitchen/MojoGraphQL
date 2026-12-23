@@ -5,7 +5,7 @@
 
 """Tests of the stream hub and of one router subscription.
 
-Follows the failure cases of Hive Router `1a29df9`
+Follows the failure cases of Hive Router `0.6.2`
 `executor/execution/plan.rs` and `executors/websocket_pool.rs`: a callback
 subgraph, a WebSocket that cannot connect, a subgraph stream that breaks,
 an event that is not JSON, and a client that goes away. The subgraphs run

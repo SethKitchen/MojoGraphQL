@@ -9,7 +9,7 @@ Upstream: `h3/src/qpack/prefix_int.rs` (`codec_5_bits`, `codec_8_bits`,
 `overflow`, `number_never_ends_with_0x80`, `overflow2`, `allow_62_bit`)
 and `h3/src/qpack/prefix_string/mod.rs` (`codec_6`, `codec_8`,
 `codec_8_empty`, `decode_non_huffman`, `decode_too_short`) of hyperium/h3
-h3-v0.0.8. The `should_panic` tests of a size above 8 are not ported:
+h3-v0.0.9. The `should_panic` tests of a size above 8 are not ported:
 the size is a precondition here. The integer examples of RFC 7541 Appendix
 C.1 are added.
 """

@@ -1,4 +1,5 @@
-# The toolchain that Hive Router 1a29df9 pins.
+# The toolchain that the Hive Router repository pinned at 1a29df9. The crate
+# hive-router 0.6.2 does not name one.
 [toolchain]
 channel = "1.98.1"
 profile = "minimal"

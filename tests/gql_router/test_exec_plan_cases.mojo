@@ -7,8 +7,8 @@
 responses and request failures.
 
 The cases follow `execute_plan_node`, `prepare_job_future`,
-`process_job_result` and the error constructors of Hive Router `1a29df9`
-`bin/router/src/executor/execution/plan.rs`, beside the ported tests in
+`process_job_result` and the error constructors of Hive Router `0.6.2`
+`executor/execution/plan.rs`, beside the ported tests in
 `test_exec_plan.mojo`. The subgraphs answer in the same process.
 """
 
@@ -17,6 +17,7 @@ from gql_json.value import NO_NODE, JsonDocument
 from gql_router.ast import NONE
 from gql_router.graphql_error import GraphQLError
 from gql_router.pipeline import Router, RouterSchema
+from gql_router.plan_conditions import ConditionGroup
 from gql_router.plan_nodes import PlanNode, PlanNodeKind
 from _fixtures import simple_interface_object, simple_requires
 from gql_router.exec_http import (
@@ -167,6 +168,15 @@ def test_failure_errors() raises:
     assert_false(JobKind(4).is_valid())
 
 
+comptime MUTATIONS = """schema @link(url: "https://specs.apollo.dev/link/v1.0")
+  @link(url: "https://specs.apollo.dev/join/v0.3", for: EXECUTION) {
+  query: Query mutation: Mutation }
+enum join__Graph { S @join__graph(name: "s", url: "http://s") }
+type Query @join__type(graph: S) { a: Int }
+type Mutation @join__type(graph: S) { a: Int! b: Int }"""
+"""A supergraph with one subgraph and a non-null mutation field."""
+
+
 def _run_plan(
     mut router: Router[CannedTransport], variables: String
 ) raises -> String:
@@ -199,12 +209,22 @@ def test_conditions_and_other_nodes_in_a_parallel_node() raises:
     var flatten = plan.nodes[plan.node].nodes[1]
     var yes = router.schema.planner.store.sym("yes")
     var no = router.schema.planner.store.sym("no")
-    var run = plan.add_condition(yes, flatten, NONE)
-    var skip = plan.add_condition(no, flatten, NONE)
+    var group = ConditionGroup()
+    _ = group.add(router.schema.planner.store, NONE, yes)
+    plan.fetches[plan.nodes[plan.nodes[flatten].node].fetch].run_if = [
+        group.copy()
+    ]
+    var off = plan.fetches[plan.nodes[plan.nodes[flatten].node].fetch].copy()
+    var off_group = ConditionGroup()
+    _ = off_group.add(router.schema.planner.store, NONE, no)
+    off.run_if = [off_group^]
+    var skip = plan.add_flatten(
+        plan.nodes[flatten].path.copy(), plan.add_fetch(off^)
+    )
     var nested = plan.add_list(PlanNodeKind.SEQUENCE, [flatten])
-    var parallel = plan.add_list(PlanNodeKind.PARALLEL, [run, skip, nested])
-    var root = plan.add_list(PlanNodeKind.SEQUENCE, [fetch, parallel])
-    plan.node = plan.add_condition(yes, root, NONE)
+    var parallel = plan.add_list(PlanNodeKind.PARALLEL, [flatten, skip, nested])
+    plan.fetches[plan.nodes[fetch].fetch].run_if = [group^]
+    plan.node = plan.add_list(PlanNodeKind.SEQUENCE, [fetch, parallel])
     # `skip` has no variable, and a sequence in a parallel node is not
     # prepared, as upstream `prepare_job_future`: one flatten runs.
     assert_equal(
@@ -216,6 +236,44 @@ def test_conditions_and_other_nodes_in_a_parallel_node() raises:
     assert_equal(
         _run_plan(router, '{"yes":false}'), '{"data":{"products":null}}'
     )
+
+
+def test_a_sequence_in_a_sequence_runs_in_order() raises:
+    var router = Router(
+        RouterSchema(simple_requires.sdl()),
+        _products(
+            '{"data":{"_entities":[{"shippingEstimate":5},{"shippingEstimate":6}]}}'
+        ),
+    )
+    _ = router.execute(QUERY, None, JsonDocument(), NO_NODE, False, True)
+    ref plan = router.slots[0].plan
+    plan.node = plan.add_list(PlanNodeKind.SEQUENCE, [plan.node])
+    assert_equal(
+        _run_plan(router, ""),
+        '{"data":{"products":[{"upc":"1","name":"T","shippingEstimate":5},'
+        + '{"upc":"2","name":"U","shippingEstimate":6}]}}',
+    )
+
+
+def test_a_mutation_in_a_parallel_node() raises:
+    # The second wave does not run: `a` failed, and it is not null.
+    var transport = CannedTransport(record=True)
+    transport.add("s", "mutation{a}", '{"errors":[{"message":"no"}]}')
+    transport.add("s", "mutation{b}", '{"data":{"b":1}}')
+    var router = Router(RouterSchema(MUTATIONS), transport^)
+    _ = router.execute(
+        "mutation { a }", None, JsonDocument(), NO_NODE, False, True
+    )
+    ref plan = router.slots[0].plan
+    var first = plan.add_list(PlanNodeKind.PARALLEL, [plan.node])
+    plan.node = plan.add_list(PlanNodeKind.SEQUENCE, [first, first])
+    router.executor.transport.requests.clear()
+    assert_equal(
+        _run_plan(router, ""),
+        '{"data":null,"errors":[{"message":"no","extensions":{"code":'
+        + '"DOWNSTREAM_SERVICE_ERROR","service":"s"}}]}',
+    )
+    assert_equal(len(router.executor.transport.requests), 1)
 
 
 def test_a_subscription_node_raises() raises:

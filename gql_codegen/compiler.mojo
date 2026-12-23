@@ -119,7 +119,7 @@ struct CodegenResult(Movable):
         return out^
 
 
-def build_codegen_schema(sdl: StringSlice, check: Bool = True) raises -> Schema:
+def build_codegen_schema(sdl: StringSpan, check: Bool = True) raises -> Schema:
     """Build and check a schema from SDL, as upstream `buildCodegenSchema`.
 
     The check is the graphql-js schema validation, which is stricter than
@@ -181,7 +181,7 @@ struct _Lines(Movable):
         return _Place(self.names[at], line - self.starts[at] + 1)
 
 
-def _count_lines(text: StringSlice) -> Int:
+def _count_lines(text: StringSpan) -> Int:
     """Return how many line feeds a text has."""
     var count = 0
     for byte in text.as_bytes():
@@ -200,7 +200,7 @@ def _issue_of(error: GraphQLError, kind: IssueKind) -> Issue:
     return Issue(kind, error.message, "", line, column)
 
 
-def _kind_of(message: StringSlice) -> IssueKind:
+def _kind_of(message: StringSpan) -> IssueKind:
     """Return the upstream kind of a graphql-js validation message."""
     # `NoUnusedVariablesRule` and `NoUnusedFragmentsRule`.
     if " is never used" in message:

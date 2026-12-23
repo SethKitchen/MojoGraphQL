@@ -117,9 +117,9 @@ struct H2WebSocket[T: Transport](MessageSocket):
 
     def handshake(
         mut self,
-        scheme: StringSlice,
-        authority: StringSlice,
-        path: StringSlice,
+        scheme: StringSpan,
+        authority: StringSpan,
+        path: StringSpan,
         protocols: List[String] = [],
     ) raises WsError:
         """Send the extended `CONNECT`, and check the answer, within
@@ -334,7 +334,7 @@ struct H2WebSocket[T: Transport](MessageSocket):
             if not self._fill(deadline):
                 return False
 
-    def send_text(mut self, text: StringSlice) raises WsError:
+    def send_text(mut self, text: StringSpan) raises WsError:
         """Send a text message.
 
         Args:
@@ -371,7 +371,7 @@ struct H2WebSocket[T: Transport](MessageSocket):
         self.flush()
 
     def close(
-        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSlice = ""
+        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSpan = ""
     ) raises WsError:
         """Send a close frame. Read on until `read` raises `CLOSED`.
 
@@ -387,7 +387,7 @@ struct H2WebSocket[T: Transport](MessageSocket):
 
 
 def connect_h2c(
-    url: StringSlice,
+    url: StringSpan,
     protocols: List[String] = [],
     config: ClientConfig = ClientConfig(),
     h2: Config = Config(),
@@ -435,8 +435,8 @@ def connect_h2c(
 
 
 def connect_transport_h2c(
-    url: StringSlice,
-    connection_params: StringSlice = "",
+    url: StringSpan,
+    connection_params: StringSpan = "",
     ack_timeout_ms: Int = 0,
     config: ClientConfig = ClientConfig(),
 ) raises WsError -> H2TransportClient:

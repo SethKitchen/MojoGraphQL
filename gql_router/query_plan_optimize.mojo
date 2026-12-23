@@ -3,22 +3,21 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Query plan rewrites: nested sequences are inlined, adjacent conditions
-merge, and entity fetches to one subgraph in a parallel node become one
-`BatchFetch`.
+"""Query plan rewrites: entity fetches to one subgraph in a parallel node
+become one `BatchFetch`.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/query_plan/optimize.rs`.
+Port of Hive Router `0.6.2`
+`query_planner/planner/query_plan/optimize.rs`.
 
 **Differences from upstream.** Upstream groups fetch shapes by a hash key
 and then compares the full values. This port compares the full values
-that the key stands for: the order-independent shape (`semantic_eq`) and
-the ordered selections. The outcome is the same, except for hash
+that the key stands for, in any order (`semantic_eq`). The outcome is the same, except for hash
 collisions. The error for a flatten node that does not wrap a fetch names
 the node kind, not the Rust `Debug` form of the node.
 """
 
 from gql_router.ast import NONE, ItemKind, ValueKind
+from gql_router.context_template import ContextAliasTemplate, FetchContext
 from gql_router.federation_spec import OperationKind
 from gql_router.fetch_operation import (
     FetchDocument,
@@ -26,9 +25,10 @@ from gql_router.fetch_operation import (
     PlanningFetchOperation,
     inline_fragment_spreads,
 )
-from gql_router.fetch_step import FetchRewrite
+from gql_router.fetch_step import FetchRewrite, QueryPlannerOptions
 from gql_router.minification import minify_operation
 from gql_router.operation import OperationDefinition, VariableDefinition
+from gql_router.plan_conditions import ConditionGroup
 from gql_router.plan_nodes import (
     BatchFetchNode,
     EntityBatchAlias,
@@ -66,33 +66,6 @@ def rewrites_equal(
         if a[index] != b[index]:
             return False
         index += 1
-    return True
-
-
-def _hash_eq(store: Store, a: Int, b: Int) -> Bool:
-    """Return True if two sets are equal as a key of a Rust `HashMap`:
-    equal upstream `Hash` (names, aliases, arguments, in order) and equal
-    upstream `PartialEq` (`sets_equal`)."""
-    return sets_equal(store, a, b) and _same_keys(store, a, b)
-
-
-def _same_keys(store: Store, a: Int, b: Int) -> Bool:
-    """Return True if two sets that are `sets_equal` also have the same
-    aliases and arguments at every depth. `sets_equal` has checked the
-    count, kinds and names of the items."""
-    var x = store.items[a].first
-    var y = store.items[b].first
-    while x != NONE:
-        ref left = store.items[x]
-        ref right = store.items[y]
-        if left.kind == ItemKind.FIELD and (
-            left.alias != right.alias or left.args != right.args
-        ):
-            return False
-        if not _same_keys(store, x, y):
-            return False
-        x = left.next
-        y = right.next
     return True
 
 
@@ -145,6 +118,10 @@ struct EntityFetch(Copyable, Movable):
     """The output rewrites."""
     var has_output_rewrites: Bool
     """False when upstream `output_rewrites` is `None`."""
+    var context: FetchContext
+    """The `@fromContext` part."""
+    var run_if: List[ConditionGroup]
+    """When the fetch runs, as `FetchNode.run_if`."""
     var non_representations_variable_definitions: List[VariableDefinition]
     """The variables of the operation, without the representations one."""
 
@@ -168,6 +145,8 @@ struct EntityFetch(Copyable, Movable):
         self.has_input_rewrites = False
         self.output_rewrites = List[FetchRewrite]()
         self.has_output_rewrites = False
+        self.context = FetchContext()
+        self.run_if = List[ConditionGroup]()
         self.non_representations_variable_definitions = List[
             VariableDefinition
         ]()
@@ -188,10 +167,6 @@ struct EntityFetch(Copyable, Movable):
             and semantic_eq(
                 store, self.entities_selection, right.entities_selection
             )
-            and sets_equal(store, self.requires, right.requires)
-            and sets_equal(
-                store, self.entities_selection, right.entities_selection
-            )
             and rewrites_equal(
                 self.has_input_rewrites,
                 self.input_rewrites,
@@ -204,7 +179,19 @@ struct EntityFetch(Copyable, Movable):
                 right.has_output_rewrites,
                 right.output_rewrites,
             )
+            and self.context.equals(right.context)
+            and self.run_if == right.run_if
         )
+
+
+def _flattened_fetch(plan: QueryPlan, node: Int) -> Int:
+    """Return the fetch of a `Flatten(Fetch)` node, or `NONE`."""
+    if plan.nodes[node].kind != PlanNodeKind.FLATTEN:
+        return NONE
+    var child = plan.nodes[node].node
+    if plan.nodes[child].kind != PlanNodeKind.FETCH:
+        return NONE
+    return plan.nodes[child].fetch
 
 
 def entity_fetch_from_node(
@@ -225,12 +212,10 @@ def entity_fetch_from_node(
     Raises:
         Error: `Fragment expansion error: ...` for a bad spread.
     """
-    if plan.nodes[node].kind != PlanNodeKind.FLATTEN:
+    var own = _flattened_fetch(plan, node)
+    if own == NONE:
         return None
-    var child = plan.nodes[node].node
-    if plan.nodes[child].kind != PlanNodeKind.FETCH:
-        return None
-    ref fetch = plan.fetches[plan.nodes[child].fetch]
+    ref fetch = plan.fetches[own]
     ref document = fetch.operation.document
     var field = entities_field(store, document.operation.selection_set)
     if field == NONE:
@@ -257,6 +242,18 @@ def entity_fetch_from_node(
     out.has_input_rewrites = fetch.has_input_rewrites
     out.output_rewrites = fetch.output_rewrites.copy()
     out.has_output_rewrites = fetch.has_output_rewrites
+    out.context = fetch.context.copy()
+    out.run_if = fetch.run_if.copy()
+    # A batch with contexts is sent once for each distinct set of values. An
+    # alias with no entity for a set still needs its variable, which is then
+    # null, and the subgraph would refuse a null for a non-null argument.
+    for variable in document.operation.variables:  # pragma: no branch
+        # An entity call has `$representations`.
+        if (
+            variable.name in fetch.context.variables
+            and variable.variable_type.is_non_null()
+        ):
+            return None
     # The variables have `$representations`, so the list is never empty.
     ref variables = document.operation.variables
     var at = 0
@@ -435,8 +432,13 @@ struct _RepresentationsKey(Copyable, Movable):
     """The input rewrites."""
     var has_input_rewrites: Bool
     """False when upstream `input_rewrites` is `None`."""
+    var context: FetchContext
+    """The `@fromContext` part."""
     var merge_paths: List[FlattenNodePath]
     """The response paths."""
+    var run_if: List[ConditionGroup]
+    """When the alias runs. The first alias of a shared list fills it, so an
+    alias that is off must not share a list with an alias that is on."""
     var name: Int
     """The representations variable, as a symbol."""
 
@@ -537,18 +539,19 @@ struct BatchFetchBuilder(Movable):
         var copy = store.copy_set(representative.entities_selection)
         store.set_children(field, store.children(copy))
         self.operation_selection_items.append(field)
-        self.batched_aliases.append(
-            EntityBatchAlias(
-                alias,
-                representations,
-                merge_paths^,
-                representative.requires,
-                representative.input_rewrites.copy(),
-                representative.has_input_rewrites,
-                representative.output_rewrites.copy(),
-                representative.has_output_rewrites,
-            )
+        var batch_alias = EntityBatchAlias(
+            alias,
+            representations,
+            merge_paths^,
+            representative.requires,
+            representative.input_rewrites.copy(),
+            representative.has_input_rewrites,
+            representative.output_rewrites.copy(),
+            representative.has_output_rewrites,
         )
+        batch_alias.context = representative.context.copy()
+        batch_alias.run_if = representative.run_if.copy()
+        self.batched_aliases.append(batch_alias^)
 
     def _get_or_create_representations_var(
         mut self,
@@ -560,14 +563,16 @@ struct BatchFetchBuilder(Movable):
         `get_or_create_representations_var`."""
         for key in self.representations_var_by_input_key:
             if (
-                _hash_eq(store, key.requires, representative.requires)
+                sets_equal(store, key.requires, representative.requires)
                 and rewrites_equal(
                     key.has_input_rewrites,
                     key.input_rewrites,
                     representative.has_input_rewrites,
                     representative.input_rewrites,
                 )
+                and key.context.equals(representative.context)
                 and _paths_equal(key.merge_paths, merge_paths)
+                and key.run_if == representative.run_if
             ):
                 return key.name
         var name = next_unique_representations_var_name(
@@ -581,7 +586,9 @@ struct BatchFetchBuilder(Movable):
                 representative.requires,
                 representative.input_rewrites.copy(),
                 representative.has_input_rewrites,
+                representative.context.copy(),
                 merge_paths.copy(),
+                representative.run_if.copy(),
                 name,
             )
         )
@@ -592,6 +599,7 @@ struct BatchFetchBuilder(Movable):
         mut store: Store,
         first_candidate: EntityFetch,
         state: SupergraphState,
+        max_aliases: Int,
     ) raises -> BatchFetchNode:
         """Make the batch fetch, as upstream `finish`.
 
@@ -599,6 +607,7 @@ struct BatchFetchBuilder(Movable):
             store: The store.
             first_candidate: The first candidate of the first group.
             state: The supergraph.
+            max_aliases: The most aliases one request can carry.
 
         Returns:
             The batch fetch node.
@@ -618,11 +627,30 @@ struct BatchFetchBuilder(Movable):
         operation.has_variables = True
         var document: FetchDocument
         try:
-            document = minify_operation(store, operation^, state)
+            document = minify_operation(
+                store, operation^, state, first_candidate.service_name
+            )
         except error:
             raise Error(
                 "Internal Error: Failed to minify batched entities operation: "
                 + String(error)
+            )
+        var fetch_operation = PlanningFetchOperation(document^, store)
+        var group_variables = List[Int]()
+        var has_context = False
+        for alias in self.batched_aliases:  # pragma: no branch
+            # A batch has at least one alias.
+            for name in alias.context.variables:
+                has_context = True
+                group_variables.append(name)
+            group_variables.append(alias.representations_variable_name)
+        if has_context:
+            # Each group of context values repeats every alias.
+            fetch_operation.context_template = ContextAliasTemplate.compile(
+                store,
+                fetch_operation.document_str,
+                max_aliases // len(self.batched_aliases),
+                group_variables^,
             )
         return BatchFetchNode(
             first_candidate.fetch_node_id,
@@ -630,7 +658,7 @@ struct BatchFetchBuilder(Movable):
             self.variable_usages.copy(),
             len(self.variable_usages) > 0,
             OperationKind.QUERY,
-            PlanningFetchOperation(document^, store),
+            fetch_operation^,
             self.batched_aliases.copy(),
         )
 
@@ -651,6 +679,7 @@ def build_batched_fetch_node(
     shape_groups: List[List[EntityFetch]],
     merged_non_representation_variables: List[VariableDefinition],
     state: SupergraphState,
+    max_aliases: Int = Int.max,
 ) raises -> BatchFetchNode:
     """Make one batch fetch with one alias per shape group, as upstream
     `build_batched_fetch_node`.
@@ -660,6 +689,7 @@ def build_batched_fetch_node(
         shape_groups: The groups.
         merged_non_representation_variables: The shared variables.
         state: The supergraph.
+        max_aliases: The most aliases one request can carry.
 
     Returns:
         The batch fetch node.
@@ -674,7 +704,7 @@ def build_batched_fetch_node(
     while index < len(shape_groups):
         builder.add_shape_group(store, index, shape_groups[index])
         index += 1
-    return builder.finish(store, shape_groups[0][0], state)
+    return builder.finish(store, shape_groups[0][0], state, max_aliases)
 
 
 def partition_by_subgraph(
@@ -697,10 +727,22 @@ def partition_by_subgraph(
     """
     var groups = List[List[EntityFetch]]()
     var services = List[Int]()
-    var index = 0
-    while index < len(nodes):
+    # A fetch alone in its subgraph has nothing to batch with. This check is
+    # first, because a candidate copies the selections out of its document.
+    var node_services = List[Int](length=len(nodes), fill=NONE)
+    for index in range(len(nodes)):  # pragma: no branch
+        # A parallel node has children.
+        var own = _flattened_fetch(plan, nodes[index])
+        if own != NONE:
+            node_services[index] = plan.fetches[own].service_name
+    for index in range(len(nodes)):  # pragma: no branch
+        # A parallel node has children.
+        if (
+            node_services[index] == NONE
+            or node_services.count(node_services[index]) < 2
+        ):
+            continue
         var candidate = entity_fetch_from_node(store, plan, index, nodes[index])
-        index += 1
         if not candidate:
             continue
         var found = candidate.take()
@@ -722,6 +764,7 @@ def optimize_parallel_node(
     mut plan: QueryPlan,
     nodes: List[Int],
     state: SupergraphState,
+    options: QueryPlannerOptions = QueryPlannerOptions.default(),
 ) raises -> List[Int]:
     """Merge the entity fetches of a parallel node into `BatchFetch` nodes,
     as upstream `optimize_parallel_node`.
@@ -731,6 +774,7 @@ def optimize_parallel_node(
         plan: The plan.
         nodes: The children of the parallel node.
         state: The supergraph.
+        options: The planner options.
 
     Returns:
         The children: each batch at the place of its first fetch, and the
@@ -759,22 +803,36 @@ def optimize_parallel_node(
             var shape_groups = partition_by_shape(
                 store, group.candidates.copy()
             )
-            var first_index = shape_groups[0][0].index
-            var batch = build_batched_fetch_node(
-                store, shape_groups, group.variables, state
+            # Each shape group is one alias. A batch with more aliases than
+            # the subgraph allows becomes several batches.
+            var max_aliases = options.max_aliases_per_request(
+                store.name(shape_groups[0][0].service_name)
             )
-            replacements[first_index] = plan.add_batch_fetch(batch^)
-            replaced = True
-            var shape = 0
-            while shape < len(shape_groups):
-                ref shape_group = shape_groups[shape]
-                shape += 1
-                var member = 0
-                while member < len(shape_group):
-                    var candidate_index = shape_group[member].index
-                    member += 1
-                    if candidate_index != first_index:
-                        removed[candidate_index] = True
+            var chunk_start = 0
+            while chunk_start < len(shape_groups):
+                var chunk_end = len(shape_groups)
+                if chunk_end - chunk_start > max_aliases:
+                    chunk_end = chunk_start + max_aliases
+                var chunk = List(shape_groups[chunk_start:chunk_end])
+                chunk_start = chunk_end
+                if len(chunk) == 1 and len(chunk[0]) < 2:
+                    # A single fetch has nothing to batch with.
+                    continue
+                var variables = List[VariableDefinition]()
+                for shape_group in chunk:  # pragma: no branch
+                    # A chunk has at least one group.
+                    for candidate in shape_group:  # pragma: no branch
+                        # A group has at least one fetch.
+                        merge_variable_definitions(
+                            variables,
+                            candidate.non_representations_variable_definitions,
+                        )
+                        removed[candidate.index] = True
+                var batch = build_batched_fetch_node(
+                    store, chunk, variables, state, max_aliases
+                )
+                replacements[chunk[0][0].index] = plan.add_batch_fetch(batch^)
+                replaced = True
     if not replaced:
         return nodes.copy()
     var out = List[Int]()
@@ -788,150 +846,4 @@ def optimize_parallel_node(
         if removed[current]:
             continue
         out.append(nodes[current])
-    return out^
-
-
-def optimize_plan_sequence(mut plan: QueryPlan, nodes: List[Int]) -> List[Int]:
-    """Inline nested sequences and merge adjacent compatible conditions, as
-    upstream `optimize_plan_sequence`.
-
-    Args:
-        plan: The plan.
-        nodes: The children of a sequence.
-
-    Returns:
-        The new children.
-    """
-    var flattened = List[Int]()
-    var index = 0
-    while index < len(nodes):
-        var node = nodes[index]
-        index += 1
-        if plan.nodes[node].kind == PlanNodeKind.SEQUENCE:
-            flattened.extend(plan.nodes[node].nodes.copy())
-        else:
-            flattened.append(node)
-    var out = List[Int]()
-    index = 0
-    while index < len(flattened):
-        var node = flattened[index]
-        index += 1
-        if (
-            len(out) > 0
-            and plan.nodes[out[len(out) - 1]].kind == PlanNodeKind.CONDITION
-            and plan.nodes[node].kind == PlanNodeKind.CONDITION
-            and plan.can_merge_with(out[len(out) - 1], node)
-        ):
-            plan.merge_condition(out[len(out) - 1], node)
-            continue
-        out.append(node)
-    return out^
-
-
-def optimize_top_level_sequence(
-    mut plan: QueryPlan, nodes: List[Int]
-) -> List[Int]:
-    """Run the light top-level normalization, as upstream
-    `optimize_top_level_sequence`.
-
-    Args:
-        plan: The plan.
-        nodes: The top-level waves.
-
-    Returns:
-        The new waves.
-    """
-    return optimize_plan_sequence(plan, nodes)
-
-
-def optimize_root_node(
-    mut store: Store, mut plan: QueryPlan, node: Int, state: SupergraphState
-) raises -> Int:
-    """Run every rewrite on a plan node, as upstream `optimize_root_node`.
-
-    Args:
-        store: The store.
-        plan: The plan.
-        node: The root node.
-        state: The supergraph.
-
-    Returns:
-        The optimized node.
-
-    Raises:
-        Error: For a flatten node that does not wrap a fetch, a bad
-            fragment spread, or a failed minification.
-    """
-    return _optimize_node(store, plan, node, state)
-
-
-def _optimize_node(
-    mut store: Store, mut plan: QueryPlan, node: Int, state: SupergraphState
-) raises -> Int:
-    """Optimize one node, as upstream `PlanOptimizer::optimize_node`."""
-    var kind = plan.nodes[node].kind
-    if kind == PlanNodeKind.FETCH or kind == PlanNodeKind.BATCH_FETCH:
-        return node
-    if kind == PlanNodeKind.FLATTEN:
-        var child = plan.nodes[node].node
-        if plan.nodes[child].kind != PlanNodeKind.FETCH:
-            raise Error(
-                "Internal Error: FlattenNode is expected to wrap a FetchNode,"
-                " got "
-                + String(plan.nodes[child].kind.name())
-            )
-        return node
-    if kind == PlanNodeKind.SEQUENCE:
-        var children = _optimize_children(
-            store, plan, plan.nodes[node].nodes.copy(), state
-        )
-        children = optimize_plan_sequence(plan, children)
-        if len(children) == 1:
-            return children[0]
-        plan.nodes[node].nodes = children^
-        return node
-    if kind == PlanNodeKind.PARALLEL:
-        var children = plan.nodes[node].nodes.copy()
-        var all_fetching = True
-        var index = 0
-        while index < len(children):
-            if not plan.is_fetching_node(children[index]):
-                all_fetching = False
-                break
-            index += 1
-        if not all_fetching:
-            children = _optimize_children(store, plan, children, state)
-        children = plan.flatten_parallel(children)
-        children = optimize_parallel_node(store, plan, children, state)
-        if len(children) == 1:
-            return children[0]
-        plan.nodes[node].nodes = children^
-        return node
-    if kind == PlanNodeKind.CONDITION:
-        var if_clause = plan.nodes[node].if_clause
-        if if_clause != NONE:
-            plan.nodes[node].if_clause = _optimize_node(
-                store, plan, if_clause, state
-            )
-        var else_clause = plan.nodes[node].else_clause
-        if else_clause != NONE:
-            plan.nodes[node].else_clause = _optimize_node(
-                store, plan, else_clause, state
-            )
-        return node
-    return node
-
-
-def _optimize_children(
-    mut store: Store,
-    mut plan: QueryPlan,
-    nodes: List[Int],
-    state: SupergraphState,
-) raises -> List[Int]:
-    """Optimize each node of a list, in order."""
-    var out = List[Int]()
-    var index = 0
-    while index < len(nodes):
-        out.append(_optimize_node(store, plan, nodes[index], state))
-        index += 1
     return out^

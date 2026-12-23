@@ -134,7 +134,7 @@ def run_echo(name: String, port: Int) raises:
     var round_start = start + WARMUP_NS
     var round = -1
     var count = 0
-    var best = Float64.MAX
+    var best = Float64.max
     while round < ROUNDS:
         var n = sys.epoll_wait(epoll, events.unsafe_ptr(), 256, 100)
         var index = 0
@@ -207,7 +207,7 @@ def run_subscribe(name: String, port: Int) raises:
     while Int(perf_counter_ns()) - start < WARMUP_NS:
         id += 1
         _subscription(client, message, id)
-    var best = Float64.MAX
+    var best = Float64.max
     for _ in range(ROUNDS):
         var round_start = Int(perf_counter_ns())
         var count = 0

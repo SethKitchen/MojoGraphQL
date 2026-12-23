@@ -6,7 +6,7 @@
 """Report queries the subgraphs cannot satisfy.
 
 Port of the object, `@key`, `@external`, and `@requires` part of Hive
-Federation Composition v0.27.0 `satisfiablity-rule.ts`. A query field is
+Federation Composition v0.30.0 `satisfiablity-rule.ts`. A query field is
 checked against each field of the object it returns, and object fields are
 followed, as in `users { edges { node { name } } }`. An `@external` field
 that is not a key on an extension cannot be resolved in that subgraph. An
@@ -25,11 +25,14 @@ resolve that field on its own. A nested `@provides` selection such as
 interface checks each object that implements it. A union checks each
 member the same way. The example query prints `... on` that object. An
 `@interfaceObject` that has no resolvable interface `@key` cannot reach
-its implementations.
+its implementations. An object that implements the interface can use a field
+of an `@interfaceObject` when it can resolve a `@key` of that
+`@interfaceObject`.
 
 **Differences from upstream.** An interface field is checked on each
 implementation, not as its own path.
-A labeled `@override` is checked once, with the source field hidden.
+A `@requires` on a field of an `@interfaceObject` is not checked for the
+object. A labeled `@override` is checked once, with the source field hidden.
 `@fromContext`
 matches the context name. The selection is not checked again.
 Errors are reported in subgraph id order. Hive groups the same errors by
@@ -37,7 +40,7 @@ field name. `compose_subgraphs` does not run this check.
 """
 
 from gql_composition.error_code import CompositionError, ErrorCode
-from gql_composition.later_versions import GraphFacts
+from gql_composition.later_versions import GraphFacts, TypeFacts
 from gql_composition.state import TypeKind
 from gql_composition.validate import Subgraph, validate_with_facts
 
@@ -120,14 +123,14 @@ def _has_untyped_fragment(text: String) -> Bool:
         Whether an inline fragment has no type condition.
     """
     var bytes = text.as_bytes()
-    var at = text.find("...")
+    var at = text.find("...").or_else(-1)
     while at >= 0:
         var index = at + 3
         while bytes[index] == 32:
             index += 1
         if bytes[index] == 123:
             return True
-        at = text.find("...", index)
+        at = text.find("...", index).or_else(-1)
     return False
 
 
@@ -465,9 +468,8 @@ def _provides(
     Returns:
         The provided fields. A nested selection stays in `children`.
     """
-    # The subgraph resolved the field, so it has the field.
-    var at = _field_at(facts, graph_index, type_name, field_name)
-    var type_at = _type_named(facts[graph_index], type_name)
+    var type_at = _resolving_type(facts, graph_index, type_name, field_name)
+    var at = _field_in(facts[graph_index].types[type_at], field_name)
     return _selections(facts[graph_index].types[type_at].fields[at].provides)
 
 
@@ -677,7 +679,10 @@ def _attempt(
                     + facts[graph_index].graph_name
                     + '".',
                 )
-    return False
+    landed = _through_interface_object(
+        facts, graph_index, type_name, field_name
+    )
+    return landed >= 0
 
 
 def _classify(
@@ -823,8 +828,8 @@ def _field_type(
     Returns:
         The named type. The subgraph resolved the field, so it has it.
     """
-    var at = _field_at(facts, graph_index, type_name, field_name)
-    var type_at = _type_named(facts[graph_index], type_name)
+    var type_at = _resolving_type(facts, graph_index, type_name, field_name)
+    var at = _field_in(facts[graph_index].types[type_at], field_name)
     return _named_type(facts[graph_index].types[type_at].fields[at].type_text)
 
 
@@ -847,6 +852,28 @@ def _can_move(
     var type_at = _type_named(facts[target], type_name)
     ref keys = facts[target].types[type_at].keys
     ref resolvable = facts[target].types[type_at].key_resolvable
+    return _key_ready(facts, source, type_name, keys, resolvable)
+
+
+def _key_ready(
+    facts: List[GraphFacts],
+    source: Int,
+    type_name: String,
+    keys: List[String],
+    resolvable: List[Bool],
+) -> Bool:
+    """Return True when the source can resolve one of the resolvable keys.
+
+    Args:
+        facts: The subgraphs.
+        source: The subgraph that must provide the key.
+        type_name: The entity type.
+        keys: The keys of the type to enter.
+        resolvable: Whether each key can be used to enter.
+
+    Returns:
+        Whether some key can be used.
+    """
     var key_index = 0
     while key_index < len(keys):
         var usable = resolvable[key_index]
@@ -866,6 +893,110 @@ def _can_move(
         if ready:
             return True
     return False
+
+
+def _through_interface_object(
+    facts: List[GraphFacts], source: Int, type_name: String, field_name: String
+) -> Int:
+    """Return a subgraph whose `@interfaceObject` gives a field to an object
+    that implements the interface, or -1.
+
+    Args:
+        facts: The subgraphs.
+        source: The subgraph that was entered.
+        type_name: The object type.
+        field_name: The field to resolve.
+
+    Returns:
+        The first subgraph that the source can enter with a `@key` of the
+        `@interfaceObject`.
+    """
+    var target = 0
+    while target < len(facts):
+        var at = _interface_object_with(facts, target, type_name, field_name)
+        if at >= 0:
+            ref type = facts[target].types[at]
+            if _key_ready(
+                facts, source, type_name, type.keys, type.key_resolvable
+            ):
+                return target
+        target += 1
+    return -1
+
+
+def _interface_object_with(
+    facts: List[GraphFacts],
+    graph_index: Int,
+    type_name: String,
+    field_name: String,
+) -> Int:
+    """Return the `@interfaceObject` of one subgraph that the object
+    implements and that resolves a field, or -1.
+
+    Args:
+        facts: The subgraphs.
+        graph_index: The subgraph.
+        type_name: The object type.
+        field_name: The field.
+
+    Returns:
+        The type index, or -1.
+    """
+    ref types = facts[graph_index].types
+    var index = 0
+    while index < len(types):
+        ref type = types[index]
+        if type.is_interface_object:
+            var at = _field_in(type, field_name)
+            if (
+                at >= 0
+                and not type.fields[at].external
+                and _seen(_implementors(facts, type.name), type_name)
+            ):
+                return index
+        index += 1
+    return -1
+
+
+def _resolving_type(
+    facts: List[GraphFacts],
+    graph_index: Int,
+    type_name: String,
+    field_name: String,
+) -> Int:
+    """Return the type that resolves a field of an object in a subgraph.
+
+    Args:
+        facts: The subgraphs.
+        graph_index: The subgraph that resolved the field.
+        type_name: The object type.
+        field_name: The field.
+
+    Returns:
+        The index of the object, or of an `@interfaceObject` that gives it
+        the field.
+    """
+    if _field_at(facts, graph_index, type_name, field_name) >= 0:
+        return _type_named(facts[graph_index], type_name)
+    return _interface_object_with(facts, graph_index, type_name, field_name)
+
+
+def _field_in(type: TypeFacts, field_name: String) -> Int:
+    """Return the index of a field of a type, or -1.
+
+    Args:
+        type: The type.
+        field_name: The field.
+
+    Returns:
+        The field index, or -1.
+    """
+    var index = 0
+    while index < len(type.fields):
+        if type.fields[index].name == field_name:
+            return index
+        index += 1
+    return -1
 
 
 def _first_key(
@@ -1004,13 +1135,7 @@ def _field_at(
     var type_at = _type_named(facts[graph_index], type_name)
     if type_at < 0:
         return -1
-    ref fields = facts[graph_index].types[type_at].fields
-    var index = 0
-    while index < len(fields):
-        if fields[index].name == field_name:
-            return index
-        index += 1
-    return -1
+    return _field_in(facts[graph_index].types[type_at], field_name)
 
 
 def _type_named(graph: GraphFacts, name: String) -> Int:

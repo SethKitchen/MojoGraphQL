@@ -5,7 +5,7 @@
 
 """Tests for the planner AST kinds and value printing.
 
-Upstream `bin/router/src/query_planner/ast/` has no tests of its own for
+Upstream `query_planner/ast/` has no tests of its own for
 these helpers. The expected texts are those of Rust `f64` `Display` and
 of upstream `write_graphql_string_literal`.
 """
@@ -37,8 +37,8 @@ def test_cond() raises:
 def test_float_text_matches_rust_display() raises:
     var nan = Float64(0.0) / Float64(0.0)
     assert_equal(_rust_float_text(nan), "NaN")
-    assert_equal(_rust_float_text(Float64.MAX_FINITE * 2.0), "inf")
-    assert_equal(_rust_float_text(-Float64.MAX_FINITE * 2.0), "-inf")
+    assert_equal(_rust_float_text(Float64.max_finite * 2.0), "inf")
+    assert_equal(_rust_float_text(-Float64.max_finite * 2.0), "-inf")
     assert_equal(_rust_float_text(0.0), "0")
     assert_equal(_rust_float_text(-0.0), "-0")
     assert_equal(_rust_float_text(1.5), "1.5")

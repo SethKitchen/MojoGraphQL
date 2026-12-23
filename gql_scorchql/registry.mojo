@@ -73,7 +73,7 @@ struct PublishResult(Copyable, Movable):
     """Why the call was refused; empty when it was accepted."""
 
 
-def is_valid_subgraph_name(name: StringSlice) -> Bool:
+def is_valid_subgraph_name(name: StringSpan) -> Bool:
     """Return True for a subgraph name that the registry accepts.
 
     A name starts with an ASCII letter, and has only ASCII letters, digits,
@@ -88,7 +88,8 @@ def is_valid_subgraph_name(name: StringSlice) -> Bool:
     var bytes = name.as_bytes()
     if len(bytes) == 0 or len(bytes) > 64:
         return False
-    for index in range(len(bytes)):
+    # An empty name returns above.
+    for index in range(len(bytes)):  # pragma: no branch
         var byte = bytes[index]
         var letter = (byte >= 65 and byte <= 90) or (byte >= 97 and byte <= 122)
         if index == 0 and not letter:
@@ -99,7 +100,7 @@ def is_valid_subgraph_name(name: StringSlice) -> Bool:
     return True
 
 
-def is_valid_routing_url(url: StringSlice) -> Bool:
+def is_valid_routing_url(url: StringSpan) -> Bool:
     """Return True for a routing URL that the gateway can call.
 
     Args:
@@ -111,7 +112,7 @@ def is_valid_routing_url(url: StringSlice) -> Bool:
     return url.startswith("http://") and url.byte_length() > 7
 
 
-def publish_errors(name: StringSlice, url: StringSlice) -> List[String]:
+def publish_errors(name: StringSpan, url: StringSpan) -> List[String]:
     """Check the name and the routing URL of a publish.
 
     Args:
@@ -147,7 +148,7 @@ def unix_time() -> Int:
     return Int(external_call["time", Int64](Int64(0)))
 
 
-def write_file_atomic(path: String, text: StringSlice) raises:
+def write_file_atomic(path: String, text: StringSpan) raises:
     """Write a file through a temporary file and a rename.
 
     Args:
@@ -229,7 +230,8 @@ def parse_subgraph_json(text: String) raises -> PublishedSubgraph:
     if document.kind(root) != JsonKind.OBJECT:
         raise Error("a registry file is not a JSON object")
     var fields = List[String]()
-    for key in ["name", "url", "sdl"]:
+    # The list of keys is a constant.
+    for key in ["name", "url", "sdl"]:  # pragma: no branch
         var node = document.find(root, key)
         if node < 0 or document.kind(node) != JsonKind.STRING:
             raise Error("a registry file has no string " + key)
@@ -317,7 +319,7 @@ struct RegistryLock(Movable):
             Error: When the directory cannot be opened.
         """
         var file = open(self.directory, "r")
-        _ = external_call["flock", Int32](Int32(file.handle), _LOCK_EX)
+        _ = external_call["flock", Int32](file._get_raw_fd()._raw(), _LOCK_EX)
         self.file = file^
 
     def __exit__(mut self):
@@ -347,7 +349,7 @@ struct Registry(Copyable, Movable):
         """
         makedirs(self.directory + "/subgraphs", exist_ok=True)
 
-    def subgraph_path(self, name: StringSlice) -> String:
+    def subgraph_path(self, name: StringSpan) -> String:
         """Return the file of a subgraph.
 
         Args:
@@ -555,7 +557,8 @@ struct Registry(Copyable, Movable):
             errors.append("No subgraph named '" + name + "' is published.")
             return PublishResult(False, False, self.revision(), errors^)
         var others = List[PublishedSubgraph]()
-        for ref subgraph in self.subgraphs():
+        # The registry has the file of `name`, so the list is not empty.
+        for ref subgraph in self.subgraphs():  # pragma: no branch
             if subgraph.name != name:
                 others.append(subgraph.copy())
         var supergraph = String("")

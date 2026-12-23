@@ -25,7 +25,7 @@ a Stream Cancellation those of every section of a stream, and an Insert
 Count Increment raises the Known Received Count.
 
 This module ports `h3/src/qpack/encoder.rs` and the encoder side of
-`h3/src/qpack/dynamic.rs` of hyperium/h3 h3-v0.0.8 (22c1aa3), MIT.
+`h3/src/qpack/dynamic.rs` of hyperium/h3 h3-v0.0.9 (e67c880), MIT.
 
 Differences from upstream: the base of a section is the insert count, and
 the Required Insert Count is encoded against the maximum capacity of the

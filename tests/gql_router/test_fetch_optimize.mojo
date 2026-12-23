@@ -5,8 +5,8 @@
 
 """Tests for the fetch graph optimizer.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/fetch/optimize/utils.rs`,
+Ports the tests of Hive Router `0.6.2`
+`query_planner/planner/fetch/optimize/utils.rs`,
 `batch_multi_type.rs` and `normalize_selection_sets.rs`, and checks each
 pass on small fetch graphs built by hand.
 """
@@ -17,7 +17,6 @@ from gql_router.fetch_optimize_merge import (
     can_merge_passthrough_child,
     deduplicate_and_prune_fetch_steps,
     merge_children_with_parents,
-    merge_leafs,
     merge_passthrough_child,
     merge_siblings,
     turn_mutations_into_sequence,
@@ -55,7 +54,7 @@ def _selections(
         var type_name = store.sym(types[index])
         out.declare_known_type(store, type_name)
         var parsed = selection_set_from_text(store, queries[index])
-        out.add_at_path_inner(store, type_name, MergePath(), parsed, False)
+        out.add_to(store, type_name, parsed)
     return out^
 
 
@@ -230,14 +229,29 @@ def _products_path(
     return MergePath(segments^)
 
 
-def _possible_at_2(mut store: Store, names: List[String]) -> List[Int]:
-    """Possible types at slot 2 only."""
-    var out = List[Int](length=7, fill=NONE)
-    var symbols = List[Int]()
+def _merged(
+    mut store: Store, me: MergePath, other: MergePath, names: List[String]
+) raises -> MergePath:
+    """The merged path where the objects of `products` have some types."""
+    var sdl = String(
+        "type Query { products: [Product] }\n"
+        "interface Product { id: ID }\n"
+        'enum join__Graph { A @join__graph(name: "a", url: "") }'
+    )
     for name in names:
-        symbols.append(store.sym(name))
-    out[2] = store.type_set(symbols)
-    return out^
+        sdl += "\ntype "
+        sdl += name
+        sdl += (
+            " implements Product @join__implements(graph: A, interface:"
+            ' "Product") @join__type(graph: A) { id: ID }'
+        )
+    return merge_batched_response_paths(
+        store,
+        me,
+        other,
+        new_supergraph_state(store, parse(sdl)),
+        store.sym("Query"),
+    )
 
 
 def test_keeps_condition_of_type_condition() raises:
@@ -245,9 +259,7 @@ def test_keeps_condition_of_type_condition() raises:
     var condition = Cond(NONE, store.sym("a"))
     var me = _products_path(store, ["Book"], condition)
     var other = _products_path(store, ["Book"], condition)
-    var merged = merge_batched_response_paths(
-        store, me, other, List[Int](length=7, fill=NONE)
-    )
+    var merged = _merged(store, me, other, ["Book", "User"])
     assert_true(merged == me)
 
 
@@ -256,8 +268,7 @@ def test_keeps_exhaustive_type_list_with_condition() raises:
     var condition = Cond(NONE, store.sym("a"))
     var me = _products_path(store, ["Book"], condition)
     var other = _products_path(store, ["User"], condition)
-    var possible = _possible_at_2(store, ["Book", "User"])
-    var merged = merge_batched_response_paths(store, me, other, possible)
+    var merged = _merged(store, me, other, ["Book", "User"])
     assert_true(merged == _products_path(store, ["Book", "User"], condition))
 
 
@@ -265,8 +276,7 @@ def test_keeps_non_exhaustive_type_list_in_flatten_path() raises:
     var store = Store()
     var me = _products_path(store, ["Book"], Cond.none())
     var other = _products_path(store, ["User"], Cond.none())
-    var possible = _possible_at_2(store, ["Book", "User", "Magazine"])
-    var merged = merge_batched_response_paths(store, me, other, possible)
+    var merged = _merged(store, me, other, ["Book", "User", "Magazine"])
     assert_true(merged == _products_path(store, ["Book", "User"], Cond.none()))
 
 
@@ -274,8 +284,7 @@ def test_strips_type_list_when_type_conditions_are_exhaustive() raises:
     var store = Store()
     var me = _products_path(store, ["Book"], Cond.none())
     var other = _products_path(store, ["User"], Cond.none())
-    var possible = _possible_at_2(store, ["Book", "User"])
-    var merged = merge_batched_response_paths(store, me, other, possible)
+    var merged = _merged(store, me, other, ["Book", "User"])
     assert_true(merged == _products_path(store, List[String](), Cond.none()))
 
 

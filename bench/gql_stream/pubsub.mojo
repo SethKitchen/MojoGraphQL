@@ -8,7 +8,7 @@
 `stream/pubsub-fanout-1000` publishes one event to 1000 subscribed
 iterators of a `PubSub`, and reads the event of each. The iterators are
 streams of an `EventLoop`, and one turn of the loop polls each of them.
-The baseline is graphql-subscriptions 3.0.0, where each iterator has a
+The baseline is graphql-subscriptions 3.1.0, where each iterator has a
 pending `next()` and the benchmark awaits each, in
 `bench/baselines/js-stream`. Both subscribe outside the timer.
 
@@ -81,7 +81,7 @@ def main() raises:
             iterations = max(ROUND_NS // max(elapsed // iterations, 1), 1)
             break
         iterations *= 2
-    var best = Float64.MAX
+    var best = Float64.max
     for _ in range(ROUNDS):
         var elapsed = _round(work, iterations)
         best = min(best, Float64(elapsed) / Float64(iterations))

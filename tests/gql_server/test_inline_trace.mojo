@@ -227,13 +227,13 @@ def test_no_trace_without_service_in_the_schema() raises:
 def _check_durations(type_defs: String) raises:
     var server = make_server(type_defs + BASE)
     var trace = ftv1(send(server, "{ books { title author } }"))
-    var earliest = Int.MAX
+    var earliest = Int.max
     var latest = -1
     for ref node in trace.nodes:
         if node.start_time != 0 and node.end_time != 0:
             earliest = min(earliest, node.start_time)
             latest = max(latest, node.end_time)
-    assert_true(earliest < Int.MAX)
+    assert_true(earliest < Int.max)
     assert_true(latest > -1)
     var resolver_duration = latest - earliest
     assert_true(resolver_duration > 0)
@@ -274,7 +274,8 @@ def format_error(
 
 def rewrite(var error: ServerError) raises -> Optional[ServerError]:
     """`transform`: `Rewritten for Usage Reporting: <message>`."""
-    error.message = "Rewritten for Usage Reporting: " + error.message
+    var next_message = "Rewritten for Usage Reporting: " + error.message
+    error.message = next_message^
     return error^
 
 

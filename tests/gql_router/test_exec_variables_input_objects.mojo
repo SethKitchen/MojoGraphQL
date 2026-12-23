@@ -5,8 +5,8 @@
 
 """Input coercion of input objects (spec §3.10) for JSON variables.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/variables/tests/input_objects.rs`. Upstream marks
+Port of Hive Router `0.6.2`
+`executor/variables/tests/input_objects.rs`. Upstream marks
 no test `#[ignore]`.
 """
 

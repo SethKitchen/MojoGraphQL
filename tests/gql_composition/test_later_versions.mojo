@@ -6,14 +6,15 @@
 """Tests for the federation `v2.14` and `v2.15` composition checks.
 
 Upstream has no test file for this. The rules are the public Apollo
-GraphOS page "Federation versions". Hive Federation Composition v0.27.0
-does not have them. Below `v2.14` and `v2.15`, the expected errors are
-those of Hive v0.27.0 `composeServices` in Node.js.
+GraphOS page "Federation versions". Hive Federation Composition v0.30.0 has
+the Federation 1 `@key` check of `v2.14` at each version, and does not have
+`v2.15`. The other expected errors are those of Hive v0.30.0
+`composeServices` in Node.js.
 """
 
 from gql_composition.later_versions import (
     GraphFacts,
-    check_version_2_14_and_2_15,
+    check_version_2_15,
 )
 from gql_composition.compose import compose_subgraphs
 from gql_composition.error_code import ErrorCode
@@ -46,7 +47,7 @@ def _fed_at(version: String, body: String) -> String:
 def test_an_empty_state_list_has_no_queries() raises:
     # Hive `composeServices([])` reports `NO_QUERIES` only.
     var facts = List[GraphFacts]()
-    var errors = check_version_2_14_and_2_15(facts)
+    var errors = check_version_2_15(facts)
     assert_equal(len(errors), 1)
     assert_true(errors[0].code == ErrorCode.NO_QUERIES)
 
@@ -88,42 +89,35 @@ def _key_on_an_interface_object(version: String) raises -> List[Subgraph]:
     ]
 
 
-def test_before_2_14_a_federation_1_key_follows_hive() raises:
-    # Hive v0.27.0 reports only the sharing error at v2.3.
-    check(
-        _key_on_an_interface_object("v2.3"),
-        [
-            (
-                '[INVALID_FIELD_SHARING] Non-shareable field "Query.product" is'
-                " resolved from multiple subgraphs: it is resolved from"
-                ' subgraphs "a", "b" and "legacy" and defined as non-shareable'
-                ' in subgraphs "a" and "b"'
-            ),
-        ],
-    )
-
-
 def test_federation_1_key_on_an_interface_object_name() raises:
-    check(
-        _key_on_an_interface_object("v2.14"),
-        [
-            (
-                "[INTERFACE_OBJECT_USAGE_ERROR] [legacy] Federation 1 subgraph"
-                ' "legacy" defines @key on interface "Product", and subgraph'
-                ' "a" defines @interfaceObject on "Product".'
-            ),
-            (
-                '[INVALID_FIELD_SHARING] Non-shareable field "Query.product" is'
-                " resolved from multiple subgraphs: it is resolved from"
-                ' subgraphs "a", "b" and "legacy" and defined as non-shareable'
-                ' in subgraphs "a" and "b"'
-            ),
-        ],
-    )
+    # Hive v0.30.0 reports both errors at each version.
+    for version in ["v2.3", "v2.14"]:
+        check(
+            _key_on_an_interface_object(String(version)),
+            [
+                (
+                    "[INVALID_FIELD_SHARING] Non-shareable field"
+                    ' "Query.product" is resolved from multiple subgraphs: it'
+                    ' is resolved from subgraphs "a", "b" and "legacy" and'
+                    ' defined as non-shareable in subgraphs "a" and "b"'
+                ),
+                (
+                    "[INTERFACE_OBJECT_USAGE_ERROR] The @interfaceObject"
+                    ' directive is used on type "Product" in subgraphs "a" and'
+                    ' "b", which requires other subgraphs to resolve its type'
+                    " name via an interface @key. However, @key on an interface"
+                    " in a federation 1 subgraph does not mean it can fulfill"
+                    " the __typename-resolution requirement that"
+                    ' @interfaceObject depends on. For subgraph "legacy",'
+                    " either upgrade them to federation 2 subgraphs or remove"
+                    " @key from the type."
+                ),
+            ],
+        )
 
 
 def test_federation_1_can_share_a_graph_with_another_interface_object() raises:
-    # No Federation 1 conflict. Hive v0.27.0 reports only that no subgraph
+    # No Federation 1 conflict. Hive v0.30.0 reports only that no subgraph
     # defines the `Product` interface.
     check(
         [
@@ -145,9 +139,10 @@ def test_federation_1_can_share_a_graph_with_another_interface_object() raises:
         ],
         [
             (
-                '[INTERFACE_OBJECT_USAGE_ERROR] Type "Product" is declared'
-                " with @interfaceObject in all the subgraphs in which is is"
-                " defined"
+                '[INTERFACE_OBJECT_USAGE_ERROR] Type "Product" is declared with'
+                " @interfaceObject in all the subgraphs in which it is defined"
+                ' (it is defined in subgraph "products" but should be defined'
+                " as an interface in at least one subgraph)"
             ),
         ],
     )
@@ -304,7 +299,7 @@ def _apollo_domain_link(federation: String, url: String) -> String:
 
 
 def test_before_2_15_a_custom_spec_on_the_apollo_domain_is_valid() raises:
-    # Hive v0.27.0 composes the same subgraph at v2.9 with no errors.
+    # Hive v0.30.0 composes the same subgraph at v2.9 with no errors.
     var other = String("https://specs.apollo.dev/other/v1.0")
     check([sg("a", _apollo_domain_link("v2.9", other))], [])
     check([sg("a", _apollo_domain_link("v2.14", other))], [])
@@ -530,7 +525,7 @@ def test_one_alias_shared_by_three_subgraphs() raises:
 
 def test_at_2_14_a_federation_1_interface_without_key_is_valid() raises:
     # At `v2.3` Hive reports only a `SATISFIABILITY_ERROR`, which
-    # `compose_subgraphs` does not run. The `v2.14` check needs a `@key`.
+    # `compose_subgraphs` does not run. The usage check needs a `@key`.
     check(
         [
             sg(
@@ -559,7 +554,7 @@ def test_at_2_14_a_federation_1_interface_without_key_is_valid() raises:
 
 
 def test_the_printer_keeps_an_empty_argument_description() raises:
-    # The expected block is the supergraph of Hive v0.27.0 `composeServices`.
+    # The expected block is the supergraph of Hive v0.30.0 `composeServices`.
     var result = compose_subgraphs(
         [
             sg(
@@ -583,7 +578,7 @@ def test_the_printer_keeps_an_empty_argument_description() raises:
 
 
 def test_the_printer_escapes_tags_and_reasons() raises:
-    # The expected block is the supergraph of Hive v0.27.0 `composeServices`.
+    # The expected block is the supergraph of Hive v0.30.0 `composeServices`.
     var result = compose_subgraphs(
         [
             sg(
@@ -607,6 +602,46 @@ def test_the_printer_escapes_tags_and_reasons() raises:
     if block not in result.supergraph_sdl:
         print(result.supergraph_sdl)
     assert_true(block in result.supergraph_sdl)
+
+
+def test_the_first_interface_object_is_in_the_error() raises:
+    # `legacy` is a Federation 1 subgraph: it has no `@interfaceObject`.
+    comptime OBJECT = 'type Product @key(fields: "id") @interfaceObject'
+    check(
+        [
+            sg(
+                "products",
+                _fed_at(
+                    "v2.15",
+                    (
+                        "type Query { product: Product }\n"
+                        + OBJECT
+                        + " { id: ID! }\n"
+                    ),
+                ),
+            ),
+            sg("stock", _fed_at("v2.15", OBJECT + " { id: ID! }")),
+            sg("legacy", "type Query { legacy: Int }"),
+            sg(
+                "reviews",
+                (
+                    "extend schema @link(url:"
+                    ' "https://specs.apollo.dev/federation/v2.15", import:'
+                    ' ["@key"])\n'
+                    "type Query { review: Special }\n"
+                    "interface Product { id: ID! }\n"
+                    "interface Special implements Product { id: ID! }\n"
+                    'type Book implements Product @key(fields: "id")'
+                    " { id: ID! }\n"
+                ),
+            ),
+        ],
+        [
+            '[INTERFACE_OBJECT_USAGE_ERROR] [reviews] Interface "Special"'
+            ' cannot implement @interfaceObject type "Product" from subgraph'
+            ' "products".'
+        ],
+    )
 
 
 def main() raises:

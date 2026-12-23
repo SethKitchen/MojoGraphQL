@@ -5,7 +5,7 @@
 
 """Join the definitions of several documents into one document.
 
-Port of graphql-js 16.14.2 `utilities/concatAST.ts`.
+Port of graphql-js 16.15.0 `utilities/concatAST.ts`.
 
 **Differences from upstream.** graphql-js puts the same definition objects
 in a new list. A `Document` is one arena, so this port copies each

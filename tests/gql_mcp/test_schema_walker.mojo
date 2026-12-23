@@ -5,7 +5,7 @@
 
 """Tests for `gql_mcp.schema_walker`.
 
-Ports the tests of Apollo MCP Server 2.0.0 (04e4e6e)
+Ports the tests of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/operations/schema_walker.rs` and
 `operations/schema_walker/name.rs`. The upstream compares
 `serde_json::Value`s, so the tests compare JSON without regard to member
@@ -59,7 +59,7 @@ struct Converted(Movable):
 def convert(
     definition: String,
     description: Optional[String] = None,
-    sdl: StringSlice = SDL,
+    sdl: StringSpan = SDL,
     scalars: CustomScalarMap = CustomScalarMap(),
 ) raises -> Converted:
     """Run `type_to_schema` for the one variable of `query Q(...)`."""
@@ -82,7 +82,7 @@ def convert(
     return Converted(tree^, node, definitions)
 
 
-def assert_json(tree: JsonTree, node: Int, expected: StringSlice) raises:
+def assert_json(tree: JsonTree, node: Int, expected: StringSpan) raises:
     """Assert that a value equals JSON text, members in any order."""
     var document = parse_json(expected)
     var other = JsonTree()
@@ -144,8 +144,56 @@ def test_nullable_reference_wraps_the_ref() raises:
     assert_json(
         c.tree,
         c.schema,
-        '{"anyOf": [{"$ref": "#/definitions/Status"}, {"type": "null"}]}',
+        (
+            '{"anyOf": [{"type": "string", "$ref": "#/definitions/Status"},'
+            ' {"type": "null"}]}'
+        ),
     )
+
+
+def test_reference_carries_the_type_next_to_the_ref() raises:
+    # cached_*_reference_carries_type_*, non_null_*_reference_carries_*
+    var status = convert("$v: Status!")
+    assert_json(
+        status.tree,
+        status.schema,
+        '{"type": "string", "$ref": "#/definitions/Status"}',
+    )
+    var filter = convert("$v: Filter")
+    assert_json(
+        filter.tree,
+        filter.schema,
+        (
+            '{"anyOf": [{"type": "object", "$ref": "#/definitions/Filter"},'
+            ' {"type": "null"}]}'
+        ),
+    )
+
+
+def _scalar_reference(mapping: StringSpan) raises -> String:
+    var c = convert(
+        "$v: [Date!]!",
+        sdl="type Query { things: String } scalar Date",
+        scalars=CustomScalarMap.parse(mapping),
+    )
+    return c.tree.to_string(c.tree.find(c.schema, "items"))
+
+
+def test_mapped_scalar_reference_carries_mapped_type() raises:
+    assert_equal(
+        _scalar_reference('{"Date": {"type": "string", "format": "date"}}'),
+        '{"$ref":"#/definitions/Date","type":"string"}',
+    )
+    assert_equal(
+        _scalar_reference('{"Date": {"type": ["string", "null"]}}'),
+        '{"$ref":"#/definitions/Date","type":["string","null"]}',
+    )
+    assert_equal(
+        _scalar_reference('{"Date": {"enum": ["2026-01-01"]}}'),
+        '{"$ref":"#/definitions/Date"}',
+    )
+    # unmapped_scalar_reference_stays_untyped
+    assert_equal(_scalar_reference("{}"), '{"$ref":"#/definitions/Date"}')
 
 
 def test_default_value_is_emitted_as_json() raises:
@@ -222,7 +270,7 @@ def test_float_maps_to_number() raises:
 
 
 def value_json(
-    value: String, type_text: String = "", sdl: StringSlice = SDL
+    value: String, type_text: String = "", sdl: StringSpan = SDL
 ) raises -> String:
     """Convert the literal of `things(filter: <value>)` against the type of
     `$t: <type_text>`, or without a type."""
@@ -335,7 +383,9 @@ def test_custom_scalars_and_shared_definitions() raises:
         + ' "Numbered": {"description": 5}, "Unused": {"description": "u"}}'
     )
     var c = convert("$v: Many!", None, SCALARS_SDL, scalars)
-    assert_json(c.tree, c.schema, '{"$ref": "#/definitions/Many"}')
+    assert_json(
+        c.tree, c.schema, '{"type": "object", "$ref": "#/definitions/Many"}'
+    )
     assert_json(
         c.tree,
         c.definitions,
@@ -349,7 +399,7 @@ def test_custom_scalars_and_shared_definitions() raises:
         "Mood": {"type": "string", "enum": ["HAPPY", "SAD"],
             "description": "An enum\\n\\nValues:\\nHAPPY: Happy mood\\nSAD: "},
         "Many": {"type": "object", "properties": {
-            "a": {"anyOf": [{"$ref": "#/definitions/BigInt"}, {"type": "null"}]},
+            "a": {"anyOf": [{"type": "string", "$ref": "#/definitions/BigInt"}, {"type": "null"}]},
             "b": {"anyOf": [{"$ref": "#/definitions/Plain"}, {"type": "null"}]},
             "c": {"anyOf": [{"$ref": "#/definitions/Truthy"}, {"type": "null"}]},
             "d": {"anyOf": [{"$ref": "#/definitions/Falsy"}, {"type": "null"}]},
@@ -357,10 +407,10 @@ def test_custom_scalars_and_shared_definitions() raises:
             "h": {"anyOf": [{"$ref": "#/definitions/Described"}, {"type": "null"}]},
             "r1": {"type": "integer"},
             "r2": {"type": "integer"},
-            "f": {"anyOf": [{"$ref": "#/definitions/Mood"}, {"type": "null"}]},
-            "g": {"anyOf": [{"$ref": "#/definitions/Mood"}, {"type": "null"}]},
-            "self": {"anyOf": [{"$ref": "#/definitions/Many"}, {"type": "null"}]},
-            "list": {"type": "array", "items": {"$ref": "#/definitions/Many"},
+            "f": {"anyOf": [{"type": "string", "$ref": "#/definitions/Mood"}, {"type": "null"}]},
+            "g": {"anyOf": [{"type": "string", "$ref": "#/definitions/Mood"}, {"type": "null"}]},
+            "self": {"anyOf": [{"type": "object", "$ref": "#/definitions/Many"}, {"type": "null"}]},
+            "list": {"type": "array", "items": {"type": "object", "$ref": "#/definitions/Many"},
                 "default": []}}, "required": ["r1", "r2"]}
         }""",
     )

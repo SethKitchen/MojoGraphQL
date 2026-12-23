@@ -6,7 +6,7 @@
 """An object must define the fields of each interface it implements.
 
 Port of `InterfaceFieldNoImplementationRule` of Hive Federation
-Composition v0.27.0
+Composition v0.30.0
 `src/supergraph/validation/rules/interface-field-no-implementation-rule.ts`.
 
 A field that an `@interfaceObject` defines, and does not mark
@@ -20,6 +20,7 @@ from gql_composition.merged import (
     append_new,
     contains,
     field_names,
+    subgraph_names,
     subgraph_place,
     type_names,
 )
@@ -43,6 +44,9 @@ def check_interface_fields(
     var names = type_names(facts, TypeKind.OBJECT)
     for index in range(len(names)):
         _check_object(facts, String(names[index]), errors, found)
+    names = type_names(facts, TypeKind.INTERFACE)
+    for index in range(len(names)):
+        _check_interface(facts, String(names[index]), errors, found)
     return errors^
 
 
@@ -60,7 +64,7 @@ def _check_object(
         errors: The errors to append.
         found: Receives the object type name for each error.
     """
-    var interfaces = _interfaces(facts, object_name)
+    var interfaces = _interfaces(facts, object_name, TypeKind.OBJECT)
     if len(interfaces) == 0:
         return
     var object_fields = field_names(facts, object_name, TypeKind.OBJECT)
@@ -93,6 +97,66 @@ def _check_object(
             )
 
 
+def _check_interface(
+    facts: List[GraphFacts],
+    name: String,
+    mut errors: List[CompositionError],
+    mut found: List[String],
+):
+    """Append errors for one interface that implements interfaces.
+
+    Args:
+        facts: The subgraphs, in id order.
+        name: The interface that implements the others.
+        errors: The errors to append.
+        found: Receives the interface name for each error.
+    """
+    var interfaces = _interfaces(facts, name, TypeKind.INTERFACE)
+    if len(interfaces) == 0:
+        return
+    var own = field_names(facts, name, TypeKind.INTERFACE)
+    # The interface has an interface: see above.
+    for interface_index in range(len(interfaces)):  # pragma: no branch
+        var interface_name = String(interfaces[interface_index])
+        var fields = field_names(facts, interface_name, TypeKind.INTERFACE)
+        # A valid interface has at least one field.
+        for field_index in range(len(fields)):  # pragma: no branch
+            var field_name = String(fields[field_index])
+            if contains(own, field_name):
+                continue
+            var implemented_in = List[String]()
+            # The interface is from one of the subgraphs.
+            for graph_index in range(len(facts)):  # pragma: no branch
+                if _implements(
+                    facts[graph_index], name, interface_name, TypeKind.INTERFACE
+                ):
+                    implemented_in.append(String(facts[graph_index].graph_name))
+            found.append(name)
+            errors.append(
+                CompositionError(
+                    'Interface field "'
+                    + interface_name
+                    + "."
+                    + field_name
+                    + '" is declared in '
+                    + subgraph_names(
+                        _declared_in(facts, interface_name, field_name)
+                    )
+                    + ' but type "'
+                    + name
+                    + '", which implements "'
+                    + interface_name
+                    + '" only in '
+                    + subgraph_names(implemented_in)
+                    + ' does not have field "'
+                    + field_name
+                    + '".',
+                    ErrorCode.INTERFACE_FIELD_NO_IMPLEM,
+                    None,
+                )
+            )
+
+
 def _report_missing(
     facts: List[GraphFacts],
     object_name: String,
@@ -116,7 +180,7 @@ def _report_missing(
     while graph_index < len(facts):
         ref graph = facts[graph_index]
         graph_index += 1
-        if not _implements(graph, object_name, interface_name):
+        if not _implements(graph, object_name, interface_name, TypeKind.OBJECT):
             continue
         var message = (
             'Interface field "'
@@ -224,12 +288,15 @@ def _is_interface(facts: List[GraphFacts], name: String) -> Bool:
     return True
 
 
-def _interfaces(facts: List[GraphFacts], object_name: String) -> List[String]:
-    """Return the interfaces of an object, in first-seen order.
+def _interfaces(
+    facts: List[GraphFacts], type_name: String, kind: TypeKind
+) -> List[String]:
+    """Return the interfaces of a type, in first-seen order.
 
     Args:
         facts: The subgraphs, in id order.
-        object_name: The object type.
+        type_name: The object or interface type.
+        kind: `OBJECT` or `INTERFACE`.
 
     Returns:
         The interface names, once each.
@@ -239,7 +306,7 @@ def _interfaces(facts: List[GraphFacts], object_name: String) -> List[String]:
     while graph_index < len(facts):
         ref graph = facts[graph_index]
         graph_index += 1
-        var type_at = graph.find_kind(object_name, TypeKind.OBJECT)
+        var type_at = graph.find_kind(type_name, kind)
         if type_at == -1:
             continue
         ref interfaces = graph.types[type_at].interfaces
@@ -249,19 +316,23 @@ def _interfaces(facts: List[GraphFacts], object_name: String) -> List[String]:
 
 
 def _implements(
-    graph: GraphFacts, object_name: String, interface_name: String
+    graph: GraphFacts,
+    type_name: String,
+    interface_name: String,
+    kind: TypeKind,
 ) -> Bool:
-    """Return True when one subgraph's object implements an interface.
+    """Return True when one subgraph's type implements an interface.
 
     Args:
         graph: One subgraph.
-        object_name: The object type.
+        type_name: The object or interface type.
         interface_name: The interface.
+        kind: `OBJECT` or `INTERFACE`.
 
     Returns:
         Whether that subgraph lists the interface.
     """
-    var type_at = graph.find_kind(object_name, TypeKind.OBJECT)
+    var type_at = graph.find_kind(type_name, kind)
     if type_at == -1:
         return False
     return contains(graph.types[type_at].interfaces, interface_name)

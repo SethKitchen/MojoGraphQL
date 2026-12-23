@@ -6,8 +6,8 @@
 """Tests for the runtime variable coercion: `validate_runtime_value`,
 `collect_variables`, the error texts and `CoerceVariablesPayload`.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/variables/tests/mod.rs`. Upstream marks no test
+Port of Hive Router `0.6.2`
+`executor/variables/tests/mod.rs`. Upstream marks no test
 `#[ignore]`.
 
 The tests after the `mod.rs` tests are not upstream. They cover the paths

@@ -31,7 +31,7 @@ from gql_ws.protocol import Message, MessageKind
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def url(port: Int, path: StringSlice = "/graphql") -> String:
+def url(port: Int, path: StringSpan = "/graphql") -> String:
     return "ws://127.0.0.1:" + String(port) + String(path)
 
 

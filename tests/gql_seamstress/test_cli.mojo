@@ -202,9 +202,7 @@ def test_global_options() raises:
         ]
     )
     assert_equal(compose.exit_code, 1)
-    assert_true(
-        compose.stderr.find("Failed to load the supergraph config") >= 0
-    )
+    assert_true("Failed to load the supergraph config" in compose.stderr)
 
 
 def test_parse_header() raises:

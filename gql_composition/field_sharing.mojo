@@ -5,7 +5,7 @@
 
 """A field resolved in more than one subgraph must be shareable.
 
-Port of `InvalidFieldSharingRule` of Hive Federation Composition v0.27.0
+Port of `InvalidFieldSharingRule` of Hive Federation Composition v0.30.0
 `src/supergraph/validation/rules/invalid-field-sharing-rule.ts`. An
 `@interfaceObject` field counts only when the object field is already
 non-shareable.
@@ -13,7 +13,7 @@ non-shareable.
 
 from gql_composition.error_code import CompositionError, ErrorCode
 from gql_composition.later_versions import FieldFact, GraphFacts, TypeFacts
-from gql_composition.merged import and_list, append_new
+from gql_composition.merged import and_list, append_new, contains
 from gql_composition.state import TypeKind
 
 
@@ -25,6 +25,8 @@ struct _Site(Movable):
     """The subgraph name."""
     var external: Bool
     """Whether the field is `@external`."""
+    var provided: Bool
+    """Whether a `@provides` selects the field."""
     var shareable: Bool
     """Whether the field is `@shareable`."""
     var used_as_key: Bool
@@ -178,6 +180,7 @@ def _add_field(
     var site = _Site(
         String(graph.graph_name),
         field.external,
+        field.provided,
         field.shareable,
         field.used_as_key,
         String(field.override_from),
@@ -366,7 +369,7 @@ def _add_interface_object(
         if interface.fields[index].name == field_name:
             field_at = index
         index += 1
-    if field_at < 0 or _any_key(interface.fields[field_at].sites):
+    if field_at < 0:
         return
     ref field = interface.fields[field_at]
     var site_index = 0
@@ -375,7 +378,12 @@ def _add_interface_object(
         site_index += 1
         if not site.interface_object:
             continue
+        # An `@external` field resolves only where a `@provides` selects it.
+        if site.external and not site.provided:
+            continue
         var copy = _copy_site(site)
+        copy.external = False
+        copy.shareable = site.shareable or site.external
         copy.through = interface_name + "." + field_name
         sites.append(copy^)
 
@@ -399,19 +407,24 @@ def _report(
         entity: Whether the object type has a `@key`.
     """
     var labels = List[String]()
+    var resolvable = List[String]()
     var nonshareable = List[String]()
-    var all = True
     for index in range(len(sites)):
         ref site = sites[index]
         if not _resolvable(site, sites):
             continue
-        labels.append(_label(site))
+        labels.append(_label(site, sites))
+        resolvable.append(String(site.graph_name))
         if _shareable(site, entity):
-            all = False
             continue
         nonshareable.append(String(site.graph_name))
     if len(nonshareable) < 1 or len(labels) < 2:
         return
+    var all = True
+    # There are at least two resolvable fields: see above.
+    for index in range(len(resolvable)):  # pragma: no branch
+        if not contains(nonshareable, resolvable[index]):
+            all = False
     var place = String("all of them")
     if not all:
         place = "subgraph"
@@ -457,24 +470,6 @@ def _override_keeps_source(site: _Site, sites: List[_Site]) -> Bool:
     return found
 
 
-def _any_key(sites: List[_Site]) -> Bool:
-    """Return True when any site uses the field in a `@key`.
-
-    Args:
-        sites: The sites.
-
-    Returns:
-        Whether the merged field is used as a key.
-    """
-    var found = False
-    var index = 0
-    while index < len(sites):
-        if sites[index].used_as_key:
-            found = True
-        index += 1
-    return found
-
-
 def _keys_everywhere(sites: List[_Site]) -> Bool:
     """Return True when every site uses the field in a `@key`.
 
@@ -493,18 +488,31 @@ def _keys_everywhere(sites: List[_Site]) -> Bool:
     return True
 
 
-def _label(site: _Site) -> String:
+def _label(site: _Site, sites: List[_Site]) -> String:
     """Return the quoted subgraph, plus an `@interfaceObject` note.
 
     Args:
         site: One site.
+        sites: Every site of the field. The first `@interfaceObject` field
+            of the subgraph gives the note.
 
     Returns:
         Such as `"users"` or `"users" (through @interfaceObject field "Node.id")`.
     """
     var out = String('"') + site.graph_name + '"'
-    if site.through.byte_length() > 0:
-        out += ' (through @interfaceObject field "' + site.through + '")'
+    # `site` is one of the sites.
+    for index in range(len(sites)):  # pragma: no branch
+        ref other = sites[index]
+        if (
+            other.graph_name == site.graph_name
+            and other.through.byte_length() > 0
+        ):
+            return (
+                out
+                + ' (through @interfaceObject field "'
+                + other.through
+                + '")'
+            )
     return out
 
 
@@ -540,6 +548,7 @@ def _copy_site(site: _Site) -> _Site:
     return _Site(
         String(site.graph_name),
         site.external,
+        site.provided,
         site.shareable,
         site.used_as_key,
         String(site.override_from),

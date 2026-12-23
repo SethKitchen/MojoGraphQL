@@ -239,7 +239,7 @@ def test_extract_after_a_delete_and_an_add_again() raises:
     _ = write(cache, "{ a { id } }", '{"a": {"__typename": "A", "id": 1}}')
     assert_extract_exact(
         cache,
-        '{"ROOT_QUERY":{"__typename":"Query","a":{"__ref":"A:1"},"b":{"__ref":"B:1"}},"B:1":{"__typename":"B","id":1},"A:1":{"__typename":"A","id":1}}',
+        '{"ROOT_QUERY":{"__typename":"Query","a":{"__ref":"A:1"},"b":{"__ref":"B:1"}},"B:1":{"id":1,"__typename":"B"},"A:1":{"id":1,"__typename":"A"}}',
     )
 
 

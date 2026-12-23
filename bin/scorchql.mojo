@@ -150,7 +150,7 @@ def _hostname() -> String:
     var length = 0
     while length < 255 and buffer[length] != 0:
         length += 1
-    return String(StringSlice(unsafe_from_utf8=Span(buffer)[:length]))
+    return String(StringSpan(unsafe_from_utf8=Span(buffer)[:length]))
 
 
 def _publish_demo(mut registry: Registry, servers: List[DemoServer]) raises:
@@ -222,7 +222,8 @@ def _seed(path: String, mut registry: Registry, mut client: Client) raises:
             if source.kind == SchemaSourceKind.FILE:
                 var file = source.file
                 if not file.startswith("/") and root != "":
-                    file = root + "/" + file
+                    var next_file = root + "/" + file
+                    file = next_file^
                 sdl = read_file(file)
             elif source.kind == SchemaSourceKind.SDL:
                 sdl = source.sdl
@@ -268,7 +269,6 @@ def _admin(options: CliOptions) raises:
     except e:
         print("error: " + String(e), file=stderr)
         exit(1)
-        return
     print(answer[1])
     if answer[0] < 200 or answer[0] > 299:
         exit(1)
@@ -447,7 +447,6 @@ def main() raises:
     except e:
         print("error: " + String(e) + "\n\nRun 'scorchql --help'.", file=stderr)
         exit(2)
-        return
     if options.command == CommandKind.HELP:
         print(USAGE, end="")
         return

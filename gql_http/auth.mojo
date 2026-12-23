@@ -15,7 +15,7 @@ Differences from upstream: none; there is no upstream.
 from gql_http.scan import equals_ignore_case
 
 
-def tokens_equal(given: StringSlice, expected: StringSlice) -> Bool:
+def tokens_equal(given: StringSpan, expected: StringSpan) -> Bool:
     """Compare a token with the expected token in constant time.
 
     The time depends on the lengths only, not on the first byte that
@@ -59,7 +59,7 @@ def bearer_token(authorization: Optional[String]) -> Optional[String]:
     return String(value[byte=7:])
 
 
-def bearer_matches(authorization: Optional[String], token: StringSlice) -> Bool:
+def bearer_matches(authorization: Optional[String], token: StringSpan) -> Bool:
     """Return True when an `Authorization` value is `Bearer <token>`.
 
     Args:

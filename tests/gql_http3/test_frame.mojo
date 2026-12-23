@@ -13,7 +13,7 @@ Upstream: `h3/src/proto/frame.rs` (`unknown_frame_type`,
 `varint_spread_multiple_buf`, `two_frames_then_incomplete`,
 `poll_full_request`, `poll_next_incomplete_frame`, `poll_data_split`,
 `poll_data_unexpected_end`, `poll_data_ignores_unknown_frames`,
-`poll_data_eos_but_buffered_data`) of hyperium/h3 h3-v0.0.8. The
+`poll_data_eos_but_buffered_data`) of hyperium/h3 h3-v0.0.9. The
 `should_panic` test `poll_next_reamining_data` has no counterpart: the
 reader hands out the rest of a DATA frame first.
 """
@@ -23,9 +23,11 @@ from gql_http3.frame import (
     FrameHead,
     FrameReader,
     FrameType,
+    IgnoredFrames,
     SettingId,
     Settings,
     StreamType,
+    check_frame_length,
     decode_varint_payload,
     parse_frame_head,
     parse_push_promise,
@@ -49,7 +51,7 @@ def _b(text: StaticString) -> Span[UInt8, ImmStaticOrigin]:
 
 
 def _text(data: Span[UInt8, _]) -> String:
-    return String(StringSlice(unsafe_from_utf8=data))
+    return String(StringSpan(unsafe_from_utf8=data))
 
 
 def test_frame_types() raises:
@@ -432,6 +434,92 @@ def test_forbidden_and_large_frames() raises:
     assert_equal(
         _reader_error(reader),
         "H3_EXCESSIVE_LOAD: frame 0x1 is larger than the limit",
+    )
+
+
+def _length_error(type: FrameType, length: Int) -> String:
+    try:
+        check_frame_length(type, length)
+    except e:
+        return String(e.code)
+    return "ok"
+
+
+def test_frame_length_limits() raises:
+    # frame.rs oversized_frames_are_rejected_before_reading_payload.
+    comptime LOAD = "H3_EXCESSIVE_LOAD"
+    comptime BAD = "H3_FRAME_ERROR"
+    comptime MIB = 1 << 20
+    assert_equal(_length_error(FrameType.HEADERS, MIB), "ok")
+    assert_equal(_length_error(FrameType.HEADERS, MIB + 1), LOAD)
+    assert_equal(_length_error(FrameType.PUSH_PROMISE, MIB + 1), LOAD)
+    assert_equal(_length_error(FrameType.SETTINGS, 1 << 16), "ok")
+    assert_equal(_length_error(FrameType.SETTINGS, (1 << 16) + 1), LOAD)
+    assert_equal(_length_error(FrameType.DATA, 1 << 60), "ok")
+    var single: List[FrameType] = [
+        FrameType.CANCEL_PUSH,
+        FrameType.GOAWAY,
+        FrameType.MAX_PUSH_ID,
+    ]
+    for type in single:
+        assert_equal(_length_error(type, 0), BAD)
+        assert_equal(_length_error(type, 1), "ok")
+        assert_equal(_length_error(type, 8), "ok")
+        assert_equal(_length_error(type, 9), BAD)
+    var buf = List[UInt8]()
+    write_frame_header(buf, FrameType.HEADERS, (1 << 62) - 1)
+    var reader = FrameReader(1 << 40)
+    reader.feed(Span(buf))
+    assert_equal(
+        _reader_error(reader),
+        "H3_EXCESSIVE_LOAD: frame 0x1 is larger than the limit",
+    )
+
+
+def test_single_integer_payloads() raises:
+    # proto/frame.rs single_integer_frames_reject_trailing_payload and
+    # complete_payload_with_truncated_varint_is_malformed.
+    for payload in [[UInt8(0), 0], [UInt8(0xFF), 0]]:
+        var failed = False
+        try:
+            _ = decode_varint_payload(Span(payload))
+        except e:
+            failed = True
+            assert_true(e.code == H3ErrorCode.H3_FRAME_ERROR)
+        assert_true(failed)
+
+
+def test_http2_type_needs_no_length() raises:
+    var head = _head([6])
+    assert_true(head.complete())
+    assert_true(head.type == FrameType.H2_PING)
+    assert_false(_head([7]).complete())
+
+
+def test_ignored_frames_budget() raises:
+    # shared_state.rs empty_frames_exhaust_budget_until_next_window.
+    var budget = IgnoredFrames()
+    var start = 5_000_000_000
+    for _ in range(4096):
+        assert_true(budget.allow(0, start))
+    assert_false(budget.allow(0, start + 999_000_000))
+    for _ in range(4096):
+        assert_true(budget.allow(0, start + 1_000_000_000))
+    assert_false(budget.allow(0, start + 1_000_000_000))
+    var bytes = IgnoredFrames()
+    assert_true(bytes.allow(9 << 20, start))
+    assert_false(bytes.allow(9 << 20, start))
+    assert_true(bytes.allow(7 << 20, start))
+    assert_false(bytes.allow(1, start))
+
+
+def test_unknown_frame_over_budget() raises:
+    var buf = List[UInt8]()
+    write_frame_header(buf, FrameType.grease(0), (1 << 62) - 1)
+    var reader = FrameReader()
+    reader.feed(Span(buf))
+    assert_equal(
+        _reader_error(reader), "H3_EXCESSIVE_LOAD: too many unknown frames"
     )
 
 

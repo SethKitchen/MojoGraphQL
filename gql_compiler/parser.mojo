@@ -5,8 +5,8 @@
 
 """The recovering parser of apollo-compiler.
 
-Port of apollo-parser 0.8.6 (apollo-rs `b7eee5c`) `src/parser/mod.rs` and
-`src/parser/grammar/*.rs`, and of the apollo-compiler 1.33.0
+Port of apollo-parser 0.8.8 (apollo-rs `c48e421`) `src/parser/mod.rs` and
+`src/parser/grammar/*.rs`, and of the apollo-compiler 1.34.0
 `src/ast/from_cst.rs` rules that turn the syntax tree into an AST, under
 the MIT arm of their MIT OR Apache-2.0 license.
 
@@ -65,6 +65,22 @@ comptime _NONE = TokenKind.ERROR
 
 comptime _RECURSION = "parser recursion limit reached"
 """The message of the recursion limit."""
+
+comptime MAX_TOKEN_TEXT_IN_MESSAGE = 256
+"""The most bytes of a token in a message: upstream
+`MAX_TOKEN_TEXT_IN_MESSAGE`."""
+
+
+def _abbreviated(data: StringSpan) -> String:
+    """Return a text of at most `MAX_TOKEN_TEXT_IN_MESSAGE` bytes, with `…`
+    when it is cut: upstream `abbreviated`."""
+    var bytes = data.as_bytes()
+    if len(bytes) <= MAX_TOKEN_TEXT_IN_MESSAGE:
+        return String(data)
+    var end = MAX_TOKEN_TEXT_IN_MESSAGE
+    while bytes[end] & 0xC0 == 0x80:
+        end -= 1
+    return String(StringSpan(unsafe_from_utf8=bytes[:end]), "…")
 
 
 struct SyntaxTree(Movable):
@@ -170,7 +186,7 @@ struct _State(Movable):
 
     def __init__(
         out self,
-        text: StringSlice,
+        text: StringSpan,
         name: String,
         recursion_limit: Int,
         token_limit: Int,
@@ -205,10 +221,10 @@ struct Parser(Movable):
 
     def __init__(
         out self,
-        text: StringSlice,
+        text: StringSpan,
         name: String = "GraphQL request",
         recursion_limit: Int = DEFAULT_RECURSION_LIMIT,
-        token_limit: Int = Int.MAX,
+        token_limit: Int = Int.max,
     ):
         """Lex an input and make a parser for it.
 
@@ -287,23 +303,23 @@ struct Parser(Movable):
 
     def _data(
         self, token: Int
-    ) -> StringSlice[origin_of(self.s[].doc.source.bytes)]:
+    ) -> StringSpan[origin_of(self.s[].doc.source.bytes[0])]:
         """Return the text of a token."""
         var found = self.s[].lexed.tokens.unsafe_ptr()[unsafe_offset=token]
-        return StringSlice(
+        return StringSpan(
             unsafe_from_utf8=Span(self.s[].doc.source.bytes)[
                 Int(found.start) : Int(found.end)
             ]
         )
 
-    def _is_data(mut self, word: StringSlice) -> Bool:
+    def _is_data(mut self, word: StringSpan) -> Bool:
         """Return True if the current token's text is `word`: upstream
         `peek_data() == Some(word)`."""
         if not self._current():
             return False
         return self._data(self.s[].pos) == word
 
-    def _is_name(mut self, word: StringSlice) -> Bool:
+    def _is_name(mut self, word: StringSpan) -> Bool:
         """Return True if the current token is the name `word`."""
         return self._at(TokenKind.NAME) and self._data(self.s[].pos) == word
 
@@ -361,8 +377,9 @@ struct Parser(Movable):
         """Take the current token into the tree: upstream `eat`."""
         if not self._current():
             return
+        var token = self._pop()
         self.s[].last_end = Int(
-            self.s[].lexed.tokens.unsafe_ptr()[unsafe_offset=self._pop()].end
+            self.s[].lexed.tokens.unsafe_ptr()[unsafe_offset=token].end
         )
 
     @always_inline
@@ -375,9 +392,15 @@ struct Parser(Movable):
 
     @no_inline
     def _push_err(mut self, var error: SyntaxError):
-        """Keep an error unless a limit was reached: upstream `push_err`."""
-        if self.s[].accept_errors:
-            self.s[].errors.append(error^)
+        """Keep an error unless a limit was reached or it is the last one
+        again: upstream `push_err`."""
+        if not self.s[].accept_errors:
+            return
+        # Nested rules can report one error at one token.
+        var count = len(self.s[].errors)
+        if count > 0 and self.s[].errors[count - 1] == error:
+            return
+        self.s[].errors.append(error^)
 
     @no_inline
     def _err_at(mut self, token: Int, message: String):
@@ -442,7 +465,12 @@ struct Parser(Movable):
         else:
             self._err_at(
                 self.s[].pos,
-                String("expected ", name, ", got ", self._data(self.s[].pos)),
+                String(
+                    "expected ",
+                    name,
+                    ", got ",
+                    _abbreviated(self._data(self.s[].pos)),
+                ),
             )
 
     @no_inline
@@ -1018,6 +1046,10 @@ struct Parser(Movable):
             self.s[].depth -= 1
             if inner.status == 2:
                 self._err_at(inner.token, "expected item type")
+                # Upstream keeps the token in the tree as an error.
+                var found = self.s[].lexed.tokens[inner.token]
+                if found.kind != TokenKind.EOF:
+                    self.s[].last_end = Int(found.end)
             self._expect(TokenKind.R_BRACKET, "R_BRACK")
             _ = self._finish(list)
             if inner.node != NO_NODE:
@@ -1545,10 +1577,10 @@ struct Parser(Movable):
 
 
 def parse_recovering(
-    text: StringSlice,
+    text: StringSpan,
     name: String = "GraphQL request",
     recursion_limit: Int = DEFAULT_RECURSION_LIMIT,
-    token_limit: Int = Int.MAX,
+    token_limit: Int = Int.max,
 ) -> SyntaxTree:
     """Parse a document as apollo-parser does, and go on after errors.
 

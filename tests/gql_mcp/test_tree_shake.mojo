@@ -5,7 +5,7 @@
 
 """Tests for `gql_mcp.tree_shake`.
 
-Ported from Apollo MCP Server 2.0.0 (04e4e6e)
+Ported from Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/schema_tree_shake.rs` (`mod test`, 17
 tests). The tests after them cover the branches that the upstream tests do
 not reach.
@@ -458,7 +458,10 @@ def test_selection_branches() raises:
             ... { id } ... on Missing { x } ...Missing
           }
           obj { nope kind name(a: $v) @mark @unknown }
-          any { __typename ... on Other { x } ...ObjFields ...Missing }
+          any {
+            __typename ... on Other { x } ... { __typename } ...ObjFields
+            ...Missing
+          }
           missing
         }
         fragment ObjFields on Obj { id }

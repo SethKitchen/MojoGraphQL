@@ -111,7 +111,7 @@ struct SendBuffer(Movable):
 
     def get(
         self, start: UInt64, end: UInt64
-    ) -> Span[UInt8, origin_of(self.data)]:
+    ) -> Span[UInt8, origin_of(self.data[0])]:
         """Return the bytes of a range that is not acknowledged yet.
 
         Args:

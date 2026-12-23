@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """Tests for `gql_normalization.minify` and `gql_normalization.go_printer`,
-ported from graphql-go-tools v2 at 9ef6e24 `v2/pkg/astminify/minify_test.go`.
+ported from graphql-go-tools v2 at 82a7f59 `v2/pkg/astminify/minify_test.go`.
 
 `TestMinifier_Minify` is kept: each of its ten cases compares the minified
 output with `fixtures/operation<N>.min.graphql.golden`. Its comparisons of
@@ -67,7 +67,7 @@ comptime SORTED = MinifyOptions(pretty=False, sort_ast=True)
 
 
 def _edge(
-    operation: StringSlice, options: MinifyOptions = SORTED
+    operation: StringSpan, options: MinifyOptions = SORTED
 ) raises -> String:
     """Minify an operation against `EDGE_SCHEMA`."""
     return minify(operation, build_schema(EDGE_SCHEMA), options)

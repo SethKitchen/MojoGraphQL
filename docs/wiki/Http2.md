@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Http2
 
-`gql_http2` is HTTP/2 (RFC 9113) with HPACK (RFC 7541) for the other packages. The server serves HTTP/2 and HTTP/1.1 on one port with one gql_http `Handler`, so `gql_server` works over HTTP/2 unchanged. The client speaks h2c with prior knowledge, and falls back to HTTP/1.1. The package ports h2 v0.4.20, and it depends on `gql_http` only.
+`gql_http2` is HTTP/2 (RFC 9113) with HPACK (RFC 7541) for the other packages. The server serves HTTP/2 and HTTP/1.1 on one port with one gql_http `Handler`, so `gql_server` works over HTTP/2 unchanged. The client speaks h2c with prior knowledge, and falls back to HTTP/1.1. The package ports h2 v0.4.21, and it depends on `gql_http` only.
 
 | Module | Contents |
 | --- | --- |
@@ -167,19 +167,21 @@ A `Response` has `status`, `protocol`, `headers`, `header(name)`, `header_count(
 
 ## Differences from upstream
 
-The package ports h2 v0.4.20. These are the differences:
+The package ports h2 v0.4.21. These are the differences:
 
 - **Whole messages.** h2 gives a request to the application when its head arrives. Here a message is ready when its stream ends, and its window goes back at once.
 - **A gql_http handler.** The application is a gql_http `Handler`, and the request is in HTTP/1.1 form.
 - **No push and no priority.** The connection refuses `PUSH_PROMISE`, and reads and ignores `PRIORITY`, as RFC 9113 allows.
 - **Rapid reset.** A reset of a stream that has no response yet counts, and a response sets the count to 0.
+- **Reset streams.** h2 remembers the streams that it reset, and ignores the frames that arrive on them. Here a reset frees the slot. A late frame gets `RST_STREAM` with `STREAM_CLOSED`.
+- **The connection error.** An h2 connection has a result of its own, with the reason of the `GOAWAY` of the peer. Here each request gives the result of its own stream.
 - **Self-dependency.** h2 resets a `HEADERS` stream that depends on itself before it decodes the block. Here the block is decoded first, so that the HPACK state stays in step.
 - **Listener and HTTP/1.1.** h2 serves a connection that its caller accepted. Here the server listens, chooses the protocol, and serves HTTP/1.1 with gql_http.
 - **A whole-response client.** `send` waits for the whole response with one deadline, as the gql_http client does. h2 returns a future of the response.
 
 ## Tests
 
-The tests are in `tests/gql_http2/`. The suites port the tests of h2 `tests/h2-tests` and `src/hpack`, and each test names the upstream test that it follows.
+The tests are in `tests/gql_http2/`. The suites port the tests of h2 `tests/h2-tests` at v0.4.20 and of `src/hpack`, and each test names the upstream test that it follows.
 
 - **Mock peer.** `_frames.mojo` is the mock of h2-support: it writes frames with its own HPACK encoder and decodes what a connection sends.
 - **HPACK.** The suites check the RFC 7541 Appendix C examples, the h2 unit tests and the hpack-test-case corpus. The corpus has no license file, so it is not in the repository. The test reads it from `~/mgql-upstream/hyperium_h2/fixtures/hpack` when that folder is there.
@@ -188,7 +190,7 @@ The tests are in `tests/gql_http2/`. The suites port the tests of h2 `tests/h2-t
 
 ## Benchmarks
 
-`bench/gql_http2/` has three workloads. The baseline in `bench/baselines/rust-http2` runs hyper 1.12.0 with h2 0.4.20. h2 keeps its HPACK coder private, so the baseline compiles the h2 sources from the cargo registry.
+`bench/gql_http2/` has three workloads. The baseline in `bench/baselines/rust-http2` runs hyper 1.12.0 with h2 0.4.21. h2 keeps its HPACK coder private, so the baseline compiles the h2 sources from the cargo registry.
 
 | Workload | Contents |
 | --- | --- |

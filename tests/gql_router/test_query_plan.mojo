@@ -5,8 +5,8 @@
 
 """Tests for plan nodes, the query plan and its optimizer.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/query_plan/optimize.rs`,
+Ports the tests of Hive Router `0.6.2`
+`query_planner/planner/query_plan/optimize.rs`,
 `ast/minification/mod.rs`, `ast/minification/transform.rs` and
 `planner/plan_nodes/path.rs`. The fetch graphs are built by hand from the
 fetch graphs that upstream prints for the snapshot tests of
@@ -32,6 +32,7 @@ from gql_router.fetch_operation import (
     inner_selection_set,
 )
 from gql_router.fetch_step import (
+    QueryPlannerOptions,
     FetchGraph,
     FetchNodePathSegment,
     FetchRewrite,
@@ -44,6 +45,7 @@ from gql_router.merge_path import MergePath, Segment
 from gql_router.minification import generate_fragment_name, minify_operation
 from gql_router.normalize import selection_set_from_text
 from gql_router.operation import OperationDefinition, VariableDefinition
+from gql_router.plan_conditions import ConditionGroup
 from gql_router.plan_nodes import (
     BatchFetchNode,
     EntityBatchAlias,
@@ -54,6 +56,7 @@ from gql_router.plan_nodes import (
     PlanNodeKind,
     QueryPlan,
     fetch_node_from_fetch_step,
+    finish_drafts,
     representations_type,
 )
 from gql_router.query_plan import InDegree, build_query_plan_from_fetch_graph
@@ -65,8 +68,7 @@ from gql_router.query_plan_optimize import (
     entity_fetch_from_node,
     merge_variable_definitions,
     next_unique_representations_var_name,
-    optimize_plan_sequence,
-    optimize_root_node,
+    optimize_parallel_node,
     partition_by_shape,
     partition_by_variables_compatibility,
     representations_variable_name,
@@ -81,7 +83,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
 def _selections(
-    mut store: Store, type_name: StringSlice, query: String
+    mut store: Store, type_name: StringSpan, query: String
 ) raises -> FetchStepSelections:
     """Return single-type selections read from `{ ... }` text."""
     var set = selection_set_from_text(store, query)
@@ -118,7 +120,7 @@ def _root_step(mut store: Store) -> FetchStepData:
 
 
 def _root_call(
-    mut store: Store, id: Int, service: StringSlice, output: String
+    mut store: Store, id: Int, service: StringSpan, output: String
 ) raises -> FetchStepData:
     """Return a query root call."""
     return FetchStepData(
@@ -138,9 +140,9 @@ def _root_call(
 def _entity_call(
     mut store: Store,
     id: Int,
-    service: StringSlice,
+    service: StringSpan,
     path: String,
-    type_name: StringSlice,
+    type_name: StringSpan,
     input: String,
     output: String,
     cond: Cond,
@@ -161,7 +163,7 @@ def _entity_call(
 
 
 def _variable(
-    mut store: Store, name: StringSlice, type_text: String
+    mut store: Store, name: StringSpan, type_text: String
 ) raises -> VariableDefinition:
     """Return a variable definition with no default value."""
     return VariableDefinition(
@@ -230,47 +232,43 @@ def test_include_basic() raises:
           price
           id
           ... on Product @include(if: $bool) {
-            price
             __typename
+            price
             id
           }
         }
       }
     },
-    Include(if: $bool) {
-      Sequence {
-        Flatten(path: "product") {
-          Fetch(service: "b") {
-            {
-              ... on Product {
-                __typename
-                price
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                isExpensive
-              }
-            }
-          },
-        },
-        Flatten(path: "product") {
-          Fetch(service: "c") {
-            {
-              ... on Product {
-                __typename
-                isExpensive
-                id
-              }
-            } =>
-            {
-              ... on Product {
-                neverCalledInclude
-              }
-            }
-          },
-        },
+    Flatten(path: "product") {
+      Fetch(service: "b", if: $bool) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            isExpensive
+          }
+        }
+      },
+    },
+    Flatten(path: "product") {
+      Fetch(service: "c", if: $bool) {
+        {
+          ... on Product {
+            __typename
+            isExpensive
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            neverCalledInclude
+          }
+        }
       },
     },
   },
@@ -349,42 +347,36 @@ def test_skip_and_include_fragment_condition() raises:
         }
       }
     },
-    Skip(if: $skip) {
-      Include(if: $include) {
-        Sequence {
-          Flatten(path: "product|[Product]") {
-            Fetch(service: "b") {
-              {
-                ... on Product {
-                  __typename
-                  price
-                  id
-                }
-              } =>
-              {
-                ... on Product {
-                  isExpensive
-                }
-              }
-            },
-          },
-          Flatten(path: "product|[Product]") {
-            Fetch(service: "c") {
-              {
-                ... on Product {
-                  __typename
-                  isExpensive
-                  id
-                }
-              } =>
-              {
-                ... on Product {
-                  neverCalledInclude
-                }
-              }
-            },
-          },
-        },
+    Flatten(path: "product|[Product]") {
+      Fetch(service: "b", if: $include && !$skip) {
+        {
+          ... on Product {
+            __typename
+            price
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            isExpensive
+          }
+        }
+      },
+    },
+    Flatten(path: "product|[Product]") {
+      Fetch(service: "c", if: $include && !$skip) {
+        {
+          ... on Product {
+            __typename
+            isExpensive
+            id
+          }
+        } =>
+        {
+          ... on Product {
+            neverCalledInclude
+          }
+        }
       },
     },
   },
@@ -702,7 +694,7 @@ def test_minification() raises:
     fetch.pretty(store, out, 0)
     assert_true(out.startswith("  query ($id:ID!) {\n    product(id: $id) {\n"))
     assert_true(
-        "  fragment b on Manufacturer {\n    country\n    __typename\n  }\n"
+        "  fragment b on Manufacturer {\n    __typename\n    country\n  }\n"
         in out
     )
 
@@ -850,58 +842,10 @@ def test_build_errors() raises:
     )
 
 
-def test_condition_node_text_errors() raises:
+def test_text_of_an_empty_plan() raises:
     var store = Store()
-    var plan = QueryPlan()
-    var flag = store.sym("flag")
-    var both = plan.add_condition(
-        flag,
-        plan.add_list(PlanNodeKind.SEQUENCE, []),
-        plan.add_list(PlanNodeKind.SEQUENCE, []),
-    )
-    var message = String()
-    try:
-        _ = plan.node_text(store, both)
-    except error:
-        message = String(error)
-    assert_equal(
-        message,
-        "not yet implemented: Implement pretty_fmt for ConditionNode with"
-        + " both if and else clauses",
-    )
-    plan.node = plan.add_condition(flag, NONE, NONE)
-    message = String()
-    try:
-        _ = plan.text(store)
-    except error:
-        message = String(error)
-    assert_equal(message, "Invalid condition node")
     var empty = QueryPlan()
     assert_equal(empty.text(store), "QueryPlan {\n  None,\n},\n")
-
-
-def test_merges_adjacent_skip_conditions() raises:
-    var store = Store()
-    var plan = QueryPlan()
-    var flag = store.sym("flag")
-    var a = plan.add_list(PlanNodeKind.PARALLEL, [])
-    var b = plan.add_list(PlanNodeKind.PARALLEL, [])
-    var first = plan.under_condition(a, Cond(flag, NONE))
-    var second = plan.under_condition(b, Cond(flag, NONE))
-    var other = plan.under_condition(b, Cond(NONE, flag))
-    assert_true(plan.can_merge_with(first, second))
-    assert_true(not plan.can_merge_with(first, other))
-    assert_true(
-        not plan.can_merge_with(
-            first, plan.add_condition(store.sym("x"), NONE, a)
-        )
-    )
-    plan.merge_condition(first, second)
-    assert_equal(plan.nodes[first].if_clause, NONE)
-    assert_equal(len(plan.nodes[plan.nodes[first].else_clause].nodes), 2)
-    assert_equal(plan.into_nodes(first), [first])
-    assert_equal(len(plan.into_nodes(a)), 0)
-    assert_equal(plan.nodes[a].kind.name(), "Parallel")
 
 
 def test_flatten_node_path_text() raises:
@@ -964,22 +908,6 @@ def test_inline_fragment_spread_errors() raises:
     except error:
         message = String(error)
     assert_equal(message, "Detected cycle while expanding fragment spread 'A'")
-
-
-def test_optimize_flatten_must_wrap_fetch() raises:
-    var f = _Fixture()
-    var inner = f.plan.add_list(PlanNodeKind.SEQUENCE, [])
-    var flatten = f.plan.add_flatten(FlattenNodePath(), inner)
-    var message = String()
-    try:
-        _ = optimize_root_node(f.store, f.plan, flatten, f.state)
-    except error:
-        message = String(error)
-    assert_equal(
-        message,
-        "Internal Error: FlattenNode is expected to wrap a FetchNode, got"
-        + " Sequence",
-    )
 
 
 def test_generate_fragment_name() raises:
@@ -1046,7 +974,7 @@ struct _Fixture(Movable):
     def entity(
         mut self,
         id: Int,
-        service: StringSlice,
+        service: StringSpan,
         root_path_field: String,
         requires_query: String,
         entities_query: String,
@@ -1102,7 +1030,7 @@ struct _Fixture(Movable):
             child,
         )
 
-    def non_entity(mut self, id: Int, service: StringSlice) raises -> Int:
+    def non_entity(mut self, id: Int, service: StringSpan) raises -> Int:
         """Return upstream `non_entity_fetch_node`, as a `Fetch` node.
 
         Args:
@@ -1152,19 +1080,45 @@ struct _Fixture(Movable):
             self.plan.fetches[fetch].has_output_rewrites = True
         return node
 
-    def optimize(mut self, var nodes: List[Int]) raises -> String:
+    def with_run_if(mut self, node: Int, skip: String, include: String) -> Int:
+        """Set the conditions of a fetch, as upstream `with_run_if`.
+
+        Args:
+            node: A `Flatten(Fetch)` node.
+            skip: The variable of `@skip`, or empty.
+            include: The variable of `@include`, or empty.
+
+        Returns:
+            The node.
+        """
+        var group = ConditionGroup()
+        _ = group.add(
+            self.store,
+            NONE if skip == "" else self.store.sym(skip),
+            NONE if include == "" else self.store.sym(include),
+        )
+        var fetch = self.plan.nodes[self.plan.nodes[node].node].fetch
+        self.plan.fetches[fetch].run_if = [group^]
+        return node
+
+    def optimize(
+        mut self,
+        var nodes: List[Int],
+        options: QueryPlannerOptions = QueryPlannerOptions.default(),
+    ) raises -> String:
         """Optimize a parallel node of nodes and print the plan.
 
         Args:
             nodes: The children.
+            options: The planner options.
 
         Returns:
             The plan text.
         """
-        var root = self.plan.parallel(nodes^)
-        self.plan.node = optimize_root_node(
-            self.store, self.plan, root, self.state
+        var optimized = optimize_parallel_node(
+            self.store, self.plan, nodes, self.state, options
         )
+        self.plan.node = self.plan.parallel(optimized^)
         return self.plan.text(self.store)
 
 
@@ -1368,7 +1322,7 @@ def test_optimize_parallel_node_alias_order_is_deterministic() raises:
 
 
 def _fragment(
-    mut store: Store, name: StringSlice, type_name: StringSlice, body: String
+    mut store: Store, name: StringSpan, type_name: StringSpan, body: String
 ) raises -> FragmentDefinition:
     """Return a fragment definition read from `{ ... }` text."""
     return FragmentDefinition(
@@ -1414,6 +1368,207 @@ def test_optimize_parallel_node_returns_original_when_no_entity_candidates() rai
         f.optimize([a, b]),
         snapshots.optimize_parallel_node_returns_original_when_no_entity_candidates(),
     )
+
+
+def test_optimize_parallel_node_splits_batches_over_max_aliases_per_request() raises:
+    var f = _Fixture()
+    var requires_name = String("{ ... on Product { name } }")
+    var a = f.entity(1, "inventory", "products", _REQUIRES_UPC, _SHIPPING)
+    var b = f.entity(2, "inventory", "products", _REQUIRES_UPC, _IN_STOCK)
+    var c = f.entity(3, "inventory", "products", requires_name, _SHIPPING)
+    var options = QueryPlannerOptions.default()
+    options.subgraph_max_aliases["inventory"] = 2
+    assert_equal(
+        f.optimize([a, b, c], options),
+        """QueryPlan {
+  Parallel {
+    BatchFetch(service: "inventory") {
+      {
+        _e0 {
+          paths: [
+            "products.@"
+          ]
+          {
+            ... on Product {
+              upc
+            }
+          }
+        }
+        _e1 {
+          paths: [
+            "products.@"
+          ]
+          {
+            ... on Product {
+              upc
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on Product {
+            shippingEstimate
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_0) {
+          ... on Product {
+            inStock
+          }
+        }
+      }
+    },
+    Flatten(path: "products.@") {
+      Fetch(service: "inventory") {
+        {
+          ... on Product {
+            name
+          }
+        } =>
+        {
+          ... on Product {
+            shippingEstimate
+          }
+        }
+      },
+    },
+  },
+},
+""",
+    )
+
+
+def test_optimize_parallel_node_batches_fetches_with_run_if_an_alias_each() raises:
+    var f = _Fixture()
+    var nodes = List[Int]()
+    for id in range(1, 5):
+        nodes.append(
+            f.entity(
+                id,
+                "inventory",
+                "topProducts" if id == 2 else "products",
+                _REQUIRES_UPC,
+                _IN_STOCK,
+            )
+        )
+    _ = f.with_run_if(nodes[0], "", "a")
+    _ = f.with_run_if(nodes[1], "", "a")
+    _ = f.with_run_if(nodes[2], "b", "")
+    assert_equal(
+        f.optimize(nodes^),
+        """QueryPlan {
+  BatchFetch(service: "inventory") {
+    {
+      _e0(if: $a) {
+        paths: [
+          "products.@"
+          "topProducts.@"
+        ]
+        {
+          ... on Product {
+            upc
+          }
+        }
+      }
+      _e1(if: !$b) {
+        paths: [
+          "products.@"
+        ]
+        {
+          ... on Product {
+            upc
+          }
+        }
+      }
+      _e2 {
+        paths: [
+          "products.@"
+        ]
+        {
+          ... on Product {
+            upc
+          }
+        }
+      }
+    }
+    {
+      _e0: _entities(representations: $__batch_reps_0) {
+        ... on Product {
+          ...a
+        }
+      }
+      _e1: _entities(representations: $__batch_reps_1) {
+        ... on Product {
+          ...a
+        }
+      }
+      _e2: _entities(representations: $__batch_reps_2) {
+        ... on Product {
+          ...a
+        }
+      }
+    }
+    fragment a on Product {
+      inStock
+    }
+  },
+},
+""",
+    )
+
+
+def test_optimize_parallel_node_does_not_split_batches_without_max_aliases_per_request() raises:
+    var f = _Fixture()
+    var nodes = List[Int]()
+    for index in range(20):
+        var alias = "a" + String(index)
+        nodes.append(
+            f.entity(
+                index,
+                "inventory",
+                "products",
+                _REQUIRES_UPC,
+                "{ _entities(representations: $representations)"
+                + " { ... on Product { "
+                + alias
+                + ": inStock } } }",
+            )
+        )
+    _ = f.optimize(nodes^)
+    assert_equal(len(f.plan.batches), 1)
+    assert_equal(len(f.plan.batches[0].aliases), 20)
+
+
+def test_optimize_parallel_node_declares_only_variables_used_in_each_chunk() raises:
+    var f = _Fixture()
+    var nodes: List[Int] = [
+        f.entity(0, "inventory", "products", _REQUIRES_UPC, _SHIPPING),
+        f.entity(1, "inventory", "products", _REQUIRES_UPC, _IN_STOCK),
+    ]
+    for id in range(2, 4):
+        nodes.append(
+            f.entity(
+                id,
+                "inventory",
+                "products",
+                _REQUIRES_UPC,
+                (
+                    "{ _entities(representations: $representations) { ... on"
+                    " Product { shippingEstimate @include(if: $b) } } }"
+                ),
+                [_variable(f.store, "b", "Boolean!")],
+            )
+        )
+    _ = f.optimize(nodes^, QueryPlannerOptions(max_aliases_per_request=2))
+    assert_equal(len(f.plan.batches), 2)
+    var b = f.store.sym("b")
+    for index in range(2):
+        var declares = False
+        for variable in f.plan.batches[
+            index
+        ].operation.document.operation.variables:
+            declares = declares or variable.name == b
+        assert_equal(declares, index == 1)
 
 
 def test_optimize_parallel_node_does_not_batch_single_candidate() raises:
@@ -1594,10 +1749,10 @@ def test_plan_node_helpers() raises:
     var store = Store()
     assert_true(PathSegmentKind(2).is_valid())
     assert_false(PathSegmentKind(3).is_valid())
-    assert_true(PlanNodeKind(7).is_valid())
-    assert_false(PlanNodeKind(8).is_valid())
+    assert_true(PlanNodeKind(6).is_valid())
+    assert_false(PlanNodeKind(7).is_valid())
     var names = List[String]()
-    for value in range(8):
+    for value in range(7):
         names.append(String(PlanNodeKind(UInt8(value)).name()))
     assert_equal(
         names,
@@ -1607,7 +1762,6 @@ def test_plan_node_helpers() raises:
             "Sequence",
             "Parallel",
             "Flatten",
-            "Condition",
             "Subscription",
             "Defer",
         ],
@@ -1635,15 +1789,12 @@ def test_plan_node_helpers() raises:
     assert_equal(plan.sequence([a]), a)
     assert_equal(plan.parallel([a]), a)
     var sequence = plan.sequence([a, b])
-    var parallel = plan.parallel([a, b])
-    assert_equal(plan.into_nodes(sequence), [a, b])
-    assert_equal(plan.into_nodes(parallel), [a, b])
+    _ = plan.parallel([a, b])
     assert_equal(plan.flatten_sequence(sequence), [a, b])
     assert_equal(plan.flatten_sequence(a), [a])
-    assert_equal(plan.flatten_parallel([parallel, a]), [a, b, a])
     # A service of `NONE` prints as `*`.
     assert_true('Fetch(service: "*")' in plan.node_text(store, a))
-    var batch = plan.add_batch_fetch(
+    _ = plan.add_batch_fetch(
         BatchFetchNode(
             3,
             store.sym("b"),
@@ -1654,13 +1805,6 @@ def test_plan_node_helpers() raises:
             List[EntityBatchAlias](),
         )
     )
-    assert_true(plan.is_fetching_node(batch))
-    # A condition with no clause adds nothing to a merge.
-    var variable = store.sym("v")
-    var with_if = plan.add_condition(variable, a, NONE)
-    var without = plan.add_condition(variable, NONE, NONE)
-    plan.merge_condition(with_if, without)
-    assert_equal(plan.nodes[with_if].if_clause, a)
     # A `Defer` node prints nothing.
     plan.node = plan.add(PlanNode.of(PlanNodeKind.DEFER))
     assert_equal(plan.text(store), "QueryPlan {\n},\n")
@@ -1684,9 +1828,12 @@ def test_fetch_node_reports_a_failed_minification() raises:
         "{ missing }",
         Cond.none(),
     )
+    # An entity call stays a draft until the plan knows its batches.
+    var plan = QueryPlan()
+    var node = plan.add_fetch(fetch_node_from_fetch_step(store, step, state))
     var message = String()
     try:
-        _ = fetch_node_from_fetch_step(store, step, state)
+        finish_drafts(store, plan, state, node)
     except error:
         message = String(error)
     assert_equal(
@@ -1819,6 +1966,7 @@ def test_entity_fetch_from_node_skips_other_nodes() raises:
     var path = FlattenNodePath.from_merge_path(_path(f.store, "products.@"))
     var over_sequence = f.plan.add_flatten(path.copy(), sequence)
     assert_false(entity_fetch_from_node(f.store, f.plan, 0, over_sequence))
+    assert_false(entity_fetch_from_node(f.store, f.plan, 0, root))
     var over_root = f.plan.add_flatten(path.copy(), root)
     assert_false(entity_fetch_from_node(f.store, f.plan, 0, over_root))
     var literal = f.entity(
@@ -1938,7 +2086,7 @@ def test_batch_builder_edge_cases() raises:
     bad.add_shape_group(f.store, 0, [_candidate(f, 0, "{ upc }", "{ upc }")])
     message = String()
     try:
-        _ = bad.finish(f.store, first, f.state)
+        _ = bad.finish(f.store, first, f.state, 100)
     except error:
         message = String(error)
     assert_equal(
@@ -1948,33 +2096,6 @@ def test_batch_builder_edge_cases() raises:
             " Unsupported field in `_entities`: Query.upc"
         ),
     )
-
-
-def test_optimize_plan_sequence_and_batch_nodes() raises:
-    var f = _Fixture()
-    var a = f.non_entity(1, "a")
-    var b = f.non_entity(2, "b")
-    var c = f.non_entity(3, "c")
-    var d = f.non_entity(4, "d")
-    var nested = f.plan.add_list(PlanNodeKind.SEQUENCE, [a, b])
-    var first = f.plan.add_condition(f.store.sym("x"), c, NONE)
-    var second = f.plan.add_condition(f.store.sym("y"), d, NONE)
-    assert_equal(
-        optimize_plan_sequence(f.plan, [nested, first, second]),
-        [a, b, first, second],
-    )
-    var batch = f.plan.add_batch_fetch(
-        BatchFetchNode(
-            5,
-            f.store.sym("b"),
-            List[Int](),
-            False,
-            OperationKind.QUERY,
-            PlanningFetchOperation(_document(f.store, "{ b }"), f.store),
-            List[EntityBatchAlias](),
-        )
-    )
-    assert_equal(optimize_root_node(f.store, f.plan, batch, f.state), batch)
 
 
 def main() raises:

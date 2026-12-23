@@ -116,7 +116,7 @@ def closed[
     return False
 
 
-def h2_request(path: StringSlice = "/x") -> List[UInt8]:
+def h2_request(path: StringSpan = "/x") -> List[UInt8]:
     """The preface, the settings and one GET."""
     var peer = Peer()
     peer.preface()

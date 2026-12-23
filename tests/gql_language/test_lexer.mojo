@@ -25,13 +25,13 @@ from gql_language.token_kind import TokenKind
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def lex_one(text: StringSlice) raises -> Token:
+def lex_one(text: StringSpan) raises -> Token:
     """Return the first token of a text."""
     var lexer = Lexer(Source(text))
     return lexer.advance()
 
 
-def value_of(text: StringSlice) raises -> String:
+def value_of(text: StringSpan) raises -> String:
     """Return the value of the first token of a text."""
     var source = Source(text)
     var lexer = Lexer(source.copy())
@@ -39,7 +39,7 @@ def value_of(text: StringSlice) raises -> String:
 
 
 def expect_token(
-    text: StringSlice, kind: TokenKind, start: Int, end: Int, value: String
+    text: StringSpan, kind: TokenKind, start: Int, end: Int, value: String
 ) raises:
     """Assert the first token of a text."""
     var source = Source(text)
@@ -51,13 +51,13 @@ def expect_token(
     assert_equal(token_value(source, token), value)
 
 
-def expect_error(text: StringSlice, message: String, column: Int) raises:
+def expect_error(text: StringSpan, message: String, column: Int) raises:
     """Assert that lexing a text fails at line 1."""
     expect_error_at(text, message, 1, column)
 
 
 def expect_error_at(
-    text: StringSlice, message: String, line: Int, column: Int
+    text: StringSpan, message: String, line: Int, column: Int
 ) raises:
     """Assert that lexing the first two tokens of a text fails, as
     graphql-js `lexSecond`."""
@@ -73,7 +73,7 @@ def expect_error_at(
     raise Error("expected a syntax error for: " + String(text))
 
 
-def location_of(text: StringSlice) raises -> SourceLocation:
+def location_of(text: StringSpan) raises -> SourceLocation:
     """Return the line and column of the first token of a text."""
     var source = Source(text)
     var lexer = Lexer(source.copy())

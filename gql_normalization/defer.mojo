@@ -26,11 +26,13 @@ walker of upstream does, and edits the document in place.
 Differences from upstream:
 
 - Upstream reads the `label` argument as the raw content between the
-  quotes. Here it is the decoded string value, and the printer escapes it
+  quotes, or as the JSON of a block string. Here it is the decoded string value, and the printer escapes it
   again. A label without an escape sequence prints the same.
 - A `label` that is not a string literal, such as a variable, gives no
   label. Upstream reads the string value at the index of that value, which
   is an unrelated string of the document.
+- The error of a null `if` argument is an `Error` with the message of the
+  upstream external error, without its path and its location.
 - The `ignore` flag of `deferExpandIntoInternalVisitor` has no counterpart:
   upstream never sets it, and `disabled` has the same effect.
 """
@@ -45,10 +47,8 @@ from gql_normalization.edit import (
     previous_sibling,
     remove_child,
 )
-from gql_normalization.selections import (
-    add_typename_placeholder,
-    variable_boolean,
-)
+from gql_normalization.selections import add_typename_placeholder
+from gql_normalization.variables_json import members, top_level_member
 
 comptime DEFER = "defer"
 """The name of the `@defer` directive: upstream `literal.DEFER`."""
@@ -61,7 +61,7 @@ comptime PARENT_DEFER_ID = "parentDeferId"
 
 
 @always_inline
-def _directive(document: Document, node: Int, name: StringSlice) -> Int:
+def _directive(document: Document, node: Int, name: StringSpan) -> Int:
     """Return the first directive of a node with a name, or `NO_NODE`:
     `HasDirectiveByNameBytes`."""
     var directive = document.child(node, Role.DIRECTIVE)
@@ -73,7 +73,7 @@ def _directive(document: Document, node: Int, name: StringSlice) -> Int:
 
 
 @always_inline
-def _argument(document: Document, directive: Int, name: StringSlice) -> Int:
+def _argument(document: Document, directive: Int, name: StringSpan) -> Int:
     """Return the first argument of a directive with a name, or `NO_NODE`."""
     var argument = document.child(directive, Role.ARGUMENT)
     while argument != NO_NODE:
@@ -84,7 +84,7 @@ def _argument(document: Document, directive: Int, name: StringSlice) -> Int:
 
 
 @always_inline
-def _value(document: Document, directive: Int, name: StringSlice) -> Int:
+def _value(document: Document, directive: Int, name: StringSpan) -> Int:
     """Return the value of the first argument with a name, or `NO_NODE`:
     `DirectiveArgumentValueByName`."""
     var argument = _argument(document, directive, name)
@@ -173,7 +173,7 @@ def field_defer_info(document: Document, field: Int) -> DeferInfo:
 
 
 def _add_int_argument(
-    mut document: Document, directive: Int, name: StringSlice, value: Int
+    mut document: Document, directive: Int, name: StringSpan, value: Int
 ):
     """Add `name: value` as the last argument of a directive:
     `AddIntArgument`."""
@@ -224,9 +224,9 @@ trait _Visitor(Movable):
     """The callbacks of one stage, in the order of the upstream walker."""
 
     def enter_owner(
-        mut self, mut document: Document, node: Int, variables: String
+        mut self, mut document: Document, node: Int, operation: Int
     ):
-        """Enter a field or an inline fragment."""
+        """Enter a field or an inline fragment of a definition."""
         ...
 
     def enter_set(mut self, mut document: Document, node: Int):
@@ -238,9 +238,7 @@ trait _Visitor(Movable):
         ...
 
 
-def _walk[
-    V: _Visitor
-](mut document: Document, mut visitor: V, fragments: Bool, variables: String,):
+def _walk[V: _Visitor](mut document: Document, mut visitor: V, fragments: Bool):
     """Walk the selection sets of each operation, and of each fragment
     definition when `fragments` is True, in document order.
 
@@ -271,7 +269,7 @@ def _walk[
                 var selection = document.kind(current)
                 if selection == Kind.FRAGMENT_SPREAD:
                     continue
-                visitor.enter_owner(document, current, variables)
+                visitor.enter_owner(document, current, definition)
                 var inner = document.child(current, Role.SELECTION_SET)
                 if inner == NO_NODE:
                     visitor.leave_owner(document, current)
@@ -298,6 +296,121 @@ def _has_field(document: Document, selection_set: Int) -> Bool:
 
 
 @fieldwise_init
+struct IfArgumentCoercion(Equatable, ImplicitlyCopyable, Movable):
+    """The result of the coercion of an `if: Boolean! = true` argument:
+    upstream `IfArgumentCoercion`."""
+
+    var value: UInt8
+    """The number of the result."""
+
+    comptime TRUE = IfArgumentCoercion(0)
+    """The condition is true, or the argument is absent."""
+    comptime FALSE = IfArgumentCoercion(1)
+    """The condition is false."""
+    comptime NULL = IfArgumentCoercion(2)
+    """The argument is a nullable variable that is null. No validator
+    reports it."""
+    comptime INVALID = IfArgumentCoercion(3)
+    """The argument has a value that a validator reports."""
+
+    def is_valid(self) -> Bool:
+        """Return whether the result is one of the four results.
+
+        Returns:
+            True for a known result.
+        """
+        return self.value <= 3
+
+
+def _coerced(enabled: Bool) -> IfArgumentCoercion:
+    """Return the coercion of a boolean."""
+    if enabled:
+        return IfArgumentCoercion.TRUE
+    return IfArgumentCoercion.FALSE
+
+
+def _variable_definition(
+    document: Document, operation: Int, name: StringSpan
+) -> Int:
+    """Return the definition of a variable of an operation, or `NO_NODE`."""
+    var variable = document.child(operation, Role.VARIABLE_DEFINITION)
+    while variable != NO_NODE:
+        if document.name(document.child(variable, Role.VARIABLE)) == name:
+            return variable
+        variable = document.next_with_role(variable)
+    return NO_NODE
+
+
+def _coerce_if_variable(
+    document: Document, value: Int, operation: Int, variables: String
+) -> IfArgumentCoercion:
+    """Coerce a variable in an `if` argument: `coerceIfVariable`."""
+    var name = document.name(value)
+    var definition = _variable_definition(document, operation, name)
+    if definition == NO_NODE:
+        return IfArgumentCoercion.INVALID
+    var type = document.child(definition, Role.TYPE)
+    var non_null = document.kind(type) == Kind.NON_NULL_TYPE
+    if non_null:
+        type = document.child(type, Role.TYPE)
+    if (
+        document.kind(type) != Kind.NAMED_TYPE
+        or document.name(type) != "Boolean"
+    ):
+        return IfArgumentCoercion.INVALID
+    var is_null: Bool
+    var index = top_level_member(variables, name)
+    if index >= 0:
+        var json = members(variables)[index].value(variables)
+        if json == "true" or json == "false":
+            return _coerced(json == "true")
+        is_null = json == "null"
+    else:
+        var default = document.child(definition, Role.DEFAULT_VALUE)
+        if default == NO_NODE:
+            if non_null:
+                return IfArgumentCoercion.INVALID
+            # The default value of the argument.
+            return IfArgumentCoercion.TRUE
+        if document.kind(default) == Kind.BOOLEAN:
+            return _coerced(document.boolean_value(default))
+        is_null = document.kind(default) == Kind.NULL
+    if is_null and not non_null:
+        return IfArgumentCoercion.NULL
+    return IfArgumentCoercion.INVALID
+
+
+def coerce_if_argument(
+    document: Document, directive: Int, operation: Int, variables: String
+) -> IfArgumentCoercion:
+    """Coerce the `if: Boolean! = true` argument of a directive, as the
+    GraphQL specification coerces variables and then arguments:
+    `CoerceIfArgument`.
+
+    A variable that is absent gives its default value. Without one, a
+    nullable variable gives the default value of the argument, `true`.
+
+    Args:
+        document: The operation document.
+        directive: The directive.
+        operation: The operation definition, for its variables.
+        variables: The variables JSON of the request.
+
+    Returns:
+        The result.
+    """
+    var value = _value(document, directive, "if")
+    if value == NO_NODE:
+        return IfArgumentCoercion.TRUE
+    var kind = document.kind(value)
+    if kind == Kind.BOOLEAN:
+        return _coerced(document.boolean_value(value))
+    if kind == Kind.VARIABLE:
+        return _coerce_if_variable(document, value, operation, variables)
+    return IfArgumentCoercion.INVALID
+
+
+@fieldwise_init
 struct _Defer(Copyable, Movable):
     """An active `@defer`: upstream `deferInfo`."""
 
@@ -320,38 +433,42 @@ struct _Expand(_Visitor):
     """The last defer id given out."""
     var disabled: Bool
     """Remove `@defer` without expanding it."""
+    var variables: String
+    """The variables JSON of the request."""
+    var null_condition: Bool
+    """Whether an `if` argument is null. The visitor changes nothing after
+    it, and the stage raises the error."""
 
-    def __init__(out self, disabled: Bool):
+    def __init__(out self, disabled: Bool, variables: String):
         """Start with no defer."""
         self.defers = List[_Defer]()
         self.current = 0
         self.disabled = disabled
+        self.variables = variables.copy()
+        self.null_condition = False
 
     def enter_owner(
-        mut self, mut document: Document, node: Int, variables: String
+        mut self, mut document: Document, node: Int, operation: Int
     ):
         """Remove `@defer` from an inline fragment, and start a defer when
         it is on and the fragment has a field: `EnterInlineFragment`."""
-        if document.kind(node) != Kind.INLINE_FRAGMENT:
+        if self.null_condition or document.kind(node) != Kind.INLINE_FRAGMENT:
             return
         var directive = _directive(document, node, DEFER)
         if directive == NO_NODE:
             return
-        var enabled = True
-        var condition = _value(document, directive, "if")
-        if condition != NO_NODE:
-            var kind = document.kind(condition)
-            if kind == Kind.BOOLEAN:
-                enabled = document.boolean_value(condition)
-            elif kind == Kind.VARIABLE:
-                var known = variable_boolean(
-                    document, variables, document.name(condition)
-                )
-                enabled = known[1] and known[0]
-            else:
-                enabled = False
+        var condition = coerce_if_argument(
+            document, directive, operation, self.variables
+        )
+        if condition == IfArgumentCoercion.NULL:
+            self.null_condition = True
+            return
+        if condition == IfArgumentCoercion.INVALID:
+            # The validation of the operation or of the variables reports
+            # the value, so the directive stays.
+            return
         remove_child(document, node, directive)
-        if not enabled or self.disabled:
+        if condition == IfArgumentCoercion.FALSE or self.disabled:
             return
         if not _has_field(document, document.child(node, Role.SELECTION_SET)):
             return
@@ -390,15 +507,16 @@ struct _Expand(_Visitor):
 
 def defer_expand_into_internal(
     mut document: Document, variables: String, disabled: Bool
-) -> Bool:
+) raises -> Bool:
     """Remove `@defer` from each inline fragment of the operations, and put
     `@__defer_internal` on each field under a deferred fragment:
     `deferExpandIntoInternalWithDisabled`.
 
-    A defer is off when its `if` argument is `false`, or a variable that is
-    not `true` in the variables or in its default value. A fragment without
-    a field of its own starts no defer. Each defer gets the next id, in
-    document order, and the id of the enclosing defer as its parent.
+    `coerce_if_argument` gives the condition of a defer. A `@defer` whose
+    condition is not a valid value stays in the operation, for validation to
+    report. A fragment without a field of its own starts no defer. Each defer
+    gets the next id, in document order, and the id of the enclosing defer as
+    its parent.
 
     Args:
         document: The operation document.
@@ -408,9 +526,17 @@ def defer_expand_into_internal(
 
     Returns:
         Whether a defer was expanded: `hasDefers`.
+
+    Raises:
+        Error: `Argument "if" of non-null type "Boolean!" must not be null.`
+            when the `if` argument is a nullable variable that is null.
     """
-    var visitor = _Expand(disabled)
-    _walk(document, visitor, False, variables)
+    var visitor = _Expand(disabled, variables)
+    _walk(document, visitor, False)
+    if visitor.null_condition:
+        raise Error(
+            'Argument "if" of non-null type "Boolean!" must not be null.'
+        )
     return visitor.current > 0
 
 
@@ -429,7 +555,7 @@ struct _Fields(_Visitor):
         self.fields = List[Int]()
 
     def enter_owner(
-        mut self, mut document: Document, node: Int, variables: String
+        mut self, mut document: Document, node: Int, operation: Int
     ):
         """Push a field."""
         if document.kind(node) == Kind.FIELD:
@@ -490,7 +616,7 @@ def defer_ensure_typename(mut document: Document):
         document: The operation document.
     """
     var visitor = _Fields()
-    _walk(document, visitor, True, String())
+    _walk(document, visitor, True)
 
 
 # --- defer_align_typename_scope ------------------------------------------
@@ -507,7 +633,7 @@ struct _Align(_Visitor):
         self.fields = List[Int]()
 
     def enter_owner(
-        mut self, mut document: Document, node: Int, variables: String
+        mut self, mut document: Document, node: Int, operation: Int
     ):
         """Give a deferred `__typename` the defer of its enclosing field:
         `EnterField`."""
@@ -557,7 +683,7 @@ def defer_align_typename_scope(mut document: Document):
         document: The operation document.
     """
     var visitor = _Align()
-    _walk(document, visitor, True, String())
+    _walk(document, visitor, True)
 
 
 # --- defer_populate_parent_ids -------------------------------------------
@@ -575,7 +701,7 @@ struct _Live(_Visitor):
         self.ids = Set[Int]()
 
     def enter_owner(
-        mut self, mut document: Document, node: Int, variables: String
+        mut self, mut document: Document, node: Int, operation: Int
     ):
         """Record the defer id of a field."""
         if document.kind(node) != Kind.FIELD:
@@ -625,7 +751,7 @@ struct _Parents(_Visitor):
         self.fields = List[Int]()
 
     def enter_owner(
-        mut self, mut document: Document, node: Int, variables: String
+        mut self, mut document: Document, node: Int, operation: Int
     ):
         """Add, keep or repair the `parentDeferId` of a deferred field:
         `EnterField`."""
@@ -683,6 +809,6 @@ def defer_populate_parent_ids(mut document: Document):
         document: The operation document.
     """
     var live = _Live()
-    _walk(document, live, False, String())
+    _walk(document, live, False)
     var visitor = _Parents(live.ids.copy())
-    _walk(document, visitor, True, String())
+    _walk(document, visitor, True)

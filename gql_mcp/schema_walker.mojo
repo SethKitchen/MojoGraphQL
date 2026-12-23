@@ -5,14 +5,16 @@
 
 """The JSON Schema of the variables of an operation.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/operations/schema_walker.rs`,
 `operations/schema_walker/type.rs` and `operations/schema_walker/name.rs`.
 
 `type_to_schema` turns the type of a variable into a JSON Schema in a
 `JsonTree`. A nullable type is `{"anyOf": [inner, {"type": "null"}]}`. An
 enum, an input object and a custom scalar go into a shared `definitions`
-object, and the property names them with `$ref`. A default value of the
+object, and the property names them with `$ref`. The `type` of the
+definition is next to the `$ref`, for a client that does not follow
+references. A default value of the
 variable, or of an input field, becomes `default`, coerced to the declared
 type as GraphQL input coercion does.
 
@@ -51,7 +53,7 @@ comptime BUILTIN_BOOLEAN = -6
 """The `named` of `ast_type_ref` for `Boolean`."""
 
 
-def builtin_scalar(name: StringSlice) -> Int:
+def builtin_scalar(name: StringSpan) -> Int:
     """Return the code of a specified scalar's name.
 
     A `gql_schema` schema has only the specified scalars that it uses, as a
@@ -149,7 +151,7 @@ def with_desc(
     return object
 
 
-def simple_type(mut tree: JsonTree, type: StringSlice) -> Int:
+def simple_type(mut tree: JsonTree, type: StringSpan) -> Int:
     """Add `{"type": <type>}`.
 
     Args:
@@ -164,7 +166,7 @@ def simple_type(mut tree: JsonTree, type: StringSlice) -> Int:
     return object
 
 
-def ref_schema(mut tree: JsonTree, name: StringSlice) -> Int:
+def ref_schema(mut tree: JsonTree, name: StringSpan) -> Int:
     """Add `{"$ref": "#/definitions/<name>"}`, as `Schema::new_ref`.
 
     Args:
@@ -315,7 +317,7 @@ def _walk_name(
         return tree.add_object()
     ref type = schema.types[Int(named)]
     if tree.position(definitions, type.name) >= 0:
-        return ref_schema(tree, type.name)
+        return _definition_ref(tree, definitions, type.kind, type.name)
     if type.kind == TypeKind.ENUM:
         tree.set(definitions, type.name, _enum_schema(tree, schema, Int(named)))
     elif type.kind == TypeKind.INPUT_OBJECT:
@@ -338,7 +340,141 @@ def _walk_name(
         )
     else:
         return tree.add_object()
-    return ref_schema(tree, type.name)
+    return _definition_ref(tree, definitions, type.kind, type.name)
+
+
+def _definition_ref(
+    mut tree: JsonTree, definitions: Int, kind: TypeKind, name: StringSpan
+) -> Int:
+    """A `$ref` to a definition with its JSON type next to it, as `name.rs`:
+    `string` for an enum, `object` for an input object, and the mapped type,
+    if any, for a custom scalar."""
+    var reference = ref_schema(tree, name)
+    if kind == TypeKind.ENUM:
+        tree.set(reference, "type", tree.add_string("string"))
+    elif kind == TypeKind.INPUT_OBJECT:
+        tree.set(reference, "type", tree.add_string("object"))
+    else:
+        var definition = tree.find(definitions, name)
+        if tree.kind(definition) == JsonKind.OBJECT:
+            var mapped = tree.find(definition, "type")
+            if mapped != NO_NODE:
+                tree.set(reference, "type", mapped)
+    return reference
+
+
+def header_param_to_schema(
+    mut tree: JsonTree,
+    schema: Schema,
+    type: TypeRef,
+    type_name: StringSpan,
+    custom_scalars: CustomScalarMap,
+    description: Optional[String],
+    default_document: Document,
+    default_node: Int,
+) raises -> Int:
+    """Return the flat JSON Schema of a variable that a client also sends in
+    a header field, as upstream `header_param_to_schema`.
+
+    SEP-2243 permits `x-mcp-header` only on a property whose own `type` is
+    `string`, `integer` or `boolean`, and not under `anyOf` or `$ref`. Thus
+    the values of an enum are in the schema itself, and a nullable type has
+    no `null` branch.
+
+    Args:
+        tree: The tree to add the schema to.
+        schema: The GraphQL schema.
+        type: The type of the variable.
+        type_name: The name of the type without its wrappers.
+        custom_scalars: The schemas of custom scalars.
+        description: The description, or none.
+        default_document: The document that holds the default value.
+        default_node: The default value literal, or `NO_NODE`.
+
+    Returns:
+        The schema's index in `tree`.
+
+    Raises:
+        Error: When the type cannot be in a header field: a list, a
+            `Float`, an input object, or a custom scalar without a flat
+            mapped schema. The text is the reason.
+    """
+    if type.nullable().is_list():
+        raise Error("list types can't be mirrored into a header")
+    var code = builtin_scalar(type_name)
+    var node: Int
+    if code == BUILTIN_STRING or code == BUILTIN_ID:
+        node = simple_type(tree, "string")
+    elif code == BUILTIN_INT:
+        node = simple_type(tree, "integer")
+    elif code == BUILTIN_BOOLEAN:
+        node = simple_type(tree, "boolean")
+    elif code == BUILTIN_FLOAT:
+        raise Error(
+            "Float maps to JSON Schema `number`, which header parameters don't"
+            " allow"
+        )
+    else:
+        var kind = TypeKind.OBJECT
+        if Int(type.named) != NO_TYPE:
+            kind = schema.types[Int(type.named)].kind
+        if kind == TypeKind.ENUM:
+            node = simple_type(tree, "string")
+            tree.set(node, "enum", _enum_values(tree, schema, Int(type.named)))
+        elif kind == TypeKind.SCALAR:
+            var custom = custom_scalars.get(type_name)
+            if not _is_flat(custom_scalars.tree, custom):
+                raise Error(
+                    "custom scalar `"
+                    + String(type_name)
+                    + "` needs a flat `custom_scalars` schema with type"
+                    " string, integer, or boolean, and no anyOf, oneOf,"
+                    " allOf, or $ref"
+                )
+            node = tree.copy_from(custom_scalars.tree, custom)
+        else:
+            raise Error(
+                "`" + String(type_name) + "` is not a scalar or enum type"
+            )
+    return _with_default(
+        tree,
+        with_desc(tree, node, description),
+        schema,
+        type,
+        default_document,
+        default_node,
+    )
+
+
+def _is_flat(tree: JsonTree, custom: Int) -> Bool:
+    """Whether the schema of a custom scalar has a primitive type that fits
+    a header field, and no composition."""
+    if custom == NO_NODE or tree.kind(custom) != JsonKind.OBJECT:
+        return False
+    var type = tree.find(custom, "type")
+    if type == NO_NODE or tree.kind(type) != JsonKind.STRING:
+        return False
+    var text = tree.text(type)
+    if text != "string" and text != "integer" and text != "boolean":
+        return False
+    var index = 0
+    while index < tree.length(custom):
+        var key = tree.key(custom, index)
+        if key == "anyOf" or key == "oneOf" or key == "allOf" or key == "$ref":
+            return False
+        index += 1
+    return True
+
+
+def _enum_values(mut tree: JsonTree, schema: Schema, type: Int) -> Int:
+    """The names of the values of an enum type."""
+    ref named = schema.types[type]
+    var values = tree.add_array()
+    var index = Int(named.enum_values.start)
+    while index < named.enum_values.end():
+        tree.push(values, tree.add_string(schema.enum_values[index].name))
+        index += 1
+    return values
 
 
 def _description(schema: Schema, at: AstRef) -> Optional[String]:
@@ -352,13 +488,11 @@ def _enum_schema(mut tree: JsonTree, schema: Schema, type: Int) -> Int:
     """`{"type": "string", "enum": [...]}` with a description that lists
     each value and its description."""
     ref named = schema.types[type]
-    var values = tree.add_array()
     var lines = String()
     var index = Int(named.enum_values.start)
     var end = named.enum_values.end()
     while index < end:
         ref value = schema.enum_values[index]
-        tree.push(values, tree.add_string(value.name))
         if index > Int(named.enum_values.start):
             lines += "\n"
         lines += value.name
@@ -366,7 +500,7 @@ def _enum_schema(mut tree: JsonTree, schema: Schema, type: Int) -> Int:
         lines += schema.description_text(value.description)
         index += 1
     var object = simple_type(tree, "string")
-    tree.set(object, "enum", values)
+    tree.set(object, "enum", _enum_values(tree, schema, type))
     var description = schema.description_text(named.description)
     description += "\n\nValues:\n"
     description += lines

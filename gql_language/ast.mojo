@@ -5,7 +5,7 @@
 
 """The GraphQL abstract syntax tree, kept in one arena.
 
-Port of the node kinds of graphql-js 16.14.2 `language/kinds.ts` and
+Port of the node kinds of graphql-js 16.15.0 `language/kinds.ts` and
 `language/ast.ts`.
 
 **One arena, not a tree of objects.** Every node of a document is a fixed
@@ -729,7 +729,7 @@ struct Document(Copyable, Movable):
             current = Int(self._node(current).next)
         return total
 
-    def text(self, node: Int) -> StringSlice[origin_of(self.source.bytes)]:
+    def text(self, node: Int) -> StringSpan[origin_of(self.source.bytes[0])]:
         """Return a node's own text.
 
         That is the value of a `Name`, an `IntValue`, a `FloatValue` and an
@@ -743,13 +743,13 @@ struct Document(Copyable, Movable):
             A view of the text.
         """
         var found = self._node(node)
-        return StringSlice(
+        return StringSpan(
             unsafe_from_utf8=Span(self.source.bytes)[
                 Int(found.start) : Int(found.end)
             ]
         )
 
-    def name(self, node: Int) -> StringSlice[origin_of(self.source.bytes)]:
+    def name(self, node: Int) -> StringSpan[origin_of(self.source.bytes[0])]:
         """Return the text of a node's `name` child.
 
         Args:
@@ -760,10 +760,10 @@ struct Document(Copyable, Movable):
         """
         var found = self.child(node, Role.NAME)
         if found == NO_NODE:
-            return StringSlice(unsafe_from_utf8=Span(self.source.bytes)[0:0])
+            return StringSpan(unsafe_from_utf8=Span(self.source.bytes)[0:0])
         return self.text(found)
 
-    def has_text(self, node: Int, text: StringSlice) -> Bool:
+    def has_text(self, node: Int, text: StringSpan) -> Bool:
         """Return True if a node's own text equals some text.
 
         Args:
@@ -875,7 +875,7 @@ struct Document(Copyable, Movable):
 
     def named_type(
         self, node: Int
-    ) -> StringSlice[origin_of(self.source.bytes)]:
+    ) -> StringSpan[origin_of(self.source.bytes[0])]:
         """Return the name at the bottom of a type reference.
 
         Args:
@@ -908,7 +908,7 @@ struct Document(Copyable, Movable):
         return len(self.nodes) - 1
 
     def add_text(
-        mut self, kind: Kind, role: Role, text: StringSlice, flags: UInt8 = 0
+        mut self, kind: Kind, role: Role, text: StringSpan, flags: UInt8 = 0
     ) -> Int:
         """Add a node whose text a program supplies.
 
@@ -971,7 +971,7 @@ struct Document(Copyable, Movable):
         self.append_child(parent, node)
         return node
 
-    def add_name(mut self, parent: Int, role: Role, text: StringSlice) -> Int:
+    def add_name(mut self, parent: Int, role: Role, text: StringSpan) -> Int:
         """Add a `Name` node as the last child of another.
 
         Args:

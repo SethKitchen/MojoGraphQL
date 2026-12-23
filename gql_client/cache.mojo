@@ -5,7 +5,7 @@
 
 """The normalized cache: `InMemoryCache`.
 
-Port of Apollo Client 4.3.3 `src/cache/inmemory/inMemoryCache.ts`, of the
+Port of Apollo Client 4.3.12 `src/cache/inmemory/inMemoryCache.ts`, of the
 `ApolloCache` methods of `src/cache/core/cache.ts` that it uses, and of the
 parts of `policies.ts` and `entityStore.ts` that read the store:
 `identify`, `readField`, `getStoreFieldName`, `runMergeFunction`,
@@ -155,7 +155,7 @@ struct KeyFieldsContext(Movable):
         self.store_object = object
         self.key_object = NO_VALUE
 
-    def field(self, name: StringSlice) -> Int:
+    def field(self, name: StringSpan) -> Int:
         """Return a member of the object.
 
         Args:
@@ -166,7 +166,7 @@ struct KeyFieldsContext(Movable):
         """
         return self.cache[].values.get(self.object, name)
 
-    def read_field(mut self, name: StringSlice) raises -> Int:
+    def read_field(mut self, name: StringSpan) raises -> Int:
         """Read a field of the stored fields, with its read function.
 
         Args:
@@ -277,7 +277,7 @@ struct FieldFunctionOptions(Movable):
         self.stream_field_info = stream_field_info
         self.existing_data = existing_data
 
-    def read_field(mut self, name: StringSlice) raises -> Int:
+    def read_field(mut self, name: StringSpan) raises -> Int:
         """Read a field of the parent object, as `options.readField(name)`.
 
         Args:
@@ -294,7 +294,7 @@ struct FieldFunctionOptions(Movable):
         )
 
     def read_field_from(
-        mut self, name: StringSlice, from_object: Int
+        mut self, name: StringSpan, from_object: Int
     ) raises -> Int:
         """Read a field of an object or a `Reference`.
 
@@ -312,7 +312,7 @@ struct FieldFunctionOptions(Movable):
             name, from_object, self.variables
         )
 
-    def to_reference(mut self, id: StringSlice) -> Int:
+    def to_reference(mut self, id: StringSpan) -> Int:
         """Return a `Reference` to an id, as `options.toReference(id)`.
 
         Args:
@@ -394,7 +394,7 @@ struct ModifierDetails(Movable):
         self.field_name = field_name
         self.store_field_name = store_field_name
 
-    def read_field(mut self, name: StringSlice) raises -> Int:
+    def read_field(mut self, name: StringSpan) raises -> Int:
         """Read a field of the entity, as `details.readField(name)`.
 
         Args:
@@ -410,7 +410,7 @@ struct ModifierDetails(Movable):
         return self.cache[].read_field_by_name(name, entity, NO_VALUE)
 
     def read_field_from(
-        mut self, name: StringSlice, from_object: Int
+        mut self, name: StringSpan, from_object: Int
     ) raises -> Int:
         """Read a field of an object or a `Reference`.
 
@@ -426,7 +426,7 @@ struct ModifierDetails(Movable):
         """
         return self.cache[].read_field_by_name(name, from_object, NO_VALUE)
 
-    def to_reference(mut self, id: StringSlice) -> Int:
+    def to_reference(mut self, id: StringSpan) -> Int:
         """Return a `Reference` to an id.
 
         Args:
@@ -616,7 +616,7 @@ struct InMemoryCache(Movable):
 
     # --- the store ------------------------------------------------------
 
-    def is_root_id(self, id: StringSlice) -> Bool:
+    def is_root_id(self, id: StringSpan) -> Bool:
         """Return True for the id of a root type, such as `ROOT_QUERY`.
 
         Args:
@@ -838,7 +838,7 @@ struct InMemoryCache(Movable):
     def store_field_name(
         mut self,
         typename: String,
-        field_name: StringSlice,
+        field_name: StringSpan,
         document: Document,
         field: Int,
         variables: Int,
@@ -976,7 +976,7 @@ struct InMemoryCache(Movable):
 
     def read_field(
         mut self,
-        field_name: StringSlice,
+        field_name: StringSpan,
         document: Document,
         field: Int,
         variables: Int,
@@ -1072,7 +1072,7 @@ struct InMemoryCache(Movable):
         return read(existing, options)
 
     def read_field_by_name(
-        mut self, field_name: StringSlice, from_object: Int, variables: Int
+        mut self, field_name: StringSpan, from_object: Int, variables: Int
     ) raises -> Int:
         """Read a field by name, as `readField(fieldName, from)`.
 
@@ -1273,7 +1273,7 @@ struct InMemoryCache(Movable):
         query: Document,
         data: JsonDocument,
         variables: JsonDocument = JsonDocument(),
-        id: StringSlice = "ROOT_QUERY",
+        id: StringSpan = "ROOT_QUERY",
         overwrite: Bool = False,
         extensions: JsonDocument = JsonDocument(),
         stream_info: StreamInfo = StreamInfo(),
@@ -1333,8 +1333,8 @@ struct InMemoryCache(Movable):
         mut self,
         fragment: Document,
         data: JsonDocument,
-        id: StringSlice = "",
-        fragment_name: StringSlice = "",
+        id: StringSpan = "",
+        fragment_name: StringSpan = "",
         variables: JsonDocument = JsonDocument(),
         overwrite: Bool = False,
         optimistic: Bool = False,
@@ -1377,7 +1377,7 @@ struct InMemoryCache(Movable):
         mut self,
         query: Document,
         variables: JsonDocument = JsonDocument(),
-        id: StringSlice = "ROOT_QUERY",
+        id: StringSpan = "ROOT_QUERY",
         return_partial_data: Bool = True,
         optimistic: Bool = True,
     ) raises -> DiffResult:
@@ -1414,7 +1414,7 @@ struct InMemoryCache(Movable):
         mut self,
         query: Document,
         variables: JsonDocument = JsonDocument(),
-        id: StringSlice = "ROOT_QUERY",
+        id: StringSpan = "ROOT_QUERY",
         return_partial_data: Bool = False,
         optimistic: Bool = True,
     ) raises -> Optional[JsonDocument]:
@@ -1441,8 +1441,8 @@ struct InMemoryCache(Movable):
     def read_fragment(
         mut self,
         fragment: Document,
-        id: StringSlice = "",
-        fragment_name: StringSlice = "",
+        id: StringSpan = "",
+        fragment_name: StringSpan = "",
         variables: JsonDocument = JsonDocument(),
         return_partial_data: Bool = False,
         optimistic: Bool = True,
@@ -1732,13 +1732,14 @@ struct InMemoryCache(Movable):
             return False
         var store_name = field_name
         var exact = False
-        if field_name.byte_length() > 0 and args:
-            exact = True
-            ref arguments = args.value()
-            var value = self.values.from_json(arguments, arguments.root)
-            var empty = Document()
-            var reference = self.values.add_reference_to(slot)
-            try:
+        var evicted: Bool
+        try:
+            if field_name.byte_length() > 0 and args:
+                exact = True
+                ref arguments = args.value()
+                var value = self.values.from_json(arguments, arguments.root)
+                var empty = Document()
+                var reference = self.values.add_reference_to(slot)
                 store_name = self.store_field_name(
                     self.typename_of(reference),
                     field_name,
@@ -1748,11 +1749,6 @@ struct InMemoryCache(Movable):
                     value,
                     True,
                 )
-            except e:
-                self.store.write_to_root = saved
-                raise e^
-        var evicted: Bool
-        try:
             evicted = self._modify(
                 target,
                 Dict[String, Modifier](),
@@ -2088,7 +2084,7 @@ struct InMemoryCache(Movable):
             member = data.next(member)
         self._compact()
 
-    def restore_text(mut self, text: StringSlice) raises:
+    def restore_text(mut self, text: StringSpan) raises:
         """Replace the data with the JSON text of extracted data.
 
         Args:

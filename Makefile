@@ -49,13 +49,17 @@ endif
 
 LIB_SOURCES := $(shell $(PACKAGES) sources $(SELECTED))
 TESTS := $(shell $(PACKAGES) tests $(SELECTED))
+COV_TESTS := $(TESTS)
 # `make coverage PKG=x ONLY=1` measures x alone, without its dependents.
 ifeq ($(strip $(ONLY)),)
 COV_SOURCES := $(LIB_SOURCES)
-COV_TESTS := $(TESTS)
 else
 COV_SOURCES := $(shell $(PACKAGES) sources $(PKG))
 COV_TESTS := $(shell $(PACKAGES) tests $(PKG))
+endif
+# The suites of the coverage tool run with the whole test suite only.
+ifeq ($(strip $(PKG)),)
+TESTS += $(wildcard tests/coverage/test_*.mojo)
 endif
 BENCHES := $(shell $(PACKAGES) benches $(SELECTED))
 ALL_FILES := $(shell $(PACKAGES) files)
@@ -145,23 +149,27 @@ docs-check:
 	@$(call run,$(MOJO) run $(MOJOFLAGS) tools/doc_lint.mojo $(DOCS)); exit $$rc
 
 # Instrument the selected libraries, run the suites against the copies, and
-# report. Mojo 1.2 resolves a module beside the file being compiled before
+# report. Mojo 1.3 resolves a module beside the file being compiled before
 # any -I path, so the suites run from inside $(COV_DIR), beside the
 # instrumented copies. Every other package file and the coverage runtime are
 # copied there unchanged.
 coverage:
-	@rm -rf $(COV_DIR) && mkdir -p $(COV_DIR)/hits
+	@rm -rf $(COV_DIR) && mkdir -p $(COV_DIR)/logs
 	@for f in $(ALL_FILES) $(wildcard coverage/*.mojo) $(shell find tests -name '*.mojo'); do \
 	  mkdir -p "$(COV_DIR)/$$(dirname $$f)"; cp "$$f" "$(COV_DIR)/$$f"; done
-	@$(call run,$(MOJO) run $(MOJOFLAGS) coverage/build_cli.mojo $(COV_DIR) $(COV_SOURCES)); \
-	  exit $$rc
+	@ln -s "$(CURDIR)/bench" $(COV_DIR)/bench
+	@for d in $(shell find tests -type d -name '*fixtures'); do \
+	  [ -e "$(COV_DIR)/$$d" ] || ln -s "$(CURDIR)/$$d" "$(COV_DIR)/$$d"; done
+	@$(call run,$(MOJO) run $(MOJOFLAGS) coverage/build_cli.mojo $(COV_DIR) \
+	  $(COV_SOURCES) --tests $(COV_TESTS)); exit $$rc
 	@printf '%s\n' $(COV_TESTS) | xargs -P $(JOBS) -I {} sh -c \
 	  'name=$$(echo "$$1" | tr / _); cd $(COV_DIR) && \
-	   $(abspath $(MOJO)) run -I . "$$1" > /dev/null 2> "hits/$$name.txt" \
-	   || { echo "$$1 failed under instrumentation"; exit 1; }' _ {} \
+	   COV_HITS="$$PWD/hits.bin" COV_SIZE=$$(wc -c < hits.bin) \
+	   $(abspath $(MOJO)) run -I . "$$1" > "logs/$$name.txt" 2>&1 \
+	   || { echo "$$1 failed under instrumentation"; tail -n 20 "logs/$$name.txt"; exit 1; }' _ {} \
 	  || { echo "Coverage not measured."; exit 1; }
 	@$(call run,$(MOJO) run $(MOJOFLAGS) coverage/report_cli.mojo \
-	  $(COV_DIR)/manifest.txt $(COV_DIR)/hits/*.txt); exit $$rc
+	  $(COV_DIR)/manifest.txt $(COV_DIR)/hits.bin); exit $$rc
 
 bench:
 	@$(call run,$(MOJO) run $(MOJOFLAGS) tools/bench.mojo $(MOJO) $(SELECTED)); exit $$rc

@@ -6,7 +6,7 @@
 """Tests for the join specification of a supergraph.
 
 Upstream has no separate test file. The definitions are those of Hive
-Federation Composition v0.27.0 `src/specifications/join.ts`. `v2.10` to
+Federation Composition v0.30.0 `src/specifications/join.ts`. `v2.10` to
 `v2.15` use the `v2.8` definitions.
 """
 
@@ -37,7 +37,7 @@ def _version_text(minor: Int) raises -> String:
 
 def _has(text: String, needle: String) -> Bool:
     """Return True when `text` contains `needle`."""
-    return text.find(needle) != -1
+    return needle in text
 
 
 def test_field_arguments_follow_the_federation_version() raises:

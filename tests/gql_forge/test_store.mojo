@@ -43,20 +43,14 @@ def test_files_and_revision() raises:
     store.set_advertise_ip("203.0.113.10")
     assert_equal(store.advertise_ip(), "203.0.113.10")
     assert_true(store.org_path("acme").endswith("/orgs/acme.json"))
+    assert_true("/graphs/acme/shop.json" in store.graph_path("acme", "shop"))
     assert_true(
-        store.graph_path("acme", "shop").find("/graphs/acme/shop.json") >= 0
+        "/variants/acme/shop/prod.json"
+        in store.variant_path("acme", "shop", "prod")
     )
     assert_true(
-        store.variant_path("acme", "shop", "prod").find(
-            "/variants/acme/shop/prod.json"
-        )
-        >= 0
-    )
-    assert_true(
-        store.schema_path("acme", "shop", "prod", 3).find(
-            "/schemas/acme/shop/prod/3.graphql"
-        )
-        >= 0
+        "/schemas/acme/shop/prod/3.graphql"
+        in store.schema_path("acme", "shop", "prod", 3)
     )
     assert_true(
         store.current_schema_path("acme", "shop", "prod").endswith("/current")
@@ -111,8 +105,8 @@ def _try_lock(directory: String) raises -> Bool:
     var file = open(directory, "r")
     # LOCK_EX | LOCK_NB. Closing the file gives the lock back. The close
     # also keeps the file open until flock has run.
-    var rc = external_call["flock", Int32](Int32(file.handle), Int32(6))
-    file.close()
+    var rc = external_call["flock", Int32](file._get_raw_fd()._raw(), Int32(6))
+    file^.close()
     return rc == 0
 
 
@@ -160,6 +154,21 @@ def test_paths_refuse_names_that_are_not_slugs() raises:
         _ = store.current_schema_path("/etc", "shop", "prod")
     with assert_raises(contains="Invalid graph name"):
         _ = store.telemetry_path("acme", "s/..", "prod")
+
+
+def test_members_of_another_kind() raises:
+    var document = parse_object('{"n":12}')
+    var root = document.root
+    with assert_raises(contains="no string n"):
+        _ = read_object_string(document, root, "n")
+    assert_equal(read_object_string_or(document, root, "n", "z"), "z")
+    assert_true(read_object_bool(document, root, "n", True))
+
+
+def test_write_json_without_a_directory() raises:
+    var store = Store(fresh_directory("nodir"))
+    with assert_raises(contains="cannot rename"):
+        store.write_json("", "{}")
 
 
 def main() raises:

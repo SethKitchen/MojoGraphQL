@@ -89,7 +89,7 @@ def _invalid(value: String, flag: String, reason: String) -> CommandOutput:
     )
 
 
-def parse_header(header: StringSlice) -> Optional[Header]:
+def parse_header(header: StringSpan) -> Optional[Header]:
     """Read a `--header` value, as Rover `parse_header`.
 
     Args:
@@ -99,7 +99,7 @@ def parse_header(header: StringSlice) -> Optional[Header]:
         The name before the first `:`, and the value after it without the
         spaces around it; None when there is no `:`.
     """
-    var colon = header.find(":")
+    var colon = header.find(":").or_else(-1)
     if colon < 0:
         return None
     var value = String(header[byte = colon + 1 :]).strip(" \t")

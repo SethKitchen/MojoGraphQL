@@ -3,7 +3,7 @@
 // Noncommercial use is free; commercial use requires a paid license.
 // See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-// The Apollo Client 4.3.3 baseline of the gql_client benchmarks: the
+// The Apollo Client 4.3.12 baseline of the gql_client benchmarks: the
 // InMemoryCache, run with `node --conditions=production`, so that the
 // production build runs without development checks. It prints
 // `BENCH <workload> <ns per op>` lines with the method of
@@ -213,7 +213,7 @@ measure('client/write-new-items-1000', () => {
     {
       items {
         id
-        ... @defer {
+        ... @defer(label: "ac_0") {
           title
           score
         }

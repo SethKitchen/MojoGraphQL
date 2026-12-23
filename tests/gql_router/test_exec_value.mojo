@@ -5,9 +5,9 @@
 
 """Tests of the response values of the executor.
 
-Port of the tests of Hive Router `1a29df9`
-`bin/router/src/executor/response/merge.rs` and
-`bin/router/src/executor/response/value.rs`. The tests after the ported
+Port of the tests of Hive Router `0.6.2`
+`executor/response/merge.rs` and
+`executor/response/value.rs`. The tests after the ported
 ones cover the arena operations that this port adds: `copy_value`,
 `take_member`, `import_document`, `set_key`, `set_string` and
 `hash_value`.
@@ -81,7 +81,7 @@ def _join(keys: List[String]) -> String:
     return out^
 
 
-def _merge(target: StringSlice, source: StringSlice) raises -> String:
+def _merge(target: StringSpan, source: StringSpan) raises -> String:
     """Merge a source text into a target text and return the result."""
     var document = parse(target)
     var source_root = import_document(document, parse(source))
@@ -357,7 +357,7 @@ def test_set_string() raises:
     assert_equal(_json(document, root), '{"a":"line\\n\\"x\\"","c":"plain"}')
 
 
-def _hash(text: StringSlice) raises -> UInt64:
+def _hash(text: StringSpan) raises -> UInt64:
     """Return the hash of the root value of a JSON text."""
     var document = parse(text)
     return finish_hash(hash_value(document, document.root, FNV_OFFSET))

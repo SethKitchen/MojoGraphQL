@@ -5,7 +5,7 @@
 
 """The lexer of the recovering parser.
 
-Port of apollo-parser 0.8.6 (apollo-rs `b7eee5c`) `src/lexer/mod.rs`,
+Port of apollo-parser 0.8.8 (apollo-rs `c48e421`) `src/lexer/mod.rs`,
 `src/lexer/cursor.rs`, `src/lexer/lookup.rs`, `src/lexer/token_kind.rs`,
 `src/error.rs` and `src/limit.rs`, under the MIT arm of its MIT OR
 Apache-2.0 license.
@@ -175,7 +175,7 @@ struct ErrorData(Equatable, ImplicitlyCopyable, Writable):
 
 
 @fieldwise_init
-struct SyntaxError(Copyable, Movable, Writable):
+struct SyntaxError(Copyable, Equatable, Movable, Writable):
     """A lexer or parser error: upstream `apollo_parser::Error`."""
 
     var message: String
@@ -237,7 +237,7 @@ struct SyntaxError(Copyable, Movable, Writable):
             writer.write("EOF")
 
 
-def rust_debug_string(text: StringSlice) -> String:
+def rust_debug_string(text: StringSpan) -> String:
     """Quote a string as Rust `{:?}` does for the messages of errors.
 
     Args:
@@ -345,7 +345,7 @@ struct LexState(Equatable, ImplicitlyCopyable):
     """In a name. `Cursor.fast` reads names, so the state machine does not
     use this state."""
     comptime UNICODE = LexState(2)
-    """In the hex digits of a `\\u` escape."""
+    """In the 4 hex digits of a `\\u` escape."""
     comptime STRING = LexState(3)
     """In a string."""
     comptime STRING_START = LexState(4)
@@ -379,6 +379,13 @@ struct LexState(Equatable, ImplicitlyCopyable):
     """After the first `.` of a spread."""
     comptime MINUS = LexState(18)
     """After a `-`."""
+    comptime UNICODE_VARIABLE = LexState(19)
+    """In the hex digits of a `\\u{...}` escape."""
+    comptime LEAD_SURROGATE = LexState(20)
+    """After the escape of a leading surrogate. The escape of a trailing
+    surrogate must follow."""
+    comptime LEAD_SURROGATE_BACKSLASH = LexState(21)
+    """After a backslash that follows a leading surrogate."""
 
     def is_valid(self) -> Bool:
         """Return True if the value names one of the states.
@@ -386,7 +393,11 @@ struct LexState(Equatable, ImplicitlyCopyable):
         Returns:
             Whether the value is in range.
         """
-        return self.value <= 18
+        return self.value <= 21
+
+
+comptime _UNPAIRED = "unpaired surrogate in unicode escape sequence"
+"""The message of a surrogate escape that is not in a pair."""
 
 
 def _char_len(lead: UInt8) -> Int:
@@ -584,7 +595,7 @@ struct Cursor(Movable):
             self.pos += _char_len(data.unsafe_ptr()[unsafe_offset=self.pos])
             self.text_end = self.index
         else:
-            self.index = self.length - 1
+            self.index = self.length
             self.text_end = self.length
 
     def prev_str(mut self):
@@ -617,7 +628,7 @@ struct Cursor(Movable):
         self.pending = False
         self.text_start = self.index
         self.text_end = self.length
-        self.index = self.length - 1
+        self.index = self.length
 
     def add_err(mut self, message: String):
         """Keep an error for the end of the string: upstream `add_err`.
@@ -771,14 +782,9 @@ struct Cursor(Movable):
                     return Token(TokenKind(255), 0, 0)
         else:
             return Token(TokenKind(255), 0, 0)
-        if end < length:
-            self.index = end
-            self.offset = end
-            self.pos = end
-        else:
-            self.index = length - 1
-            self.offset = length - 1
-            self.pos = length
+        self.index = end
+        self.offset = end
+        self.pos = end
         return Token(kind, Int32(at), Int32(end))
 
     def advance(
@@ -797,14 +803,19 @@ struct Cursor(Movable):
         if self.pending:
             self.pending = False
             self.pos = self.offset
-        if self.pos == self.index and self.pos < self.length:
+        # Each token ends where the next one starts: `pos` is `index` here.
+        if self.pos < self.length:
             var fast = self.fast(data)
             if fast.kind.is_valid():
                 return fast
         var state = LexState.START
         var kind = TokenKind.EOF
         var start = self.index
+        # The unicode escape: the digits to read, the value of the digits
+        # read, and whether it must be a trailing surrogate.
         var remaining = 0
+        var code = 0
+        var pair_trail = False
         while True:
             var at = self.bump(data)
             if at < 0:
@@ -869,25 +880,66 @@ struct Cursor(Movable):
                     self.add_err("incomplete unicode escape sequence")
                     self.current_str(data)
                     return self.done(data, errors, kind, start)
+                elif c == 123 and remaining == 4 and not pair_trail:
+                    state = LexState.UNICODE_VARIABLE
                 elif not _is_hex(c):
                     self.add_err("invalid unicode escape sequence")
                     state = LexState.STRING
-                elif remaining <= 1:
-                    state = LexState.STRING
-                    var code = 0
-                    var digit = self.offset - 3
-                    while digit <= self.offset:
-                        code = code * 16 + _hex_value(data[digit])
-                        digit += 1
-                    if code >= 0xD800 and code <= 0xDFFF:
-                        self.add_err(
-                            "surrogate code point is invalid in unicode"
-                            " escape sequence (paired surrogate not"
-                            " supported yet:"
-                            " https://github.com/apollographql/apollo-rs/issues/657)"
-                        )
                 else:
+                    code = code * 16 + _hex_value(c)
                     remaining -= 1
+                    if remaining > 0:
+                        continue
+                    # A leading surrogate and the trailing surrogate right
+                    # after it are one code point.
+                    var trail = code >= 0xDC00 and code <= 0xDFFF
+                    state = LexState.STRING
+                    if trail != pair_trail:
+                        self.add_err(_UNPAIRED)
+                    elif code >= 0xD800 and code <= 0xDBFF:
+                        state = LexState.LEAD_SURROGATE
+            elif state == LexState.UNICODE_VARIABLE:
+                if c == 125:
+                    # `remaining` is 4 until the first digit.
+                    if (
+                        remaining == 4
+                        or code > 0x10FFFF
+                        or (code >= 0xD800 and code <= 0xDFFF)
+                    ):
+                        self.add_err(
+                            "unicode escape sequence must specify a Unicode"
+                            " scalar value"
+                        )
+                    state = LexState.STRING
+                elif c == 34:
+                    self.add_err("incomplete unicode escape sequence")
+                    self.current_str(data)
+                    return self.done(data, errors, kind, start)
+                elif _is_hex(c):
+                    # A value over the range stays over it.
+                    code = min(code * 16 + _hex_value(c), 0x110000)
+                    remaining = 0
+                else:
+                    self.add_err("invalid unicode escape sequence")
+                    state = LexState.STRING
+            elif state == LexState.LEAD_SURROGATE:
+                if c == 92:
+                    state = LexState.LEAD_SURROGATE_BACKSLASH
+                    continue
+                self.add_err(_UNPAIRED)
+                if c == 34:
+                    self.current_str(data)
+                    return self.done(data, errors, kind, start)
+                state = LexState.STRING
+            elif state == LexState.LEAD_SURROGATE_BACKSLASH:
+                if c == 117:
+                    remaining = 4
+                    code = 0
+                    pair_trail = True
+                    state = LexState.UNICODE
+                else:
+                    self.add_err(_UNPAIRED)
+                    state = LexState.STRING
             elif state == LexState.STRING:
                 if c == 34:
                     self.current_str(data)
@@ -908,6 +960,8 @@ struct Cursor(Movable):
                     state = LexState.STRING
                 elif c == 117:
                     remaining = 4
+                    code = 0
+                    pair_trail = False
                     state = LexState.UNICODE
                 else:
                     self.add_err("unexpected escaped character")
@@ -1049,6 +1103,9 @@ struct Cursor(Movable):
             state == LexState.STRING
             or state == LexState.BLOCK
             or state == LexState.UNICODE
+            or state == LexState.UNICODE_VARIABLE
+            or state == LexState.LEAD_SURROGATE
+            or state == LexState.LEAD_SURROGATE_BACKSLASH
             or state == LexState.BLOCK_BACKSLASH
             or state == LexState.STRING_BACKSLASH
         ):
@@ -1092,7 +1149,7 @@ struct LexOutput(Movable):
         self.token_high = 0
 
 
-def lex(text: StringSlice, token_limit: Int = Int.MAX) -> LexOutput:
+def lex(text: StringSpan, token_limit: Int = Int.max) -> LexOutput:
     """Lex an input: the upstream `Lexer` iterator, run to its end.
 
     Args:

@@ -6,7 +6,7 @@
 """Tests for `gql_mcp.jsonrpc` and `gql_mcp.call_result`.
 
 There is no upstream test file: the expected classifications and texts are
-the replies of the Apollo MCP Server 2.0.0 binary over stdio.
+the replies of the Apollo MCP Server 2.4.0 binary over stdio.
 """
 
 from gql_json.value import NO_NODE
@@ -23,7 +23,7 @@ from gql_mcp.jsonrpc import (
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def _kind(text: StringSlice) -> MessageKind:
+def _kind(text: StringSpan) -> MessageKind:
     return parse_message(text).kind
 
 

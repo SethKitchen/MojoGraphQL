@@ -37,7 +37,7 @@ comptime TITLE_MARKER = "__SCORCHQL_TITLE__"
 """The text of the `<title>` in `EXPLORER_HTML`."""
 
 
-def escape_html(text: StringSlice) -> String:
+def escape_html(text: StringSpan) -> String:
     """Escape text for an HTML text node or a quoted attribute.
 
     Args:
@@ -63,7 +63,7 @@ def escape_html(text: StringSlice) -> String:
     return out^
 
 
-def script_json(text: StringSlice) -> String:
+def script_json(text: StringSpan) -> String:
     """Write a string as JSON that is safe inside a `<script>` element.
 
     Args:
@@ -75,7 +75,7 @@ def script_json(text: StringSlice) -> String:
     return json_string(text).replace("<", "\\u003c")
 
 
-def explorer_page(title: StringSlice, graphql_path: StringSlice) -> String:
+def explorer_page(title: StringSpan, graphql_path: StringSpan) -> String:
     """Return the explorer page of a gateway.
 
     Args:

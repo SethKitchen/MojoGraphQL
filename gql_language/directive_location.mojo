@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Where a directive can appear. Port of graphql-js 16.14.2
+"""Where a directive can appear. Port of graphql-js 16.15.0
 `language/directiveLocation.ts`."""
 
 comptime _NAMES: Array[StaticString, 20] = [
@@ -107,7 +107,7 @@ struct DirectiveLocation(Equatable, ImplicitlyCopyable, Writable):
         return materialize[_NAMES]()[Int(self.value)]
 
     @staticmethod
-    def from_name(name: StringSlice) -> Int:
+    def from_name(name: StringSpan) -> Int:
         """Return the index of the location with a name.
 
         Args:

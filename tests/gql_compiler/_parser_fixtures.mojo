@@ -729,347 +729,347 @@ def _path_28() -> String:
 
 def _input_28() -> String:
     var out = String()
-    out += "# TODO: move these cases back to ok/0004_string_value.graphq"
-    out += "l when\n# https://github.com/apollographql/apollo-rs/issues/"
-    out += '657 is implemented\n"string with unicode surrogate pair esc'
-    out += 'ape \\uD83D\\uDE00"\n"string with minimal surrogate pair e'
-    out += 'scape \\uD800\\uDC00"\n"string with maximal surrogate pair'
-    out += ' escape \\uDBFF\\uDFFF"\n\n# TODO: emit two errors: https:/'
-    out += '/github.com/apollographql/apollo-rs/issues/319\n"split pair'
-    out += ' \\uD83D \\uDE00"\n\n"Backwards pair \\uDE00\\uD83D"\n"L'
-    out += 'one lead surrogate \\uD83E"\n"Lone trail surrogate \\uDD80'
-    out += '"\n'
+    out += '"Lone lead surrogate \\uD83D"\n"Lone trail surrogate \\uD'
+    out += 'CA9"\n"Backwards pair \\uDCA9\\uD83D"\n"Split pair \\uD8'
+    out += '3D \\uDCA9"\n"Lead surrogate followed by non-surrogate esc'
+    out += 'ape \\uD83DA"\n'
     return out^
 
 
 def _expected_28() -> String:
     var out = String()
-    out += 'COMMENT@0:66 "# TODO: move these cases back to ok/0004_stri'
-    out += 'ng_value.graphql when"\nWHITESPACE@66:67 "\\n"\nCOMMENT@6'
-    out += '7:137 "# https://github.com/apollographql/apollo-rs/issues/'
-    out += '657 is implemented"\nWHITESPACE@137:138 "\\n"\nERROR@138:'
-    out += '194 "surrogate code point is invalid in unicode escape sequ'
-    out += "ence (paired surrogate not supported yet: https://github.com"
-    out += '/apollographql/apollo-rs/issues/657)" "string with unicode'
-    out += ' surrogate pair escape \\uD83D\\uDE00"\nWHITESPACE@194:195 '
-    out += '"\\n"\nERROR@195:251 "surrogate code point is invalid in '
-    out += "unicode escape sequence (paired surrogate not supported yet:"
-    out += ' https://github.com/apollographql/apollo-rs/issues/657)" "'
-    out += 'string with minimal surrogate pair escape \\uD800\\uDC00"\n'
-    out += 'WHITESPACE@251:252 "\\n"\nERROR@252:308 "surrogate code p'
-    out += "oint is invalid in unicode escape sequence (paired surrogate"
-    out += " not supported yet: https://github.com/apollographql/apollo-"
-    out += 'rs/issues/657)" "string with maximal surrogate pair escape'
-    out += ' \\uDBFF\\uDFFF"\nWHITESPACE@308:310 "\\n\\n"\nCOMMENT@31'
-    out += '0:388 "# TODO: emit two errors: https://github.com/apollogr'
-    out += 'aphql/apollo-rs/issues/319"\nWHITESPACE@388:389 "\\n"\nER'
-    out += 'ROR@389:415 "surrogate code point is invalid in unicode esc'
-    out += "ape sequence (paired surrogate not supported yet: https://gi"
-    out += 'thub.com/apollographql/apollo-rs/issues/657)" "split pair '
-    out += '\\uD83D \\uDE00"\nWHITESPACE@415:417 "\\n\\n"\nERROR@417:'
-    out += '446 "surrogate code point is invalid in unicode escape sequ'
-    out += "ence (paired surrogate not supported yet: https://github.com"
-    out += '/apollographql/apollo-rs/issues/657)" "Backwards pair \\uD'
-    out += 'E00\\uD83D"\nWHITESPACE@446:447 "\\n"\nERROR@447:475 "su'
-    out += "rrogate code point is invalid in unicode escape sequence (pa"
-    out += "ired surrogate not supported yet: https://github.com/apollog"
-    out += 'raphql/apollo-rs/issues/657)" "Lone lead surrogate \\uD83E'
-    out += '"\nWHITESPACE@475:476 "\\n"\nERROR@476:505 "surrogate co'
-    out += "de point is invalid in unicode escape sequence (paired surro"
-    out += "gate not supported yet: https://github.com/apollographql/apo"
-    out += 'llo-rs/issues/657)" "Lone trail surrogate \\uDD80"\nWHITE'
-    out += 'SPACE@505:506 "\\n"\nEOF@506:506\n'
+    out += 'ERROR@0:28 "unpaired surrogate in unicode escape sequence"'
+    out += ' "Lone lead surrogate \\uD83D"\nWHITESPACE@28:29 "\\n"\n'
+    out += 'ERROR@29:58 "unpaired surrogate in unicode escape sequence'
+    out += '" "Lone trail surrogate \\uDCA9"\nWHITESPACE@58:59 "\\n'
+    out += '"\nERROR@59:88 "unpaired surrogate in unicode escape seque'
+    out += 'nce" "Backwards pair \\uDCA9\\uD83D"\nWHITESPACE@88:89 "'
+    out += '\\n"\nERROR@89:115 "unpaired surrogate in unicode escape s'
+    out += 'equence" "Split pair \\uD83D \\uDCA9"\nWHITESPACE@115:116'
+    out += ' "\\n"\nERROR@116:173 "unpaired surrogate in unicode esca'
+    out += 'pe sequence" "Lead surrogate followed by non-surrogate esc'
+    out += 'ape \\uD83DA"\nWHITESPACE@173:174 "\\n"\nEOF@174:174\n'
     return out^
 
 
 def _path_29() -> String:
+    var out = String()
+    out += "lexer_err/0031_invalid_variable_unicode_escape.graphql"
+    return out^
+
+
+def _input_29() -> String:
+    var out = String()
+    out += '"Out of range \\u{110000}"\n"Lead surrogate \\u{D800}"\n'
+    out += '"Trail surrogate \\u{DCA9}"\n"Empty \\u{}"\n"Unterminat'
+    out += 'ed \\u{1F4A9"\n'
+    return out^
+
+
+def _expected_29() -> String:
+    var out = String()
+    out += 'ERROR@0:25 "unicode escape sequence must specify a Unicode '
+    out += 'scalar value" "Out of range \\u{110000}"\nWHITESPACE@25:2'
+    out += '6 "\\n"\nERROR@26:51 "unicode escape sequence must specif'
+    out += 'y a Unicode scalar value" "Lead surrogate \\u{D800}"\nWHI'
+    out += 'TESPACE@51:52 "\\n"\nERROR@52:78 "unicode escape sequence'
+    out += ' must specify a Unicode scalar value" "Trail surrogate \\u'
+    out += '{DCA9}"\nWHITESPACE@78:79 "\\n"\nERROR@79:91 "unicode es'
+    out += 'cape sequence must specify a Unicode scalar value" "Empty '
+    out += '\\u{}"\nWHITESPACE@91:92 "\\n"\nERROR@92:115 "incomplete'
+    out += ' unicode escape sequence" "Unterminated \\u{1F4A9"\nWHITE'
+    out += 'SPACE@115:116 "\\n"\nEOF@116:116\n'
+    return out^
+
+
+def _path_30() -> String:
     var out = String()
     out += "parser_err/0001_directive_definition_missing_location.graphq"
     out += "l"
     return out^
 
 
-def _input_29() -> String:
+def _input_30() -> String:
     var out = String()
     out += "directive @example on"
     return out^
 
 
-def _expected_29() -> String:
+def _expected_30() -> String:
     var out = String()
     out += '- ERROR@21:21 "expected valid Directive Location" EOF\nrec'
     out += "ursion limit: 500, high: 0\n"
     return out^
 
 
-def _path_30() -> String:
+def _path_31() -> String:
     var out = String()
     out += "parser_err/0002_enum_definition_with_missing_name.graphql"
     return out^
 
 
-def _input_30() -> String:
+def _input_31() -> String:
     var out = String()
     out += "enum {\n    NORTH\n    EAST\n    SOUTH\n    WEST\n}"
     return out^
 
 
-def _expected_30() -> String:
+def _expected_31() -> String:
     var out = String()
     out += '- ERROR@5:6 "expected a Name" {\nrecursion limit: 500, hig'
     out += "h: 0\n"
     return out^
 
 
-def _path_31() -> String:
+def _path_32() -> String:
     var out = String()
     out += "parser_err/0003_enum_definition_with_missing_values.graphql"
     return out^
 
 
-def _input_31() -> String:
+def _input_32() -> String:
     var out = String()
     out += "enum Direction {\n}"
     return out^
 
 
-def _expected_31() -> String:
+def _expected_32() -> String:
     var out = String()
     out += '- ERROR@17:18 "expected Enum Value Definition" }\nrecursio'
     out += "n limit: 500, high: 0\n"
     return out^
 
 
-def _path_32() -> String:
+def _path_33() -> String:
     var out = String()
     out += "parser_err/0004_enum_definition_with_missing_curly.graphql"
     return out^
 
 
-def _input_32() -> String:
+def _input_33() -> String:
     var out = String()
     out += "enum Direction { NORTH WEST"
     return out^
 
 
-def _expected_32() -> String:
+def _expected_33() -> String:
     var out = String()
     out += '- ERROR@27:27 "expected R_CURLY, got EOF" EOF\nrecursion l'
     out += "imit: 500, high: 0\n"
     return out^
 
 
-def _path_33() -> String:
+def _path_34() -> String:
     var out = String()
     out += "parser_err/0005_enum_extension_with_missing_name.graphql"
     return out^
 
 
-def _input_33() -> String:
+def _input_34() -> String:
     var out = String()
     out += "extend enum {\n    NORTH\n    EAST\n}"
     return out^
 
 
-def _expected_33() -> String:
+def _expected_34() -> String:
     var out = String()
     out += '- ERROR@12:13 "expected a Name" {\nrecursion limit: 500, h'
     out += "igh: 0\n"
     return out^
 
 
-def _path_34() -> String:
+def _path_35() -> String:
     var out = String()
     out += "parser_err/0006_enum_extension_with_missing_requirements.gra"
     out += "phql"
     return out^
 
 
-def _input_34() -> String:
+def _input_35() -> String:
     var out = String()
     out += "extend enum Direction"
     return out^
 
 
-def _expected_34() -> String:
+def _expected_35() -> String:
     var out = String()
     out += '- ERROR@21:21 "expected Directive or Enum Values Definition'
     out += '" EOF\nrecursion limit: 500, high: 0\n'
     return out^
 
 
-def _path_35() -> String:
+def _path_36() -> String:
     var out = String()
     out += "parser_err/0007_fragment_definition_with_invalid_fragment_na"
     out += "me.graphql"
     return out^
 
 
-def _input_35() -> String:
+def _input_36() -> String:
     var out = String()
     out += "fragment on User @example {\n    id\n}"
     return out^
 
 
-def _expected_35() -> String:
+def _expected_36() -> String:
     var out = String()
     out += "- ERROR@9:11 \"Fragment Name cannot be 'on'\" on\nrecursion "
     out += "limit: 500, high: 1\n"
     return out^
 
 
-def _path_36() -> String:
+def _path_37() -> String:
     var out = String()
     out += "parser_err/0008_fragment_definition_with_invalid_type_condit"
     out += "ion.graphql"
     return out^
 
 
-def _input_36() -> String:
+def _input_37() -> String:
     var out = String()
     out += "fragment friendFields User @example {\n    id\n}"
     return out^
 
 
-def _expected_36() -> String:
+def _expected_37() -> String:
     var out = String()
     out += "- ERROR@22:26 \"expected 'on'\" User\nrecursion limit: 500, "
     out += "high: 1\n"
     return out^
 
 
-def _path_37() -> String:
+def _path_38() -> String:
     var out = String()
     out += "parser_err/0009_fragment_definition_with_invalid_selection_s"
     out += "et.graphql"
     return out^
 
 
-def _input_37() -> String:
+def _input_38() -> String:
     var out = String()
     out += "fragment friendFields on User"
     return out^
 
 
-def _expected_37() -> String:
+def _expected_38() -> String:
     var out = String()
     out += '- ERROR@29:29 "expected a Selection Set" EOF\nrecursion li'
     out += "mit: 500, high: 0\n"
     return out^
 
 
-def _path_38() -> String:
+def _path_39() -> String:
     var out = String()
     out += "parser_err/0010_input_definition_with_missing_name.graphql"
     return out^
 
 
-def _input_38() -> String:
+def _input_39() -> String:
     var out = String()
     out += "input {\n    a: String\n    b: Int!\n}"
     return out^
 
 
-def _expected_38() -> String:
+def _expected_39() -> String:
     var out = String()
     out += '- ERROR@6:7 "expected a Name" {\nrecursion limit: 500, hig'
     out += "h: 0\n"
     return out^
 
 
-def _path_39() -> String:
+def _path_40() -> String:
     var out = String()
     out += "parser_err/0011_input_definition_with_missing_input_values.g"
     out += "raphql"
     return out^
 
 
-def _input_39() -> String:
+def _input_40() -> String:
     var out = String()
     out += "input ExampleInputObject {}"
     return out^
 
 
-def _expected_39() -> String:
+def _expected_40() -> String:
     var out = String()
     out += '- ERROR@26:27 "expected an Input Value Definition" }\nrecu'
     out += "rsion limit: 500, high: 0\n"
     return out^
 
 
-def _path_40() -> String:
+def _path_41() -> String:
     var out = String()
     out += "parser_err/0012_input_extension_with_missing_name.graphql"
     return out^
 
 
-def _input_40() -> String:
+def _input_41() -> String:
     var out = String()
     out += "extend input {\n    a: String\n}"
     return out^
 
 
-def _expected_40() -> String:
+def _expected_41() -> String:
     var out = String()
     out += '- ERROR@13:14 "expected a Name" {\nrecursion limit: 500, h'
     out += "igh: 0\n"
     return out^
 
 
-def _path_41() -> String:
+def _path_42() -> String:
     var out = String()
     out += "parser_err/0013_input_extension_with_missing_requirements.gr"
     out += "aphql"
     return out^
 
 
-def _input_41() -> String:
+def _input_42() -> String:
     var out = String()
     out += "extend input ExampleInputObject"
     return out^
 
 
-def _expected_41() -> String:
+def _expected_42() -> String:
     var out = String()
     out += '- ERROR@31:31 "expected Directives or an Input Fields Defin'
     out += 'ition" EOF\nrecursion limit: 500, high: 0\n'
     return out^
 
 
-def _path_42() -> String:
+def _path_43() -> String:
     var out = String()
     out += "parser_err/0014_interface_extension_with_missing_name.graphq"
     out += "l"
     return out^
 
 
-def _input_42() -> String:
+def _input_43() -> String:
     var out = String()
     out += "extend interface {\n    value: Int\n}"
     return out^
 
 
-def _expected_42() -> String:
+def _expected_43() -> String:
     var out = String()
     out += '- ERROR@17:18 "expected a Name" {\nrecursion limit: 500, h'
     out += "igh: 0\n"
     return out^
 
 
-def _path_43() -> String:
+def _path_44() -> String:
     var out = String()
     out += "parser_err/0015_interface_extension_with_missing_requirement"
     out += "s.graphql"
     return out^
 
 
-def _input_43() -> String:
+def _input_44() -> String:
     var out = String()
     out += "extend interface ValuedEntity"
     return out^
 
 
-def _expected_43() -> String:
+def _expected_44() -> String:
     var out = String()
     out += '- ERROR@29:29 "exptected an Implements Interfaces, Directiv'
     out += 'es, or a Fields Definition" EOF\nrecursion limit: 500, high'
@@ -1077,41 +1077,41 @@ def _expected_43() -> String:
     return out^
 
 
-def _path_44() -> String:
+def _path_45() -> String:
     var out = String()
     out += "parser_err/0016_object_type_extension_with_missing_name.grap"
     out += "hql"
     return out^
 
 
-def _input_44() -> String:
+def _input_45() -> String:
     var out = String()
     out += "extend type {\n    name: String\n    age: Int\n    picture: "
     out += "Url\n}"
     return out^
 
 
-def _expected_44() -> String:
+def _expected_45() -> String:
     var out = String()
     out += '- ERROR@12:13 "expected a Name" {\nrecursion limit: 500, h'
     out += "igh: 0\n"
     return out^
 
 
-def _path_45() -> String:
+def _path_46() -> String:
     var out = String()
     out += "parser_err/0017_object_type_extension_with_missing_requireme"
     out += "nts.graphql"
     return out^
 
 
-def _input_45() -> String:
+def _input_46() -> String:
     var out = String()
     out += "extend type Person"
     return out^
 
 
-def _expected_45() -> String:
+def _expected_46() -> String:
     var out = String()
     out += '- ERROR@18:18 "expected an Implements Interface, Directives'
     out += ' or a Fields Definition" EOF\nrecursion limit: 500, high: 0'
@@ -1119,169 +1119,169 @@ def _expected_45() -> String:
     return out^
 
 
-def _path_46() -> String:
+def _path_47() -> String:
     var out = String()
     out += "parser_err/0018_scalar_definition_with_missing_name.graphql"
     return out^
 
 
-def _input_46() -> String:
+def _input_47() -> String:
     var out = String()
     out += "scalar @deprecated"
     return out^
 
 
-def _expected_46() -> String:
+def _expected_47() -> String:
     var out = String()
     out += '- ERROR@7:8 "expected a Name" @\nrecursion limit: 500, hig'
     out += "h: 0\n"
     return out^
 
 
-def _path_47() -> String:
+def _path_48() -> String:
     var out = String()
     out += "parser_err/0019_scalar_extension_with_missing_name.graphql"
     return out^
 
 
-def _input_47() -> String:
+def _input_48() -> String:
     var out = String()
     out += "extend scalar @deprecated"
     return out^
 
 
-def _expected_47() -> String:
+def _expected_48() -> String:
     var out = String()
     out += '- ERROR@14:15 "expected a Name" @\nrecursion limit: 500, h'
     out += "igh: 0\n"
     return out^
 
 
-def _path_48() -> String:
+def _path_49() -> String:
     var out = String()
     out += "parser_err/0020_union_definition_with_missing_name.graphql"
     return out^
 
 
-def _input_48() -> String:
+def _input_49() -> String:
     var out = String()
     out += "union = Photo | Person"
     return out^
 
 
-def _expected_48() -> String:
+def _expected_49() -> String:
     var out = String()
     out += '- ERROR@6:7 "expected a Name" =\nrecursion limit: 500, hig'
     out += "h: 0\n"
     return out^
 
 
-def _path_49() -> String:
+def _path_50() -> String:
     var out = String()
     out += "parser_err/0021_union_definition_with_missing_union_members."
     out += "graphql"
     return out^
 
 
-def _input_49() -> String:
+def _input_50() -> String:
     var out = String()
     out += "union ="
     return out^
 
 
-def _expected_49() -> String:
+def _expected_50() -> String:
     var out = String()
     out += '- ERROR@6:7 "expected a Name" =\n- ERROR@7:7 "expected Un'
     out += 'ion Member Type" EOF\nrecursion limit: 500, high: 0\n'
     return out^
 
 
-def _path_50() -> String:
+def _path_51() -> String:
     var out = String()
     out += "parser_err/0022_union_extension_with_missing_name.graphql"
     return out^
 
 
-def _input_50() -> String:
+def _input_51() -> String:
     var out = String()
     out += "extend union = Photo | Person"
     return out^
 
 
-def _expected_50() -> String:
+def _expected_51() -> String:
     var out = String()
     out += '- ERROR@13:14 "expected a Name" =\nrecursion limit: 500, h'
     out += "igh: 0\n"
     return out^
 
 
-def _path_51() -> String:
+def _path_52() -> String:
     var out = String()
     out += "parser_err/0023_union_extension_with_missing_requirements.gr"
     out += "aphql"
     return out^
 
 
-def _input_51() -> String:
+def _input_52() -> String:
     var out = String()
     out += "extend union SearchResult"
     return out^
 
 
-def _expected_51() -> String:
+def _expected_52() -> String:
     var out = String()
     out += '- ERROR@25:25 "expected Directives or Union Member Types" '
     out += "EOF\nrecursion limit: 500, high: 0\n"
     return out^
 
 
-def _path_52() -> String:
+def _path_53() -> String:
     var out = String()
     out += "parser_err/0024_document_with_incorrect_definition.graphql"
     return out^
 
 
-def _input_52() -> String:
+def _input_53() -> String:
     var out = String()
     out += "awsas8d2934213hkj0987"
     return out^
 
 
-def _expected_52() -> String:
+def _expected_53() -> String:
     var out = String()
     out += '- ERROR@0:21 "expected definition" awsas8d2934213hkj0987\n'
     out += "recursion limit: 500, high: 0\n"
     return out^
 
 
-def _path_53() -> String:
+def _path_54() -> String:
     var out = String()
     out += "parser_err/0025_document_with_incorrect_definition_and_selec"
     out += "tion_set.graphql"
     return out^
 
 
-def _input_53() -> String:
+def _input_54() -> String:
     var out = String()
     out += "uasdf21230jkdw\n\n{\n    pet\n    faveSnack\n}"
     return out^
 
 
-def _expected_53() -> String:
+def _expected_54() -> String:
     var out = String()
     out += '- ERROR@0:14 "expected definition" uasdf21230jkdw\nrecursi'
     out += "on limit: 500, high: 1\n"
     return out^
 
 
-def _path_54() -> String:
+def _path_55() -> String:
     var out = String()
     out += "parser_err/0026_invalid_definition_squished_between_two_vali"
     out += "d_definitions.graphql"
     return out^
 
 
-def _input_54() -> String:
+def _input_55() -> String:
     var out = String()
     out += 'enum Direction @example {\n    """\n    description\n    '
     out += '"""\n    NORTH\n    EAST\n    SOUTH\n    WEST\n}\n\nuasdf'
@@ -1289,44 +1289,22 @@ def _input_54() -> String:
     return out^
 
 
-def _expected_54() -> String:
+def _expected_55() -> String:
     var out = String()
     out += '- ERROR@99:113 "expected definition" uasdf21230jkdw\nrecur'
     out += "sion limit: 500, high: 1\n"
     return out^
 
 
-def _path_55() -> String:
+def _path_56() -> String:
     var out = String()
     out += "parser_err/0027_invalid_type_system_extension.graphql"
     return out^
 
 
-def _input_55() -> String:
-    var out = String()
-    out += "extend Cat"
-    return out^
-
-
-def _expected_55() -> String:
-    var out = String()
-    out += '- ERROR@0:6 "Invalid Type System Extension. This extension '
-    out += 'cannot be applied." extend\n- ERROR@7:10 "expected definit'
-    out += 'ion" Cat\nrecursion limit: 500, high: 0\n'
-    return out^
-
-
-def _path_56() -> String:
-    var out = String()
-    out += "parser_err/0028_invalid_type_system_extension_followed_by_va"
-    out += "lid.graphql"
-    return out^
-
-
 def _input_56() -> String:
     var out = String()
-    out += "extend Cat\n\nextend interface NamedEntity {\n    name: Stri"
-    out += "ng\n}"
+    out += "extend Cat"
     return out^
 
 
@@ -1340,39 +1318,61 @@ def _expected_56() -> String:
 
 def _path_57() -> String:
     var out = String()
-    out += "parser_err/0029_operation_definition_with_empty_selection_se"
-    out += "t.graphql"
+    out += "parser_err/0028_invalid_type_system_extension_followed_by_va"
+    out += "lid.graphql"
     return out^
 
 
 def _input_57() -> String:
     var out = String()
-    out += "query {}"
+    out += "extend Cat\n\nextend interface NamedEntity {\n    name: Stri"
+    out += "ng\n}"
     return out^
 
 
 def _expected_57() -> String:
+    var out = String()
+    out += '- ERROR@0:6 "Invalid Type System Extension. This extension '
+    out += 'cannot be applied." extend\n- ERROR@7:10 "expected definit'
+    out += 'ion" Cat\nrecursion limit: 500, high: 0\n'
+    return out^
+
+
+def _path_58() -> String:
+    var out = String()
+    out += "parser_err/0029_operation_definition_with_empty_selection_se"
+    out += "t.graphql"
+    return out^
+
+
+def _input_58() -> String:
+    var out = String()
+    out += "query {}"
+    return out^
+
+
+def _expected_58() -> String:
     var out = String()
     out += '- ERROR@7:8 "expected at least one Selection in Selection S'
     out += 'et" }\nrecursion limit: 500, high: 1\n'
     return out^
 
 
-def _path_58() -> String:
+def _path_59() -> String:
     var out = String()
     out += "parser_err/0030_operation_definition_with_description.graphq"
     out += "l"
     return out^
 
 
-def _input_58() -> String:
+def _input_59() -> String:
     var out = String()
     out += '"after this PR this should not be an issue: https://github.'
     out += 'com/graphql/graphql-spec/pull/892"\nquery empty {}'
     return out^
 
 
-def _expected_58() -> String:
+def _expected_59() -> String:
     var out = String()
     out += '- ERROR@0:93 "expected an Operation Type or a Selection Set'
     out += '" "after this PR this should not be an issue: https://gith'
@@ -1382,19 +1382,19 @@ def _expected_58() -> String:
     return out^
 
 
-def _path_59() -> String:
+def _path_60() -> String:
     var out = String()
     out += "parser_err/0031_argument_with_erronous_string_value.graphql"
     return out^
 
 
-def _input_59() -> String:
+def _input_60() -> String:
     var out = String()
     out += '{\n  user(id: "\\string ID")\n}'
     return out^
 
 
-def _expected_59() -> String:
+def _expected_60() -> String:
     var out = String()
     out += '- ERROR@13:25 "unexpected escaped character" "\\string ID'
     out += '"\n- ERROR@25:26 "expected a valid Value" )\nrecursion li'
@@ -1402,21 +1402,21 @@ def _expected_59() -> String:
     return out^
 
 
-def _path_60() -> String:
+def _path_61() -> String:
     var out = String()
     out += "parser_err/0032_input_value_with_erronous_string_value.graph"
     out += "ql"
     return out^
 
 
-def _input_60() -> String:
+def _input_61() -> String:
     var out = String()
     out += 'type Person {\n  name: String\n  picture(reference: "\\a re'
     out += 'ference image"): Url\n}'
     return out^
 
 
-def _expected_60() -> String:
+def _expected_61() -> String:
     var out = String()
     out += '- ERROR@50:70 "unexpected escaped character" "\\a referen'
     out += 'ce image"\n- ERROR@70:71 "expected a Type" )\nrecursion l'
@@ -1424,13 +1424,13 @@ def _expected_60() -> String:
     return out^
 
 
-def _path_61() -> String:
+def _path_62() -> String:
     var out = String()
     out += "parser_err/0033_directive_with_erronous_string_value.graphql"
     return out^
 
 
-def _input_61() -> String:
+def _input_62() -> String:
     var out = String()
     out += "directive @delegateField(name: String!) repeatable on OBJECT"
     out += ' | INTERFACE\n\ntype Book @delegateField(name: "\\ errronou'
@@ -1438,7 +1438,7 @@ def _input_61() -> String:
     return out^
 
 
-def _expected_61() -> String:
+def _expected_62() -> String:
     var out = String()
     out += '- ERROR@105:128 "unexpected escaped character" "\\ errron'
     out += 'ous string \\""\n- ERROR@128:129 "expected a valid Value'
@@ -1446,13 +1446,13 @@ def _expected_61() -> String:
     return out^
 
 
-def _path_62() -> String:
+def _path_63() -> String:
     var out = String()
     out += "parser_err/0034_unterminated_string_value_in_list.graphql"
     return out^
 
 
-def _input_62() -> String:
+def _input_63() -> String:
     var out = String()
     out += 'extend schema\n  @link(url: "https://specs.apollo.dev/feder'
     out += 'ation/v2.0",\n        import: ["@key", "@external])\n\n'
@@ -1462,7 +1462,7 @@ def _input_62() -> String:
     return out^
 
 
-def _expected_62() -> String:
+def _expected_63() -> String:
     var out = String()
     out += '- ERROR@96:138 "unexpected line terminator" "@external])'
     out += '\n\n\ntype Vehicle @key(fields: "\n- ERROR@140:237 "unterm'
@@ -1473,14 +1473,14 @@ def _expected_62() -> String:
     return out^
 
 
-def _path_63() -> String:
+def _path_64() -> String:
     var out = String()
     out += "parser_err/0035_unterminated_string_value_in_object_value.gr"
     out += "aphql"
     return out^
 
 
-def _input_63() -> String:
+def _input_64() -> String:
     var out = String()
     out += 'mutation {\n  createStore(draft: {\n    name: [{ locale: "e'
     out += 'n", value: "my store }]\n  }) {\n    name(locale: "en")'
@@ -1488,32 +1488,31 @@ def _input_63() -> String:
     return out^
 
 
-def _expected_63() -> String:
+def _expected_64() -> String:
     var out = String()
     out += '- ERROR@68:106 "unexpected line terminator" "my store }]'
     out += '\n  }) {\n    name(locale: "\n- ERROR@108:116 "unterminate'
     out += 'd string value" ")\n  }\n}\n- ERROR@116:116 "expected R_C'
-    out += 'URLY, got EOF" EOF\n- ERROR@116:116 "expected R_CURLY, got'
-    out += ' EOF" EOF\n- ERROR@116:116 "expected R_PAREN, got EOF" EO'
-    out += 'F\n- ERROR@116:116 "expected R_CURLY, got EOF" EOF\nrecurs'
-    out += "ion limit: 500, high: 4\n"
+    out += 'URLY, got EOF" EOF\n- ERROR@116:116 "expected R_PAREN, got'
+    out += ' EOF" EOF\n- ERROR@116:116 "expected R_CURLY, got EOF" EO'
+    out += "F\nrecursion limit: 500, high: 4\n"
     return out^
 
 
-def _path_64() -> String:
+def _path_65() -> String:
     var out = String()
     out += "parser_err/0036_unterminated_string_in_default_value.graphql"
     return out^
 
 
-def _input_64() -> String:
+def _input_65() -> String:
     var out = String()
     out += 'type Person {\n  name: String\n  picture(url: String = "htt'
     out += "ps://spec.graphql.org/October2021/#DefaultValue): Url\n}"
     return out^
 
 
-def _expected_64() -> String:
+def _expected_65() -> String:
     var out = String()
     out += '- ERROR@53:112 "unterminated string value" "https://spec.'
     out += "graphql.org/October2021/#DefaultValue): Url\n}\n- ERROR@112:"
@@ -1524,60 +1523,60 @@ def _expected_64() -> String:
     return out^
 
 
-def _path_65() -> String:
+def _path_66() -> String:
     var out = String()
     out += "parser_err/0040_operation_definition_missing_selection_set.g"
     out += "raphql"
     return out^
 
 
-def _input_65() -> String:
+def _input_66() -> String:
     var out = String()
     out += "query __typename }"
     return out^
 
 
-def _expected_65() -> String:
+def _expected_66() -> String:
     var out = String()
     out += '- ERROR@17:18 "expected a Selection Set" }\nrecursion limi'
     out += "t: 500, high: 0\n"
     return out^
 
 
-def _path_66() -> String:
+def _path_67() -> String:
     var out = String()
     out += "parser_err/0041_operation_definition_with_missing_selection_"
     out += "set.graphql"
     return out^
 
 
-def _input_66() -> String:
+def _input_67() -> String:
     var out = String()
     out += "query __typename"
     return out^
 
 
-def _expected_66() -> String:
+def _expected_67() -> String:
     var out = String()
     out += '- ERROR@16:16 "expected a Selection Set" EOF\nrecursion li'
     out += "mit: 500, high: 0\n"
     return out^
 
 
-def _path_67() -> String:
+def _path_68() -> String:
     var out = String()
     out += "parser_err/0042_document_with_incorrect_token.graphql"
     return out^
 
 
-def _input_67() -> String:
+def _input_68() -> String:
     var out = String()
     out += "@\n# comment\n{\n    pet\n    faveSnack\n}\n\n# comment\n}\n"
     out += "\ntype Query {\n    name: String\n}"
     return out^
 
 
-def _expected_67() -> String:
+def _expected_68() -> String:
     var out = String()
     out += '- ERROR@0:1 "expected a StringValue, Name or OperationDefin'
     out += 'ition" @\n- ERROR@49:50 "expected a StringValue, Name or O'
@@ -1585,62 +1584,61 @@ def _expected_67() -> String:
     return out^
 
 
-def _path_68() -> String:
+def _path_69() -> String:
     var out = String()
     out += "parser_err/0043_type_with_trailing_garbage.graphql"
     return out^
 
 
-def _input_68() -> String:
+def _input_69() -> String:
     var out = String()
     out += "type Person {\n  id: ID!\n  appearedIn: [Film]s\n  name: Str"
     out += "ing\n  directed: [Film]\n}\n"
     return out^
 
 
-def _expected_68() -> String:
+def _expected_69() -> String:
     var out = String()
     out += '- ERROR@48:52 "expected a type" name\nrecursion limit: 500'
     out += ", high: 1\n"
     return out^
 
 
-def _path_69() -> String:
+def _path_70() -> String:
     var out = String()
     out += "parser_err/0044_list_type_with_no_type.graphql"
     return out^
 
 
-def _input_69() -> String:
+def _input_70() -> String:
     var out = String()
     out += "type List {\n  field: [] @coolDirective\n  deepError: [[[Ite"
     out += "m Type]]]\n}\n"
     return out^
 
 
-def _expected_69() -> String:
+def _expected_70() -> String:
     var out = String()
     out += '- ERROR@22:23 "expected item type" ]\n- ERROR@23:24 "expe'
     out += 'cted R_BRACK, got  "  \n- ERROR@60:64 "expected R_BRACK, g'
-    out += 'ot Type" Type\n- ERROR@60:64 "expected R_BRACK, got Type"'
-    out += ' Type\n- ERROR@60:64 "expected R_BRACK, got Type" Type\n- '
-    out += 'ERROR@64:65 "expected a type" ]\n- ERROR@64:65 "expected '
-    out += 'R_CURLY, got ]" ]\n- ERROR@64:65 "expected a StringValue, '
-    out += 'Name or OperationDefinition" ]\n- ERROR@65:66 "expected a '
-    out += 'StringValue, Name or OperationDefinition" ]\n- ERROR@66:67 '
-    out += '"expected a StringValue, Name or OperationDefinition" ]\n-'
-    out += ' ERROR@68:69 "expected a StringValue, Name or OperationDefi'
-    out += 'nition" }\nrecursion limit: 500, high: 3\n'
+    out += 'ot Type" Type\n- ERROR@64:65 "expected a type" ]\n- ERROR'
+    out += '@64:65 "expected R_CURLY, got ]" ]\n- ERROR@64:65 "expect'
+    out += 'ed a StringValue, Name or OperationDefinition" ]\n- ERROR@6'
+    out += '5:66 "expected a StringValue, Name or OperationDefinition"'
+    out += ' ]\n- ERROR@66:67 "expected a StringValue, Name or Operatio'
+    out += 'nDefinition" ]\n- ERROR@68:69 "expected a StringValue, Nam'
+    out += 'e or OperationDefinition" }\nrecursion limit: 500, high: 3'
+    out += "\n"
     return out^
 
 
-def _path_70() -> String:
+def _path_71() -> String:
     var out = String()
     out += "parser_err/0045_ignored_token_spans.graphql"
     return out^
 
 
-def _input_70() -> String:
+def _input_71() -> String:
     var out = String()
     out += "cats\n# https://github.com/apollographql/apollo-rs/issues/32"
     out += "5\n\ninterface X\n\ncats\ntype Query {\n    name: String\n}"
@@ -1648,64 +1646,64 @@ def _input_70() -> String:
     return out^
 
 
-def _expected_70() -> String:
+def _expected_71() -> String:
     var out = String()
     out += '- ERROR@0:4 "expected definition" cats\n- ERROR@75:79 "ex'
     out += 'pected definition" cats\nrecursion limit: 500, high: 0\n'
     return out^
 
 
-def _path_71() -> String:
+def _path_72() -> String:
     var out = String()
     out += "parser_err/0046_incomplete_spreads.graphql"
     return out^
 
 
-def _input_71() -> String:
+def _input_72() -> String:
     var out = String()
     out += "{ inner { ... }}\n"
     return out^
 
 
-def _expected_71() -> String:
+def _expected_72() -> String:
     var out = String()
     out += '- ERROR@10:13 "expected an Inline Fragment or a Fragment Sp'
     out += 'read" ...\nrecursion limit: 500, high: 2\n'
     return out^
 
 
-def _path_72() -> String:
+def _path_73() -> String:
     var out = String()
     out += "parser_err/0047_empty_variable_definition.graphql"
     return out^
 
 
-def _input_72() -> String:
+def _input_73() -> String:
     var out = String()
     out += "query Op() {\n  field\n}"
     return out^
 
 
-def _expected_72() -> String:
+def _expected_73() -> String:
     var out = String()
     out += '- ERROR@9:10 "expected a Variable Definition" )\nrecursion'
     out += " limit: 500, high: 1\n"
     return out^
 
 
-def _path_73() -> String:
+def _path_74() -> String:
     var out = String()
     out += "parser_err/0048_unbalanced_list_type_1.graphql"
     return out^
 
 
-def _input_73() -> String:
+def _input_74() -> String:
     var out = String()
     out += "type Query {\n    unbalanced: [[Int]]]\n}\n"
     return out^
 
 
-def _expected_73() -> String:
+def _expected_74() -> String:
     var out = String()
     out += '- ERROR@36:37 "expected R_CURLY, got ]" ]\n- ERROR@36:37 '
     out += '"expected a StringValue, Name or OperationDefinition" ]\n-'
@@ -1714,32 +1712,32 @@ def _expected_73() -> String:
     return out^
 
 
-def _path_74() -> String:
+def _path_75() -> String:
     var out = String()
     out += "parser_err/0049_unbalanced_list_type_2.graphql"
     return out^
 
 
-def _input_74() -> String:
+def _input_75() -> String:
     var out = String()
     out += "type Query {\n    unbalanced: [[[Int]]\n}\n"
     return out^
 
 
-def _expected_74() -> String:
+def _expected_75() -> String:
     var out = String()
     out += '- ERROR@38:39 "expected R_BRACK, got }" }\nrecursion limit'
     out += ": 500, high: 3\n"
     return out^
 
 
-def _path_75() -> String:
+def _path_76() -> String:
     var out = String()
     out += "parser_err/0050_invalid_implements_list.graphql"
     return out^
 
 
-def _input_75() -> String:
+def _input_76() -> String:
     var out = String()
     out += "type Obj implements A & { field: Int }\n\ntype Obj implement"
     out += "s A B { field: Int }\n\ntype Obj implements A && B { field: "
@@ -1747,7 +1745,7 @@ def _input_75() -> String:
     return out^
 
 
-def _expected_75() -> String:
+def _expected_76() -> String:
     var out = String()
     out += '- ERROR@24:25 "expected an Interface name" {\n- ERROR@62:6'
     out += '3 "expected definition" B\n- ERROR@103:104 "expected an I'
@@ -1755,13 +1753,13 @@ def _expected_75() -> String:
     return out^
 
 
-def _path_76() -> String:
+def _path_77() -> String:
     var out = String()
     out += "parser_err/0051_union_with_invalid_members_list.graphql"
     return out^
 
 
-def _input_76() -> String:
+def _input_77() -> String:
     var out = String()
     out += '"Missing separator"\nunion SearchResult = Photo Person\n\n'
     out += '"Double separator"\nunion SearchResult2 = Photo || Person'
@@ -1770,7 +1768,7 @@ def _input_76() -> String:
     return out^
 
 
-def _expected_76() -> String:
+def _expected_77() -> String:
     var out = String()
     out += '- ERROR@47:53 "expected definition" Person\n- ERROR@103:10'
     out += '4 "expected Union Member Type" |\n- ERROR@175:175 "expect'
@@ -1778,13 +1776,13 @@ def _expected_76() -> String:
     return out^
 
 
-def _path_77() -> String:
+def _path_78() -> String:
     var out = String()
     out += "parser_err/0052_const_value.graphql"
     return out^
 
 
-def _input_77() -> String:
+def _input_78() -> String:
     var out = String()
     out += "query(\n    $var1: Boolean!\n    $var2: Boolean! = $var\n) {"
     out += "\n    f1 @include(if: $var1)\n    f2 @include(if: $var2)\n}"
@@ -1793,7 +1791,7 @@ def _input_77() -> String:
     return out^
 
 
-def _expected_77() -> String:
+def _expected_78() -> String:
     var out = String()
     out += '- ERROR@49:50 "unexpected variable value in a Const context'
     out += '" $\n- ERROR@184:185 "unexpected variable value in a Const'
@@ -1801,20 +1799,20 @@ def _expected_77() -> String:
     return out^
 
 
-def _path_78() -> String:
+def _path_79() -> String:
     var out = String()
     out += "parser_err/0053_on_without_type_condition.graphql"
     return out^
 
 
-def _input_78() -> String:
+def _input_79() -> String:
     var out = String()
     out += "query {\n  ... on {\n    field\n  }\n}\n\nfragment F on {\n "
     out += " field\n}\n"
     return out^
 
 
-def _expected_78() -> String:
+def _expected_79() -> String:
     var out = String()
     out += '- ERROR@17:18 "expected a Name in Type Condition" {\n- ERR'
     out += 'OR@50:51 "expected a Name in Type Condition" {\nrecursion '
@@ -1822,21 +1820,21 @@ def _expected_78() -> String:
     return out^
 
 
-def _path_79() -> String:
+def _path_80() -> String:
     var out = String()
     out += "parser_err/0054_root_operation_type_with_extra_brackets.grap"
     out += "hql"
     return out^
 
 
-def _input_79() -> String:
+def _input_80() -> String:
     var out = String()
     out += "schema {\n  query: Query\n  { mutation: Mutation\n  { subscr"
     out += "iption: Subscription\n}\n"
     return out^
 
 
-def _expected_79() -> String:
+def _expected_80() -> String:
     var out = String()
     out += '- ERROR@26:27 "expected R_CURLY, got {" {\n- ERROR@80:80 '
     out += '"expected R_CURLY, got EOF" EOF\nrecursion limit: 500, hig'
@@ -1844,155 +1842,155 @@ def _expected_79() -> String:
     return out^
 
 
-def _path_80() -> String:
+def _path_81() -> String:
     var out = String()
     out += "parser_err/0055_object_definition_with_missing_name.graphql"
     return out^
 
 
-def _input_80() -> String:
+def _input_81() -> String:
     var out = String()
     out += "type  {\n  id: String\n}"
     return out^
 
 
-def _expected_80() -> String:
+def _expected_81() -> String:
     var out = String()
     out += '- ERROR@6:7 "expected a name" {\nrecursion limit: 500, hig'
     out += "h: 0\n"
     return out^
 
 
-def _path_81() -> String:
+def _path_82() -> String:
     var out = String()
     out += "parser_err/0056_object_definition_with_missing_curly.graphql"
     return out^
 
 
-def _input_81() -> String:
+def _input_82() -> String:
     var out = String()
     out += "type Person { id: String"
     return out^
 
 
-def _expected_81() -> String:
+def _expected_82() -> String:
     var out = String()
     out += '- ERROR@24:24 "expected R_CURLY, got EOF" EOF\nrecursion l'
     out += "imit: 500, high: 0\n"
     return out^
 
 
-def _path_82() -> String:
+def _path_83() -> String:
     var out = String()
     out += "parser_err/0057_object_definition_with_missing_fields.graphq"
     out += "l"
     return out^
 
 
-def _input_82() -> String:
+def _input_83() -> String:
     var out = String()
     out += "type Person {\n}"
     return out^
 
 
-def _expected_82() -> String:
+def _expected_83() -> String:
     var out = String()
     out += '- ERROR@14:15 "expected Field Definition" }\nrecursion lim'
     out += "it: 500, high: 0\n"
     return out^
 
 
-def _path_83() -> String:
+def _path_84() -> String:
     var out = String()
     out += "parser_err/0058_interface_definition_with_missing_name.graph"
     out += "ql"
     return out^
 
 
-def _input_83() -> String:
+def _input_84() -> String:
     var out = String()
     out += "interface {\n  id: String\n}"
     return out^
 
 
-def _expected_83() -> String:
+def _expected_84() -> String:
     var out = String()
     out += '- ERROR@10:11 "expected a Name" {\nrecursion limit: 500, h'
     out += "igh: 0\n"
     return out^
 
 
-def _path_84() -> String:
+def _path_85() -> String:
     var out = String()
     out += "parser_err/0059_interface_definition_with_missing_fields.gra"
     out += "phql"
     return out^
 
 
-def _input_84() -> String:
+def _input_85() -> String:
     var out = String()
     out += "interface Person {\n}"
     return out^
 
 
-def _expected_84() -> String:
+def _expected_85() -> String:
     var out = String()
     out += '- ERROR@19:20 "expected Field Definition" }\nrecursion lim'
     out += "it: 500, high: 0\n"
     return out^
 
 
-def _path_85() -> String:
+def _path_86() -> String:
     var out = String()
     out += "parser_err/0060_interface_definition_with_missing_curly.grap"
     out += "hql"
     return out^
 
 
-def _input_85() -> String:
+def _input_86() -> String:
     var out = String()
     out += "interface Person { id: String"
     return out^
 
 
-def _expected_85() -> String:
+def _expected_86() -> String:
     var out = String()
     out += '- ERROR@29:29 "expected R_CURLY, got EOF" EOF\nrecursion l'
     out += "imit: 500, high: 0\n"
     return out^
 
 
-def _path_86() -> String:
+def _path_87() -> String:
     var out = String()
     out += "parser_err/0061_empty.graphql"
     return out^
 
 
-def _input_86() -> String:
+def _input_87() -> String:
     var out = String()
     return out^
 
 
-def _expected_86() -> String:
+def _expected_87() -> String:
     var out = String()
     out += '- ERROR@0:0 "Unexpected <EOF>." EOF\nrecursion limit: 500,'
     out += " high: 0\n"
     return out^
 
 
-def _path_87() -> String:
+def _path_88() -> String:
     var out = String()
     out += "parser_err/0062_multibyte_japanese_in_type_name.graphql"
     return out^
 
 
-def _input_87() -> String:
+def _input_88() -> String:
     var out = String()
     out += "type Query { field: 日本語 }\n"
     return out^
 
 
-def _expected_87() -> String:
+def _expected_88() -> String:
     var out = String()
     out += '- ERROR@20:23 "Unexpected character \\"日\\"" 日\n- ER'
     out += 'ROR@23:26 "Unexpected character \\"本\\"" 本\n- ERROR@'
@@ -2001,19 +1999,19 @@ def _expected_87() -> String:
     return out^
 
 
-def _path_88() -> String:
+def _path_89() -> String:
     var out = String()
     out += "parser_err/0063_multibyte_chinese_in_type_name.graphql"
     return out^
 
 
-def _input_88() -> String:
+def _input_89() -> String:
     var out = String()
     out += "type Query { field: 中文类型 }\n"
     return out^
 
 
-def _expected_88() -> String:
+def _expected_89() -> String:
     var out = String()
     out += '- ERROR@20:23 "Unexpected character \\"中\\"" 中\n- ER'
     out += 'ROR@23:26 "Unexpected character \\"文\\"" 文\n- ERROR@'
@@ -2023,19 +2021,19 @@ def _expected_88() -> String:
     return out^
 
 
-def _path_89() -> String:
+def _path_90() -> String:
     var out = String()
     out += "parser_err/0064_multibyte_korean_in_type_name.graphql"
     return out^
 
 
-def _input_89() -> String:
+def _input_90() -> String:
     var out = String()
     out += "type Query { field: 한글타입 }\n"
     return out^
 
 
-def _expected_89() -> String:
+def _expected_90() -> String:
     var out = String()
     out += '- ERROR@20:23 "Unexpected character \\"한\\"" 한\n- ER'
     out += 'ROR@23:26 "Unexpected character \\"글\\"" 글\n- ERROR@'
@@ -2045,19 +2043,19 @@ def _expected_89() -> String:
     return out^
 
 
-def _path_90() -> String:
+def _path_91() -> String:
     var out = String()
     out += "parser_err/0065_multibyte_emoji_in_type_name.graphql"
     return out^
 
 
-def _input_90() -> String:
+def _input_91() -> String:
     var out = String()
     out += "type Query { field: 🦀🚀💡 }\n"
     return out^
 
 
-def _expected_90() -> String:
+def _expected_91() -> String:
     var out = String()
     out += '- ERROR@20:24 "Unexpected character \\"🦀\\"" 🦀\n- '
     out += 'ERROR@24:28 "Unexpected character \\"🚀\\"" 🚀\n- ER'
@@ -2067,19 +2065,19 @@ def _expected_90() -> String:
     return out^
 
 
-def _path_91() -> String:
+def _path_92() -> String:
     var out = String()
     out += "parser_err/0066_multibyte_mixed_ascii_and_cjk.graphql"
     return out^
 
 
-def _input_91() -> String:
+def _input_92() -> String:
     var out = String()
     out += "type Query { field: Type日本語Name }\n"
     return out^
 
 
-def _expected_91() -> String:
+def _expected_92() -> String:
     var out = String()
     out += '- ERROR@24:27 "Unexpected character \\"日\\"" 日\n- ER'
     out += 'ROR@27:30 "Unexpected character \\"本\\"" 本\n- ERROR@'
@@ -2088,20 +2086,20 @@ def _expected_91() -> String:
     return out^
 
 
-def _path_92() -> String:
+def _path_93() -> String:
     var out = String()
     out += "parser_err/0067_multibyte_multiple_fields_with_errors.graphq"
     out += "l"
     return out^
 
 
-def _input_92() -> String:
+def _input_93() -> String:
     var out = String()
     out += "type Query { a: 日本語 b: 中文 c: String }\n"
     return out^
 
 
-def _expected_92() -> String:
+def _expected_93() -> String:
     var out = String()
     out += '- ERROR@16:19 "Unexpected character \\"日\\"" 日\n- ER'
     out += 'ROR@19:22 "Unexpected character \\"本\\"" 本\n- ERROR@'
@@ -2214,6 +2212,7 @@ def parser_cases() -> List[String]:
     out.append(_path_90())
     out.append(_path_91())
     out.append(_path_92())
+    out.append(_path_93())
     return out^
 
 
@@ -2405,6 +2404,8 @@ def parser_input(index: Int) -> String:
         return _input_91()
     if index == 92:
         return _input_92()
+    if index == 93:
+        return _input_93()
     return ""
 
 
@@ -2596,4 +2597,6 @@ def parser_expected(index: Int) -> String:
         return _expected_91()
     if index == 92:
         return _expected_92()
+    if index == 93:
+        return _expected_93()
     return ""

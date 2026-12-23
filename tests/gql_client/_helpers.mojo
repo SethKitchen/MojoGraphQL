@@ -21,7 +21,7 @@ from gql_language.parser import parse
 from std.testing import assert_equal
 
 
-def gql(text: StringSlice) raises -> Document:
+def gql(text: StringSpan) raises -> Document:
     """Parse a GraphQL document, with a plain `Error` on failure."""
     try:
         return parse(text)
@@ -29,7 +29,7 @@ def gql(text: StringSlice) raises -> Document:
         raise Error(String(e))
 
 
-def json(text: StringSlice) raises -> JsonDocument:
+def json(text: StringSpan) raises -> JsonDocument:
     """Parse a JSON text, with a plain `Error` on failure."""
     try:
         return parse_json(text)
@@ -37,7 +37,7 @@ def json(text: StringSlice) raises -> JsonDocument:
         raise Error(String(e))
 
 
-def canonical(text: StringSlice) raises -> String:
+def canonical(text: StringSpan) raises -> String:
     """Return a JSON text with the keys of every object sorted."""
     var document = json(text)
     var values = Values()
@@ -49,19 +49,17 @@ def text_of(document: JsonDocument) -> String:
     return stringify(document, document.root)
 
 
-def assert_json(document: JsonDocument, expected: StringSlice) raises:
+def assert_json(document: JsonDocument, expected: StringSpan) raises:
     """Assert that a document equals a JSON text, in any key order."""
     assert_equal(canonical(text_of(document)), canonical(expected))
 
 
-def assert_extract(mut cache: InMemoryCache, expected: StringSlice) raises:
+def assert_extract(mut cache: InMemoryCache, expected: StringSpan) raises:
     """Assert that `extract` equals a JSON text, in any key order."""
     assert_equal(canonical(cache.extract()), canonical(expected))
 
 
-def assert_extract_exact(
-    mut cache: InMemoryCache, expected: StringSlice
-) raises:
+def assert_extract_exact(mut cache: InMemoryCache, expected: StringSpan) raises:
     """Assert that `extract` is exactly a JSON text."""
     assert_equal(cache.extract(), String(expected))
 
@@ -69,8 +67,8 @@ def assert_extract_exact(
 def read_text(
     mut cache: InMemoryCache,
     query: Document,
-    variables: StringSlice = "{}",
-    id: StringSlice = "ROOT_QUERY",
+    variables: StringSpan = "{}",
+    id: StringSpan = "ROOT_QUERY",
 ) raises -> String:
     """Return the `readQuery` result as JSON text, or `null`."""
     var result = cache.read_query(query, json(variables), id)
@@ -82,9 +80,9 @@ def read_text(
 def assert_read(
     mut cache: InMemoryCache,
     query: Document,
-    expected: StringSlice,
-    variables: StringSlice = "{}",
-    id: StringSlice = "ROOT_QUERY",
+    expected: StringSpan,
+    variables: StringSpan = "{}",
+    id: StringSpan = "ROOT_QUERY",
 ) raises:
     """Assert that `readQuery` gives a JSON text, in any key order."""
     var text = read_text(cache, query, variables, id)
@@ -96,15 +94,15 @@ def assert_read(
 
 def write(
     mut cache: InMemoryCache,
-    query: StringSlice,
-    data: StringSlice,
-    variables: StringSlice = "{}",
+    query: StringSpan,
+    data: StringSpan,
+    variables: StringSpan = "{}",
 ) raises -> String:
     """Write a query result given as texts; return the written id."""
     return cache.write_query(gql(query), json(data), json(variables))
 
 
-def raises_message(message: StringSlice, expected: StringSlice) raises:
+def raises_message(message: StringSpan, expected: StringSpan) raises:
     """Assert that an error message is the expected one."""
     assert_equal(String(message), String(expected))
 
@@ -112,9 +110,9 @@ def raises_message(message: StringSlice, expected: StringSlice) raises:
 def assert_read_exact(
     mut cache: InMemoryCache,
     query: Document,
-    expected: StringSlice,
-    variables: StringSlice = "{}",
-    id: StringSlice = "ROOT_QUERY",
+    expected: StringSpan,
+    variables: StringSpan = "{}",
+    id: StringSpan = "ROOT_QUERY",
 ) raises:
     """Assert that `readQuery` gives exactly a JSON text."""
     assert_equal(read_text(cache, query, variables, id), String(expected))

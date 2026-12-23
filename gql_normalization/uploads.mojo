@@ -75,7 +75,7 @@ def _render(path: List[String]) -> String:
     return out^
 
 
-def _member(text: StringSlice, name: StringSlice) -> Optional[String]:
+def _member(text: StringSpan, name: StringSpan) -> Optional[String]:
     """Return the raw value of a member of a JSON object, if it has one."""
     var found = members(text)
     var index = 0
@@ -116,7 +116,7 @@ struct UploadFinder(Movable):
         mut self,
         operation: Document,
         schema: Schema,
-        variables: StringSlice,
+        variables: StringSpan,
         argument: Int,
         type: TypeRef,
     ) -> List[UploadPathMapping]:
@@ -321,7 +321,7 @@ struct UploadFinder(Movable):
             return
         self._named(schema, text, schema.types[Int(type.named)].name)
 
-    def _named(mut self, schema: Schema, text: String, name: StringSlice):
+    def _named(mut self, schema: Schema, text: String, name: StringSpan):
         """Walk a JSON value of a named type: `traverseNamedTypeNode`."""
         # The name is the name of a type of the schema: the type of an
         # input field, or the type of the argument that the variable fills.

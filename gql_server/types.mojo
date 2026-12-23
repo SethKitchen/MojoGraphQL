@@ -5,7 +5,7 @@
 
 """The requests, the responses and the request context of the server.
 
-Port of Apollo Server 5.5.1 `externalTypes/graphql.ts` (`GraphQLRequest`,
+Port of Apollo Server 6.0.1 `externalTypes/graphql.ts` (`GraphQLRequest`,
 `GraphQLResponse`, `GraphQLRequestMetrics`, `GraphQLRequestContext`) and
 `orderExecutionResultFields` and `prettyJSONStringify` of
 `runHttpQuery.ts`.
@@ -71,7 +71,7 @@ struct GraphQLRequest(Copyable, Movable):
         self.extensions = NO_JSON
         self.http = None
 
-    def set_variables(mut self, text: StringSlice) raises:
+    def set_variables(mut self, text: StringSpan) raises:
         """Set the variable values from JSON text.
 
         Args:
@@ -83,7 +83,7 @@ struct GraphQLRequest(Copyable, Movable):
         var parsed = parse_json(text)
         self.variables = self.json.add_copy(parsed, parsed.root)
 
-    def set_extensions(mut self, text: StringSlice) raises:
+    def set_extensions(mut self, text: StringSpan) raises:
         """Set the extensions from JSON text.
 
         Args:
@@ -126,9 +126,6 @@ struct GraphQLResponse(Copyable, Movable):
     var pending: Optional[String]
     """For an `incremental` body: the JSON array of the `pending` of the
     initial result."""
-    var initial_json: Optional[String]
-    """For an `incremental` body of the testing option: the JSON text of
-    the initial result, sent as it is."""
     var subsequent_results: Optional[ArcPointer[IncrementalResults]]
     """For an `incremental` body: the subsequent results. Copies of the
     response share them."""
@@ -145,7 +142,6 @@ struct GraphQLResponse(Copyable, Movable):
         self.has_errors = False
         self.extensions = None
         self.pending = None
-        self.initial_json = None
         self.subsequent_results = None
 
     def is_incremental(self) -> Bool:
@@ -173,8 +169,6 @@ struct GraphQLResponse(Copyable, Movable):
             Such as `{"errors":[...],"data":{...}}`. The initial result
             of an `incremental` body also has `pending` and `hasNext`.
         """
-        if self.initial_json:
-            return self.initial_json.value()
         var out = String("{")
         if self.has_errors:
             out += '"errors":['

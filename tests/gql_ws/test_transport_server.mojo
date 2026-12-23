@@ -43,7 +43,7 @@ def open_peer[
     return peer^
 
 
-def subscribe(id: StringSlice, query: StringSlice) -> String:
+def subscribe(id: StringSpan, query: StringSpan) -> String:
     return (
         '{"id":"'
         + String(id)
@@ -55,7 +55,7 @@ def subscribe(id: StringSlice, query: StringSlice) -> String:
 
 def exchange[
     W: WsHandler, H: Handler
-](mut server: Server[W, H], mut peer: Peer, text: StringSlice) raises -> String:
+](mut server: Server[W, H], mut peer: Peer, text: StringSpan) raises -> String:
     peer.send_ws_text(text)
     peer.pump(server)
     return joined(texts(peer))
@@ -281,6 +281,35 @@ def test_pubsub_subscription() raises:
     )
     # A complete for an unknown id does nothing.
     assert_equal(exchange(server, peer, '{"id":"zz","type":"complete"}'), "")
+    peer.close()
+
+
+def test_id_used_again_after_complete() raises:
+    # graphql-ws 6.5.0 reserves an id for one operation. An operation that
+    # the client completed sends nothing for a later one with its id, and
+    # does not end it. The npm package has no tests.
+    var server = gql_server()
+    var peer = open_peer(server)
+    _ = exchange(server, peer, subscribe("x", "pubsub"))
+    server.handler.executor.pubsub.publish("T", Event.parse('{"data":{"v":1}}'))
+    peer.send_ws_text('{"id":"x","type":"complete"}')
+    peer.send_ws_text(subscribe("x", "list:2"))
+    peer.pump(server)
+    assert_equal(
+        joined(texts(peer)),
+        (
+            '{"id":"x","type":"next","payload":{"data":{"n":0}}}\n'
+            '{"id":"x","type":"next","payload":{"data":{"n":1}}}\n'
+            '{"id":"x","type":"complete"}'
+        ),
+    )
+    _ = exchange(server, peer, subscribe("x", "pubsub"))
+    server.handler.executor.pubsub.publish("T", Event.parse('{"data":{"v":2}}'))
+    peer.pump(server)
+    assert_equal(
+        joined(texts(peer)),
+        '{"id":"x","type":"next","payload":{"data":{"v":2}}}',
+    )
     peer.close()
 
 

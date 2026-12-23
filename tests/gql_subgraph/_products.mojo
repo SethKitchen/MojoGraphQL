@@ -126,14 +126,14 @@ def _truthy(values: Values, value: Int) -> Bool:
     return True
 
 
-def _equals(values: Values, value: Int, text: StringSlice) -> Bool:
+def _equals(values: Values, value: Int, text: StringSpan) -> Bool:
     """Return True when a value is the string `text`, as JavaScript `==`."""
     return (
         values.kind(value) == ValueKind.STRING and values.string(value) == text
     )
 
 
-def _member(mut values: Values, object: Int, key: String, text: StringSlice):
+def _member(mut values: Values, object: Int, key: String, text: StringSpan):
     """Add a string member to an object."""
     values.add_member(object, key, values.add_string(text))
 

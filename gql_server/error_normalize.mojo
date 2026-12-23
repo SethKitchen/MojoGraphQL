@@ -6,7 +6,7 @@
 """Format the errors of a response, and collect their HTTP status and
 fields.
 
-Port of Apollo Server 5.5.1 `errorNormalize.ts`:
+Port of Apollo Server 6.0.1 `errorNormalize.ts`:
 `normalizeAndFormatErrors` and its `enrichError`. `ensureGraphQLError` is
 `gql_server.errors.ensure_graphql_error`.
 
@@ -14,8 +14,9 @@ Port of Apollo Server 5.5.1 `errorNormalize.ts`:
 - `formatError` is a Mojo function. It gets the formatted error and the
   `ServerError`, and it raises an `Error` to fail.
 - With `includeStacktraceInErrorResponses`, `extensions.stacktrace` holds
-  one line: the first line of the upstream stack, such as
-  `Error: Secret error message`. Mojo has no stack frames.
+  the first line of the upstream stack, such as
+  `Error: Secret error message`, and the first line of the stack of its
+  cause after `Caused by: `. Mojo has no stack frames.
 """
 
 from gql_language.error import PathSegment, quote_json_string
@@ -59,7 +60,7 @@ struct FormattedError(Copyable, Movable):
         self.extensions = List[Extension]()
         self.has_extensions = False
 
-    def set_extension(mut self, key: StringSlice, json: StringSlice):
+    def set_extension(mut self, key: StringSpan, json: StringSpan):
         """Set a member of `extensions`, and give the error the key.
 
         Args:
@@ -69,7 +70,7 @@ struct FormattedError(Copyable, Movable):
         set_extension(self.extensions, key, json)
         self.has_extensions = True
 
-    def extension(self, key: StringSlice) -> Optional[String]:
+    def extension(self, key: StringSpan) -> Optional[String]:
         """Return a member of `extensions`.
 
         Args:
@@ -169,9 +170,12 @@ def enrich_error(
         )
     merge_http_graphql_head(http_from_errors, error.http)
     if include_stacktrace:
-        out.set_extension(
-            "stacktrace", "[" + quote_json_string(error.stack) + "]"
-        )
+        # Upstream `stacktraceWithCauses`. A resolver error has no `cause`
+        # here: upstream does not repeat a cause with the same stack.
+        var lines = "[" + quote_json_string(error.stack)
+        if error.cause.byte_length() > 0:
+            lines += "," + quote_json_string("Caused by: " + error.cause)
+        out.set_extension("stacktrace", lines + "]")
     return out^
 
 

@@ -6,7 +6,7 @@
 """Tests for the federation versions `v1.0` and `v2.0` to `v2.15`.
 
 Upstream has no test file for this. For `v2.0` to `v2.9` the expected
-errors come from Hive Federation Composition v0.27.0 in Node.js. For
+errors come from Hive Federation Composition v0.30.0 in Node.js. For
 `v2.10` to `v2.15` they follow the Apollo GraphOS page "Federation
 versions": `v2.12` adds `@cacheTag`, and the other versions add nothing.
 """
@@ -73,15 +73,13 @@ def test_cache_tag_is_printed_on_the_supergraph() raises:
     )
     assert_equal(len(result.errors), 0)
     assert_true(
-        result.supergraph_sdl.find(
-            "directive @cacheTag(format: String!) repeatable on"
-            " FIELD_DEFINITION | OBJECT"
-        )
-        >= 0
+        "directive @cacheTag(format: String!) repeatable on"
+        " FIELD_DEFINITION | OBJECT"
+        in result.supergraph_sdl
     )
-    assert_true(result.supergraph_sdl.find('@cacheTag(format: "q")') >= 0)
-    assert_true(result.supergraph_sdl.find('@cacheTag(format: "a")') >= 0)
-    assert_true(result.public_sdl.find("cacheTag") < 0)
+    assert_true('@cacheTag(format: "q")' in result.supergraph_sdl)
+    assert_true('@cacheTag(format: "a")' in result.supergraph_sdl)
+    assert_true("cacheTag" not in result.public_sdl)
 
 
 def test_cache_tags_from_two_subgraphs_are_combined() raises:
@@ -107,22 +105,14 @@ def test_cache_tags_from_two_subgraphs_are_combined() raises:
     )
     assert_equal(len(result.errors), 0)
     assert_true(
-        result.supergraph_sdl.find(
-            '@cacheTag(format: "q") @cacheTag(format: "r")'
-        )
-        >= 0
+        '@cacheTag(format: "q") @cacheTag(format: "r")' in result.supergraph_sdl
     )
     assert_true(
-        result.supergraph_sdl.find(
-            '@cacheTag(format: "a") @cacheTag(format: "b")'
-        )
-        >= 0
+        '@cacheTag(format: "a") @cacheTag(format: "b")' in result.supergraph_sdl
     )
     assert_true(
-        result.supergraph_sdl.find(
-            '@cacheTag(format: "a") @cacheTag(format: "a")'
-        )
-        < 0
+        '@cacheTag(format: "a") @cacheTag(format: "a")'
+        not in result.supergraph_sdl
     )
 
 
@@ -140,14 +130,12 @@ def test_a_renamed_cache_tag_keeps_its_local_name() raises:
     )
     assert_equal(len(result.errors), 0)
     assert_true(
-        result.supergraph_sdl.find(
-            "directive @ctag(format: String!) repeatable on"
-            " FIELD_DEFINITION | OBJECT"
-        )
-        >= 0
+        "directive @ctag(format: String!) repeatable on"
+        " FIELD_DEFINITION | OBJECT"
+        in result.supergraph_sdl
     )
-    assert_true(result.supergraph_sdl.find('@ctag(format: "a")') >= 0)
-    assert_true(result.supergraph_sdl.find("cacheTag") < 0)
+    assert_true('@ctag(format: "a")' in result.supergraph_sdl)
+    assert_true("cacheTag" not in result.supergraph_sdl)
 
 
 def test_every_version_links() raises:

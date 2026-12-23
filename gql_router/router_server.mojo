@@ -5,11 +5,11 @@
 
 """Serve the router over HTTP with `gql_http`.
 
-Port of the request decoding of Hive Router `1a29df9`
-`bin/router/src/pipeline/execution_request.rs` (`decode_get`,
+Port of the request decoding of Hive Router `0.6.2`
+`pipeline/execution_request.rs` (`decode_get`,
 `decode_post`, `GraphQLPostBodySeed`) and of the response type choice of
-`bin/router/src/pipeline/header.rs`, with the probes of
-`bin/router/src/http_utils/probes.rs`.
+`pipeline/header.rs`, with the probes of
+`http_utils/probes.rs`.
 
 `RouterHandler` is a `gql_http.server.Handler`. It answers the GraphQL
 path, by default `/graphql`, and the probes `/health` and `/readiness`
@@ -98,7 +98,7 @@ def _bad_variables() -> PipelineError:
 
 
 def read_get_params(
-    query_string: StringSlice,
+    query_string: StringSpan,
 ) raises PipelineError -> GraphQLParams:
     """Read the GraphQL members of a `GET` query string, as upstream
     `decode_get`.
@@ -227,11 +227,11 @@ def prefers_graphql_response(accept: Optional[String]) -> Bool:
     if not accept:
         return False
     var text = accept.value()
-    var graphql = text.find(GRAPHQL_RESPONSE_TYPE)
+    var graphql = text.find(GRAPHQL_RESPONSE_TYPE).or_else(-1)
     if graphql < 0:
         return False
-    var json = text.find(JSON_TYPE)
-    var any = text.find("*/*")
+    var json = text.find(JSON_TYPE).or_else(-1)
+    var any = text.find("*/*").or_else(-1)
     if json >= 0 and json < graphql:
         return False
     return not (any >= 0 and any < graphql)
@@ -267,7 +267,7 @@ def serve_graphql[
 ](
     mut router: Router[T],
     method: Method,
-    query_string: StringSlice,
+    query_string: StringSpan,
     content_type: Optional[String],
     accept: Optional[String],
     var body: List[UInt8],
@@ -383,7 +383,7 @@ struct RouterHandler[T: SubgraphTransport](Handler):
         response.write(Span(answer.body))
 
 
-def _header(request: Request, name: StringSlice) -> Optional[String]:
+def _header(request: Request, name: StringSpan) -> Optional[String]:
     """Return a copy of the first value of a header field, or None."""
     var found = request.header(name)
     if not found:

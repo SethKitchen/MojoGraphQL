@@ -146,7 +146,7 @@ def test_subgraph_errors_gain_a_service_and_can_expand() raises:
     assert_equal(errors[1].service, "users")
     assert_equal(errors[1].code, "DOWNSTREAM_SERVICE_ERROR")
     assert_equal(errors[1].affected_path, "user")
-    assert_equal(error_json(errors[1]).find('"user","name"') >= 0, True)
+    assert_equal('"user","name"' in error_json(errors[1]), True)
     var quiet = List[GraphQLError]()
     handle_subgraph_errors(
         quiet,

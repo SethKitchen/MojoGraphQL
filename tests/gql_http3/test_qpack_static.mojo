@@ -9,7 +9,7 @@ Upstream: `h3/src/qpack/static_.rs` (`test_static_table_index_is_0_based`,
 `test_static_table_is_full`, `test_static_table_can_get_field`,
 `invalid_index`, `find_by_name`, `find`) and `h3/src/qpack/field.rs`
 (`test_field_size_is_offset_by_32`, `with_value`) of hyperium/h3
-h3-v0.0.8. The lookup is also checked against a linear search of every
+h3-v0.0.9. The lookup is also checked against a linear search of every
 entry.
 """
 

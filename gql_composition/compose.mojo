@@ -5,7 +5,7 @@
 
 """Compose subgraphs into a supergraph.
 
-Port of `composeServices` of Hive Federation Composition v0.27.0
+Port of `composeServices` of Hive Federation Composition v0.30.0
 `src/compose.ts` for object, interface, enum, union, and input types.
 
 A field gets `@join__field` when it is missing from at least one subgraph
@@ -57,6 +57,7 @@ from gql_composition.error_code import CompositionError
 from gql_composition.helpers import parse_fields, selection_set_of
 from gql_composition.join_spec import join_printed, join_spec_version
 from gql_composition.public_schema import public_schema
+from gql_composition.directive_composition import is_composed_import
 from gql_composition.later_versions import (
     ArgFact,
     DirectiveFact,
@@ -67,7 +68,7 @@ from gql_composition.later_versions import (
     graphql_escape,
     tag_suffix,
 )
-from gql_composition.link import ImportKind, Link, LinkImport
+from gql_composition.link import Link, LinkImport
 from gql_composition.state import ExtensionType, TypeKind, merge_scope_policies
 from gql_composition.validate import Subgraph, validate_with_facts
 from gql_composition.version import FederationVersion
@@ -281,7 +282,8 @@ def _group_list(groups: List[List[String]]) -> String:
 def _extra_links(facts: List[GraphFacts]) -> String:
     """Return composed-feature `@link` directives.
 
-    A link with no directive import is omitted. Type imports are omitted.
+    A link is omitted when the subgraph composes none of its directives.
+    An import that is not composed is omitted.
     The same feature keeps the highest version and the union of its
     directive imports. A renamed import keeps `name` and `as`.
 
@@ -302,7 +304,7 @@ def _extra_links(facts: List[GraphFacts]) -> String:
             ref link = graph.links[link_index]
             if link.identity == "https://specs.apollo.dev/federation":
                 continue
-            var directives = _directive_imports(link)
+            var directives = _composed_imports(graph, link)
             if len(directives) == 0:
                 continue
             var version = String("")
@@ -342,18 +344,19 @@ def _extra_links(facts: List[GraphFacts]) -> String:
     return out
 
 
-def _directive_imports(link: Link) -> List[LinkImport]:
-    """Return the directive imports of a link.
+def _composed_imports(graph: GraphFacts, link: Link) -> List[LinkImport]:
+    """Return the imports of a link that the subgraph composes.
 
     Args:
-        link: A parsed `@link`.
+        graph: The subgraph.
+        link: A parsed `@link` of the subgraph.
 
     Returns:
-        The imports whose names start with `@`.
+        The directives that `@composeDirective` names.
     """
     var directives = List[LinkImport]()
     for index in range(len(link.imports)):
-        if link.imports[index].kind == ImportKind.DIRECTIVE:
+        if is_composed_import(graph, link.imports[index]):
             directives.append(link.imports[index].copy())
     return directives^
 
@@ -368,7 +371,7 @@ def _feature_version(text: String) -> Int:
         The number, or zero when `text` is empty. Validation accepts only
         a version of the form `v1.2`.
     """
-    var dot = text.find(".")
+    var dot = text.find(".").or_else(-1)
     if dot == -1:
         return 0
     return _decimal(String(text[byte=1:dot])) * 100 + _decimal(
@@ -1280,9 +1283,6 @@ def _merge_graph(
     var type_index = 0
     while type_index < len(graph.types):
         ref type = graph.types[type_index]
-        if type.kind == TypeKind.DIRECTIVE:
-            type_index += 1
-            continue
         var at = _merged_index(
             names,
             merged,
@@ -1784,20 +1784,35 @@ def _add_field(
         graph: The subgraph. `@provides` is read from the type it returns.
         on_extension: Whether this subgraph extends the type.
     """
+    # Upstream prints the metadata of an interface field as the subgraph
+    # gives it: a key field stays external, the field sets keep the key
+    # fields, and an overridden field stays. It does not print
+    # `overrideLabel` or `usedOverridden`.
+    var external = field.external
+    var requires = String(field.requires)
+    var provides = String(field.provides)
+    var override_label = String("")
+    if not merged.is_interface:
+        override_label = String(field.override_label)
+        external = field.external and not field.used_as_key
+        requires = _without_key_fields(keys, field.requires)
+        provides = _provides_text(graph, field)
     var site = _FieldSite(
         graph_id,
         graph_name,
-        field.external and not field.used_as_key,
-        _without_key_fields(keys, field.requires),
-        _provides_text(graph, field),
+        external,
+        requires^,
+        provides^,
         String(field.override_from),
-        String(field.override_label),
+        override_label^,
         _context_arguments(field, graph_name),
-        (field.used_as_key and not field.external) or interface_field,
+        (field.used_as_key and not field.external)
+        or interface_field
+        or merged.is_interface,
         False,
         String(field.type_text),
         fed_v1,
-        referenced,
+        referenced or merged.is_interface,
         field.required,
         on_extension,
         field.shareable,
@@ -2040,13 +2055,13 @@ def _strip_inaccessible(text: String) -> String:
     """
     var needle = String(" @inaccessible")
     var cleaned = String(text)
-    var at = cleaned.find(needle)
+    var at = cleaned.find(needle).or_else(-1)
     while at != -1:
         var skip = at + needle.byte_length()
         var head = String(cleaned[byte=0:at])
         var tail = String(cleaned[byte = skip : cleaned.byte_length()])
         cleaned = head + tail
-        at = cleaned.find(needle)
+        at = cleaned.find(needle).or_else(-1)
     return cleaned
 
 
@@ -2085,7 +2100,8 @@ def _record_args(
             if described.byte_length() > 0 and not found.arg_texts[
                 at
             ].startswith('"""'):
-                found.arg_texts[at] = described + found.arg_texts[at]
+                var next_arg_texts = described + found.arg_texts[at]
+                found.arg_texts[at] = next_arg_texts^
             var type_text = String(found.arg_types[at])
             if arg.type_text.endswith("!") and not type_text.endswith("!"):
                 found.arg_texts[at] = found.arg_texts[at].replace(
@@ -2106,7 +2122,7 @@ def _record_args(
                 var piece = (
                     ' @tag(name: "' + _escape_string(arg.tags[tag_index]) + '")'
                 )
-                if found.arg_texts[at].find(piece) == -1:
+                if piece not in found.arg_texts[at]:
                     _insert_before(
                         found.arg_texts[at],
                         piece,
@@ -2138,7 +2154,7 @@ def _record_args(
                 var pieces = _split_applied(arg.applied)
                 var piece_index = 0
                 while piece_index < len(pieces):
-                    if found.arg_texts[at].find(pieces[piece_index]) == -1:
+                    if pieces[piece_index] not in found.arg_texts[at]:
                         _insert_before(
                             found.arg_texts[at],
                             pieces[piece_index],
@@ -2152,7 +2168,7 @@ def _record_args(
             if (
                 arg.inaccessible
                 and not omit_inaccessible
-                and found.arg_texts[at].find("@inaccessible") == -1
+                and "@inaccessible" not in found.arg_texts[at]
             ):
                 _insert_before(
                     found.arg_texts[at],
@@ -2161,8 +2177,8 @@ def _record_args(
                         String(" @deprecated"),
                     ],
                 )
-            if found.arg_texts[at].find("@deprecated") == -1:
-                var marker = arg.printed.find(" @deprecated")
+            if "@deprecated" not in found.arg_texts[at]:
+                var marker = arg.printed.find(" @deprecated").or_else(-1)
                 if marker != -1:
                     found.arg_texts[at] += String(arg.printed[byte=marker:])
 
@@ -2180,7 +2196,7 @@ def _description_prefix(printed: String) -> String:
         return String("")
     # `description_block` closes the block with a line of its own, and it
     # escapes `"""` in the text.
-    var close = printed.find('\n"""\n')
+    var close = printed.find('\n"""\n').or_else(-1)
     return String(printed[byte = 0 : close + 5])
 
 
@@ -2202,7 +2218,7 @@ def _insert_before(mut text: String, piece: String, later: List[String]):
     var at = -1
     var index = 0
     while index < len(needles):
-        var found = text.find(needles[index])
+        var found = text.find(needles[index]).or_else(-1)
         if found != -1 and (at == -1 or found < at):
             at = found
         index += 1
@@ -2233,10 +2249,10 @@ def _weight_name(printed: String) -> String:
     Returns:
         The name, or `cost` when the text has no cost directive.
     """
-    var marker = printed.find("(weight: ")
+    var marker = printed.find("(weight: ").or_else(-1)
     if marker == -1:
         return String("cost")
-    var at = String(printed[byte=0:marker]).rfind("@")
+    var at = String(printed[byte=0:marker]).rfind("@").or_else(-1)
     return String(printed[byte = at + 1 : marker])
 
 
@@ -2263,7 +2279,7 @@ def _argument_cost(printed: String) -> Optional[Int]:
         cost directive.
     """
     var needle = "(weight: "
-    var marker = printed.find(needle)
+    var marker = printed.find(needle).or_else(-1)
     if marker == -1:
         return None
     # The printer writes an integer and then `)`.
@@ -2687,7 +2703,7 @@ def _print_type(merged: _Merged, graph_count: Int) -> String:
         body += field.applied
         if field.bare_join:
             body += " @join__field"
-        var sites = _kept_sites(field, not merged.is_query)
+        var sites = _kept_sites(field, not merged.is_query, merged.is_interface)
         if len(sites) == 0 and not field.bare_join:
             index += 1
             continue
@@ -2695,7 +2711,6 @@ def _print_type(merged: _Merged, graph_count: Int) -> String:
             sites, field.type_text
         )
         var include_all = types_differ and not merged.is_interface
-        var interface_complete = merged.is_interface and len(sites) == owners
         var query_complete = merged.is_query and len(sites) == graph_count
         if query_complete:
             var site_index = 0
@@ -2705,9 +2720,8 @@ def _print_type(merged: _Merged, graph_count: Int) -> String:
                 site_index += 1
         if (
             not field.bare_join
-            and not interface_complete
             and not query_complete
-            and (include_all or not _field_is_plain(sites, owners))
+            and (types_differ or not _field_is_plain(sites, owners))
         ):
             var site_index = 0
             while site_index < len(sites):
@@ -2828,7 +2842,9 @@ def _print_enum(merged: _Merged) -> String:
     return _with_description(out, merged.description)
 
 
-def _kept_sites(field: _FieldUse, copy_label: Bool) -> List[_FieldSite]:
+def _kept_sites(
+    field: _FieldUse, copy_label: Bool, is_interface: Bool
+) -> List[_FieldSite]:
     """Drop a field only for an `@override` that has no label.
 
     A labeled override is progressive. Both graphs keep the field, and the
@@ -2841,6 +2857,8 @@ def _kept_sites(field: _FieldUse, copy_label: Bool) -> List[_FieldSite]:
     Args:
         field: The merged field.
         copy_label: Whether the source graph prints `overrideLabel`.
+        is_interface: Whether the field is a field of an interface, which
+            keeps each site.
 
     Returns:
         The sites to print, in graph order.
@@ -2867,7 +2885,7 @@ def _kept_sites(field: _FieldUse, copy_label: Bool) -> List[_FieldSite]:
         if skip and not site.keep_when_overridden:
             continue
         # A site that is still here when skipped keeps the field.
-        var mark_overridden = skip
+        var mark_overridden = skip and not is_interface
         # Federation v1 has no `@override`.
         if site.fed_v1 and site.external and not site.referenced:
             continue
@@ -2935,7 +2953,7 @@ def _last_bang(text: String) -> Int:
     Returns:
         The byte index, or -1 when the type is nullable.
     """
-    return text.rfind("!")
+    return text.rfind("!").or_else(-1)
 
 
 def _merge_input_type(mut found: _FieldUse, field: FieldFact):

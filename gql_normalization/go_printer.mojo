@@ -6,7 +6,7 @@
 """The graphql-go-tools printer for executable documents.
 
 A port of `v2/pkg/astprinter` (`astprinter.go`) of graphql-go-tools v2 at
-9ef6e24, for operations and fragments. `print_compact` gives the bytes of
+82a7f59, for operations and fragments. `print_compact` gives the bytes of
 `astprinter.Print`, and `print_indent` gives the bytes of
 `astprinter.PrintIndent`. The two forms are not the forms of the
 graphql-js printer in `gql_language.printer`: the compact form writes
@@ -34,6 +34,8 @@ from gql_language.ast import (
     role_bit,
 )
 
+from gql_normalization.values import append_json_string
+
 
 def print_compact(document: Document) raises -> String:
     """Print a document as graphql-go-tools `astprinter.Print`.
@@ -52,7 +54,7 @@ def print_compact(document: Document) raises -> String:
     return printer^.take()
 
 
-def print_indent(document: Document, indent: StringSlice) raises -> String:
+def print_indent(document: Document, indent: StringSpan) raises -> String:
     """Print a document as graphql-go-tools `astprinter.PrintIndent`.
 
     Args:
@@ -110,7 +112,7 @@ struct GoPrinter(Movable):
         """
         return self.out^
 
-    def _indented(mut self, depth: Int, text: StringSlice):
+    def _indented(mut self, depth: Int, text: StringSpan):
         """Write the indentation of a depth, then some text."""
         if self.pretty:
             for _ in range(depth):
@@ -445,11 +447,13 @@ struct GoPrinter(Movable):
             if flags & FLAG_EXTRA == 0:
                 # The source text: the quotes and the raw content.
                 self.out += doc.text(node)
-            else:
-                var quote = '"""' if flags & FLAG_BLOCK != 0 else '"'
-                self.out += quote
+            elif flags & FLAG_BLOCK != 0:
+                self.out += '"""'
                 self.out += doc.text(node)
-                self.out += quote
+                self.out += '"""'
+            else:
+                # A decoded value, such as the label of a defer.
+                append_json_string(self.out, doc.text(node))
         elif kind == Kind.BOOLEAN:
             if doc.boolean_value(node):
                 self.out += "true"

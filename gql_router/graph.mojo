@@ -5,7 +5,7 @@
 
 """The query planner graph.
 
-Port of Hive Router `1a29df9` `bin/router/src/query_planner/graph/`:
+Port of Hive Router `0.6.2` `query_planner/graph/`:
 `mod.rs`, `node.rs`, `edge.rs`, `provided.rs` and `error.rs`, and
 `FederationRules` of `federation_spec/mod.rs`.
 
@@ -29,6 +29,7 @@ from gql_router.federation_spec import (
     JoinFieldDirective,
     OperationKind,
     OverrideLabel,
+    TypeNode,
     PERCENTAGE_SCALE_FACTOR,
 )
 from gql_router.normalize import normalize_field_set
@@ -37,7 +38,6 @@ from gql_router.store import Store
 from gql_router.supergraph_state import (
     DefinitionKind,
     SupergraphDefinition,
-    SupergraphField,
     SupergraphState,
 )
 
@@ -82,14 +82,17 @@ struct Specialization(Equatable, ImplicitlyCopyable, Movable):
     comptime UNION_MEMBERS = Specialization(2)
     """The tail of a union field that holds the members one subgraph
     resolves."""
+    comptime NARROWED = Specialization(3)
+    """The tail of a field that returns an interface, but another type in
+    this subgraph, as `@join__field(graph: A, type: "[Book]")` does."""
 
     def is_valid(self) -> Bool:
-        """Return True if the value names one of the three kinds.
+        """Return True if the value names one of the four kinds.
 
         Returns:
             Whether the value is in range.
         """
-        return self.value <= 2
+        return self.value <= 3
 
 
 struct Node(Copyable, Movable):
@@ -108,11 +111,12 @@ struct Node(Copyable, Movable):
     var specialization: Specialization
     """Whether the node is an entrypoint or a union member tail."""
     var union_type: Int
-    """For a union member tail: the type that owns the field."""
+    """For a union member or narrowed tail: the type that owns the field."""
     var union_field: Int
-    """For a union member tail: the field that returns the union."""
+    """For a union member or narrowed tail: the field."""
     var union_object: Int
-    """For a union member tail: the member."""
+    """For a union member tail: the member. For a narrowed tail: the type
+    the field returns in this subgraph."""
     var possible_members: List[Int]
     """For a union member tail: every member the field reaches here."""
     var provided: String
@@ -173,6 +177,18 @@ struct Node(Copyable, Movable):
         """
         return self.specialization == Specialization.UNION_MEMBERS
 
+    def narrowed_field_type(self) -> Int:
+        """Return the type a narrowed field returns in this subgraph, as
+        upstream `narrowed_field_type`.
+
+        Returns:
+            The type, as a symbol, or `NONE` when the node is not the tail
+            of a narrowed field.
+        """
+        if self.specialization == Specialization.NARROWED:
+            return self.union_object
+        return NONE
+
     def plain_display_name(self, store: Store) -> String:
         """Return `Type/subgraph`.
 
@@ -193,17 +209,18 @@ struct Node(Copyable, Movable):
 
         Returns:
             Such as `root(Query)`, `User/accounts`,
-            `Media/a for Query.media:Book`, or `User/a{name}`.
+            `Media/a for Query.media:Book`, `Media/a for Query.media as Book`,
+            or `User/a{name}`.
         """
         if self.kind != NodeKind.SUBGRAPH_TYPE:
             return "root(" + store.name(self.name) + ")"
         var out = self.plain_display_name(store)
-        if self.specialization == Specialization.UNION_MEMBERS:
+        if self.union_object != NONE:
             out += " for "
             out += store.name(self.union_type)
             out += "."
             out += store.name(self.union_field)
-            out += ":"
+            out += ":" if self.is_union_members() else " as "
             out += store.name(self.union_object)
         out += self.provided
         return out^
@@ -240,6 +257,22 @@ struct EdgeKind(Equatable, ImplicitlyCopyable, Movable):
         return self.value <= 6
 
 
+@fieldwise_init
+struct ContextArgument(Copyable, Movable):
+    """An argument that `@fromContext` sets, as upstream
+    `ContextArgument`."""
+
+    var name: Int
+    """The argument name, as a symbol."""
+    var type_in_graph: TypeNode
+    """The argument type in the subgraph."""
+    var types: List[Int]
+    """The types that declare the context, as symbols."""
+    var selections: List[Int]
+    """For each of `types`, the selection to read from it, a `ROOT`
+    item."""
+
+
 struct Edge(Copyable, Movable):
     """One edge of the graph, as upstream `Edge`."""
 
@@ -265,9 +298,11 @@ struct Edge(Copyable, Movable):
     var requirements: Int
     """The requirements: a key, a `@requires`, or `__typename`; a `ROOT`
     item, or `NONE`."""
+    var context_arguments: List[ContextArgument]
+    """The `@fromContext` arguments of a field move."""
     var is_leaf: Bool
     """Whether a field move returns a scalar."""
-    var is_list: Bool
+    var list_depth: Int
     """Whether a field or reentry move returns a list."""
     var is_interface: Bool
     """Whether an entity move is to an interface entity."""
@@ -301,8 +336,9 @@ struct Edge(Copyable, Movable):
         self.key = String()
         self.requirement_type = NONE
         self.requirements = NONE
+        self.context_arguments = List[ContextArgument]()
         self.is_leaf = False
-        self.is_list = False
+        self.list_depth = 0
         self.is_interface = False
         self.operation_kind = OperationKind.QUERY
         self.join_field = None
@@ -353,7 +389,7 @@ struct Edge(Copyable, Movable):
                 self.name == other.name
                 and self.type_name == other.type_name
                 and self.is_leaf == other.is_leaf
-                and self.is_list == other.is_list
+                and self.list_depth == other.list_depth
                 and self.override_from == other.override_from
                 and self.overridden_by == other.overridden_by
                 and (self.requirements == NONE) == (other.requirements == NONE)
@@ -362,7 +398,7 @@ struct Edge(Copyable, Movable):
             return (
                 self.name == other.name
                 and self.type_name == other.type_name
-                and self.is_list == other.is_list
+                and self.list_depth == other.list_depth
             )
         return self.name == other.name
 
@@ -540,12 +576,13 @@ def _check_progressive(
 def satisfies_override_rules(
     store: Store, edge: Edge, ctx: PlannerOverrideContext
 ) -> Bool:
-    """Return True if a field move is resolvable for a request, as upstream
-    `FieldMove::satisfies_override_rules`.
+    """Return True if an edge can be taken for a request, as upstream
+    `Edge::satisfies_override_rules`. Only a field move and the reentry move
+    next to it have override rules.
 
     Args:
         store: The store with the labels.
-        edge: A field move.
+        edge: The edge.
         ctx: The request's override context.
 
     Returns:
@@ -786,6 +823,24 @@ struct ProvidedPool(Movable):
             child = store.items[child].next
         return out
 
+    def on_type(mut self, store: Store, id: Int, name: Int) -> Int:
+        """Return a tree read as `... on name { ... }`, as upstream
+        `Provided::on_type`. A condition on the same type is folded in.
+
+        Args:
+            store: The store with the names.
+            id: The tree.
+            name: The type name, as a symbol.
+
+        Returns:
+            The tree with the one type condition.
+        """
+        var out = id
+        var same = self.type_child(id, name)
+        if same != NONE:
+            out = self.merge(store, self.without_type(id, name), same)
+        return self.with_entry(store, 0, name, out, True)
+
     def text(self, store: Store, id: Int) -> String:
         """Return a tree as upstream `Display`.
 
@@ -821,6 +876,21 @@ struct ProvidedPool(Movable):
 # --- the graph -----------------------------------------------------------
 
 
+@fieldwise_init
+struct NarrowedField(Copyable, Movable):
+    """The object types each subgraph can return for a field that at least
+    one subgraph narrows, as an entry of upstream `NarrowedFields`."""
+
+    var type_name: Int
+    """The type that owns the field."""
+    var field_name: Int
+    """The field."""
+    var subgraphs: List[Int]
+    """The subgraph names, as symbols."""
+    var types: List[List[Int]]
+    """For each of `subgraphs`, the object types, without repeats."""
+
+
 struct Graph(Movable):
     """The query planner graph, as upstream `Graph`."""
 
@@ -840,9 +910,13 @@ struct Graph(Movable):
     """The mutation root node, or `NONE`."""
     var subscription_root: Int
     """The subscription root node, or `NONE`."""
+    var narrowed_fields: List[NarrowedField]
+    """What each subgraph returns for each narrowed field. The walker works
+    out which of them an operation can get."""
 
     def __init__(out self):
         """Start an empty graph."""
+        self.narrowed_fields = List[NarrowedField]()
         self.nodes = List[Node]()
         self.edges = List[Edge]()
         self.first_out = List[Int]()
@@ -1049,6 +1123,90 @@ struct Graph(Movable):
         out += self.node_name(store, found.tail)
         return out^
 
+    def narrowed_types(
+        self, type_name: Int, field_name: Int, subgraph: Int
+    ) -> List[Int]:
+        """Return what a subgraph returns for a narrowed field.
+
+        Args:
+            type_name: The type that owns the field, as a symbol.
+            field_name: The field, as a symbol.
+            subgraph: The subgraph name, as a symbol.
+
+        Returns:
+            The object types; empty when no subgraph narrows the field, or
+            when this subgraph can return any type.
+        """
+        for field in self.narrowed_fields:  # pragma: no branch
+            # The caller checks that there is a narrowed field.
+            if field.type_name != type_name or field.field_name != field_name:
+                continue
+            for index in range(len(field.subgraphs)):
+                if field.subgraphs[index] == subgraph:
+                    return field.types[index].copy()
+        return List[Int]()
+
+    def has_field(self, node: Int, name: Int) -> Bool:
+        """Return True if a field move leaves a node.
+
+        Args:
+            node: The node.
+            name: The field, as a symbol.
+
+        Returns:
+            Whether the node resolves the field.
+        """
+        var edge = self.first_out[node]
+        while edge != NONE:
+            if (
+                self.edges[edge].kind == EdgeKind.FIELD_MOVE
+                and self.edges[edge].name == name
+            ):
+                return True
+            edge = self.edges[edge].next_out
+        return False
+
+    def field_resolvable_for(
+        self,
+        store: Store,
+        node: Int,
+        type_name: Int,
+        name: Int,
+        ctx: PlannerOverrideContext,
+    ) -> Bool:
+        """Return True if a field of the abstract type at a node can be read
+        there for an object of one type, as upstream `field_resolvable_for`.
+        It cannot when the subgraph has the type but does not resolve the
+        field on it.
+
+        Args:
+            store: The store with the names.
+            node: The node of the abstract type.
+            type_name: The object type, as a symbol.
+            name: The field, as a symbol.
+            ctx: The request's override context.
+
+        Returns:
+            Whether the field is resolvable for the object type.
+        """
+        for index in self.edges_from(node):
+            ref edge = self.edges[index]
+            if edge.kind != EdgeKind.ABSTRACT_MOVE or edge.name != type_name:
+                continue
+            for field in self.edges_from(edge.tail):
+                ref found = self.edges[field]
+                if (
+                    (
+                        found.kind == EdgeKind.FIELD_MOVE
+                        or found.kind == EdgeKind.REENTRY_MOVE
+                    )
+                    and found.name == name
+                    and satisfies_override_rules(store, found, ctx)
+                ):
+                    return True
+            return False
+        return True
+
     def entrypoints(self, kind: OperationKind) raises -> List[Int]:
         """Return the entrypoint edges of a root, by edge index, as upstream
         `get_entrypoints`.
@@ -1196,13 +1354,13 @@ def _field_move(
     name: Int,
     type_name: Int,
     is_leaf: Bool,
-    is_list: Bool,
+    list_depth: Int,
 ) -> Edge:
     """Return a field move with no `@join__field`."""
     var edge = Edge(EdgeKind.FIELD_MOVE, name)
     edge.type_name = type_name
     edge.is_leaf = is_leaf
-    edge.is_list = is_list
+    edge.list_depth = list_depth
     return edge^
 
 
@@ -1240,6 +1398,11 @@ def build_graph(mut store: Store, state: SupergraphState) raises -> Graph:
     var provides = _build_field_edges(graph, store, state, field_sets, pool)
     _build_interface_implementation_edges(graph, store, state)
     _build_entity_reference_edges(graph, store, state, field_sets)
+    var narrowed = _copy_narrowed_edges(graph, store, state)
+    # This comes before the `@provides` copies: they leave out the types
+    # that a path does not provide.
+    if narrowed:
+        _read_narrowed_fields(graph, store, state)
     _build_provides_edges(graph, store, state, pool, provides)
     # Each subgraph type node names a subgraph of the state, so upstream's
     # "Subgraph not found" error cannot happen.
@@ -1316,20 +1479,283 @@ def _build_interface_implementation_edges(
             )
 
 
+def _copy_narrowed_edges(
+    mut graph: Graph, store: Store, state: SupergraphState
+) raises -> Bool:
+    """Give the tail of each narrowed field its edges, as upstream
+    `copy_narrowed_edges`.
+
+    The fields are those of the interface that the narrowed type has, read
+    on the node of that type. The entity moves, the selfie, and the moves to
+    the types the field can return come from the interface's own node.
+    Without such a move, the tail gets the moves of the narrowed type.
+
+    Returns:
+        Whether there is a narrowed field.
+    """
+    var found = False
+    var tail = 0
+    while tail < len(graph.nodes):
+        var to = graph.nodes[tail].narrowed_field_type()
+        if to == NONE:
+            tail += 1
+            continue
+        found = True
+        var interface = graph.nodes[tail].name
+        var subgraph = graph.nodes[tail].subgraph
+        var graph_id = state.graph_ids[subgraph]
+        var plain = _plain(graph, store, state, interface, graph_id)
+        var to_node = _plain(graph, store, state, to, graph_id)
+        var possible = state.possible_types(to)
+        var targets = List[Int]()
+        var edges = List[Edge]()
+        var has_member = False
+        var has_selfie = False
+        # The node of an interface always has its selfie, so the lists are
+        # not empty.
+        var plain_edges = graph.edges_from(plain)
+        var at = 0
+        while at < len(plain_edges):
+            var edge = graph.edges[plain_edges[at]].copy()
+            at += 1
+            var target = edge.tail
+            if edge.kind == EdgeKind.FIELD_MOVE:
+                continue
+            if edge.kind == EdgeKind.ABSTRACT_MOVE:
+                if edge.name != to and edge.name not in possible:
+                    continue
+                has_member = True
+            elif edge.kind == EdgeKind.SELFIE:
+                has_selfie = True
+                target = tail
+            targets.append(target)
+            edges.append(edge^)
+        var definition = state.definition(interface)
+        var type_edges = graph.edges_from(to_node)
+        var typename = store.find_sym("__typename")
+        at = 0
+        while at < len(type_edges):
+            var edge = graph.edges[type_edges[at]].copy()
+            at += 1
+            if edge.kind == EdgeKind.FIELD_MOVE and (
+                edge.name == typename
+                or state.definitions[definition].field_index(edge.name) != NONE
+            ):
+                targets.append(edge.tail)
+                edges.append(edge^)
+        if not has_member:
+            var members = 0
+            at = 0
+            while at < len(type_edges):
+                var edge = graph.edges[type_edges[at]].copy()
+                at += 1
+                if edge.kind == EdgeKind.ABSTRACT_MOVE:
+                    members += 1
+                    targets.append(edge.tail)
+                    edges.append(edge^)
+            if members == 0:
+                targets.append(to_node)
+                edges.append(Edge(EdgeKind.ABSTRACT_MOVE, to))
+        # `... on Media` cannot go to a subgraph without `Media`. When the
+        # field returns an abstract type there, every object is one, so a
+        # selfie on it keeps the condition of a fragment.
+        if not has_selfie and len(possible) > 0:
+            targets.append(tail)
+            edges.append(Edge(EdgeKind.SELFIE, to))
+        at = 0
+        while at < len(edges):
+            _ = graph.add_edge(tail, targets[at], edges[at].copy())
+            at += 1
+        tail += 1
+    return found
+
+
+def _read_narrowed_fields(
+    mut graph: Graph, store: Store, state: SupergraphState
+):
+    """Read what each subgraph returns for each narrowed field from the
+    moves out of its tail, as upstream `returned_by_narrowed_fields`. A tail
+    with no moves, such as an `@interfaceObject`, can return any type, so
+    its subgraph is not listed."""
+    var fields = List[NarrowedField]()
+    for node in graph.nodes:  # pragma: no branch
+        # The graph has at least the node of the query type.
+        if node.narrowed_field_type() == NONE:
+            continue
+        var known = False
+        for field in fields:
+            if (
+                field.type_name == node.union_type
+                and field.field_name == node.union_field
+            ):
+                known = True
+        if not known:
+            fields.append(
+                NarrowedField(
+                    node.union_type,
+                    node.union_field,
+                    List[Int](),
+                    List[List[Int]](),
+                )
+            )
+    # There is a narrowed field, and it has an edge.
+    var edge_index = 0
+    while edge_index < len(graph.edges):
+        ref edge = graph.edges[edge_index]
+        edge_index += 1
+        if edge.kind != EdgeKind.FIELD_MOVE:
+            continue
+        var types = List[Int]()
+        ref head = graph.nodes[edge.head]
+        var at = 0
+        while at < len(fields):
+            ref field = fields[at]
+            at += 1
+            if field.type_name != head.name or field.field_name != edge.name:
+                continue
+            for index in graph.edges_from(edge.tail):  # pragma: no branch
+                # The object of a field has at least its `__typename`.
+                ref member = graph.edges[index]
+                if member.kind != EdgeKind.ABSTRACT_MOVE:
+                    continue
+                var possible = state.possible_types(member.name)
+                if len(possible) == 0:
+                    possible.append(member.name)
+                for name in possible:  # pragma: no branch
+                    # There is at least the type itself.
+                    types.append(name)
+            if len(types) == 0:
+                continue
+            # A union field has a tail for each member, and the subgraph
+            # returns all of them.
+            var position = 0
+            while (
+                position < len(field.subgraphs)
+                and field.subgraphs[position] != head.subgraph
+            ):
+                position += 1
+            if position == len(field.subgraphs):
+                field.subgraphs.append(head.subgraph)
+                field.types.append(List[Int]())
+            for name in types:  # pragma: no branch
+                # There is a type.
+                if name not in field.types[position]:
+                    field.types[position].append(name)
+    graph.narrowed_fields = fields^
+
+
+def _type_condition_can_match(
+    state: SupergraphState, type_name: Int, condition: Int
+) -> Bool:
+    """Return True if a context selection on a type can use a fragment, as
+    the `retain` of upstream `parse_context_selection`."""
+    if condition == type_name:
+        return True
+    var definition = state.definition(type_name)
+    var kind = state.definitions[definition].kind
+    if kind == DefinitionKind.INTERFACE:
+        return condition in state.interface_members(type_name)
+    if kind == DefinitionKind.UNION:
+        return condition in state.definitions[definition].union_types
+    return False
+
+
+def _parse_context_selection(
+    mut store: Store,
+    state: SupergraphState,
+    mut field_sets: _FieldSets,
+    graph_id: Int,
+    type_name: Int,
+    selection: String,
+) raises -> Int:
+    """Return the selection of a context argument on one type, as upstream
+    `FederationRules::parse_context_selection`."""
+    var fields = String(selection.strip())
+    if fields.startswith("{"):
+        if not fields.endswith("}"):
+            raise Error("context selection must end with '}'")
+        var inner = String(fields[byte = 1 : fields.byte_length() - 1])
+        fields = inner^
+    var parsed = field_sets.parse(store, state, graph_id, type_name, fields)
+    var set = store.copy_set(parsed)
+    var kept = List[Int]()
+    for item in store.children(set):
+        if store.items[
+            item
+        ].kind != ItemKind.FRAGMENT or _type_condition_can_match(
+            state, type_name, store.items[item].name
+        ):
+            kept.append(item)
+    store.set_children(set, kept)
+    return set
+
+
+def _context_arguments(
+    mut store: Store,
+    state: SupergraphState,
+    mut field_sets: _FieldSets,
+    join_field: JoinFieldDirective,
+) raises -> List[ContextArgument]:
+    """Return the `@fromContext` arguments of a field, with the selection
+    parsed for each type that declares the context."""
+    var out = List[ContextArgument]()
+    for argument in join_field.context_arguments:
+        var types = state.contexts.get(argument.context).or_else(List[Int]())
+        var selections = List[Int]()
+        for type_name in types:
+            selections.append(
+                _parse_context_selection(
+                    store,
+                    state,
+                    field_sets,
+                    join_field.graph_id,
+                    type_name,
+                    argument.selection,
+                )
+            )
+        # A path can stay on an interface when only its implementations
+        # declare the context, so the interface gets a selection too: each
+        # implementation behind its type condition.
+        for entry in state.interface_to_object_types.items():
+            if entry.key in types:
+                continue
+            var set = store.new_set()
+            for index in range(len(types)):
+                if types[index] not in entry.value:
+                    continue
+                var fragment = store.add_item(ItemKind.FRAGMENT, types[index])
+                var copy = store.copy_set(selections[index])
+                store.set_children(fragment, store.children(copy))
+                store.append(set, fragment)
+            if not store.is_empty(set):
+                types.append(entry.key)
+                selections.append(set)
+        out.append(
+            ContextArgument(
+                store.sym(argument.name),
+                argument.type_in_graph.copy(),
+                types^,
+                selections^,
+            )
+        )
+    return out^
+
+
 def _create_field_move(
     mut store: Store,
     name: Int,
     type_name: Int,
     is_leaf: Bool,
-    is_list: Bool,
+    list_depth: Int,
     join_field: Optional[JoinFieldDirective],
     requirement_type: Int,
     requirements: Int,
+    context_arguments: List[ContextArgument],
     overridden_by: Int,
     overridden_label: Optional[OverrideLabel],
 ) -> Edge:
     """Return a field move, as upstream `Edge::create_field_move`."""
-    var edge = _field_move(store, name, type_name, is_leaf, is_list)
+    var edge = _field_move(store, name, type_name, is_leaf, list_depth)
     if join_field:
         ref found = join_field.value()
         if found.override_value:
@@ -1339,45 +1765,10 @@ def _create_field_move(
     edge.join_field = join_field.copy()
     edge.requirement_type = requirement_type
     edge.requirements = requirements
+    edge.context_arguments = context_arguments.copy()
     edge.overridden_by = overridden_by
     edge.overridden_label = overridden_label.copy()
     return edge^
-
-
-def _union_members_for_field(
-    store: Store,
-    state: SupergraphState,
-    field: SupergraphField,
-    union: Int,
-    graph_id: Int,
-) -> List[Int]:
-    """Return the union members a field reaches in a subgraph, sorted, as
-    upstream `members_for_field_in_graph`."""
-    var field_type = field.field_type.inner_type()
-    for join_field in field.join_field:
-        if join_field.graph_id == graph_id:
-            if join_field.type_in_graph:
-                var in_graph = join_field.type_in_graph.value().inner_type()
-                if in_graph != field_type:
-                    return [in_graph]
-            break
-    var members = List[Int]()
-    ref union_members = state.definitions[union].union_members
-    var index = 0
-    while index < len(union_members):
-        ref member = union_members[index]
-        index += 1
-        if member.graph == graph_id:
-            var seen = False
-            for known in members:
-                if known == member.member:
-                    seen = True
-            if not seen:
-                var at = len(members)
-                while at > 0 and store.less(member.member, members[at - 1]):
-                    at -= 1
-                members.insert(at, member.member)
-    return members^
 
 
 def _build_field_edges(
@@ -1427,7 +1818,7 @@ def _build_field_edges(
                     store,
                     typename_head,
                     typename_tail,
-                    _field_move(store, typename, definition.name, True, False),
+                    _field_move(store, typename, definition.name, True, 0),
                 )
             var head = _plain(graph, store, state, definition.name, graph_id)
             _ = graph.upsert_edge(
@@ -1447,6 +1838,23 @@ def _build_field_edges(
                 )
         index += 1
     return provides^
+
+
+def _is_enterable(
+    state: SupergraphState, definition_index: Int, graph_id: Int
+) -> Bool:
+    """Return True if an entity call can go into a type of a subgraph."""
+    for join_type in state.definitions[
+        definition_index
+    ].join_types:  # pragma: no branch
+        # A type with fields is in at least one subgraph.
+        if (
+            join_type.graph_id == graph_id
+            and join_type.resolvable
+            and join_type.key
+        ):
+            return True
+    return False
 
 
 def _add_field_edges(
@@ -1484,14 +1892,33 @@ def _add_field_edges(
     var join_field = Optional[JoinFieldDirective](None)
     if available >= 0:
         join_field = field.join_field[available].copy()
+    var target_definition = state.definition(target)
+    var target_kind = DefinitionKind.OBJECT
+    if target_definition != NONE:
+        target_kind = state.definitions[target_definition].kind
     var requirement_type = NONE
     var requirements = NONE
+    var context_arguments = List[ContextArgument]()
     var provided = NONE
+    # The type the field returns in this subgraph, when it is not the
+    # interface or the union that it returns in the supergraph.
+    var narrowed_to = NONE
     if join_field:
         ref found = join_field.value()
         if found.external and not found.requires:
             return
+        if found.type_in_graph and (
+            target_kind == DefinitionKind.INTERFACE
+            or target_kind == DefinitionKind.UNION
+        ):
+            var in_graph = found.type_in_graph.value().inner_type()
+            if in_graph != target:
+                narrowed_to = in_graph
         if found.requires:
+            # An entity call reads a `@requires` field. There is none when
+            # the subgraph has no resolvable key for the type.
+            if not _is_enterable(state, definition_index, graph_id):
+                return
             requirement_type = definition.name
             requirements = field_sets.parse(
                 store,
@@ -1502,24 +1929,32 @@ def _add_field_edges(
             )
         # `available` is the `@join__field` of this subgraph, so its graph
         # is set.
+        context_arguments = _context_arguments(store, state, field_sets, found)
         if found.provides:
+            # On a narrowed field, `@provides` is written for the narrowed
+            # type, and it is read on that type.
             provided = pool.from_set(
                 store,
                 field_sets.parse(
-                    store, state, found.graph_id, target, found.provides.value()
+                    store,
+                    state,
+                    found.graph_id,
+                    target if narrowed_to == NONE else narrowed_to,
+                    found.provides.value(),
                 ),
             )
+            if narrowed_to != NONE:
+                provided = pool.on_type(store, provided, narrowed_to)
     var is_leaf = state.is_scalar_type(target)
-    var is_list = field.field_type.is_list()
-    var target_definition = state.definition(target)
-    if (
-        target_definition != NONE
-        and state.definitions[target_definition].kind == DefinitionKind.UNION
-    ):
+    var list_depth = field.field_type.list_depth()
+    if target_kind == DefinitionKind.UNION:
         var head = _plain(graph, store, state, definition.name, graph_id)
-        var members = _union_members_for_field(
-            store, state, field, target_definition, graph_id
+        var in_subgraph = state.possible_types_in_subgraph(
+            store, target, graph_id
         )
+        var members = in_subgraph.copy()
+        if narrowed_to != NONE:
+            members = [narrowed_to]
         var at = 0
         while at < len(members):
             var member = members[at]
@@ -1543,9 +1978,7 @@ def _add_field_edges(
                 store,
                 tail,
                 typename_tail,
-                _field_move(
-                    store, store.sym("__typename"), target, True, False
-                ),
+                _field_move(store, store.sym("__typename"), target, True, 0),
             )
             var edge = graph.upsert_edge(
                 store,
@@ -1556,10 +1989,11 @@ def _add_field_edges(
                     field.name,
                     definition.name,
                     is_leaf,
-                    is_list,
+                    list_depth,
                     join_field,
                     requirement_type,
                     requirements,
+                    context_arguments,
                     overridden_by,
                     overridden_label,
                 ),
@@ -1569,9 +2003,26 @@ def _add_field_edges(
             _ = graph.upsert_edge(
                 store, tail, abstract_tail, Edge(EdgeKind.ABSTRACT_MOVE, member)
             )
+            # A conditional `... on Union` keeps its fragment through a
+            # selfie, and the path stays on the node of this member. A
+            # subgraph without the union cannot take `... on Union`: there
+            # the condition goes on the member.
+            if len(in_subgraph) > 0:
+                _ = graph.upsert_edge(
+                    store, tail, tail, Edge(EdgeKind.SELFIE, target)
+                )
         return
     var head = _plain(graph, store, state, definition.name, graph_id)
     var tail = _plain(graph, store, state, target, graph_id)
+    if narrowed_to != NONE:
+        # The tail is a node of its own. `_copy_narrowed_edges` gives it its
+        # edges when the edges of the interface are there.
+        var node = graph.nodes[tail].copy()
+        node.specialization = Specialization.NARROWED
+        node.union_type = definition.name
+        node.union_field = field.name
+        node.union_object = narrowed_to
+        tail = graph.upsert_node(store, node^)
     var edge = graph.upsert_edge(
         store,
         head,
@@ -1581,10 +2032,11 @@ def _add_field_edges(
             field.name,
             definition.name,
             is_leaf,
-            is_list,
+            list_depth,
             join_field,
             requirement_type,
             requirements,
+            context_arguments,
             overridden_by,
             overridden_label,
         ),
@@ -1605,7 +2057,13 @@ def _add_field_edges(
             continue
         var reentry = Edge(EdgeKind.REENTRY_MOVE, field.name)
         reentry.type_name = definition.name
-        reentry.is_list = is_list
+        reentry.list_depth = list_depth
+        reentry.overridden_by = overridden_by
+        reentry.overridden_label = overridden_label.copy()
+        if join_field and join_field.value().override_label:
+            reentry.override_label = (
+                join_field.value().override_label.value().copy()
+            )
         _ = graph.upsert_edge(store, head, target_node, reentry^)
 
 
@@ -1633,6 +2091,13 @@ def _build_entity_reference_edges(
     while index < len(state.definitions):
         ref definition = state.definitions[index]
         index += 1
+        # A mutation or subscription field runs where its root type is, and
+        # only once. A jump by a key would run the field again.
+        if (
+            definition.name == state.mutation_type
+            or definition.name == state.subscription_type
+        ):
+            continue
         var is_interface = definition.is_interface_type()
         for join_type1 in definition.join_types:
             var head = graph.upsert_node(
@@ -1897,6 +2362,11 @@ def _provided_node(
             var below = pool.field_child(provided, edge.name)
             if below == NONE:
                 below = 0
+            # What a path provides under a narrowed field is for the type
+            # the field has in this subgraph.
+            var narrowed_to = graph.nodes[target].narrowed_field_type()
+            if narrowed_to != NONE and not pool.is_empty(below):
+                below = pool.on_type(store, below, narrowed_to)
             var own = provides.get(edge_index)
             if own:
                 below = pool.merge(store, below, own.value())
@@ -1967,7 +2437,7 @@ def _provided_node(
                 field_name,
                 type_name,
                 state.is_scalar_type(return_type),
-                field.field_type.is_list(),
+                field.field_type.list_depth(),
             ),
         )
     for index in range(len(node.type_names)):

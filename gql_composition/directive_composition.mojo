@@ -6,23 +6,32 @@
 """Composed directives must agree across subgraphs.
 
 Port of `DirectiveCompositionRule` of Hive Federation Composition
-v0.27.0 `src/supergraph/validation/rules/directive-composition-rule.ts`.
+v0.30.0 `src/supergraph/validation/rules/directive-composition-rule.ts`, and
+of `ComposedDirectiveDefinitionRule`.
 
 A core feature keeps one major version. A composed directive keeps one
 applied name and one feature identity. A directive used in more than one
 subgraph needs one shared location, unless it is executable and not
-composed. The location error has no code.
+composed. The location error has no code. The subgraphs that link the
+latest version of a core feature define each composed directive of the
+feature.
 
 The link checks read only the links that the supergraph state keeps: a
 link that is not the federation link and that imports a directive. The
-location check reads only a composed or an executable directive
+name and identity checks read only the directives that the subgraph
+composes. The location check reads only a composed or an executable directive
 definition, as upstream `directiveBuilder` does.
 """
 
 from gql_composition.error_code import CompositionError, ErrorCode
 from gql_composition.later_versions import ArgFact, DirectiveFact, GraphFacts
-from gql_composition.merged import append_new, contains, subgraph_place
-from gql_composition.link import ImportKind, Link
+from gql_composition.merged import (
+    append_new,
+    contains,
+    subgraph_names,
+    subgraph_place,
+)
+from gql_composition.link import ImportKind, Link, LinkImport
 
 
 @fieldwise_init
@@ -87,15 +96,14 @@ def check_directive_composition(
             while import_index < len(link.imports):
                 ref item = link.imports[import_index]
                 import_index += 1
-                if item.kind != ImportKind.DIRECTIVE:
+                if not is_composed_import(graph, item):
                     continue
-                var applied = String(item.name)
-                if item.alias:
-                    applied = String(item.alias.value())
+                var applied = _local_name(item)
                 _add_name(originals, item.name, applied, graph.graph_name)
                 _add_identity(identities, applied, link.identity)
     _report_names(originals, link_errors)
     _report_identities(identities, link_errors)
+    _report_definitions(facts, link_errors)
     _report_locations(facts, location_errors)
 
 
@@ -117,6 +125,210 @@ def _is_composed_link(link: Link) -> Bool:
         if link.imports[index].kind == ImportKind.DIRECTIVE:
             return True
     return False
+
+
+def _local_name(item: LinkImport) -> String:
+    """Return the name of an import in the subgraph, such as `@foo`."""
+    if item.alias:
+        return String(item.alias.value())
+    return String(item.name)
+
+
+def is_composed_import(graph: GraphFacts, item: LinkImport) -> Bool:
+    """Return True when a `@link` imports a directive that the subgraph
+    composes.
+
+    Args:
+        graph: The subgraph.
+        item: One import of a `@link`.
+
+    Returns:
+        Whether `@composeDirective` names the imported directive.
+    """
+    if item.kind != ImportKind.DIRECTIVE:
+        return False
+    var name = _local_name(item)
+    for index in range(len(graph.directives)):
+        ref directive = graph.directives[index]
+        if directive.composed and "@" + directive.name == name:
+            return True
+    return False
+
+
+@fieldwise_init
+struct _FeatureSite(Movable):
+    """One subgraph that composes a directive of a core feature."""
+
+    var graph: Int
+    """The index of the subgraph."""
+    var version: Int
+    """The version, as `major * 1000000 + minor`."""
+    var text: String
+    """The version, such as `v1.2`."""
+
+
+@fieldwise_init
+struct _Feature(Movable):
+    """The composed directives of one core feature."""
+
+    var identity: String
+    """The feature identity."""
+    var names: List[String]
+    """The composed directives, with `@`, in first-seen order."""
+    var sites: List[_FeatureSite]
+    """The subgraphs, in id order."""
+
+
+def _report_definitions(
+    facts: List[GraphFacts], mut errors: List[CompositionError]
+):
+    """Report a composed directive that the latest version of its core
+    feature does not define, as upstream `ComposedDirectiveDefinitionRule`
+    (`composed-directive-definition-rule.ts`).
+
+    Args:
+        facts: The subgraphs, in id order.
+        errors: The errors to append.
+    """
+    var identities = List[String]()
+    var majors = List[Int]()
+    var mismatched = List[String]()
+    var features = List[_Feature]()
+    for graph_index in range(len(facts)):
+        ref graph = facts[graph_index]
+        for link_index in range(len(graph.links)):
+            ref link = graph.links[link_index]
+            if not link.version or not _is_composed_link(link):
+                continue
+            var text = String(link.version.value())
+            var major = _major(text)
+            var seen = _index_of(identities, link.identity)
+            if seen == -1:
+                identities.append(String(link.identity))
+                majors.append(major)
+            elif majors[seen] != major:
+                append_new(mismatched, link.identity)
+            var names = List[String]()
+            # A composed link imports at least one directive.
+            var import_index = 0
+            while import_index < len(link.imports):
+                if is_composed_import(graph, link.imports[import_index]):
+                    names.append(_local_name(link.imports[import_index]))
+                import_index += 1
+            if len(names) > 0:
+                _add_feature(
+                    features,
+                    link.identity,
+                    names,
+                    _FeatureSite(
+                        graph_index, major * 1000000 + _minor(text), text
+                    ),
+                )
+    for index in range(len(features)):
+        if not contains(mismatched, features[index].identity):
+            _report_feature(facts, features[index], errors)
+
+
+def _index_of(names: List[String], name: String) -> Int:
+    """Return the index of a name, or -1."""
+    for index in range(len(names)):
+        if names[index] == name:
+            return index
+    return -1
+
+
+def _add_feature(
+    mut features: List[_Feature],
+    identity: String,
+    names: List[String],
+    var site: _FeatureSite,
+):
+    """Record the composed directives of one link.
+
+    Args:
+        features: The features so far.
+        identity: The feature identity.
+        names: The composed directives that the link imports.
+        site: The subgraph and the version.
+    """
+    var at = -1
+    for index in range(len(features)):
+        if features[index].identity == identity:
+            at = index
+    if at == -1:
+        at = len(features)
+        features.append(
+            _Feature(String(identity), List[String](), List[_FeatureSite]())
+        )
+    # The caller passes at least one name.
+    var name_index = 0
+    while name_index < len(names):
+        append_new(features[at].names, names[name_index])
+        name_index += 1
+    features[at].sites.append(site^)
+
+
+def _report_feature(
+    facts: List[GraphFacts],
+    feature: _Feature,
+    mut errors: List[CompositionError],
+):
+    """Append the errors for one core feature.
+
+    Args:
+        facts: The subgraphs, in id order.
+        feature: The feature.
+        errors: The errors to append.
+    """
+    var latest = 0
+    var index = 1
+    while index < len(feature.sites):
+        if feature.sites[index].version > feature.sites[latest].version:
+            latest = index
+        index += 1
+    # A feature has at least one directive.
+    var name_index = 0
+    while name_index < len(feature.names):
+        var name = String(feature.names[name_index])
+        name_index += 1
+        var defined = False
+        var graphs = List[String]()
+        index = 0
+        while index < len(feature.sites):
+            ref site = feature.sites[index]
+            index += 1
+            if site.version != feature.sites[latest].version:
+                continue
+            ref graph = facts[site.graph]
+            graphs.append(String(graph.graph_name))
+            # The subgraph composes a directive, so it has a definition.
+            for at in range(len(graph.directives)):  # pragma: no branch
+                if "@" + graph.directives[at].name == name:
+                    defined = True
+        if defined:
+            continue
+        sort(graphs)
+        graphs.reverse()
+        var verb = String("does")
+        if len(graphs) > 1:
+            verb = "do"
+        errors.append(
+            CompositionError(
+                'Core feature "'
+                + feature.identity
+                + "/"
+                + feature.sites[latest].text
+                + '" in '
+                + subgraph_names(graphs)
+                + " "
+                + verb
+                + ' not have a directive definition for "'
+                + name
+                + '"',
+                ErrorCode.DIRECTIVE_COMPOSITION_ERROR,
+                None,
+            )
+        )
 
 
 def _check_major(
@@ -440,6 +652,25 @@ def _major(version: String) -> Int:
     var number = 0
     var index = 1
     while bytes[index] != 46:
+        number = number * 10 + Int(bytes[index] - 48)
+        index += 1
+    return number
+
+
+def _minor(version: String) -> Int:
+    """Return the minor number of a feature version, as upstream
+    `parseFederationVersion`.
+
+    Args:
+        version: A version such as `v2.3`.
+
+    Returns:
+        The minor number. `v2.3` is 3.
+    """
+    var bytes = version.as_bytes()
+    var number = 0
+    var index = version.find(".").value() + 1
+    while index < len(bytes):
         number = number * 10 + Int(bytes[index] - 48)
         index += 1
     return number

@@ -5,7 +5,7 @@
 
 """Build a schema from SDL.
 
-Port of graphql-js 16.14.2 `utilities/buildASTSchema.ts` (`buildASTSchema`,
+Port of graphql-js 16.15.0 `utilities/buildASTSchema.ts` (`buildASTSchema`,
 `buildSchema`), `utilities/extendSchema.ts` (`extendSchema`), and the type collection of the `GraphQLSchema`
 constructor in `type/schema.ts`. The types, fields, values and directives
 come out in the same order as in graphql-js, so a printed schema and an
@@ -925,7 +925,9 @@ struct _Builder(Movable):
             if named.kind == TypeKind.UNION:
                 var index = named.members.end() - 1
                 while index >= Int(named.members.start):
-                    self.push_unseen(Int(lists[unsafe_offset=index]), slot_of)
+                    Self.push_unseen(
+                        self.stack, Int(lists[unsafe_offset=index]), slot_of
+                    )
                     index -= 1
             elif named.kind.has_fields():
                 var fields = self.schema.fields.unsafe_ptr()
@@ -935,30 +937,40 @@ struct _Builder(Movable):
                     ref field_def = fields[unsafe_offset=field]
                     var arg = field_def.arguments.end() - 1
                     while arg >= Int(field_def.arguments.start):
-                        self.push_unseen(
-                            Int(values[unsafe_offset=arg].type.named), slot_of
+                        Self.push_unseen(
+                            self.stack,
+                            Int(values[unsafe_offset=arg].type.named),
+                            slot_of,
                         )
                         arg -= 1
-                    self.push_unseen(Int(field_def.type.named), slot_of)
+                    Self.push_unseen(
+                        self.stack, Int(field_def.type.named), slot_of
+                    )
                     field -= 1
                 var index = named.interfaces.end() - 1
                 while index >= Int(named.interfaces.start):
-                    self.push_unseen(Int(lists[unsafe_offset=index]), slot_of)
+                    Self.push_unseen(
+                        self.stack, Int(lists[unsafe_offset=index]), slot_of
+                    )
                     index -= 1
             elif named.kind == TypeKind.INPUT_OBJECT:
                 var values = self.schema.input_values.unsafe_ptr()
                 var field = named.input_fields.end() - 1
                 while field >= Int(named.input_fields.start):
-                    self.push_unseen(
-                        Int(values[unsafe_offset=field].type.named), slot_of
+                    Self.push_unseen(
+                        self.stack,
+                        Int(values[unsafe_offset=field].type.named),
+                        slot_of,
                     )
                     field -= 1
 
+    @staticmethod
     @always_inline
-    def push_unseen(mut self, type: Int, slot_of: List[Int]):
-        """Push a type that is not in the set yet."""
+    def push_unseen(mut stack: List[Int], type: Int, slot_of: List[Int]):
+        """Push a type that is not in the set yet. The stack is an argument,
+        so the caller can keep its pointers into the schema."""
         if slot_of.unsafe_ptr()[unsafe_offset=type] < 0:
-            self.stack.append(type)
+            stack.append(type)
 
     def add_implementations(mut self):
         """Record, for each interface, the objects and interfaces that
@@ -1344,7 +1356,7 @@ def _store(mut lists: List[Int32], items: List[Int]) -> Range:
 def _append_to(
     mut names: NameTable,
     mut lists: List[List[AstRef]],
-    name: StringSlice,
+    name: StringSpan,
     at: AstRef,
 ):
     """Append a node to the list kept for a name."""
@@ -1546,7 +1558,7 @@ def build_ast_schema(
 
 
 def build_schema(
-    sdl: StringSlice, options: BuildOptions = BuildOptions()
+    sdl: StringSpan, options: BuildOptions = BuildOptions()
 ) raises -> Schema:
     """Parse SDL and build a schema from it, as graphql-js `buildSchema`.
 

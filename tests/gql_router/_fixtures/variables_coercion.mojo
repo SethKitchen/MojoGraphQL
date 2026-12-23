@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Hive Router `1a29df9` `bin/router/fixture/variables_coercion/supergraph.graphql` (MIT)."""
+"""Hive Router `0.6.2` `fixture/variables_coercion/supergraph.graphql` (MIT)."""
 
 
 def sdl() -> String:
@@ -13,7 +13,7 @@ def sdl() -> String:
         The text.
     """
     return String(
-        """# Fixture for the runtime variable coercion tests (bin/router/src/executor/variables/tests).
+        """# Fixture for the runtime variable coercion tests (src/executor/variables/tests).
 #
 # `Query` mirrors `TestType` from graphql-js `src/execution/__tests__/variables-test.ts`
 # (v17, commit ee5ce41), so ported tests can keep the upstream operations. Fields below the

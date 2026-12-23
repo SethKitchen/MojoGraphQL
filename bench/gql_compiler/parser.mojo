@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""The apollo-parser 0.8.6 parse benchmarks, against the recovering parser
+"""The apollo-parser 0.8.8 parse benchmarks, against the recovering parser
 of gql_compiler.
 
 `bench/gql_language/apollo_rs.mojo` runs the same three workloads with the

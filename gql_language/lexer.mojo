@@ -5,7 +5,7 @@
 
 """The GraphQL lexer: source bytes in, tokens out.
 
-Port of graphql-js 16.14.2 `language/lexer.ts` and
+Port of graphql-js 16.15.0 `language/lexer.ts` and
 `language/characterClasses.ts`. The error messages are the same.
 
 **Differences from graphql-js.**
@@ -337,7 +337,7 @@ def dedent_block_string_lines(lines: List[String]) -> List[String]:
         The lines, with the common indent removed from all but the first,
         and leading and trailing blank lines dropped.
     """
-    var common_indent = Int.MAX
+    var common_indent = Int.max
     var first_non_empty = -1
     var last_non_empty = -1
     for index in range(len(lines)):
@@ -471,7 +471,7 @@ def _put_block_string(
         return at
     # First pass: the common indent, and the first and last lines that are
     # not blank. A blank line is white space only.
-    var common_indent = Int.MAX
+    var common_indent = Int.max
     var first_line = -1
     var last_line = -1
     var line_index = 0
@@ -491,7 +491,7 @@ def _put_block_string(
                 common_indent = indent
         position = _next_line(data, line_end, stop)
         line_index += 1
-    if common_indent == Int.MAX:
+    if common_indent == Int.max:
         common_indent = 0
     # Second pass: the kept lines, dedented, joined with line feeds.
     var out = at
@@ -679,6 +679,9 @@ struct Lexer(Movable):
     """The token before the current one."""
     var coordinates: Bool
     """Read schema coordinate tokens: no ignored characters, and `.`."""
+    var max_comments: Int
+    """The most comments the source can have; `Int.max` at first."""
+    var _comment_count: Int
     var _next: Token
     var _has_next: Bool
 
@@ -692,6 +695,8 @@ struct Lexer(Movable):
         self.token = Token(TokenKind.SOF, 0, 0)
         self.last_token = self.token
         self.coordinates = False
+        self.max_comments = Int.max
+        self._comment_count = 0
         self._next = self.token
         self._has_next = False
 
@@ -736,7 +741,7 @@ struct Lexer(Movable):
             self._has_next = True
         return self._next
 
-    def _read(self, start: Int) raises GraphQLError -> Token:
+    def _read(mut self, start: Int) raises GraphQLError -> Token:
         """Read the token that starts at or after `start`."""
         if self.coordinates:
             return self._read_coordinate(start)
@@ -763,6 +768,15 @@ struct Lexer(Movable):
                     position += 3
                     continue
             elif code == 0x23:  # #
+                self._comment_count += 1
+                if self._comment_count > self.max_comments:
+                    raise syntax_error(
+                        self.source,
+                        position,
+                        "Document contains more than "
+                        + String(self.max_comments)
+                        + " comments. Parsing aborted.",
+                    )
                 position = find_byte2(
                     Span(self.source.bytes), position + 1, length, 0x0A, 0x0D
                 )

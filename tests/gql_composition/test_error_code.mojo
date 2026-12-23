@@ -6,7 +6,7 @@
 """Tests for `gql_composition.error_code`.
 
 Upstream has no test file for the error codes. The codes are the
-`extensions.code` strings of Hive Federation Composition v0.27.0.
+`extensions.code` strings of Hive Federation Composition v0.30.0.
 """
 
 from gql_composition.error_code import CompositionError, ErrorCode

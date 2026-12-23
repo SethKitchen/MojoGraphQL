@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """Operation minification: a port of graphql-go-tools v2 `v2/pkg/astminify`
-(`minify.go`) at 9ef6e24.
+(`minify.go`) at 82a7f59.
 
 The minifier finds the selection sets that occur more than once in an
 operation, with the same enclosing type and the same directives on their
@@ -129,7 +129,7 @@ struct Minifier(Movable):
 
     def minify(
         mut self,
-        operation: StringSlice,
+        operation: StringSpan,
         definition: Schema,
         options: MinifyOptions,
         mut out: String,
@@ -203,9 +203,7 @@ struct Minifier(Movable):
         if type != NO_TYPE:
             type_name = schema.types[type].name.copy()
         var key = String(
-            StringSlice(
-                unsafe_from_utf8=self._printer.out.as_bytes()[start:end]
-            )
+            StringSpan(unsafe_from_utf8=self._printer.out.as_bytes()[start:end])
         )
         key += type_name
         # The directives of the field or the inline fragment keep sets with
@@ -354,7 +352,7 @@ struct Minifier(Movable):
 
 
 def minify(
-    operation: StringSlice,
+    operation: StringSpan,
     definition: Schema,
     options: MinifyOptions = MinifyOptions(),
 ) raises -> String:
@@ -415,7 +413,7 @@ def _field_type(doc: Document, schema: Schema, field: Int, type: Int) -> Int:
     return NO_TYPE
 
 
-def _has_fragment(doc: Document, name: StringSlice) -> Bool:
+def _has_fragment(doc: Document, name: StringSpan) -> Bool:
     """Return True if the document defines a fragment with a name."""
     var current = doc.first_child(doc.root)
     while current != NO_NODE:
@@ -428,7 +426,7 @@ def _has_fragment(doc: Document, name: StringSlice) -> Bool:
     return False
 
 
-def _spread(mut doc: Document, name: StringSlice) -> Int:
+def _spread(mut doc: Document, name: StringSpan) -> Int:
     """Add a fragment spread of a fragment, with no parent yet."""
     var node = doc.add(Kind.FRAGMENT_SPREAD, Role.SELECTION)
     _ = doc.add_name(node, Role.NAME, name)
@@ -586,7 +584,7 @@ def _condition(doc: Document, fragment: Int) -> String:
     return String(doc.name(condition))
 
 
-def _compare_text(a: StringSlice, b: StringSlice) -> Int:
+def _compare_text(a: StringSpan, b: StringSpan) -> Int:
     """Compare two texts by their bytes, as Go `strings.Compare`."""
     if a == b:
         return 0

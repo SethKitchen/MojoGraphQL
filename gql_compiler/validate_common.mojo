@@ -6,7 +6,7 @@
 """The validation of directives, arguments and values, which both schema
 and executable validation use.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `src/validation/argument.rs`,
+Port of apollo-compiler 1.34.0 (`1cef434`) `src/validation/argument.rs`,
 `src/validation/value.rs`, the `validate_directives` function of
 `src/validation/directive.rs` and the `validate_variable_usage` function of
 `src/validation/variable.rs`, under the MIT arm of its MIT OR Apache-2.0
@@ -20,8 +20,9 @@ document. The variable definitions of an operation are the
 **Differences from upstream.**
 
 - `validate_arguments` finds a repeated argument by a scan when a node
-  has 8 arguments or fewer, and by a `NameTable` above that. Upstream
-  always hashes.
+  has 8 arguments or fewer, and by a `NameTable` above that. The fields
+  of an input object value are checked in the same way. Upstream always
+  hashes.
 - A directive, an argument and a value are nodes of a document, and a
   type is a type reference node. Upstream keeps `Node` pointers.
 """
@@ -31,6 +32,74 @@ from gql_language.directive_location import DirectiveLocation
 from gql_language.names import NameTable
 from gql_compiler.diagnostics import Diagnostic, DiagnosticKind, DiagnosticList
 from gql_compiler.schema import Schema, TypeKind
+
+
+@fieldwise_init
+struct VariablePositionKind(Equatable, ImplicitlyCopyable):
+    """The kind of a position where a variable can be: upstream
+    `VariableUsagePosition`."""
+
+    var value: UInt8
+    """The kind's index; see `is_valid`."""
+
+    comptime ARGUMENT = VariablePositionKind(0)
+    """The value of an argument."""
+    comptime INPUT_FIELD = VariablePositionKind(1)
+    """The value of an input object field."""
+    comptime LIST_ITEM = VariablePositionKind(2)
+    """An item of a list."""
+    comptime VARIABLE_DEFAULT = VariablePositionKind(3)
+    """The default value of a variable. No variable is in scope there, so
+    this position is never in a message."""
+
+    def is_valid(self) -> Bool:
+        """Return True if the value names one of the kinds.
+
+        Returns:
+            Whether the value is in range.
+        """
+        return self.value <= 3
+
+
+@fieldwise_init
+struct VariablePosition(ImplicitlyCopyable):
+    """The position of a value: upstream `VariablePosition`. The type is a
+    separate argument."""
+
+    var kind: VariablePositionKind
+    """The kind."""
+    var definition: Int
+    """The `InputValueDefinition` node of an argument or an input field, in
+    the document of the type, else `NO_NODE`."""
+
+    def has_default(self, document: Document) -> Bool:
+        """Return True when the position has a default value.
+
+        Args:
+            document: The document of the type.
+
+        Returns:
+            Whether the argument or the input field has a default value.
+        """
+        return (
+            self.definition != NO_NODE
+            and document.child(self.definition, Role.DEFAULT_VALUE) != NO_NODE
+        )
+
+    def describe(self, document: Document) -> String:
+        """Return the position as upstream displays it in a message.
+
+        Args:
+            document: The document of the type.
+
+        Returns:
+            The description, such as "argument `x`".
+        """
+        if self.kind == VariablePositionKind.ARGUMENT:
+            return String("argument `", document.name(self.definition), "`")
+        if self.kind == VariablePositionKind.INPUT_FIELD:
+            return String("input field `", document.name(self.definition), "`")
+        return "a list item"
 
 
 def type_string(document: Document, node: Int) -> String:
@@ -146,53 +215,47 @@ def is_assignable_to(
     return document.name(s) == target_document.name(t)
 
 
-def _has_argument(
-    document: Document, owner: Int, name: StringSlice, before: Int
+def _has_name(
+    document: Document, owner: Int, role: Role, name: StringSpan, before: Int
 ) -> Bool:
-    """Return True when an argument before `before` has the name."""
+    """Return True when a child with a role before `before` has the name."""
     var child = document.first_child(owner)
     while child != before:
-        if (
-            document.role(child) == Role.ARGUMENT
-            and document.name(child) == name
-        ):
+        if document.role(child) == role and document.name(child) == name:
             return True
         child = document.next_sibling(child)
     return False
 
 
-def validate_arguments(
-    document: Document, owner: Int, file: Int, mut list: DiagnosticList
+def _report_repeated(
+    document: Document,
+    owner: Int,
+    role: Role,
+    kind: DiagnosticKind,
+    file: Int,
+    mut list: DiagnosticList,
 ):
-    """Report each argument that is given more than once: upstream
-    `validate_arguments`.
-
-    Args:
-        document: The document of the arguments.
-        owner: A field or directive node with `Argument` children.
-        file: The rank of the document's file in `list`.
-        list: The list to add the diagnostics to.
-    """
-    var total = document.count(owner, Role.ARGUMENT)
+    """Report each child with a role whose name an earlier one has."""
+    var total = document.count(owner, role)
     if total < 2:
         return
-    # A long argument list is checked with a hash, a short one by a scan.
+    # A long list is checked with a hash, a short one by a scan.
     var table = NameTable(capacity=total if total > 8 else 1)
     var child = document.first_child(owner)
     var count = 0
     while child != NO_NODE:
-        if document.role(child) == Role.ARGUMENT:
+        if document.role(child) == role:
             var repeated: Bool
             if total > 8:
                 repeated = not table.insert(0, document.name(child), count)
             else:
-                repeated = count > 0 and _has_argument(
-                    document, owner, document.name(child), child
+                repeated = count > 0 and _has_name(
+                    document, owner, role, document.name(child), child
                 )
             if repeated:
                 list.push(
                     Diagnostic(
-                        DiagnosticKind.UNIQUE_ARGUMENT,
+                        kind,
                         file,
                         document.start(child),
                         String(document.name(child)),
@@ -202,7 +265,71 @@ def validate_arguments(
         child = document.next_sibling(child)
 
 
-def find_argument(document: Document, owner: Int, name: StringSlice) -> Int:
+def validate_unique_input_object_fields(
+    document: Document, value: Int, file: Int, mut list: DiagnosticList
+):
+    """Report each field that an input object value gives more than once, at
+    any depth: upstream `validate_unique_input_object_fields`.
+
+    Args:
+        document: The document of the value.
+        value: A value node.
+        file: The rank of the document's file in `list`.
+        list: The list to add the diagnostics to.
+    """
+    var kind = document.kind(value)
+    if kind == Kind.OBJECT:
+        _report_repeated(
+            document,
+            value,
+            Role.FIELD,
+            DiagnosticKind.UNIQUE_INPUT_OBJECT_FIELD,
+            file,
+            list,
+        )
+        var field = document.first_child(value)
+        while field != NO_NODE:
+            validate_unique_input_object_fields(
+                document, document.child(field, Role.VALUE), file, list
+            )
+            field = document.next_sibling(field)
+    elif kind == Kind.LIST:
+        var item = document.first_child(value)
+        while item != NO_NODE:
+            validate_unique_input_object_fields(document, item, file, list)
+            item = document.next_sibling(item)
+
+
+def validate_arguments(
+    document: Document, owner: Int, file: Int, mut list: DiagnosticList
+):
+    """Report each argument that is given more than once, and each repeated
+    field of their values: upstream `validate_arguments`.
+
+    Args:
+        document: The document of the arguments.
+        owner: A field or directive node with `Argument` children.
+        file: The rank of the document's file in `list`.
+        list: The list to add the diagnostics to.
+    """
+    var child = document.first_child(owner)
+    while child != NO_NODE:
+        if document.role(child) == Role.ARGUMENT:
+            validate_unique_input_object_fields(
+                document, document.child(child, Role.VALUE), file, list
+            )
+        child = document.next_sibling(child)
+    _report_repeated(
+        document,
+        owner,
+        Role.ARGUMENT,
+        DiagnosticKind.UNIQUE_ARGUMENT,
+        file,
+        list,
+    )
+
+
+def find_argument(document: Document, owner: Int, name: StringSpan) -> Int:
     """Return the first `Argument` child of a node with a name.
 
     Args:
@@ -242,7 +369,7 @@ def is_required(document: Document, definition: Int) -> Bool:
 
 
 def find_variable(
-    var_document: Document, operation: Int, name: StringSlice
+    var_document: Document, operation: Int, name: StringSpan
 ) -> Int:
     """Return the variable definition of an operation with a name.
 
@@ -368,22 +495,13 @@ def validate_directive(
                         String("@", name),
                     )
                 )
-            elif validate_variable_usage(
-                def_document,
-                input_value,
-                document,
-                child,
-                file,
-                list,
-                var_document,
-                operation,
-            ):
-                value_of_correct_type(
+            else:
+                validate_argument_value(
                     schema,
                     def_document,
-                    def_document.child(input_value, Role.TYPE),
+                    input_value,
                     document,
-                    document.child(child, Role.VALUE),
+                    child,
                     file,
                     list,
                     var_document,
@@ -490,7 +608,7 @@ def describe_value(kind: Kind) -> StaticString:
     return "an input object"
 
 
-def int_fits_i32(text: StringSlice) -> Bool:
+def int_fits_i32(text: StringSpan) -> Bool:
     """Return True when an integer literal fits a 32-bit signed integer:
     upstream `IntValue::try_to_i32`.
 
@@ -512,7 +630,7 @@ def int_fits_i32(text: StringSlice) -> Bool:
     return magnitude < 2147483648 or negative
 
 
-def float_is_finite(text: StringSlice) -> Bool:
+def float_is_finite(text: StringSpan) -> Bool:
     """Return True when a number literal is a finite 64-bit float: upstream
     `try_to_f64`.
 
@@ -561,6 +679,7 @@ def value_of_correct_type(
     mut list: DiagnosticList,
     var_document: Document,
     operation: Int,
+    position: VariablePosition,
 ):
     """Report a value that the type does not accept: upstream
     `value_of_correct_type`.
@@ -576,6 +695,7 @@ def value_of_correct_type(
         var_document: The document of the operation.
         operation: The operation whose variables are in scope, or
             `NO_NODE`.
+        position: Where the value is.
     """
     var named = type_document.named_type(type_node)
     var index = schema.get_type(named)
@@ -647,16 +767,17 @@ def value_of_correct_type(
                     String(document.name(value)),
                 )
             )
-        elif (
-            kind == TypeKind.OBJECT
-            or kind == TypeKind.INTERFACE
-            or kind == TypeKind.UNION
-        ):
-            ok = False
         else:
-            ok = (
-                var_document.named_type(var_document.child(variable, Role.TYPE))
-                == named
+            _validate_variable_usage(
+                type_document,
+                type_node,
+                position,
+                document,
+                value,
+                file,
+                list,
+                var_document,
+                variable,
             )
     elif value_kind == Kind.ENUM:
         if custom:
@@ -675,10 +796,14 @@ def value_of_correct_type(
         else:
             ok = False
     elif value_kind == Kind.LIST:
-        if not (is_list(type_document, type_node) or custom):
+        var is_list_type = is_list(type_document, type_node)
+        if not (is_list_type or custom):
             ok = False
         else:
             var item = item_type(type_document, type_node)
+            if not is_list_type and is_non_null(type_document, type_node):
+                # An item of a list for a non-null custom scalar can be null.
+                item = type_document.first_child(type_node)
             if (
                 kind == TypeKind.SCALAR
                 or kind == TypeKind.ENUM
@@ -696,6 +821,9 @@ def value_of_correct_type(
                         list,
                         var_document,
                         operation,
+                        VariablePosition(
+                            VariablePositionKind.LIST_ITEM, NO_NODE
+                        ),
                     )
                     child = document.next_sibling(child)
             else:
@@ -719,7 +847,7 @@ def value_of_correct_type(
         _unsupported(type_document, type_node, document, value, file, list)
 
 
-def _object_field(document: Document, value: Int, name: StringSlice) -> Int:
+def _object_field(document: Document, value: Int, name: StringSpan) -> Int:
     """Return the first field of an object value with a name, or
     `NO_NODE`."""
     var child = document.first_child(value)
@@ -790,11 +918,13 @@ def _input_object(
                 list,
                 var_document,
                 operation,
+                VariablePosition(VariablePositionKind.INPUT_FIELD, field),
             )
         position += 1
 
 
-def validate_variable_usage(
+def validate_argument_value(
+    schema: Schema,
     definition_document: Document,
     definition: Int,
     document: Document,
@@ -803,11 +933,12 @@ def validate_variable_usage(
     mut list: DiagnosticList,
     var_document: Document,
     operation: Int,
-) -> Bool:
-    """Report a variable whose type cannot be used for an argument:
-    upstream `validate_variable_usage`.
+):
+    """Validate the value of an argument against its definition: upstream
+    `validate_argument_value`.
 
     Args:
+        schema: The schema.
         definition_document: The document of the argument definition.
         definition: An `InputValueDefinition` node.
         document: The document of the argument.
@@ -817,49 +948,64 @@ def validate_variable_usage(
         var_document: The document of the operation.
         operation: The operation whose variables are in scope, or
             `NO_NODE`.
-
-    Returns:
-        False when a diagnostic was added: upstream `Err(())`.
     """
-    var value = document.child(argument, Role.VALUE)
-    if document.kind(value) != Kind.VARIABLE:
-        return True
-    var variable = find_variable(var_document, operation, document.name(value))
-    if variable == NO_NODE:
-        return True
+    value_of_correct_type(
+        schema,
+        definition_document,
+        definition_document.child(definition, Role.TYPE),
+        document,
+        document.child(argument, Role.VALUE),
+        file,
+        list,
+        var_document,
+        operation,
+        VariablePosition(VariablePositionKind.ARGUMENT, definition),
+    )
+
+
+def _validate_variable_usage(
+    type_document: Document,
+    type_node: Int,
+    position: VariablePosition,
+    document: Document,
+    value: Int,
+    file: Int,
+    mut list: DiagnosticList,
+    var_document: Document,
+    variable: Int,
+):
+    """Report a variable whose type cannot be used at a position: upstream
+    `validate_variable_usage`."""
     var variable_type = var_document.child(variable, Role.TYPE)
-    var location_type = definition_document.child(definition, Role.TYPE)
     var allowed: Bool
-    if is_non_null(definition_document, location_type) and not is_non_null(
+    if is_non_null(type_document, type_node) and not is_non_null(
         var_document, variable_type
     ):
+        # A variable with the default `null` can still be null.
+        var default = var_document.child(variable, Role.DEFAULT_VALUE)
         var has_default = (
-            var_document.child(variable, Role.DEFAULT_VALUE) != NO_NODE
-            or definition_document.child(definition, Role.DEFAULT_VALUE)
-            != NO_NODE
-        )
+            default != NO_NODE and var_document.kind(default) != Kind.NULL
+        ) or position.has_default(type_document)
         allowed = has_default and is_assignable_to(
             var_document,
             variable_type,
-            definition_document,
-            location_type,
+            type_document,
+            type_node,
             target_nullable=True,
         )
     else:
         allowed = is_assignable_to(
-            var_document, variable_type, definition_document, location_type
+            var_document, variable_type, type_document, type_node
         )
     if not allowed:
         list.push(
             Diagnostic(
                 DiagnosticKind.DISALLOWED_VARIABLE_USAGE,
                 file,
-                document.start(argument),
+                document.start(value),
                 String(document.name(value)),
                 type_string(var_document, variable_type),
-                String(document.name(argument)),
-                type_string(definition_document, location_type),
+                position.describe(type_document),
+                type_string(type_document, type_node),
             )
         )
-        return False
-    return True

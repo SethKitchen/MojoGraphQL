@@ -6,7 +6,7 @@
 """Incremental delivery: `@defer` and `@stream`, with
 `experimental_execute_incrementally`.
 
-Port of graphql-js v17.0.2 `experimentalExecuteIncrementally`
+Port of graphql-js v17.1.0 `experimentalExecuteIncrementally`
 (`execution/execute.ts`), `execution/incremental/IncrementalExecutor.ts`,
 `execution/incremental/IncrementalPublisher.ts` and
 `execution/incremental/WorkQueue.ts`. The executor of `execute.mojo` runs
@@ -36,7 +36,7 @@ promises:
 - A tick with no event gives no payload. A poll returns `PENDING` when no
   stream can make progress.
 
-The tests compare each payload with graphql-js v17.0.2, run in
+The tests compare each payload with graphql-js v17.1.0, run in
 Node.js on the same operation.
 
 **Differences from upstream.**
@@ -63,6 +63,9 @@ Node.js on the same operation.
 - The arena of the execution stays with the subsequent results until the
   stream is dropped, because the deferred fields read it.
 - `field_timing` records no timing for an incremental execution.
+- When a stream is inside another stream or a deferred group, the events of
+  one tick can have another order, or be in the next payload. The data, the
+  errors and the ids are the same.
 """
 
 from std.memory import ArcPointer
@@ -140,6 +143,7 @@ struct _TaskNode(Movable):
     var data: JsonDocument
     var root: Int
     var errors: List[GraphQLError]
+    var failure: Optional[GraphQLError]
     var path: List[PathSegment]
     var child_streams: List[Int32]
 
@@ -149,6 +153,7 @@ struct _TaskNode(Movable):
         self.data = JsonDocument()
         self.root = 0
         self.errors = List[GraphQLError]()
+        self.failure = None
         self.path = List[PathSegment]()
         self.child_streams = List[Int32]()
 
@@ -335,7 +340,7 @@ struct SubsequentResultStream(EventStream):
         parent_task: Int,
     ):
         """Run graphql-js 17 `addGroup`: the parent of a group comes
-        first."""
+        first. A group whose parent has failed gets no node."""
         if group in visited:
             return
         visited.append(group)
@@ -344,30 +349,34 @@ struct SubsequentResultStream(EventStream):
             self._add_group(
                 Int32(parent), group_set, new_groups, visited, parent_task
             )
+        if parent >= 0 and not self._group_nodes[parent].present:
+            return
         self._group_nodes[Int(group)] = _GroupNode()
         self._group_nodes[Int(group)].present = True
         # A group of a task always has a parent: the task's own group, or
-        # an ancestor of it. That parent is present while the task runs.
+        # an ancestor of it.
         if parent < 0:
             new_groups.append(group)
         else:
             self._group_nodes[parent].child_groups.append(group)
 
     def _add_task(mut self, task: Int):
-        """Run graphql-js 17 `addTask`. Each group of a new task is
-        present: a run makes tasks only for the groups of its own map."""
+        """Run graphql-js 17 `addTask`."""
         var groups = self.engine.inc.tasks[task].groups.copy()
         var index = 0
         while index < len(groups):
             var group = Int(groups[index])
+            index += 1
+            if not self._group_nodes[group].present:
+                continue
             self._group_nodes[group].tasks.append(Int32(task))
             self._group_nodes[group].pending += 1
             if Int32(group) in self._root_groups:
                 self._start_task(task)
-            index += 1
 
     def prune(mut self, groups: List[Int32], mut out: List[Int32]):
-        """Run graphql-js 17 `pruneEmptyGroups`.
+        """Run graphql-js 17 `pruneEmptyGroups`. A group is empty when it has
+        no task left; a task that has succeeded but is not published counts.
 
         Args:
             groups: The new groups.
@@ -377,7 +386,7 @@ struct SubsequentResultStream(EventStream):
         var index = 0
         while index < len(groups):
             var group = Int(groups[index])
-            if self._group_nodes[group].pending == 0:
+            if not self._group_nodes[group].tasks:
                 self._group_nodes[group].present = False
                 var children = self._group_nodes[group].child_groups.copy()
                 self.prune(children, out)
@@ -386,16 +395,24 @@ struct SubsequentResultStream(EventStream):
             index += 1
 
     def _start_new_work(mut self, groups: List[Int32], streams: List[Int32]):
-        """Run graphql-js 17 `startNewWork`."""
+        """Run graphql-js 17 `startNewWork`. A group whose tasks all
+        succeeded before finishes at once, and its children start too."""
+        var groups_to_start = groups.copy()
+        var streams_to_start = streams.copy()
         var index = 0
-        while index < len(groups):
-            self._root_groups.append(groups[index])
-            self._start_group(Int(groups[index]))
+        while index < len(groups_to_start):
+            var group = Int(groups_to_start[index])
             index += 1
+            self._root_groups.append(Int32(group))
+            self._start_group(group)
+            if self._group_nodes[group].pending == 0:
+                self._finish_group_success(
+                    group, groups_to_start, streams_to_start
+                )
         index = 0
-        while index < len(streams):
-            self._root_streams.append(streams[index])
-            self._scheduled.append(streams[index])
+        while index < len(streams_to_start):
+            self._root_streams.append(streams_to_start[index])
+            self._scheduled.append(streams_to_start[index])
             index += 1
 
     def _start_group(mut self, group: Int):
@@ -408,8 +425,15 @@ struct SubsequentResultStream(EventStream):
 
     def _start_task(mut self, task: Int):
         """Run graphql-js 17 `startTask`: execute the execution group now,
-        and queue its event."""
+        and queue its event. A task that failed before gives its failure
+        again, for the group that starts it now."""
         if self._task_nodes[task].present:
+            if self._task_nodes[task].failure:
+                var again = _Event(_TASK_FAILURE, task)
+                again.errors.append(
+                    self._task_nodes[task].failure.value().copy()
+                )
+                self._events.append(again^)
             return
         self._task_nodes[task].present = True
         var fresh = JsonDocument()
@@ -427,6 +451,7 @@ struct SubsequentResultStream(EventStream):
         except e:
             self.engine.path.clear()
             var event = _Event(_TASK_FAILURE, task)
+            self._task_nodes[task].failure = e.copy()
             event.errors.append(e^)
             self._events.append(event^)
 
@@ -550,6 +575,9 @@ struct SubsequentResultStream(EventStream):
     def _task_success(mut self, mut event: _Event):
         """Run graphql-js 17 `taskSuccess`."""
         var task = event.id
+        # The groups of the task can all fail before this event.
+        if not self._task_nodes[task].present:
+            return
         ref node = self._task_nodes[task]
         node.has_value = True
         swap(node.data, event.data)
@@ -575,21 +603,23 @@ struct SubsequentResultStream(EventStream):
         self._start_new_work(new_groups, new_streams)
 
     def _task_failure(mut self, mut event: _Event):
-        """Run graphql-js 17 `taskFailure`."""
+        """Run graphql-js 17 `taskFailure`: only the root groups of the task
+        fail now. Another group fails when it starts."""
         var task = event.id
-        self._task_nodes[task].present = False
+        if not self._task_nodes[task].present:
+            return
         var groups = self.engine.inc.tasks[task].groups.copy()
         var index = 0
         while index < len(groups):
             var group = Int(groups[index])
-            if self._group_nodes[group].present:
-                self._remove_group(group)
-                self._remove_root_group(group)
-                self._completed(2 * group, event.errors.copy())
             index += 1
+            if Int32(group) in self._root_groups:
+                self._remove_group(group)
+                self._completed(2 * group, event.errors.copy())
 
     def _stream_items(mut self, mut event: _Event):
-        """Run graphql-js 17 `streamItems`, and publish `STREAM_VALUES`."""
+        """Run graphql-js 17 `streamItems`, and publish `STREAM_VALUES`. The
+        groups of an item are new, so none of them finishes at once."""
         var new_groups = List[Int32]()
         var new_streams = List[Int32]()
         var index = 0
@@ -633,7 +663,7 @@ struct SubsequentResultStream(EventStream):
         var streams = List[Int32]()
         var index = 0
         # Each task of a group whose pending count is zero succeeded: a
-        # failed task removes its groups.
+        # failed task leaves the count of its groups as it is.
         while index < len(tasks):
             var task = Int(tasks[index])
             self._group_value(id, group, task)
@@ -651,6 +681,7 @@ struct SubsequentResultStream(EventStream):
 
     def _remove_group(mut self, group: Int):
         """Run graphql-js 17 `removeGroup`."""
+        self._remove_root_group(group)
         self._group_nodes[group].present = False
         var tasks = self._group_nodes[group].tasks.copy()
         var index = 0
@@ -939,7 +970,7 @@ struct SubsequentResultStream(EventStream):
         self._finished = True
 
     def abort(mut self, reason: String = ABORT_REASON):
-        """Abort the execution: what graphql-js v17.0.2 does when the
+        """Abort the execution: what graphql-js v17.1.0 does when the
         `abortSignal` aborts. The stream closes, as `close()`, and the next
         poll raises the reason. After the last payload, or after an earlier
         `close()` or `abort()`, nothing changes.
@@ -1085,6 +1116,7 @@ def experimental_execute_incrementally(
     var resolvers_ref = _pin(resolvers[])
     var engine = _Engine(schema_ref[], document_ref[], resolvers_ref[], values^)
     engine.custom_default = resolvers[].has_default_field
+    engine.hide_suggestions = args.hide_suggestions
     engine.collector.defer_enabled = True
     engine.inc.enabled = True
     engine.inc.waker = Waker.noop()

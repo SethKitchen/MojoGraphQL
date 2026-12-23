@@ -5,7 +5,7 @@
 
 """Tests for the pass that folds object selections into an interface.
 
-Hive Router `1a29df9` `bin/router/src/query_planner/planner/fetch/
+Hive Router `0.6.2` `query_planner/planner/fetch/
 optimize/fold_concrete_selections_to_interfaces.rs` has no tests of its
 own; `issues.rs` checks it on one plan. Each test here folds one selection
 set of the `fetch_shapes` supergraph, where `Book` and `Movie` implement

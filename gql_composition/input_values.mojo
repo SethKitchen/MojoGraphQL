@@ -5,7 +5,7 @@
 
 """An input object must keep one field that every subgraph defines.
 
-Port of `InputObjectValuesRule` of Hive Federation Composition v0.27.0
+Port of `InputObjectValuesRule` of Hive Federation Composition v0.30.0
 `src/supergraph/validation/rules/input-object-values-rule.ts`.
 
 Hive merges an input object by keeping only the fields that every

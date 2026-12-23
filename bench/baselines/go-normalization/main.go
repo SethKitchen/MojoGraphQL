@@ -4,7 +4,7 @@
 // See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 // The graphql-go-tools v2 baseline of gql_normalization: astnormalization,
-// astminify and variablesvalidation at the pinned revision 9ef6e24. It
+// astminify and variablesvalidation at the pinned revision 82a7f59. It
 // prints `BENCH <workload> <ns per op>` lines with the same method as
 // bench/gql_normalization/_harness.mojo: warm up, then rounds of at least
 // roundNS each, and report the fastest round.

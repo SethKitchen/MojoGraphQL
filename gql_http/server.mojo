@@ -283,7 +283,7 @@ struct ResponseWriter(Movable):
         self.status = status
 
     def add_header(
-        mut self, name: StringSlice, value: StringSlice
+        mut self, name: StringSpan, value: StringSpan
     ) raises HttpError:
         """Add a header field.
 
@@ -332,7 +332,7 @@ struct ResponseWriter(Movable):
             raise HttpError(ErrorKind.USAGE, "use write_chunk to stream", 0)
         self.body.extend(data)
 
-    def write_text(mut self, text: StringSlice) raises HttpError:
+    def write_text(mut self, text: StringSpan) raises HttpError:
         """Add text to the content.
 
         Args:
@@ -344,7 +344,7 @@ struct ResponseWriter(Movable):
         self.write(text.as_bytes())
 
     def send(
-        mut self, status: Status, content_type: StringSlice, body: StringSlice
+        mut self, status: Status, content_type: StringSpan, body: StringSpan
     ) raises HttpError:
         """Set the status, the `Content-Type` and the whole content.
 
@@ -624,7 +624,7 @@ struct Router(Copyable, Movable):
         """Make an empty table."""
         self.routes = List[Route]()
 
-    def add(mut self, method: Method, path: StringSlice, id: Int):
+    def add(mut self, method: Method, path: StringSpan, id: Int):
         """Add a route.
 
         Args:
@@ -634,7 +634,7 @@ struct Router(Copyable, Movable):
         """
         self.routes.append(Route(method, String(path), id))
 
-    def find(self, method: Method, path: StringSlice) -> RouteMatch:
+    def find(self, method: Method, path: StringSpan) -> RouteMatch:
         """Return the first route for a method and a path.
 
         Args:
@@ -679,7 +679,7 @@ struct Router(Copyable, Movable):
             response.set_status(Status.NOT_FOUND)
 
 
-def _path_matches(pattern: String, path: StringSlice) -> Bool:
+def _path_matches(pattern: String, path: StringSpan) -> Bool:
     """Return True for an equal path, or a prefix pattern that ends in `*`."""
     if pattern.endswith("*"):
         return path.startswith(pattern[byte = : pattern.byte_length() - 1])
@@ -1040,10 +1040,9 @@ struct Server[H: Handler](Movable):
         if count < 0:
             raise HttpError.os("epoll_wait", -count)
         self._tick()
-        var events = self._events.unsafe_ptr()
         for index in range(count):
-            var fd = event_fd(events, index)
-            var flags = event_flags(events, index)
+            var fd = event_fd(self._events.unsafe_ptr(), index)
+            var flags = event_flags(self._events.unsafe_ptr(), index)
             if fd == self._listen_fd:
                 self._accept()
             elif fd == self._signal_fd:

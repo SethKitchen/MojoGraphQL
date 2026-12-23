@@ -5,7 +5,7 @@
 
 """Tests for orphan extensions and schema extensions.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `tests/extensions.rs`. The calls
+Port of apollo-compiler 1.34.0 (`1cef434`) `tests/extensions.rs`. The calls
 to `validate` are left out: validation is not part of this port yet.
 """
 
@@ -24,7 +24,7 @@ def _messages(errors: List[BuildError]) -> String:
     return text
 
 
-def _adopting(text: StringSlice) raises -> SchemaBuilder:
+def _adopting(text: StringSpan) raises -> SchemaBuilder:
     var builder = SchemaBuilder().adopt_orphan_extensions()
     builder.parse(text)
     return builder^

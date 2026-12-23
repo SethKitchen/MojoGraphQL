@@ -133,7 +133,7 @@ struct _Fragments(Movable):
                 self.names.append(String(document.name(definition)))
                 self.nodes.append(definition)
 
-    def find(self, name: StringSlice) -> Int:
+    def find(self, name: StringSpan) -> Int:
         """Return the first definition with a name, or `NO_NODE`.
 
         Args:

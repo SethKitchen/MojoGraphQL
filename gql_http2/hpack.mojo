@@ -28,7 +28,7 @@ decoder appends to it. When the fields pass the limit on the list size
 keep its table in step, but adds no more fields, and sets `too_large`.
 
 Ports `src/hpack/decoder.rs`, `src/hpack/encoder.rs` and
-`src/hpack/header.rs` of hyperium/h2 v0.4.20 (MIT).
+`src/hpack/header.rs` of hyperium/h2 v0.4.21 (MIT).
 
 Differences from upstream: the decoder takes a whole block, so a block
 that ends inside a field is a `NEED_MORE` error, and h2's resumable
@@ -222,8 +222,8 @@ struct HeaderList(Copyable, Movable):
 
     def add_text(
         mut self,
-        name: StringSlice,
-        value: StringSlice,
+        name: StringSpan,
+        value: StringSpan,
         sensitive: Bool = False,
     ):
         """Append a field given as text.
@@ -245,7 +245,7 @@ struct HeaderList(Copyable, Movable):
         return len(self.fields)
 
     @always_inline
-    def name(self, index: Int) -> Span[UInt8, origin_of(self.data)]:
+    def name(self, index: Int) -> Span[UInt8, origin_of(self.data[0])]:
         """Return the name of a field.
 
         Args:
@@ -255,13 +255,13 @@ struct HeaderList(Copyable, Movable):
             The bytes of the name.
         """
         var field = self.fields.unsafe_ptr()[unsafe_offset=index]
-        return Span[UInt8, origin_of(self.data)](
+        return Span[UInt8, origin_of(self.data[0])](
             unsafe_ptr=self.data.unsafe_ptr().unsafe_offset(field.start),
             length=field.name_length,
         )
 
     @always_inline
-    def value(self, index: Int) -> Span[UInt8, origin_of(self.data)]:
+    def value(self, index: Int) -> Span[UInt8, origin_of(self.data[0])]:
         """Return the value of a field.
 
         Args:
@@ -272,12 +272,12 @@ struct HeaderList(Copyable, Movable):
         """
         var field = self.fields.unsafe_ptr()[unsafe_offset=index]
         var start = field.start + field.name_length
-        return Span[UInt8, origin_of(self.data)](
+        return Span[UInt8, origin_of(self.data[0])](
             unsafe_ptr=self.data.unsafe_ptr().unsafe_offset(start),
             length=field.value_length,
         )
 
-    def name_text(self, index: Int) -> StringSlice[origin_of(self.data)]:
+    def name_text(self, index: Int) -> StringSpan[origin_of(self.data[0])]:
         """Return the name of a field as text, unchecked.
 
         The bytes are not checked to be UTF-8; the caller checks them.
@@ -288,9 +288,9 @@ struct HeaderList(Copyable, Movable):
         Returns:
             The name.
         """
-        return StringSlice(unsafe_from_utf8=self.name(index))
+        return StringSpan(unsafe_from_utf8=self.name(index))
 
-    def value_text(self, index: Int) -> StringSlice[origin_of(self.data)]:
+    def value_text(self, index: Int) -> StringSpan[origin_of(self.data[0])]:
         """Return the value of a field as text, unchecked.
 
         The bytes are not checked to be UTF-8; the caller checks them.
@@ -301,7 +301,7 @@ struct HeaderList(Copyable, Movable):
         Returns:
             The value.
         """
-        return StringSlice(unsafe_from_utf8=self.value(index))
+        return StringSpan(unsafe_from_utf8=self.value(index))
 
     def is_sensitive(self, index: Int) -> Bool:
         """Return whether a field must never be indexed.
@@ -891,9 +891,13 @@ struct Encoder(Movable):
             return
         var found = self.table.find(name, value, hash)
         if found.value_index >= 0:
-            encode_integer(
-                found.value_index + STATIC_TABLE_LENGTH + 1, 7, 0x80, out
-            )
+            var full_match = found.value_index + STATIC_TABLE_LENGTH + 1
+            if sensitive:
+                # An index would tell that the value was sent before (RFC
+                # 7541 section 7.1), so only the name is an index.
+                _encode_not_indexed(full_match, value, True, out)
+                return
+            encode_integer(full_match, 7, 0x80, out)
             return
         if found.name_index >= 0:
             var dynamic = found.name_index + STATIC_TABLE_LENGTH + 1

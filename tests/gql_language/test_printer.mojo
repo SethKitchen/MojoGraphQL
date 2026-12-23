@@ -30,7 +30,7 @@ from gql_language.source import Source, SourceLocation
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def printed(text: StringSlice) raises -> String:
+def printed(text: StringSpan) raises -> String:
     """Return a text parsed and printed."""
     return print_ast(parse(text))
 
@@ -253,6 +253,14 @@ def test_prints_kitchen_sink_without_altering_ast() raises:
     )
 
 
+def test_keeps_an_empty_line_of_a_block_string() raises:
+    # An empty line has no text to copy.
+    var text = String(
+        '"""\nfirst line\n\nthird line\n"""\ntype T {\n  a: Int\n}'
+    )
+    assert_equal(print_ast(parse(text)), text)
+
+
 def test_prints_schema_coordinates() raises:
     var coordinates: List[String] = [
         "Name",
@@ -268,7 +276,7 @@ def test_prints_schema_coordinates() raises:
         assert_equal(print_ast(parse_schema_coordinate(coordinate)), coordinate)
 
 
-def expect_coordinate_error(text: StringSlice, message: String) raises:
+def expect_coordinate_error(text: StringSpan, message: String) raises:
     """Assert that a schema coordinate fails to parse."""
     try:
         _ = parse_schema_coordinate(text)
@@ -604,7 +612,7 @@ def test_is_printable_rejects_strings_with_trailing_empty_lines() raises:
 
 
 def expect_block_string(
-    text: StringSlice, readable: String, minimize: String
+    text: StringSpan, readable: String, minimize: String
 ) raises:
     """Assert graphql-js `printBlockString` in both modes."""
     assert_equal(print_block_string(text), readable)
@@ -758,7 +766,8 @@ def test_print_source_location_prints_minified_documents() raises:
     var source = Source(body)
     assert_equal(
         print_source_location(
-            source, SourceLocation(1, body.find("FIRST_ERROR_HERE") + 1)
+            source,
+            SourceLocation(1, body.find("FIRST_ERROR_HERE").or_else(-1) + 1),
         ),
         "GraphQL request:1:53\n"
         + "1 | query SomeMinifiedQueryWithErrorInside($foo:String!="
@@ -769,7 +778,8 @@ def test_print_source_location_prints_minified_documents() raises:
     )
     assert_equal(
         print_source_location(
-            source, SourceLocation(1, body.find("SECOND_ERROR_HERE") + 1)
+            source,
+            SourceLocation(1, body.find("SECOND_ERROR_HERE").or_else(-1) + 1),
         ),
         "GraphQL request:1:114\n"
         + "1 | query SomeMinifiedQueryWithErrorInside($foo:String!="
@@ -781,7 +791,8 @@ def test_print_source_location_prints_minified_documents() raises:
     )
     assert_equal(
         print_source_location(
-            source, SourceLocation(1, body.find("THIRD_ERROR_HERE") + 1)
+            source,
+            SourceLocation(1, body.find("THIRD_ERROR_HERE").or_else(-1) + 1),
         ),
         "GraphQL request:1:166\n"
         + "1 | query SomeMinifiedQueryWithErrorInside($foo:String!="
@@ -923,6 +934,40 @@ def test_nodes_printed_on_their_own() raises:
     built.append_child(hollow, built.add(Kind(99), Role.SELECTION))
     assert_equal(print_node(built, hollow), "")
     assert_equal(print_string("a\x7f"), '"a\\u007F"')
+
+
+def test_max_indent_depth() raises:
+    # Expected text from graphql-js 16.15.0 `print(ast, { maxIndentDepth })`.
+    var query = parse(
+        '{ a { b(x: 1, y: """ab\n  cd""") { c } } }\nfragment F on T { d e }'
+    )
+    assert_equal(
+        print_ast(query, 0),
+        '{ a { b(x: 1, y: """\nab\ncd\n""") { c } } }  fragment F on T { d e }',
+    )
+    assert_equal(
+        print_ast(query, 1),
+        (
+            '{\n  a { b(x: 1, y: """\n  ab\n  cd\n  """) { c } }\n}\n\n'
+            "fragment F on T {\n  d e\n}"
+        ),
+    )
+    assert_equal(print_ast(query, 3), print_ast(query))
+    # Arguments that do not fit on one line, and that have a line break.
+    var long = String("x") * 80
+    assert_equal(
+        print_ast(parse("{ a { f(a: " + long + ", b: 1) } }"), 2),
+        "{\n  a {\n    f( a: " + long + " b: 1 )\n  }\n}",
+    )
+    var sdl = parse('type T { a("d" x: Int, y: Int): Int b: Int }')
+    assert_equal(
+        print_ast(sdl, 1),
+        'type T {\n  a( "d" x: Int y: Int ): Int b: Int\n}',
+    )
+    assert_equal(
+        print_node(sdl, sdl.definitions()[0], 0),
+        'type T { a( "d" x: Int y: Int ): Int b: Int }',
+    )
 
 
 def main() raises:

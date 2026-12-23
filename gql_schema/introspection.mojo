@@ -6,7 +6,7 @@
 """The introspection types, the introspection query, and the introspection
 result of a schema.
 
-Port of graphql-js 16.14.2 `type/introspection.ts`,
+Port of graphql-js 16.15.0 `type/introspection.ts`,
 `utilities/getIntrospectionQuery.ts` and
 `utilities/introspectionFromSchema.ts`. `get_introspection_query` gives
 the same text as graphql-js for every option, and
@@ -41,7 +41,7 @@ comptime TYPE_NAME_META_FIELD_NAME = "__typename"
 """The name of graphql-js `TypeNameMetaFieldDef`."""
 
 
-def is_introspection_type(name: StringSlice) -> Bool:
+def is_introspection_type(name: StringSpan) -> Bool:
     """Return True if a type name is one of the eight introspection types,
     as graphql-js `isIntrospectionType`.
 
@@ -215,7 +215,7 @@ def _add_description(mut doc: JsonDocument, schema: Schema, at: AstRef) -> Int:
 
 
 def _add_text_or_null(
-    mut doc: JsonDocument, present: Bool, text: StringSlice
+    mut doc: JsonDocument, present: Bool, text: StringSpan
 ) -> Int:
     """Return a string node when `present` is True, or `null`."""
     if present:

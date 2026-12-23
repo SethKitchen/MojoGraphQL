@@ -7,6 +7,7 @@
 
 from _fixtures import PRODUCTS_SDL, STAGING_SDL, fresh_directory, seeded_catalog
 from gql_forge.analyze import (
+    Analysis,
     AnalyzeIntent,
     analysis_json,
     analyze,
@@ -88,13 +89,13 @@ def test_analyze_paths() raises:
     var missing = analyze(
         Catalog(fresh_directory("none")), "acme", "shop", "", "", ""
     )
-    assert_true(missing.summary.find("not in Forge") >= 0)
+    assert_true("not in Forge" in missing.summary)
     var catalog = seeded_catalog("an")
     var connect = analyze(catalog, "acme", "shop", "how do I connect", "", "")
     assert_equal(connect.intent, AnalyzeIntent.CONNECT)
     catalog.store.set_advertise_ip("203.0.113.10")
     var connect2 = analyze(catalog, "acme", "shop", "allowlist", "", "")
-    assert_true(connect2.findings[0].find("203.0.113.10") >= 0)
+    assert_true("203.0.113.10" in connect2.findings[0])
     var health = analyze(catalog, "acme", "shop", "", "", "")
     assert_equal(health.intent, AnalyzeIntent.HEALTH)
     var prod = catalog.get_variant("acme", "shop", "prod")
@@ -110,7 +111,7 @@ def test_analyze_paths() raises:
     )
     assert_true(len(health2.findings) >= 2)
     var same = analyze(catalog, "acme", "shop", "compare", "prod", "prod")
-    assert_true(same.summary.find("two different") >= 0)
+    assert_true("two different" in same.summary)
     var diff = analyze(
         catalog, "acme", "shop", "breaking changes", "prod", "staging"
     )
@@ -143,11 +144,11 @@ def test_analyze_telemetry_and_types() raises:
         ),
     )
     var latency = analyze(catalog, "acme", "shop", "p95 latency", "prod", "")
-    assert_true(latency.summary.find("Hero") >= 0)
+    assert_true("Hero" in latency.summary)
     var errors = analyze(catalog, "acme", "shop", "errors", "prod", "")
-    assert_true(errors.summary.find("Hero") >= 0)
+    assert_true("Hero" in errors.summary)
     var ops = analyze(catalog, "acme", "shop", "operations", "prod", "")
-    assert_true(ops.summary.find("2") >= 0)
+    assert_true("2" in ops.summary)
     var typ = analyze(catalog, "acme", "shop", "What is Product", "prod", "")
     assert_equal(typ.type_name, "Product")
     var unknown = analyze(catalog, "acme", "shop", "What is Review", "prod", "")
@@ -157,17 +158,17 @@ def test_analyze_telemetry_and_types() raises:
 def test_analyze_empty_telemetry() raises:
     var catalog = seeded_catalog("edge")
     var no_tel = analyze(catalog, "acme", "shop", "slow", "prod", "")
-    assert_true(no_tel.summary.find("No operation") >= 0)
+    assert_true("No operation" in no_tel.summary)
     var no_err = analyze(catalog, "acme", "shop", "errors", "prod", "")
-    assert_true(no_err.summary.find("No failed") >= 0)
+    assert_true("No failed" in no_err.summary)
     var no_ops = analyze(catalog, "acme", "shop", "operations", "prod", "")
-    assert_true(no_ops.summary.find("No operations") >= 0)
+    assert_true("No operations" in no_ops.summary)
     var from_staging = analyze(
         catalog, "acme", "shop", "compare", "staging", ""
     )
     assert_true(
-        from_staging.summary.find("two different") >= 0
-        or from_staging.summary.find("snapshot") >= 0
+        "two different" in from_staging.summary
+        or "snapshot" in from_staging.summary
     )
 
 
@@ -179,9 +180,9 @@ def test_analyze_compare_edges() raises:
     _ = one.create_variant("acme", "shop", "prod", "http://127.0.0.1/", "")
     var cmp = analyze(one, "acme", "shop", "compare environments", "", "")
     assert_true(
-        cmp.summary.find("two different") >= 0
-        or cmp.summary.find("two variants") >= 0
-        or cmp.title.find("Same") >= 0
+        "two different" in cmp.summary
+        or "two variants" in cmp.summary
+        or "Same" in cmp.title
     )
     var empty_graph = Catalog(fresh_directory("novar"))
     empty_graph.open()
@@ -189,11 +190,10 @@ def test_analyze_compare_edges() raises:
     _ = empty_graph.create_graph("acme", "shop", "Shop", "")
     var no_var = analyze(empty_graph, "acme", "shop", "compare", "", "")
     assert_true(
-        no_var.summary.find("two variants") >= 0
-        or no_var.summary.find("No environments") >= 0
+        "two variants" in no_var.summary or "No environments" in no_var.summary
     )
     var latency_none = analyze(empty_graph, "acme", "shop", "slow", "", "")
-    assert_true(latency_none.summary.find("Add a variant") >= 0)
+    assert_true("Add a variant" in latency_none.summary)
     var pair = Catalog(fresh_directory("zebra"))
     pair.open()
     _ = pair.create_organization("acme", "Acme")
@@ -211,12 +211,98 @@ def test_analyze_type_edges() raises:
     var type_ok = analyze(catalog, "acme", "shop", "Product fields", "prod", "")
     assert_equal(type_ok.intent, AnalyzeIntent.TYPE)
     var empty_name = analyze_type(catalog, "acme", "shop", "prod", String(""))
-    assert_true(empty_name.summary.find("does not name") >= 0)
+    assert_true("does not name" in empty_name.summary)
     var missing = analyze_type(
         catalog, "acme", "shop", "prod", String("Review")
     )
-    assert_true(missing.summary.find("not in") >= 0)
+    assert_true("not in" in missing.summary)
     assert_equal(matched_type_name("zzz", List[String]()), "")
+
+
+def test_each_keyword_alone() raises:
+    var types = List[String]()
+    for word in ["allowlist", "register", "connect", "endpoint", "ingest"]:
+        assert_equal(classify_question(word, types), AnalyzeIntent.CONNECT)
+    for word in ["compare", "breaking", "diff", "between", "environment"]:
+        assert_equal(classify_question(word, types), AnalyzeIntent.COMPARE)
+    for word in ["error", "fail", "exception"]:
+        assert_equal(classify_question(word, types), AnalyzeIntent.ERRORS)
+    for word in ["slow", "latency", "p50", "p95", "p99", "duration"]:
+        assert_equal(classify_question(word, types), AnalyzeIntent.LATENCY)
+    for word in ["operation", "query", "mutation"]:
+        assert_equal(classify_question(word, types), AnalyzeIntent.OPERATIONS)
+    # The longest name wins, in each order.
+    types.append("Product")
+    types.append("Pro")
+    assert_equal(matched_type_name("Product please", types), "Product")
+
+
+def test_a_graph_without_variants() raises:
+    var catalog = Catalog(fresh_directory("bare"))
+    catalog.open()
+    _ = catalog.create_organization("acme", "Acme")
+    _ = catalog.create_graph("acme", "shop", "Shop", "")
+    var health = analyze(catalog, "acme", "shop", "", "", "")
+    assert_equal(len(health.findings), 1)
+    assert_equal(health.findings[0], "This graph has 0 environment(s).")
+    # A source that the caller names has no target.
+    var alone = analyze(catalog, "acme", "shop", "compare", "prod", "")
+    assert_equal(alone.title, "No environments to compare")
+
+
+def test_compare_counts_each_severity() raises:
+    var catalog = seeded_catalog("severity")
+    var prod = catalog.get_variant("acme", "shop", "prod")
+    _ = store_schema_sdl(
+        catalog,
+        prod,
+        "type Query { a: Color gone: String }\nenum Color { RED }\n",
+    )
+    var staging = catalog.get_variant("acme", "shop", "staging")
+    var sdl = String("type Query { a: Color }\nenum Color { RED BLUE }\n")
+    for index in range(9):
+        sdl += "type New" + String(index) + " { id: ID }\n"
+    _ = store_schema_sdl(catalog, staging, sdl)
+    var diff = analyze(catalog, "acme", "shop", "compare", "prod", "staging")
+    assert_true(
+        diff.summary.startswith("1 breaking, 1 dangerous, 9 "), diff.summary
+    )
+    # The answer lists the first eight changes only.
+    assert_equal(len(diff.findings), 8)
+    _ = store_schema_sdl(catalog, prod, sdl)
+    var equal = analyze(catalog, "acme", "shop", "compare", "prod", "staging")
+    assert_true(
+        equal.summary.startswith("0 breaking, 0 dangerous, 0 "), equal.summary
+    )
+    assert_equal(len(equal.findings), 0)
+
+
+def test_analyze_type_without_a_schema() raises:
+    var catalog = seeded_catalog("noschema")
+    var missing = analyze_type(
+        catalog, "acme", "shop", "prod", String("Product")
+    )
+    assert_true("is not in the prod schema" in missing.summary)
+
+
+def test_analysis_json_with_empty_lists() raises:
+    var json = analysis_json(
+        Analysis(
+            AnalyzeIntent.TYPE,
+            String("t"),
+            String("s"),
+            String("n"),
+            List[String](),
+            List[String](),
+        )
+    )
+    assert_equal(
+        json,
+        (
+            '{"intent":"TYPE","title":"t","summary":"s","typeName":"n",'
+            '"findings":[],"nextSteps":[]}'
+        ),
+    )
 
 
 def main() raises:

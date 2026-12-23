@@ -25,7 +25,7 @@ from std.testing import TestSuite, assert_equal
 
 
 def find(
-    sdl: StringSlice, operation: StringSlice, variables: StringSlice
+    sdl: StringSpan, operation: StringSpan, variables: StringSpan
 ) raises -> String:
     """Find the uploads of the arguments of the top-level fields: upstream
     `runTest`.

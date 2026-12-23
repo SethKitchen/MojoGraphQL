@@ -5,7 +5,7 @@
 
 """Sort a GraphQL document the way Hive prints a normalized schema.
 
-Port of Hive Federation Composition v0.27.0 `src/graphql/sort-sdl.ts`.
+Port of Hive Federation Composition v0.30.0 `src/graphql/sort-sdl.ts`.
 Definitions, fields, enum values, implements entries, union members, and
 directives are sorted by kind and then by name. Directive arguments and
 directive locations are sorted. A string value is trimmed. Field arguments

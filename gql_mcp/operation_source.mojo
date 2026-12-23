@@ -5,8 +5,8 @@
 
 """Operations from local `.graphql` files and directories.
 
-Port of the `OperationSource::Files` part of Apollo MCP Server 2.0.0
-(04e4e6e) `crates/apollo-mcp-server/src/operations/operation_source.rs`.
+Port of the `OperationSource::Files` part of Apollo MCP Server 2.4.0
+(4f4e239) `crates/apollo-mcp-server/src/operations/operation_source.rs`.
 
 A path can be a file or a directory. Of a directory, each entry whose
 extension is `graphql` is read; the directory is not read recursively. A

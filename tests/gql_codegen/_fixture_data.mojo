@@ -8480,7 +8480,7 @@ def fixture_paths() -> List[String]:
     return out^
 
 
-def fixture_text(path: StringSlice) raises -> String:
+def fixture_text(path: StringSpan) raises -> String:
     """Return the text of a file of `fixtures/`."""
     if path == _path_0():
         return _file_0()

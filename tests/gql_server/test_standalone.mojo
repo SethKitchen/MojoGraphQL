@@ -26,7 +26,11 @@ from gql_http.client import Client
 from gql_http.parser import Limits, RequestReader
 from gql_http.server import ResponseWriter, ServerConfig
 from gql_http.socket import IPv4Address
-from _incremental import ALPHA_9_ACCEPT, INCREMENTAL_SDL, incremental_resolvers
+from _incremental import (
+    INCREMENTAL_ACCEPT,
+    INCREMENTAL_SDL,
+    incremental_resolvers,
+)
 from _plugins import Recorder
 from gql_http.body import BodyPoll
 from gql_server.plugin import NoPlugin, ServerPlugin
@@ -281,6 +285,20 @@ def test_start_standalone_server() raises:
     assert_equal(running.stop(), 0)
 
 
+def test_request_url_that_node_refuses() raises:
+    # Apollo Server 5.5.5: `url.parse` throws, and `finalhandler` answers.
+    var handler = _handler()
+    var writer = _send(handler, "GET http://[::1 HTTP/1.1\r\nHost: x\r\n\r\n")
+    assert_equal(writer.status.code, 400)
+    assert_true("<pre>Bad Request</pre>" in _body(writer), _body(writer))
+    writer = _send(
+        handler,
+        "GET http://x/?query=%7BtestString%7D HTTP/1.1\r\nHost: x\r\n"
+        + "apollo-require-preflight: t\r\n\r\n",
+    )
+    assert_equal(_body(writer), OK)
+
+
 def _incremental_handler[
     P: ServerPlugin
 ](var plugin: P) raises -> StandaloneHandler[P]:
@@ -313,7 +331,7 @@ def _deferred(query: String, method: String = "POST") -> String:
         method
         + " /graphql HTTP/1.1\r\nHost: x\r\nContent-Type: application/json"
         + "\r\nAccept: "
-        + ALPHA_9_ACCEPT
+        + INCREMENTAL_ACCEPT
         + "\r\nContent-Length: "
         + String(body.byte_length())
         + "\r\n\r\n"

@@ -7,7 +7,7 @@
 
 The server answers `initialize`, `ping`, `tools/list` and `tools/call`.
 
-Port of the request handling of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of the request handling of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/server/states/running.rs` (`call_tool_impl`,
 `list_tools_impl`, `get_info`), `server/states/starting.rs` (how the
 built-in tools are made), `server_info.rs` and the `server.rs` defaults.
@@ -57,10 +57,14 @@ from gql_json.writer import JsonWriter
 from gql_language.ast import OperationType
 from gql_schema.definition import NO_TYPE, Schema
 from gql_mcp.builtin_tools import (
+    EXECUTE_MUTATION_TOOL_NAME,
+    EXECUTE_QUERY_TOOL_NAME,
     EXECUTE_TOOL_NAME,
     INTROSPECT_TOOL_NAME,
     SEARCH_TOOL_NAME,
     VALIDATE_TOOL_NAME,
+    execute_mutation_tool,
+    execute_query_tool,
     execute_tool,
     introspect_tool,
     search_tool,
@@ -80,10 +84,11 @@ from gql_mcp.jsonrpc import (
     result_message,
 )
 from gql_mcp.operation import Operation, RawOperation
+from gql_mcp.param_headers import ParamHeaders
 from gql_mcp.tool import AnnotationOverrides, MutationMode, Tool
 from gql_mcp.schema_index import RootTypes, SchemaIndex
-from gql_mcp.tools import prepare_execute, run_introspect, run_search
-from gql_mcp.tools import run_validate
+from gql_mcp.tools import ExecuteKind, prepare_execute, run_introspect
+from gql_mcp.tools import run_search, run_validate
 
 comptime LATEST_PROTOCOL_VERSION = "2025-11-25"
 """The newest protocol version with `initialize`, which the server offers
@@ -100,7 +105,7 @@ comptime META_ERROR = (
 session."""
 
 
-def is_known_protocol_version(version: StringSlice) -> Bool:
+def is_known_protocol_version(version: StringSpan) -> Bool:
     """Return whether the server speaks a protocol version.
 
     Args:
@@ -137,11 +142,11 @@ struct ServerInfo(Copyable, Movable):
         """Return the upstream defaults.
 
         Returns:
-            The information of Apollo MCP Server 2.0.0.
+            The information of Apollo MCP Server 2.4.0.
         """
         return ServerInfo(
             "Apollo MCP Server",
-            "2.0.0",
+            "2.4.0",
             String("Apollo MCP Server"),
             String(
                 "A Model Context Protocol (MCP) server for exposing GraphQL"
@@ -163,6 +168,10 @@ struct ServerConfig(Copyable, Movable):
     """Which mutations the server exposes."""
     var execute_enabled: Bool
     """Whether the `execute` tool is on."""
+    var execute_split: Bool
+    """Whether `execute_query` and `execute_mutation` take the place of
+    `execute`, so a client can tell a read from a write. The server has
+    `execute_mutation` only in the mode `MutationMode.ALL`."""
     var introspect_enabled: Bool
     """Whether the `introspect` tool is on."""
     var search_enabled: Bool
@@ -176,7 +185,7 @@ struct ServerConfig(Copyable, Movable):
     var search_leaf_depth: Int
     """How deep `search` follows the types at the ends of its paths."""
     var execute_hint: Optional[String]
-    """A hint appended to the `execute` description."""
+    """A hint appended to the descriptions of the execute tools."""
     var introspect_hint: Optional[String]
     """A hint appended to the `introspect` description."""
     var search_hint: Optional[String]
@@ -195,6 +204,9 @@ struct ServerConfig(Copyable, Movable):
     """Annotation overrides, by operation name."""
     var descriptions: Dict[String, String]
     """Description overrides, by operation name."""
+    var param_headers: Dict[String, ParamHeaders]
+    """The variables that a client also sends in header fields, by operation
+    name."""
     var server_info: ServerInfo
     """The `serverInfo` of `initialize`."""
     var instructions: Optional[String]
@@ -211,6 +223,7 @@ struct ServerConfig(Copyable, Movable):
         )
         self.mutation_mode = MutationMode.NONE
         self.execute_enabled = False
+        self.execute_split = False
         self.introspect_enabled = False
         self.search_enabled = False
         self.validate_enabled = False
@@ -227,6 +240,7 @@ struct ServerConfig(Copyable, Movable):
         self.custom_scalars = CustomScalarMap()
         self.annotations = Dict[String, AnnotationOverrides]()
         self.descriptions = Dict[String, String]()
+        self.param_headers = Dict[String, ParamHeaders]()
         self.server_info = ServerInfo.default()
         self.instructions = None
 
@@ -311,6 +325,7 @@ struct McpServer(Movable):
                     self.config.enable_output_schema,
                     self.config.annotations,
                     self.config.descriptions,
+                    self.config.param_headers,
                 )
                 if operation:
                     _insert_sorted(self.operations, operation.take())
@@ -325,11 +340,15 @@ struct McpServer(Movable):
             )
         self.index = SchemaIndex(self.schema, roots)
         if self.config.execute_enabled:
-            self.builtin.append(
-                execute_tool(
-                    self.config.mutation_mode, self.config.execute_hint
+            ref hint = self.config.execute_hint
+            if not self.config.execute_split:
+                self.builtin.append(
+                    execute_tool(self.config.mutation_mode, hint)
                 )
-            )
+            else:
+                self.builtin.append(execute_query_tool(hint))
+                if all:
+                    self.builtin.append(execute_mutation_tool(hint))
         if self.config.introspect_enabled:
             self.builtin.append(
                 introspect_tool(
@@ -392,7 +411,7 @@ struct McpServer(Movable):
         return self._tools_without_output
 
     def handle(
-        mut self, mut session: Session, text: StringSlice
+        mut self, mut session: Session, text: StringSpan
     ) -> Optional[String]:
         """Answer one message of a client.
 
@@ -566,10 +585,14 @@ struct McpServer(Movable):
                 all and mutation != NO_TYPE,
                 self.config.introspect_minify,
             )
-        if name == EXECUTE_TOOL_NAME and self.config.execute_enabled:
+        var execute = self._execute_kind(name)
+        if execute:
             try:
                 var request = prepare_execute(
-                    document, arguments, self.config.mutation_mode
+                    document,
+                    arguments,
+                    self.config.mutation_mode,
+                    execute.value(),
                 )
                 return _post(
                     self.client,
@@ -599,6 +622,23 @@ struct McpServer(Movable):
             if self.operations[index].name == name:
                 return self._run_operation(index, document, arguments)
             index += 1
+        return None
+
+    def _execute_kind(self, name: String) -> Optional[ExecuteKind]:
+        """Return the execute tool with a name, if the server has it."""
+        if not self.config.execute_enabled:
+            return None
+        if not self.config.execute_split:
+            if name == EXECUTE_TOOL_NAME:
+                return ExecuteKind.OPERATION
+            return None
+        if name == EXECUTE_QUERY_TOOL_NAME:
+            return ExecuteKind.QUERY
+        if (
+            name == EXECUTE_MUTATION_TOOL_NAME
+            and self.config.mutation_mode == MutationMode.ALL
+        ):
+            return ExecuteKind.MUTATION
         return None
 
     def _run_operation(
@@ -659,7 +699,7 @@ def _post(
 
 
 def _string_member(
-    document: JsonDocument, object: Int, key: StringSlice
+    document: JsonDocument, object: Int, key: StringSpan
 ) -> Optional[String]:
     """Return a string member of an object, if it is there."""
     if object == NO_NODE:

@@ -102,7 +102,7 @@ struct JsonTree(Copyable, Movable):
         """
         return self._add(JsonKind.NUMBER, String(value))
 
-    def add_number(mut self, text: StringSlice) -> Int:
+    def add_number(mut self, text: StringSpan) -> Int:
         """Add a number from its JSON text, which the tree does not check.
 
         Args:
@@ -113,7 +113,7 @@ struct JsonTree(Copyable, Movable):
         """
         return self._add(JsonKind.NUMBER, String(text))
 
-    def add_string(mut self, text: StringSlice) -> Int:
+    def add_string(mut self, text: StringSpan) -> Int:
         """Add a string.
 
         Args:
@@ -197,7 +197,7 @@ struct JsonTree(Copyable, Movable):
         """
         return self.nodes[node].keys[index].copy()
 
-    def position(self, node: Int, key: StringSlice) -> Int:
+    def position(self, node: Int, key: StringSpan) -> Int:
         """Return the position of a member.
 
         Args:
@@ -215,7 +215,7 @@ struct JsonTree(Copyable, Movable):
             index += 1
         return -1
 
-    def find(self, node: Int, key: StringSlice) -> Int:
+    def find(self, node: Int, key: StringSpan) -> Int:
         """Return the value of a member.
 
         Args:
@@ -230,7 +230,7 @@ struct JsonTree(Copyable, Movable):
             return NO_NODE
         return self.nodes[node].items[index]
 
-    def set(mut self, node: Int, key: StringSlice, child: Int):
+    def set(mut self, node: Int, key: StringSpan, child: Int):
         """Set a member, as `IndexMap::insert`: a new key goes last, and an
         old key keeps its place.
 
@@ -246,7 +246,7 @@ struct JsonTree(Copyable, Movable):
         else:
             self.nodes[node].items[index] = child
 
-    def entry(mut self, node: Int, key: StringSlice, default: Int) -> Int:
+    def entry(mut self, node: Int, key: StringSpan, default: Int) -> Int:
         """Return the value of a member, and add it first when it is not
         there, as `entry(key).or_insert(default)`.
 

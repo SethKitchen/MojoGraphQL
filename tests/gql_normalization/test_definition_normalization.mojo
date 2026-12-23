@@ -18,7 +18,7 @@ from _norm_fixtures import (
     EXTENDED_ROOT_OPERATION_TYPE_DEFINITION,
     TYPE_EXTENSIONS_DEFINITION,
 )
-from gql_language.ast import Role
+from gql_language.ast import Kind, NO_NODE, Role
 from gql_language.parser import parse
 from gql_language.printer import print_ast
 from gql_normalization.definition import (
@@ -530,7 +530,7 @@ def test_support_both_extends_directive_and_implicit_extend_keyword_in_schema() 
     )
 
 
-def run_definition(sdl: StringSlice, expected: StringSlice) raises:
+def run_definition(sdl: StringSpan, expected: StringSpan) raises:
     """Run `NewDefinitionNormalizer`: `run` of `TestNormalizeDefinition`.
 
     Args:
@@ -545,7 +545,7 @@ def run_definition(sdl: StringSlice, expected: StringSlice) raises:
     assert_equal(print_ast(document), print_ast(parse_sdl(expected)))
 
 
-def run_subgraph_definition(sdl: StringSlice, expected: StringSlice) raises:
+def run_subgraph_definition(sdl: StringSpan, expected: StringSpan) raises:
     """Run `NewSubgraphDefinitionNormalizer`: `run` of
     `TestNormalizeSubgraphDefinition`.
 
@@ -773,6 +773,168 @@ def test_normalize_subgraph_sdl() raises:
     var again = parse_sdl(sdl)
     SubgraphSDLNormalizer().normalize_subgraph_sdl(again)
     assert_equal(print_ast(again), want)
+
+
+def test_merges_schema_extension_directives_into_schema_definition() raises:
+    run_definition(
+        """
+			directive @a on SCHEMA
+			schema { query: Query }
+			extend schema @a
+			type Query { me: String }""",
+        """
+			directive @a on SCHEMA
+			schema @a { query: Query }
+			type Query { me: String }""",
+    )
+
+
+def test_merges_schema_extension_root_operation_types_into_schema_definition() raises:
+    run_definition(
+        """
+			directive @a on SCHEMA
+			extend schema @a { mutation: Mutation }
+			schema { query: Query }
+			type Query { me: String }
+			type Mutation { increase: String }""",
+        """
+			directive @a on SCHEMA
+			schema @a { query: Query mutation: Mutation }
+			type Query { me: String }
+			type Mutation { increase: String }""",
+    )
+
+
+def test_creates_schema_definition_from_orphan_schema_extension() raises:
+    run_definition(
+        """
+			directive @a on SCHEMA
+			extend schema @a
+			type Query { me: String }""",
+        """
+			directive @a on SCHEMA
+			type Query { me: String }
+			schema @a { query: Query }""",
+    )
+
+
+def test_creates_schema_definition_from_orphan_schema_extension_with_root_operation_types() raises:
+    run_definition(
+        """
+			directive @a on SCHEMA
+			extend schema @a { query: Query }
+			type Query { me: String }""",
+        """
+			directive @a on SCHEMA
+			type Query { me: String }
+			schema @a { query: Query }""",
+    )
+
+
+def test_creates_empty_schema_definition_from_orphan_schema_extension_without_root_operation_types() raises:
+    # The parser refuses `schema @a {}`, so the test reads the nodes.
+    var document = parse_sdl(
+        "directive @a on SCHEMA extend schema @a type Entity { id: ID! }"
+    )
+    DefinitionNormalizer().normalize_definition(document)
+    var schema = document.next_sibling(
+        document.next_sibling(document.first_child(document.root))
+    )
+    assert_equal(document.kind(schema), Kind.SCHEMA_DEFINITION)
+    assert_equal(document.next_sibling(schema), NO_NODE)
+    assert_equal(document.child(schema, Role.OPERATION_TYPE), NO_NODE)
+    var directive = document.child(schema, Role.DIRECTIVE)
+    assert_equal(document.name(directive), "a")
+
+
+def test_orphan_schema_extension_keeps_implicit_query_type() raises:
+    run_definition(
+        """
+			extend schema { mutation: CustomMutation }
+			type Query { hello: String }
+			type CustomMutation { setHello: String }""",
+        """
+			type Query { hello: String }
+			type CustomMutation { setHello: String }
+			schema { mutation: CustomMutation query: Query }""",
+    )
+
+
+def test_orphan_schema_extension_root_operation_types_take_precedence_over_implicit_ones() raises:
+    run_definition(
+        """
+			extend schema { query: RootQuery }
+			type RootQuery { hello: String }
+			type Query { hello: String }
+			type Mutation { setHello: String }""",
+        """
+			type RootQuery { hello: String }
+			type Query { hello: String }
+			type Mutation { setHello: String }
+			schema { query: RootQuery mutation: Mutation }""",
+    )
+
+
+def test_orphan_schema_extension_mutation_and_subscription_types_take_precedence_over_implicit_ones() raises:
+    run_definition(
+        """
+			extend schema { mutation: RootMutation subscription: RootSubscription }
+			type Query { hello: String }
+			type Mutation { setHello: String }
+			type Subscription { helloChanged: String }
+			type RootMutation { setHello: String }
+			type RootSubscription { helloChanged: String }""",
+        """
+			type Query { hello: String }
+			type Mutation { setHello: String }
+			type Subscription { helloChanged: String }
+			type RootMutation { setHello: String }
+			type RootSubscription { helloChanged: String }
+			schema { mutation: RootMutation subscription: RootSubscription query: Query }""",
+    )
+
+
+def test_orphan_schema_extensions_are_merged_before_implicit_root_operation_types_are_added() raises:
+    run_definition(
+        """
+			directive @a on SCHEMA
+			extend schema @a
+			extend schema { query: RootQuery }
+			type RootQuery { hello: String }
+			type Query { hello: String }""",
+        """
+			directive @a on SCHEMA
+			type RootQuery { hello: String }
+			type Query { hello: String }
+			schema @a { query: RootQuery }""",
+    )
+
+
+def test_subgraph_merges_schema_extension_into_schema_definition() raises:
+    run_subgraph_definition(
+        """
+			directive @a on SCHEMA
+			schema { query: Query }
+			extend schema @a
+			type Query { me: String }""",
+        """
+			directive @a on SCHEMA
+			schema @a { query: Query }
+			type Query { me: String }""",
+    )
+
+
+def test_subgraph_keeps_orphan_schema_extension() raises:
+    run_subgraph_definition(
+        """
+			directive @a on SCHEMA
+			extend schema @a
+			type Entity { id: ID! }""",
+        """
+			directive @a on SCHEMA
+			extend schema @a
+			type Entity { id: ID! }""",
+    )
 
 
 def test_extra_extends_directive_cases() raises:

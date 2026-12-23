@@ -27,7 +27,7 @@ comptime _HEX = "0123456789abcdef"
 them."""
 
 
-def append_json_string(mut out: String, value: StringSlice):
+def append_json_string(mut out: String, value: StringSpan):
     """Append a value as a JSON string, as Go `encoding/json` writes it with
     `SetEscapeHTML(false)`.
 
@@ -77,11 +77,31 @@ def append_json_string(mut out: String, value: StringSlice):
     out += '"'
 
 
+def _write_raw_string(mut out: String, text: StringSpan):
+    """Append the source text of a regular string as JSON: `writeJSONString`.
+
+    The escapes stay as they are. A control character, which a GraphQL
+    string can hold and a JSON string cannot, becomes a `\\u` escape."""
+    var data = text.as_bytes()
+    var start = 0
+    var at = 0
+    while at < len(data):
+        var byte = data[at]
+        if byte < 0x20:
+            out += text[byte=start:at]
+            out += "\\u00"
+            out += _HEX[byte = Int(byte >> 4) : Int(byte >> 4) + 1]
+            out += _HEX[byte = Int(byte & 15) : Int(byte & 15) + 1]
+            start = at + 1
+        at += 1
+    out += text[byte=start:]
+
+
 def value_to_json(document: Document, value: Int, variables: String) -> String:
     """Return a value literal as JSON: `ValueToJSON`.
 
     An enum value is a string. A string that is not a block string keeps
-    its escapes as written. A variable is its raw value in the variables,
+    its escapes as written, and its control characters become escapes. A variable is its raw value in the variables,
     or `null` when it has none. An object field whose value is a variable
     without a value is left out.
 
@@ -115,7 +135,7 @@ def _write_json(
         if document.nodes[value].flags & FLAG_BLOCK != 0:
             append_json_string(out, document.string_value(value))
         else:
-            out += document.text(value)
+            _write_raw_string(out, document.text(value))
     elif kind == Kind.LIST:
         out += "["
         var item = document.first_child(value)

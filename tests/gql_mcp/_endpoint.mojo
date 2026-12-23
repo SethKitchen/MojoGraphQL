@@ -58,7 +58,7 @@ struct Endpoint(Handler):
                 writer.string(request.header_value(index))
                 index += 1
             writer.key("body")
-            writer.string(StringSlice(unsafe_from_utf8=request.body()))
+            writer.string(StringSpan(unsafe_from_utf8=request.body()))
             writer.end_object()
             writer.end_object()
             body = writer^.take_string()

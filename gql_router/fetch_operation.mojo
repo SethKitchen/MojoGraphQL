@@ -5,7 +5,7 @@
 
 """The operation that a fetch sends to a subgraph.
 
-Port of Hive Router `1a29df9` `bin/router/src/query_planner/ast/`:
+Port of Hive Router `0.6.2` `query_planner/ast/`:
 `document.rs` (`Document`), `fragment.rs` (`FragmentDefinition`),
 `fragment_expansion.rs` (`inline_fragment_spreads`), and the
 `SubgraphFetchOperation` and `PlanningFetchOperation` part of
@@ -18,6 +18,7 @@ the operation name position.
 """
 
 from gql_router.ast import NONE, ItemKind
+from gql_router.context_template import ContextAliasTemplate
 from gql_router.federation_spec import OperationKind
 from gql_router.operation import OperationDefinition
 from gql_router.selection_set import pretty_set, write_indent, write_set
@@ -127,6 +128,33 @@ def inner_selection_set(store: Store, document: FetchDocument) -> Int:
     return set
 
 
+def _typename_first(mut store: Store, set: Int):
+    """Put `__typename` first in each selection set, as upstream
+    `typename_first`, so the type of an object arrives before its fields."""
+    var item = store.items[set].first
+    var before = NONE
+    while item != NONE:
+        ref found = store.items[item]
+        if (
+            found.kind == ItemKind.FIELD
+            and found.alias == NONE
+            and store.name(found.name) == "__typename"
+        ):
+            break
+        before = item
+        item = found.next
+    if item != NONE and before != NONE:
+        var after = store.items[item].next
+        store.items[before].next = after
+        if after == NONE:
+            store.items[set].last = before
+        store.prepend(set, item)
+    item = store.items[set].first
+    while item != NONE:
+        _typename_first(store, item)
+        item = store.items[item].next
+
+
 struct PlanningFetchOperation(Copyable, Movable):
     """A fetch operation with its document, as upstream
     `PlanningFetchOperation` and its `SubgraphFetchOperation`."""
@@ -137,16 +165,22 @@ struct PlanningFetchOperation(Copyable, Movable):
     """The document text that execution sends."""
     var name_write_position: Int
     """Where an operation name can be written into `document_str`."""
+    var context_template: ContextAliasTemplate
+    """How to write the operation for more groups of context values."""
 
-    def __init__(out self, var document: FetchDocument, store: Store):
+    def __init__(out self, var document: FetchDocument, mut store: Store):
         """Print a document, as upstream `from_anonymous_operation`.
 
         Args:
             document: The minified document.
             store: The store with the selections.
         """
+        _typename_first(store, document.operation.selection_set)
+        for fragment in document.fragments:
+            _typename_first(store, fragment.selection_set)
         self.document_str = document.text(store)
         self.name_write_position = 0
+        self.context_template = ContextAliasTemplate()
         var keywords: List[StaticString] = ["query", "mutation", "subscription"]
         var index = 0
         while index < len(keywords):
@@ -158,6 +192,29 @@ struct PlanningFetchOperation(Copyable, Movable):
                     self.name_write_position = keyword.byte_length()
                     break
         self.document = document^
+
+    def __init__(out self, *, var draft: OperationDefinition):
+        """Keep an operation that is not written out yet, as upstream `draft`.
+
+        An entity fetch starts as a draft. It can still go in a batch with
+        others, and a batch reads the selections, so the text would be of no
+        use.
+
+        Args:
+            draft: The operation, not minified.
+        """
+        self.document = FetchDocument(draft^, List[FragmentDefinition]())
+        self.document_str = String()
+        self.name_write_position = 0
+        self.context_template = ContextAliasTemplate()
+
+    def is_draft(self) -> Bool:
+        """Return True if the operation is not written out yet.
+
+        Returns:
+            Whether there is no text.
+        """
+        return self.document_str.byte_length() == 0
 
     def pretty(self, store: Store, mut out: String, depth: Int):
         """Write the operation as upstream `PrettyDisplay` of

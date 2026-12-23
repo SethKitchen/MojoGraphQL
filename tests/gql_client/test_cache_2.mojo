@@ -173,16 +173,16 @@ def test_modify_allows_invalidation() raises:
         ' Dahvana Headley"}}}'
     )
     assert_read_exact(cache, query, initial)
-    # The Node.js output of Apollo Client 4.3.3; upstream uses a snapshot.
+    # The Node.js output of Apollo Client 4.3.12; upstream uses a snapshot.
     assert_extract_exact(
         cache,
         (
             '{"Author:{\\"name\\":\\"Maria Dahvana'
-            ' Headley\\"}":{"__typename":"Author","name":"Maria'
+            ' Headley\\"}":{"name":"Maria'
             " Dahvana"
-            ' Headley"},"Book:{\\"isbn\\":\\"0374110034\\"}":{"__typename":"Book","title":"Beowulf:'
+            ' Headley","__typename":"Author"},"Book:{\\"isbn\\":\\"0374110034\\"}":{"isbn":"0374110034","__typename":"Book","title":"Beowulf:'
             " A New"
-            ' Translation","isbn":"0374110034","author":{"__ref":"Author:{\\"name\\":\\"Maria'
+            ' Translation","author":{"__ref":"Author:{\\"name\\":\\"Maria'
             " Dahvana"
             ' Headley\\"}"}},"ROOT_QUERY":{"__typename":"Query","currentlyReading":{"__ref":"Book:{\\"isbn\\":\\"0374110034\\"}"}}}'
         ),
@@ -450,7 +450,7 @@ def test_modify_removes_items_from_paginated_lists() raises:
 
 
 def _check_book(
-    book: Int, mut details: ModifierDetails, isbn_to_delete: StringSlice
+    book: Int, mut details: ModifierDetails, isbn_to_delete: StringSpan
 ) raises -> Int:
     """The `book` modifier of "should handle argument-determined field
     identities", with the ISBN that it deletes."""

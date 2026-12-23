@@ -105,7 +105,7 @@ def connect(mut sys: Sys, port: Int) raises -> Int:
     return fd
 
 
-def send_text(mut sys: Sys, fd: Int, text: StringSlice) raises:
+def send_text(mut sys: Sys, fd: Int, text: StringSpan) raises:
     """Send all of a text."""
     var bytes = text.as_bytes()
     var sent = 0
@@ -145,7 +145,7 @@ def receive[
 
 def exchange[
     H: Handler
-](mut server: Server[H], request: StringSlice) raises -> String:
+](mut server: Server[H], request: StringSpan) raises -> String:
     """Send one request on a new connection; return what comes back."""
     var sys = Sys()
     var fd = connect(sys, server.port)

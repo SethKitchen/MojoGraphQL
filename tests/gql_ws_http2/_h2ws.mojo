@@ -168,7 +168,7 @@ struct Rig(Movable):
 
     def open(
         mut self,
-        path: StringSlice = "/graphql",
+        path: StringSpan = "/graphql",
         protocols: List[String] = ["graphql-transport-ws"],
     ) raises -> Int:
         """Send an extended `CONNECT`, and return its stream."""

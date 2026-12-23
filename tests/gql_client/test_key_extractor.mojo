@@ -35,7 +35,7 @@ def _paths_text(specifier: KeySpecifier) -> String:
     return out^
 
 
-def _check_paths(text: StringSlice, expected: StringSlice) raises:
+def _check_paths(text: StringSpan, expected: StringSpan) raises:
     """Check the paths of a specifier."""
     assert_equal(_paths_text(KeySpecifier.parse(text)), String(expected))
 
@@ -51,7 +51,7 @@ def test_get_specifier_paths_works_for_various_specifiers() raises:
     )
 
 
-def _collect(text: StringSlice) raises -> String:
+def _collect(text: StringSpan) raises -> String:
     """Return `JSON.stringify(collectSpecifierPaths(specifier, extract))`
     for the object of the upstream case."""
     var values = Values()

@@ -130,10 +130,6 @@ def test_simple_explicitly_disabled() raises:
     )
 
 
-def test_simple_disabled_no_variable_value() raises:
-    run(expand_pass, TEST_DEFINITION, DOG_DEFER_VARIABLE, DOG_VARIABLE_PLAIN)
-
-
 def test_simple_enabled_via_variable() raises:
     run_with_variables(
         expand_pass,
@@ -285,6 +281,21 @@ def test_with_interface_type() raises:
     )
 
 
+def test_block_string_label() raises:
+    run(
+        expand_pass,
+        TEST_DEFINITION,
+        """{ dog { ... @defer(label: \"""
+				one "quote"
+				two\\words
+			\""") { name } } }""",
+        (
+            "{ dog { ... { name @__defer_internal(id: 1, label:"
+            ' "one \\"quote\\"\\ntwo\\\\words") } } }'
+        ),
+    )
+
+
 def test_extra_label() raises:
     run(
         expand_pass,
@@ -330,6 +341,7 @@ def test_extra_label_not_a_string() raises:
 
 
 def test_extra_condition_not_boolean() raises:
+    # The validation of the operation reports the value.
     run(
         expand_pass,
         TEST_DEFINITION,
@@ -342,7 +354,7 @@ def test_extra_condition_not_boolean() raises:
         """
 			query dog {
 				dog {
-					... { name }
+					... @defer(if: "yes") { name }
 				}
 			}""",
     )

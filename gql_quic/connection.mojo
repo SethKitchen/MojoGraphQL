@@ -112,7 +112,7 @@ comptime MIN_INITIAL_SIZE = 1200
 """The smallest datagram that carries an ack-eliciting Initial packet."""
 comptime MAX_CRYPTO_BUFFER = 65536
 """The most CRYPTO bytes of a space that wait for the bytes before them."""
-comptime _NEVER = Int.MAX
+comptime _NEVER = Int.max
 """A time later than every timer."""
 
 
@@ -566,7 +566,7 @@ struct Connection(Movable):
         return duration << min(self.pto_count, 20)
 
     def close(
-        mut self, now: Int, code: UInt64, reason: StringSlice, app: Bool = True
+        mut self, now: Int, code: UInt64, reason: StringSpan, app: Bool = True
     ):
         """Close the connection: send CONNECTION_CLOSE, and wait three
         probe timeouts for late packets.
@@ -926,7 +926,7 @@ struct Connection(Movable):
                 self.peer_closed = True
                 self.peer_error_code = f.error_code
                 self.close_reason = "the peer closed the connection: " + String(
-                    StringSlice(
+                    StringSpan(
                         unsafe_from_utf8=payload[
                             f.reason_start : f.reason_start + f.reason_len
                         ]
@@ -989,7 +989,7 @@ struct Connection(Movable):
             # Number, so the ID of this frame, which is in the list now,
             # stays: `best` is found.
             var best = 0
-            var best_seq = UInt64.MAX
+            var best_seq = UInt64.max
             var index = 0
             while index < len(self._peer_cids):
                 var seq = self._peer_cids[index][0]
@@ -1490,12 +1490,12 @@ struct Connection(Movable):
             out.resize(last.payload_end + extra, 0)
             last.payload_end += extra
             out.resize(last.payload_end + TAG_SIZE, 0)
-        var p = out.unsafe_ptr()
         var index = 0
         while index < len(self._built):
             ref b = self._built[index]
             index += 1
             set_length(out, b.marks, b.payload_end + TAG_SIZE)
+            var p = out.unsafe_ptr()
             ref keys = self.spaces[b.space].keys[0]
             var header_end = b.marks.pn_at + b.marks.pn_len
             keys.local.packet.seal(

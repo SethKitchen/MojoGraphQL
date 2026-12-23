@@ -7,7 +7,7 @@
 rest of the plan for each event.
 
 Port of the subscription part of `execute_query_plan` of Hive Router
-`1a29df9` `bin/router/src/executor/execution/plan.rs`, with the protocol
+`0.6.2` `executor/execution/plan.rs`, with the protocol
 choice of `SubgraphExecutorMap::subscribe` (`executor/executors/map.rs`).
 
 `StreamHub` holds the router, the subscription configuration and the
@@ -123,7 +123,7 @@ struct StreamHub[T: SubgraphTransport](Movable):
         """
         return self.epoll
 
-    def url_of(self, subgraph: StringSlice) -> String:
+    def url_of(self, subgraph: StringSpan) -> String:
         """Return the URL of a subgraph.
 
         Args:
@@ -381,7 +381,7 @@ def event_poll(body: List[UInt8]) -> Poll:
         not JSON.
     """
     try:
-        return Poll.ready(Event.parse(StringSlice(unsafe_from_utf8=body)))
+        return Poll.ready(Event.parse(StringSpan(unsafe_from_utf8=body)))
     except error:
         return Poll.error(String(error))
 
@@ -425,7 +425,7 @@ def open_subscription[
         var ws = websocket_url(url, hub[].config.websocket_path(start.subgraph))
         try:
             subscription.ws_operation = hub[].pool.subscribe(
-                ws, StringSlice(unsafe_from_utf8=start.body)
+                ws, StringSpan(unsafe_from_utf8=start.body)
             )
         except error:
             subscription.fail(

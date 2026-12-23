@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""gql_client_http: the response parsing of the Apollo Client 4.3.3 HTTP
+"""The response parsing of the Apollo Client 4.3.12 HTTP
 link.
 
 `gql_client_http.response` reads a `multipart/mixed` response into its

@@ -11,7 +11,7 @@ a publish that composes is accepted, and one that does not is refused.
 """
 
 from std.ffi import external_call
-from std.os import listdir, makedirs
+from std.os import listdir, makedirs, remove
 from std.os.path import exists
 
 from _fixtures import CONFLICT_SDL, PRODUCTS_SDL, REVIEWS_SDL, fresh_directory
@@ -157,6 +157,21 @@ def test_compose_published_reports_a_raised_error() raises:
     var composed = compose_published(subgraphs)
     assert_equal(composed[0], "")
     assert_equal(len(composed[1]), 1)
+    # Two subgraphs with one name make the composition raise.
+    var twins = List[PublishedSubgraph]()
+    for _ in range(2):
+        twins.append(
+            PublishedSubgraph("products", PRODUCTS_URL, PRODUCTS_SDL, 0)
+        )
+    var doubled = compose_published(twins)
+    assert_equal(doubled[0], "")
+    assert_equal(doubled[1][0], "A subgraph named products already exists")
+
+
+def test_compose_published_without_subgraphs() raises:
+    var composed = compose_published(List[PublishedSubgraph]())
+    assert_equal(composed[0], "")
+    assert_true(len(composed[1]) > 0)
 
 
 def test_an_empty_registry() raises:
@@ -166,6 +181,9 @@ def test_an_empty_registry() raises:
     assert_equal(len(registry.subgraphs()), 0)
     registry.open()
     assert_true(exists(registry.directory + "/subgraphs"))
+    assert_equal(len(registry.subgraphs()), 0)
+    # A file that is not a registry file is not a subgraph.
+    write_file_atomic(registry.directory + "/subgraphs/notes.txt", "x")
     assert_equal(len(registry.subgraphs()), 0)
     assert_equal(
         registry.subgraph_path("a"), registry.directory + "/subgraphs/a.json"
@@ -256,6 +274,16 @@ def test_remove() raises:
     assert_equal(len(registry.subgraphs()), 0)
 
 
+def test_remove_the_last_subgraph_with_no_supergraph_file() raises:
+    var registry = Registry(fresh_directory("remove_no_supergraph"))
+    _ = registry.publish("products", PRODUCTS_URL, PRODUCTS_SDL)
+    remove(registry.supergraph_path())
+    var last = registry.remove("products")
+    assert_true(last.accepted)
+    assert_equal(last.revision, 2)
+    assert_false(registry.supergraph())
+
+
 def test_refresh_skips_a_removed_or_moved_subgraph() raises:
     var registry = Registry(fresh_directory("refresh"))
     _ = registry.publish("products", PRODUCTS_URL, PRODUCTS_SDL)
@@ -279,8 +307,8 @@ def _try_lock(directory: String) raises -> Bool:
     """Try to take the lock on a new descriptor, without waiting."""
     var file = open(directory, "r")
     # LOCK_EX | LOCK_NB. The close keeps the file open until flock ran.
-    var rc = external_call["flock", Int32](Int32(file.handle), Int32(6))
-    file.close()
+    var rc = external_call["flock", Int32](file._get_raw_fd()._raw(), Int32(6))
+    file^.close()
     return rc == 0
 
 

@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""seamstress: the local, offline commands of Apollo Rover.
+"""The local, offline commands of Apollo Rover.
 
 seamstress is a port of the MIT parts of Apollo Rover 1.0.0 (`39a041a`)
 that work without GraphOS: `seamstress supergraph compose`, `seamstress

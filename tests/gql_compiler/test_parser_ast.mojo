@@ -5,10 +5,11 @@
 
 """Tests for the limits of the recovering parser and the AST it recovers.
 
-Port of apollo-parser 0.8.6 (apollo-rs `b7eee5c`) `src/parser/mod.rs`
+Port of apollo-parser 0.8.8 (apollo-rs `c48e421`) `src/parser/mod.rs`
 tests: `limited_mid_node`, `multiple_limits`, `syntax_errors_and_limits`,
-`tree_with_syntax_errors`, `token_limit`, `recursion_limit` and
-`no_infinite_loop`. The tree dump of `syntax_errors_and_limits` is a CST
+`tree_with_syntax_errors`, `token_limit`, `recursion_limit`,
+`no_infinite_loop`, `nested_errors_at_one_long_token_are_reported_once` and
+`unexpected_token_in_type_position_stays_in_the_tree`. The tree dump of `syntax_errors_and_limits` is a CST
 dump, and is not compared. `parse_field_set` is not ported, because
 `parse_selection_set` is not. The last tests check the AST that each
 recovery leaves, as apollo-compiler `from_cst` converts it, and that the
@@ -39,7 +40,7 @@ def _errors(tree: SyntaxTree) -> String:
     return out^
 
 
-def _parse(text: String, limit: Int = Int.MAX, depth: Int = 500) -> SyntaxTree:
+def _parse(text: String, limit: Int = Int.max, depth: Int = 500) -> SyntaxTree:
     """Parse with a token limit and a recursion limit."""
     return parse_recovering(text, "t.graphql", depth, limit)
 
@@ -198,7 +199,7 @@ def test_no_infinite_loop() raises:
     _ = _parse("{ ...", 3)
 
 
-def _repeat(text: StringSlice, count: Int) -> String:
+def _repeat(text: StringSpan, count: Int) -> String:
     """Return `count` copies of a text."""
     var out = String(capacity_bytes=text.byte_length() * count)
     var index = 0
@@ -271,16 +272,16 @@ def test_every_recursion_limit() raises:
         var needed = _parse(text).recursion_high
         var depth = 0
         while depth < needed:
-            var tree = _parse(text, Int.MAX, depth)
+            var tree = _parse(text, Int.max, depth)
             assert_equal(len(tree.errors), 1, text)
             assert_equal(
                 tree.errors[0].message, "parser recursion limit reached"
             )
             assert_equal(tree.recursion_high, depth + 1)
             depth += 1
-        assert_equal(len(_parse(text, Int.MAX, needed).errors), 0)
+        assert_equal(len(_parse(text, Int.max, needed).errors), 0)
     # The limit inside a list of a list value, and of a list type.
-    var tree = _parse("type O { f(a: T = [[[0]]]): [[[Int]]] }", Int.MAX, 1)
+    var tree = _parse("type O { f(a: T = [[[0]]]): [[[Int]]] }", Int.max, 1)
     assert_equal(len(tree.errors), 1)
 
 
@@ -404,6 +405,43 @@ def test_recover_types() raises:
             "--\ntype T {\n  g: [Int]\n}"
         ),
     )
+
+
+def test_unexpected_token_in_type_position_stays_in_the_tree() raises:
+    # Upstream compares the source of the tree. Here the definition ends
+    # after the unexpected token.
+    for source in ['type T { f: [""', "type T { f: [", 'type T { f: "" }']:
+        var tree = _parse(source)
+        var definition = tree.document.definitions()[0]
+        assert_equal(
+            tree.document.end(definition), len(source.as_bytes()), source
+        )
+
+
+def test_nested_errors_at_one_long_token_are_reported_once() raises:
+    var source = String("{ a { b { c ", '"', _repeat("é", 5_000), '"')
+    var tree = _parse(source)
+    assert_equal(len(tree.errors), 2)
+    # 256 bytes would end inside a character.
+    assert_equal(
+        tree.errors[0].message,
+        String('expected R_CURLY, got "', _repeat("é", 127), "…"),
+    )
+    assert_equal(tree.errors[0].length(), 10_002)
+    assert_equal(tree.errors[1].message, "expected definition")
+
+
+def test_token_text_in_a_message() raises:
+    for size, cut in [(256, False), (257, True)]:
+        var tree = _parse(String('{ a "', _repeat("a", size - 2), '" }'))
+        assert_equal(
+            tree.errors[0].message,
+            String(
+                'expected R_CURLY, got "',
+                _repeat("a", 255 if cut else 254),
+                "…" if cut else '"',
+            ),
+        )
 
 
 def test_recover_directive_definitions() raises:

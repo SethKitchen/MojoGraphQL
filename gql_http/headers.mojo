@@ -20,7 +20,7 @@ from gql_http.error import ErrorKind, HttpError
 from gql_http.scan import equals_ignore_case, is_field_byte, is_tchar, lower
 
 
-def is_token(text: StringSlice) -> Bool:
+def is_token(text: StringSpan) -> Bool:
     """Return True for a non-empty token of RFC 9110 section 5.6.2.
 
     Args:
@@ -38,7 +38,7 @@ def is_token(text: StringSlice) -> Bool:
     return len(bytes) > 0
 
 
-def is_field_value(text: StringSlice) -> Bool:
+def is_field_value(text: StringSpan) -> Bool:
     """Return True for text that can be a field value: no CR, LF or NUL.
 
     Args:
@@ -82,7 +82,7 @@ struct Headers(Copyable, Movable, Sized):
         """
         return len(self._offsets) // 3
 
-    def add(mut self, name: StringSlice, value: StringSlice) raises HttpError:
+    def add(mut self, name: StringSpan, value: StringSpan) raises HttpError:
         """Add a field at the end. A name can occur more than once.
 
         Args:
@@ -107,7 +107,7 @@ struct Headers(Copyable, Movable, Sized):
         self._offsets.append(len(self.data))
         self.data.extend(StaticString("\r\n").as_bytes())
 
-    def set(mut self, name: StringSlice, value: StringSlice) raises HttpError:
+    def set(mut self, name: StringSpan, value: StringSpan) raises HttpError:
         """Replace every field with a name by one field.
 
         Args:
@@ -120,7 +120,7 @@ struct Headers(Copyable, Movable, Sized):
         self.remove(name)
         self.add(name, value)
 
-    def remove(mut self, name: StringSlice):
+    def remove(mut self, name: StringSpan):
         """Remove every field with a name, case folded.
 
         Args:
@@ -137,7 +137,7 @@ struct Headers(Copyable, Movable, Sized):
             index += 1
         self = kept^
 
-    def _append_checked(mut self, name: StringSlice, value: StringSlice):
+    def _append_checked(mut self, name: StringSpan, value: StringSpan):
         """Add a field that `add` has already checked."""
         self._offsets.append(len(self.data))
         self.data.extend(name.as_bytes())
@@ -147,7 +147,7 @@ struct Headers(Copyable, Movable, Sized):
         self._offsets.append(len(self.data))
         self.data.extend(StaticString("\r\n").as_bytes())
 
-    def name(self, index: Int) -> StringSlice[origin_of(self.data)]:
+    def name(self, index: Int) -> StringSpan[origin_of(self.data[0])]:
         """Return the name of a field.
 
         Args:
@@ -158,9 +158,9 @@ struct Headers(Copyable, Movable, Sized):
         """
         var start = self._offsets[index * 3]
         var end = self._offsets[index * 3 + 1] - 2
-        return StringSlice(unsafe_from_utf8=Span(self.data)[start:end])
+        return StringSpan(unsafe_from_utf8=Span(self.data)[start:end])
 
-    def value(self, index: Int) -> StringSlice[origin_of(self.data)]:
+    def value(self, index: Int) -> StringSpan[origin_of(self.data[0])]:
         """Return the value of a field.
 
         Args:
@@ -171,9 +171,9 @@ struct Headers(Copyable, Movable, Sized):
         """
         var start = self._offsets[index * 3 + 1]
         var end = self._offsets[index * 3 + 2]
-        return StringSlice(unsafe_from_utf8=Span(self.data)[start:end])
+        return StringSpan(unsafe_from_utf8=Span(self.data)[start:end])
 
-    def find(self, name: StringSlice) -> Int:
+    def find(self, name: StringSpan) -> Int:
         """Return the index of the first field with a name, case folded.
 
         Args:
@@ -190,8 +190,8 @@ struct Headers(Copyable, Movable, Sized):
         return -1
 
     def get(
-        self, name: StringSlice
-    ) -> Optional[StringSlice[origin_of(self.data)]]:
+        self, name: StringSpan
+    ) -> Optional[StringSpan[origin_of(self.data[0])]]:
         """Return the value of the first field with a name, case folded.
 
         Args:
@@ -232,7 +232,7 @@ struct MediaType(Copyable, Movable, Writable):
     var parameters: List[Parameter]
     """The parameters, in order."""
 
-    def parameter(self, name: StringSlice) -> Optional[String]:
+    def parameter(self, name: StringSpan) -> Optional[String]:
         """Return the value of a parameter, by its name in any case.
 
         Args:
@@ -271,7 +271,7 @@ struct _Cursor:
     var bytes: List[UInt8]
     var index: Int
 
-    def __init__(out self, text: StringSlice):
+    def __init__(out self, text: StringSpan):
         self.bytes = List[UInt8](text.as_bytes())
         self.index = 0
 
@@ -363,7 +363,7 @@ def _media_type(mut cursor: _Cursor) raises HttpError -> MediaType:
     return MediaType(type^, subtype^, parameters^)
 
 
-def parse_media_type(text: StringSlice) raises HttpError -> MediaType:
+def parse_media_type(text: StringSpan) raises HttpError -> MediaType:
     """Read a media type, such as `application/json; charset=utf-8`.
 
     The type, the subtype and the parameter names are case-insensitive, so
@@ -395,7 +395,7 @@ struct MediaRange(Copyable, Movable):
     var quality: Int
     """The weight `q`, times 1000: 0 to 1000."""
 
-    def matches(self, type: StringSlice, subtype: StringSlice) -> Bool:
+    def matches(self, type: StringSpan, subtype: StringSpan) -> Bool:
         """Return True when the range covers a media type.
 
         Args:
@@ -429,7 +429,7 @@ struct MediaRange(Copyable, Movable):
         return 2 + len(self.media.parameters)
 
 
-def _quality(text: StringSlice) -> Int:
+def _quality(text: StringSpan) -> Int:
     """Read a `qvalue` of RFC 9110 section 12.4.2, times 1000, or -1."""
     var bytes = text.as_bytes()
     var n = len(bytes)
@@ -455,7 +455,7 @@ def _quality(text: StringSlice) -> Int:
     return whole * 1000 + value
 
 
-def parse_accept(text: StringSlice) -> List[MediaRange]:
+def parse_accept(text: StringSpan) -> List[MediaRange]:
     """Read an `Accept` value into its media ranges.
 
     An element that is not a media range, or has an invalid `q`, is
@@ -497,7 +497,7 @@ def parse_accept(text: StringSlice) -> List[MediaRange]:
 
 
 def accept_quality(
-    accept: StringSlice, type: StringSlice, subtype: StringSlice
+    accept: StringSpan, type: StringSpan, subtype: StringSpan
 ) -> Int:
     """Return how much an `Accept` value wants a media type.
 

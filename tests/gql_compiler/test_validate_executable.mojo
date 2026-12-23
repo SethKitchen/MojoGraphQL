@@ -5,9 +5,10 @@
 
 """Tests for executable document validation.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `tests/validation/field_merging.rs`,
-`tests/validation/operation.rs`, `tests/validation/variable.rs` and
-`tests/validation/recursion.rs`, under the MIT arm of its MIT OR Apache-2.0
+Port of apollo-compiler 1.34.0 (`1cef434`) `tests/validation/field_merging.rs`,
+`tests/validation/fragment.rs`, `tests/validation/operation.rs`,
+`tests/validation/unique_input_field_names.rs`, `tests/validation/variable.rs`
+and `tests/validation/recursion.rs`, under the MIT arm of its MIT OR Apache-2.0
 license. The executable tests of `tests/validation/mod.rs` are in
 `test_validation_mod.mojo`.
 
@@ -127,36 +128,36 @@ directive @onField on FIELD
 """The schema of the graphql-js tests of `field_merging.rs`."""
 
 
-def _schema(sdl: StringSlice) raises -> Schema:
+def _schema(sdl: StringSpan) raises -> Schema:
     """Parse and validate a schema that must be valid."""
     var result = parse_and_validate_schema(sdl, "schema.graphql")
     assert_true(result[1].is_empty(), String(result[1]))
     return result[0].copy()
 
 
-def _errors(schema: Schema, query: StringSlice) raises -> String:
+def _errors(schema: Schema, query: StringSpan) raises -> String:
     """Return the diagnostics of a query against a schema."""
     return String(
         parse_and_validate_executable(schema, query, "query.graphql")[1]
     )
 
 
-def _expect_valid(query: StringSlice) raises:
+def _expect_valid(query: StringSpan) raises:
     """Check that a query is valid against the graphql-js schema."""
     assert_equal(_errors(_schema(GRAPHQL_JS_TEST_SCHEMA), query), "")
 
 
-def _expect_errors(query: StringSlice, expected: StringSlice) raises:
+def _expect_errors(query: StringSpan, expected: StringSpan) raises:
     """Check the diagnostics of a query against the graphql-js schema."""
     assert_equal(_errors(_schema(GRAPHQL_JS_TEST_SCHEMA), query), expected)
 
 
-def _mixed(text: StringSlice) raises -> String:
+def _mixed(text: StringSpan) raises -> String:
     """Return the diagnostics of a mixed document."""
     return String(parse_mixed_validate(text, "schema.graphql")[2])
 
 
-def _standalone(text: StringSlice) raises -> String:
+def _standalone(text: StringSpan) raises -> String:
     """Return the diagnostics of a document with no schema."""
     return String(validate_standalone_executable(text, "query.graphql"))
 
@@ -269,6 +270,29 @@ def test_different_args_second_missess_argument() raises:
     )
 
 
+def test_list_args_of_different_length() raises:
+    var message = (
+        "Error: operation must not provide conflicting field arguments for the"
+        " same name `stringListArgField`\n"
+    )
+    _expect_errors(
+        (
+            "{\n  complicatedArgs {\n"
+            '    shorterFirst: stringListArgField(stringListArg: ["a"])\n'
+            '    shorterFirst: stringListArgField(stringListArg: ["a", "b"])\n'
+            '    longerFirst: stringListArgField(stringListArg: ["a", "b"])\n'
+            '    longerFirst: stringListArgField(stringListArg: ["a"])\n'
+            "  }\n}\n"
+        ),
+        String(
+            message,
+            "╭─[ query.graphql:4:5 ]\n",
+            message,
+            "╭─[ query.graphql:6:5 ]\n",
+        ),
+    )
+
+
 def test_conflicting_arg_values() raises:
     _expect_errors(
         (
@@ -341,7 +365,7 @@ type Query {
 """The schema of the `field_conflicts` tests."""
 
 
-def _conflicts(query: StringSlice, expected: StringSlice) raises:
+def _conflicts(query: StringSpan, expected: StringSpan) raises:
     """Check the diagnostics of a query against the conflict schema."""
     assert_equal(_errors(_schema(CONFLICT_TEST_SCHEMA), query), expected)
 
@@ -480,7 +504,7 @@ type Query {
 """The schema of the `return_types` tests."""
 
 
-def _returns(query: StringSlice, expected: StringSlice) raises:
+def _returns(query: StringSpan, expected: StringSpan) raises:
     """Check the diagnostics of a query against the return types schema."""
     assert_equal(_errors(_schema(RETURN_TYPES_TEST_SCHEMA), query), expected)
 
@@ -827,7 +851,7 @@ def _flat_fragment_chain(size: Int) -> String:
     return query^
 
 
-def _count(text: String, part: StringSlice) -> Int:
+def _count(text: String, part: StringSpan) -> Int:
     """Return how many times `part` is in `text`."""
     return text.count(part)
 
@@ -953,7 +977,7 @@ comptime _DEFER = (
 """The `@defer` directive and a directive with no effect."""
 
 
-def _single(text: StringSlice) raises -> String:
+def _single(text: StringSpan) raises -> String:
     """Return the diagnostics of a one-line mixed document."""
     return String(parse_mixed_validate(text, "q.graphql")[2])
 
@@ -1182,7 +1206,7 @@ def test_same_argument_values() raises:
         _single(
             _VALUES
             + "query($v: Int) { a: f(w: null) a: f(w: null)"
-            ' b: f(z: "s") b: f(z: """s""") c: f(y: [1, 2]) c: f(y: [1])'
+            ' b: f(z: "s") b: f(z: """s""") c: f(y: [1, 2]) c: f(y: [1, 2])'
             " d: f(x: {a: 1, b: [1]}) d: f(x: {b: [1], a: 1})"
             " e: f(w: $v) e: f(w: $v) g: f(e: A) g: f(e: A) }"
         ),
@@ -1251,6 +1275,214 @@ def test_deep_selections_stop_the_walks() raises:
     var built = ExecutableDocument.from_ast(schema, parse(deep, options))
     errors = String(validate_executable(schema, built[0]))
     assert_equal(_count(errors, "Error: too much recursion\n"), 3, errors)
+
+
+# --- unique_input_field_names.rs -------------------------------------------
+
+comptime _INPUTS = """scalar JSON
+input In { a: Int b: Int nested: In }
+directive @dir(arg: JSON) on FIELD
+type Query {
+  field(arg: JSON, arg1: JSON, arg2: JSON): Int
+  typed(arg: In, list: [In]): Int
+}
+"""
+
+
+def _repeated(name: StaticString, place: StaticString) -> String:
+    """Return the diagnostic of a repeated input field."""
+    return String(
+        "Error: the input field `",
+        name,
+        "` is provided multiple times\n╭─[ query.graphql:",
+        place,
+        " ]\n",
+    )
+
+
+def test_duplicate_input_object_fields() raises:
+    var query = """query ($v: In = { a: 1, a: 2 }) {
+  valid: field(
+    arg: { f1: 1, f2: 1, deep: { deep: { id: 1 }, id: 1 }, id: 1 }
+    arg1: { f: true }
+    arg2: { f: true }
+  )
+  top: field(arg: { f1: "value", f1: "value", f1: "value" })
+  nested: field(arg: { f1: { f2: "value", f2: "value" } })
+  typed(arg: { a: 1, a: 2 }, list: [{ a: 1 }, { b: 1, nested: { b: 1, b: 2 } }])
+  directive: field @dir(arg: { a: 1, a: 2 })
+  withVariable: typed(arg: $v)
+}
+"""
+    assert_equal(
+        _errors(_schema(_INPUTS), query),
+        String(
+            _repeated("a", "1:25"),
+            _repeated("f1", "7:34"),
+            _repeated("f1", "7:47"),
+            _repeated("f2", "8:43"),
+            _repeated("a", "9:22"),
+            _repeated("b", "9:71"),
+            _repeated("a", "10:38"),
+        ),
+    )
+
+
+def test_duplicate_fields_reported_once_per_argument() raises:
+    var query = """query A($x: Int) { ...F }
+query B($x: Int) { ...F }
+fragment F on Query {
+  typed(arg: { a: $x, a: 1 })
+  field(unknown: { a: 1, a: 2 })
+}
+"""
+    assert_equal(
+        _errors(_schema(_INPUTS), query),
+        String(
+            _repeated("a", "4:23"),
+            (
+                "Error: the argument `unknown` is not supported by"
+                " `Query.field`\n╭─[ query.graphql:5:9 ]\n"
+            ),
+            _repeated("a", "5:26"),
+        ),
+    )
+
+
+# --- fragment.rs -----------------------------------------------------------
+
+
+def _error_lines(schema: StringSpan, query: StringSpan) raises -> String:
+    """Return the messages of the diagnostics, one on each line."""
+    var out = String()
+    for line in _errors(_schema(schema), query).splitlines():
+        if line.startswith("Error: "):
+            out += String(line.removeprefix("Error: "), "\n")
+    return out^
+
+
+def test_fragment_errors_are_reported_once() raises:
+    """Upstream
+    `fragment_errors_are_reported_once_when_spread_by_many_operations`."""
+    var query = String()
+    for index in range(20):
+        query += String("query Q", index, " { ...F }\n")
+    query += "fragment F on Query { g1: g g2: g g3: g g4: g g5: g }\n"
+    var errors = _error_lines("type Query { g(x: Int!): Int }", query)
+    assert_equal(
+        errors,
+        "the required argument `Query.g(x:)` is not provided\n" * 5,
+    )
+
+
+def test_nested_fragment_cycle_is_reported_once() raises:
+    """Upstream
+    `nested_fragment_cycle_is_reported_once_when_spread_by_many_operations`.
+    """
+    assert_equal(
+        _error_lines(
+            "type Query { g(x: Int!): Int }",
+            (
+                "query A { ...F } query B { ...F }"
+                " fragment F on Query { ...G }"
+                " fragment G on Query { g(x: 1) ...G }"
+            ),
+        ),
+        "`G` fragment cannot reference itself\n",
+    )
+
+
+def test_fragment_variable_usages_are_checked_per_operation() raises:
+    assert_equal(
+        _error_lines(
+            "type Query { g(x: Int!): Int h: Int }",
+            (
+                "query Defined($x: Int!) { ...F } query Undefined { ...F }"
+                " query WrongType($x: String!) { ...F }"
+                " fragment F on Query { ...G }"
+                " fragment G on Query { g(x: $x) h @skip(if: $x) }"
+            ),
+        ),
+        (
+            "variable `$x` is not defined\n"
+            "variable `$x` of type `String!` cannot be used for argument `x` of"
+            " type `Int!`\n"
+            "variable `$x` of type `Int!` cannot be used for argument `if` of"
+            " type `Boolean!`\n"
+            "variable `$x` is not defined\n"
+            "variable `$x` of type `String!` cannot be used for argument `if`"
+            " of type `Boolean!`\n"
+        ),
+    )
+
+
+def test_fragment_values_for_the_second_operation() raises:
+    """The variables of a meta field, in a list, and in an argument or a
+    directive with no definition. Upstream has no
+    such test."""
+    assert_equal(
+        _error_lines(
+            "type Query { g(x: [Int]): Int }",
+            (
+                "query A($n: String!, $x: Int) { ...F ...G ...G }"
+                " query B($n: Int, $x: Int) { ...F }"
+                " fragment F on Query { __type(name: $n) { name }"
+                " g(x: [1, $x], y: $x) @no(a: $x) @skip(if: false) ...G }"
+                " fragment G on Query { __typename }"
+            ),
+        ),
+        (
+            "variable `$n` of type `Int` cannot be used for argument `name` of"
+            " type `String!`\n"
+            "the argument `y` is not supported by `Query.g`\n"
+            "cannot find directive `@no` in this document\n"
+        ),
+    )
+
+
+# --- variable.rs, from 1.34.0 ----------------------------------------------
+
+
+def test_nested_variable_usages_are_checked() raises:
+    var schema = _schema(
+        "type Query { top(x: Int!): Int list(x: [Int!]): Int obj(x: In): Int"
+        " json(x: JSON!): Int } scalar JSON input In { a: Int! b: Int! = 1 }"
+    )
+    var query = """query ($v: Int, $w: Int!, $j: JSON) {
+  top(x: $v)
+  list(x: [$v, $w])
+  obj(x: { a: $v, b: $v })
+  json(x: [$j])
+}
+"""
+    var start = String("Error: variable `$v` of type `Int` cannot be used for ")
+    assert_equal(
+        _errors(schema, query),
+        String(
+            start,
+            "argument `x` of type `Int!`\n╭─[ query.graphql:2:10 ]\n",
+            start,
+            "a list item of type `Int!`\n╭─[ query.graphql:3:12 ]\n",
+            start,
+            "input field `a` of type `Int!`\n╭─[ query.graphql:4:15 ]\n",
+        ),
+    )
+
+
+def test_null_default_value_does_not_satisfy_non_null_position() raises:
+    assert_equal(
+        _errors(
+            _schema("type Query { g(x: Int!): Int }"),
+            (
+                "query A($v: Int = null) { g(x: $v) }"
+                " query B($v: Int = 1) { g(x: $v) }"
+            ),
+        ),
+        (
+            "Error: variable `$v` of type `Int` cannot be used for argument `x`"
+            " of type `Int!`\n╭─[ query.graphql:1:32 ]\n"
+        ),
+    )
 
 
 def main() raises:

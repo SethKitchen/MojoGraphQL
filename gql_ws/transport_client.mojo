@@ -22,7 +22,7 @@ error text, as graphql-ws does: a first message that is not
 acknowledgement comes within `ack_timeout_ms`, the socket closes with
 4504.
 
-This module ports the protocol part of graphql-ws 6.4.1 `src/client.ts`
+This module ports the protocol part of graphql-ws 6.5.0 `src/client.ts`
 (`createClient`: `connect`, `socket.onmessage`, `subscribe`, the
 `generateID` UUID), with `tests/client.test.ts`.
 
@@ -95,10 +95,10 @@ def generate_id() -> String:
 
 
 def subscribe_payload(
-    query: StringSlice,
-    variables: StringSlice = "",
-    operation_name: StringSlice = "",
-    extensions: StringSlice = "",
+    query: StringSpan,
+    variables: StringSpan = "",
+    operation_name: StringSpan = "",
+    extensions: StringSpan = "",
 ) -> String:
     """Write the payload of a `subscribe`.
 
@@ -159,7 +159,7 @@ struct TransportClientOf[S: MessageSocket](Movable):
         self._message = Message()
 
     def start(
-        mut self, connection_params: StringSlice = "", ack_timeout_ms: Int = 0
+        mut self, connection_params: StringSpan = "", ack_timeout_ms: Int = 0
     ) raises WsError:
         """Send `connection_init`, and wait for the ack.
 
@@ -196,8 +196,8 @@ struct TransportClientOf[S: MessageSocket](Movable):
 
     @staticmethod
     def connect(
-        url: StringSlice,
-        connection_params: StringSlice = "",
+        url: StringSpan,
+        connection_params: StringSpan = "",
         ack_timeout_ms: Int = 0,
         config: ClientConfig = ClientConfig(),
     ) raises WsError -> TransportClientOf[WsClient]:
@@ -273,7 +273,7 @@ struct TransportClientOf[S: MessageSocket](Movable):
                 continue
             return parsed^
 
-    def subscribe(mut self, payload: StringSlice) raises WsError -> String:
+    def subscribe(mut self, payload: StringSpan) raises WsError -> String:
         """Start an operation.
 
         Args:
@@ -326,7 +326,7 @@ struct TransportClientOf[S: MessageSocket](Movable):
                 _ = self.active.pop(found.id, False)
             return True
 
-    def complete(mut self, id: StringSlice) raises WsError:
+    def complete(mut self, id: StringSpan) raises WsError:
         """Stop an operation: send `complete`.
 
         Args:
@@ -340,7 +340,7 @@ struct TransportClientOf[S: MessageSocket](Movable):
             _ = self.active.pop(key, False)
             self._send(id_message(MessageType.COMPLETE, key))
 
-    def ping(mut self, payload: StringSlice = "") raises WsError:
+    def ping(mut self, payload: StringSpan = "") raises WsError:
         """Send a protocol `ping`.
 
         Args:
@@ -354,7 +354,7 @@ struct TransportClientOf[S: MessageSocket](Movable):
     def close(
         mut self,
         code: CloseCode = CloseCode.NORMAL,
-        reason: StringSlice = "Normal Closure",
+        reason: StringSpan = "Normal Closure",
     ) raises WsError:
         """Close the socket, as `dispose`.
 

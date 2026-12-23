@@ -171,7 +171,7 @@ def empty_log() -> TelemetryLog:
     )
 
 
-def parse_telemetry_event(text: StringSlice) raises -> TelemetryEvent:
+def parse_telemetry_event(text: StringSpan) raises -> TelemetryEvent:
     """Read one ingest payload.
 
     Args:
@@ -256,7 +256,7 @@ def _push_sample(mut samples: List[Int], value: Int):
         _ = samples.pop(0)
 
 
-def _find_operation(log: TelemetryLog, name: StringSlice) -> Int:
+def _find_operation(log: TelemetryLog, name: StringSpan) -> Int:
     """Return the index of the stats of an operation name, or -1."""
     for index in range(len(log.operations)):
         if log.operations[index].name == name:
@@ -504,7 +504,7 @@ def parse_telemetry_log(text: String) raises -> TelemetryLog:
 
 
 def load_log(
-    catalog: Catalog, org: StringSlice, graph: StringSlice, variant: StringSlice
+    catalog: Catalog, org: StringSpan, graph: StringSpan, variant: StringSpan
 ) -> TelemetryLog:
     """Read the roll-up of a variant, or an empty log.
 
@@ -527,9 +527,9 @@ def load_log(
 
 def save_log(
     catalog: Catalog,
-    org: StringSlice,
-    graph: StringSlice,
-    variant: StringSlice,
+    org: StringSpan,
+    graph: StringSpan,
+    variant: StringSpan,
     log: TelemetryLog,
 ) raises:
     """Write the roll-up of a variant.

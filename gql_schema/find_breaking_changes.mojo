@@ -6,7 +6,7 @@
 """Find the changes between two schemas that can break a client, or that
 can change what it sees.
 
-Port of graphql-js 16.14.2 `utilities/findBreakingChanges.ts`. The change
+Port of graphql-js 16.15.0 `utilities/findBreakingChanges.ts`. The change
 types, the descriptions and their order are the same: the type changes in
 the type map order of the old schema, then the directive changes in the
 directive order of the old schema.

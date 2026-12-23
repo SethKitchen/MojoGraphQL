@@ -64,7 +64,7 @@ def matches(text: String, patterns: List[String]) -> Bool:
     for ref pattern in patterns:
         var best = -1
         for ref choice in _alternatives(pattern):
-            var found = text.find(choice, position)
+            var found = text.find(choice, position).or_else(-1)
             if found >= 0 and (best < 0 or found + choice.byte_length() < best):
                 best = found + choice.byte_length()
         if best < 0:
@@ -86,10 +86,10 @@ def links(sdl: String) -> List[String]:
     var out = List[String]()
     var position = 0
     while True:
-        var start = sdl.find("@link(", position)
+        var start = sdl.find("@link(", position).or_else(-1)
         if start < 0:
             return out^
-        var end = sdl.find(")", start + 7)
+        var end = sdl.find(")", start + 7).or_else(-1)
         if end < 0:
             return out^
         out.append(String(sdl[byte = start : end + 1]))
@@ -108,11 +108,11 @@ def between(text: String, open: String, close: String) -> String:
     Returns:
         The group, or an empty string when there is none.
     """
-    var start = text.find(open)
+    var start = text.find(open).or_else(-1)
     if start < 0:
         return ""
     start += open.byte_length()
-    var end = text.find(close, start + 1)
+    var end = text.find(close, start + 1).or_else(-1)
     if end < 0:
         return ""
     return String(text[byte=start:end])

@@ -7,17 +7,26 @@
 `__typename` and null bubbling.
 
 The cases follow `Projector::project_selection_set`, `evaluate` and
-`resolve_type_name` of Hive Router `1a29df9`
-`bin/router/src/executor/projection/response.rs`, beside the ported tests
+`resolve_type_name` of Hive Router `0.6.2`
+`executor/projection/response.rs`, beside the ported tests
 in `test_exec_projection.mojo`.
 """
 
 from _exec_harness import metadata_of, project, variables_of
 from gql_json.parser import parse as parse_json
 from gql_json.value import NO_NODE, JsonDocument
-from gql_router.exec_projection import Outcome, project_by_operation
+from gql_router.exec_projection import (
+    Outcome,
+    project_by_operation,
+    trim_error_paths,
+)
 from gql_router.exec_projection_plan import ProjectionPlan
-from gql_router.graphql_error import GraphQLError, graphql_error
+from gql_router.graphql_error import (
+    ErrorSegment,
+    ErrorSegmentKind,
+    GraphQLError,
+    graphql_error,
+)
 from gql_router.planner import Planner
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -340,6 +349,106 @@ def test_errors_null_data_and_a_small_buffer() raises:
         metadata,
     )
     assert_equal(len(grown), 437)
+
+
+def _name_step(name: String) -> ErrorSegment:
+    return ErrorSegment(ErrorSegmentKind.FIELD, name, 0)
+
+
+def _index_step(index: Int) -> ErrorSegment:
+    return ErrorSegment(ErrorSegmentKind.INDEX, "", index)
+
+
+def _path_error(message: String, path: List[ErrorSegment]) -> GraphQLError:
+    """Make an error with a path."""
+    var error = graphql_error(message)
+    error.has_path = True
+    error.path.segments = path.copy()
+    return error^
+
+
+def test_error_paths_stop_at_keys_the_client_asked_for() raises:
+    # `_internal_qp_alias_0` of `orders` is a field that the router fetched
+    # for itself. The client uses the same name for a field of `user`.
+    var sdl = String(
+        "type Query { user: User color: String }"
+        " type User { orders: [Order] }"
+        " type Order { id: ID }"
+    )
+    var planner = Planner(sdl)
+    var metadata = metadata_of(sdl)
+    var alias_name = String("_internal_qp_alias_0")
+    var operation = planner.normalize(
+        "{ user { orders { id } " + alias_name + ": orders { id } } }"
+    )
+    var built = ProjectionPlan.from_operation(
+        planner.store, operation, metadata
+    )
+    var user = _name_step("user")
+    var own = _name_step(alias_name)
+    var errors: List[GraphQLError] = [
+        _path_error(
+            "router",
+            [
+                user.copy(),
+                _name_step("orders"),
+                _index_step(1),
+                own.copy(),
+            ],
+        ),
+        _path_error(
+            "client",
+            [
+                user.copy(),
+                own.copy(),
+                _index_step(1),
+                _name_step("id"),
+            ],
+        ),
+        _path_error("none", [_name_step("_internal_qp_alias_1")]),
+    ]
+    var expected = String(
+        '[{"message":"router","path":["user","orders",1]},'
+        '{"message":"client","path":["user","_internal_qp_alias_0",1,"id"]},'
+        '{"message":"none"}]'
+    )
+    var document = JsonDocument()
+    var out = project_by_operation(
+        document,
+        NO_NODE,
+        errors.copy(),
+        built[0],
+        built[1],
+        variables_of(""),
+        0,
+        metadata,
+    )
+    assert_equal(
+        String(unsafe_from_utf8=out), '{"data":null,"errors":' + expected + "}"
+    )
+    # A plan with no field cuts nothing.
+    var kept = errors.copy()
+    var none = planner.normalize("{ user @skip(if: true) { __typename } }")
+    var empty_plan = ProjectionPlan.from_operation(
+        planner.store, none, metadata
+    )
+    trim_error_paths(kept, empty_plan[1])
+    assert_equal(len(kept[2].path.segments), 1)
+    # A path goes on below a leaf only by a list index, and there can be no
+    # error.
+    var leaf = graphql_error("leaf")
+    leaf.has_path = True
+    for name in ["color", "gone"]:
+        leaf.path.segments.append(ErrorSegment(ErrorSegmentKind.FIELD, name, 0))
+    var others: List[GraphQLError] = [leaf^]
+    var plan = ProjectionPlan.from_operation(
+        planner.store, planner.normalize("{ color }"), metadata
+    )
+    trim_error_paths(others, plan[1])
+    assert_equal(len(others[0].path.segments), 1)
+    others.clear()
+    trim_error_paths(others, plan[1])
+    assert_equal(len(others), 0)
 
 
 def main() raises:

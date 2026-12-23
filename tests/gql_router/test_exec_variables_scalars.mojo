@@ -6,8 +6,8 @@
 """Input coercion of the built-in scalars (spec §3.5) and custom scalars,
 for JSON variables.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/variables/tests/scalars.rs`. Upstream marks no
+Port of Hive Router `0.6.2`
+`executor/variables/tests/scalars.rs`. Upstream marks no
 test `#[ignore]`.
 
 **Differences from upstream.** The `gql_json` parser accepts `1e309`,

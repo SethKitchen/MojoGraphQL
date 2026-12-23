@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""gql_normalization: operation tooling of graphql-go-tools v2.
+"""Operation tooling of graphql-go-tools v2.
 
 - `gql_normalization.normalize`: operation normalization, as
   `v2/pkg/astnormalization` `NormalizeOperation` and

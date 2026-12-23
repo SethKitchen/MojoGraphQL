@@ -6,7 +6,7 @@
 """A required field or argument cannot be `@inaccessible`.
 
 Port of `RequiredArgumentOrFieldIsNotInaccessibleRule` of Hive Federation
-Composition v0.27.0
+Composition v0.30.0
 `src/supergraph/validation/rules/required-argument-or-field-is-not-inaccessible-rule.ts`.
 
 A non-null type with no default is required. `@inaccessible` on the

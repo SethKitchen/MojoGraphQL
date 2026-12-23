@@ -5,7 +5,7 @@
 
 """Schema validation of apollo-compiler.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `src/schema/validation.rs`,
+Port of apollo-compiler 1.34.0 (`1cef434`) `src/schema/validation.rs`,
 `src/validation/schema.rs`, `src/validation/object.rs`,
 `src/validation/interface.rs`, `src/validation/union_.rs`,
 `src/validation/enum_.rs`, `src/validation/input_object.rs`,
@@ -445,7 +445,7 @@ def _validate_enum_definition(
     _push_empty(schema, files, index, DiagnosticKind.EMPTY_VALUE_SET, list)
 
 
-def _get_interface(schema: Schema, name: StringSlice) -> Int:
+def _get_interface(schema: Schema, name: StringSpan) -> Int:
     """Return the index of an interface type: upstream `get_interface`.
 
     Args:
@@ -462,7 +462,7 @@ def _get_interface(schema: Schema, name: StringSlice) -> Int:
     return -1
 
 
-def _implements(schema: Schema, index: Int, name: StringSlice) -> Bool:
+def _implements(schema: Schema, index: Int, name: StringSpan) -> Bool:
     """Return True when a type declares that it implements an interface.
 
     Args:
@@ -653,7 +653,7 @@ def _validate_implements_interfaces(
 
 
 def _is_subtype(
-    schema: Schema, abstract_type: StringSlice, maybe_subtype: StringSlice
+    schema: Schema, abstract_type: StringSpan, maybe_subtype: StringSpan
 ) -> Bool:
     """Return True when a type is a subtype of an abstract type: upstream
     `Schema::is_subtype`.
@@ -733,7 +733,7 @@ def _is_valid_implementation_field_type(
     return False
 
 
-def _find_input_value(document: Document, owner: Int, name: StringSlice) -> Int:
+def _find_input_value(document: Document, owner: Int, name: StringSpan) -> Int:
     """Return the argument definition of a field by name.
 
     Args:
@@ -1136,7 +1136,7 @@ comptime _RECURSION_LIMIT = 32
 
 
 def _find_recursive_input_object(
-    schema: Schema, index: Int, mut stack: List[String]
+    schema: Schema, index: Int, mut stack: List[Int], mut explored: List[Int]
 ) -> Int:
     """Search the non-null input fields of an input object type for a
     path back to the root of the stack: upstream
@@ -1145,7 +1145,10 @@ def _find_recursive_input_object(
     Args:
         schema: The schema.
         index: The input object type's index in `schema.types`.
-        stack: The type names on the path, root first.
+        stack: The types on the path, root first.
+        explored: The length of the path at which each type was explored
+            with no cycle, or 0. A path that is not longer finds nothing
+            new there.
 
     Returns:
         `_OK`, `_RECURSED` or `_LIMIT`.
@@ -1161,21 +1164,26 @@ def _find_recursive_input_object(
         var inner = document.first_child(ty)
         if document.kind(inner) != Kind.NAMED_TYPE:
             continue
-        var name = String(document.name(inner))
-        if name in stack:
-            if stack[0] == name:
-                return _RECURSED
-            continue
-        var target = schema.get_type(name)
+        var target = schema.get_type(document.name(inner))
         if target < 0 or schema.types[target].kind != TypeKind.INPUT_OBJECT:
             continue
-        stack.append(name)
+        var depth = len(stack)
+        if depth <= explored[target]:
+            continue
+        if target in stack:
+            if stack[0] == target:
+                return _RECURSED
+            continue
+        stack.append(target)
         if len(stack) > _RECURSION_LIMIT:
             return _LIMIT
-        var status = _find_recursive_input_object(schema, target, stack)
+        var status = _find_recursive_input_object(
+            schema, target, stack, explored
+        )
         _ = stack.pop()
         if status != _OK:
             return status
+        explored[target] = depth
     return _OK
 
 
@@ -1200,9 +1208,9 @@ def _validate_input_object_definition(
     )
     var name = String(schema.type_name(index))
     var definition = schema.types[index].definition
-    var stack = List[String]()
-    stack.append(name)
-    var status = _find_recursive_input_object(schema, index, stack)
+    var stack: List[Int] = [index]
+    var explored = List[Int](length=len(schema.types), fill=0)
+    var status = _find_recursive_input_object(schema, index, stack, explored)
     if status == _RECURSED:
         _push(
             schema,
@@ -1242,12 +1250,43 @@ def _validate_input_object_definition(
     )
 
 
+struct _DirectiveSearch(Movable):
+    """The state of the search for a directive definition that refers to
+    itself: upstream `FindRecursiveDirective` and its two recursion guards.
+    """
+
+    var root: Int
+    """The definition where the search began."""
+    var directives: Int
+    """The number of directives on the path, the root included."""
+    var types: Int
+    """The number of types on the path."""
+    var seen_directives: List[Bool]
+    """The directive definitions that the search has followed."""
+    var seen_types: List[Bool]
+    """The types that the search has followed."""
+
+    def __init__(out self, schema: Schema, root: Int):
+        """Start a search.
+
+        Args:
+            schema: The schema.
+            root: The index in `schema.directive_definitions`.
+        """
+        self.root = root
+        self.directives = 1
+        self.types = 0
+        self.seen_directives = List[Bool](
+            length=len(schema.directive_definitions), fill=False
+        )
+        self.seen_types = List[Bool](length=len(schema.types), fill=False)
+
+
 def _recursive_directive(
     schema: Schema,
     document: Document,
     directive: Int,
-    mut directives: List[String],
-    mut types: List[String],
+    mut search: _DirectiveSearch,
 ) -> Int:
     """Follow one directive application: upstream
     `FindRecursiveDirective::directive`.
@@ -1256,27 +1295,26 @@ def _recursive_directive(
         schema: The schema.
         document: The document of the directive.
         directive: A `Directive` node.
-        directives: The directive names on the path, root first.
-        types: The type names on the path.
+        search: The state of the search.
 
     Returns:
         `_OK`, `_RECURSED` or `_LIMIT`.
     """
-    var name = String(document.name(directive))
-    if name in directives:
-        if directives[0] == name:
-            return _RECURSED
-        return _OK
-    var definition = schema.get_directive_definition(name)
+    var definition = schema.get_directive_definition(document.name(directive))
     if definition < 0:
         return _OK
-    directives.append(name)
-    if len(directives) > _RECURSION_LIMIT:
+    # Only the root is an error. A directive that uses another directive
+    # which refers to itself is not one.
+    if definition == search.root:
+        return _RECURSED
+    if search.seen_directives[definition]:
+        return _OK
+    search.seen_directives[definition] = True
+    search.directives += 1
+    if search.directives > _RECURSION_LIMIT:
         return _LIMIT
-    var status = _recursive_directive_definition(
-        schema, definition, directives, types
-    )
-    _ = directives.pop()
+    var status = _recursive_directive_definition(schema, definition, search)
+    search.directives -= 1
     return status
 
 
@@ -1284,8 +1322,7 @@ def _recursive_directive_children(
     schema: Schema,
     document: Document,
     owner: Int,
-    mut directives: List[String],
-    mut types: List[String],
+    mut search: _DirectiveSearch,
 ) -> Int:
     """Follow the `Directive` children of a node.
 
@@ -1293,8 +1330,7 @@ def _recursive_directive_children(
         schema: The schema.
         document: The document of the node.
         owner: An `InputValueDefinition` or `EnumValueDefinition` node.
-        directives: The directive names on the path, root first.
-        types: The type names on the path.
+        search: The state of the search.
 
     Returns:
         `_OK`, `_RECURSED` or `_LIMIT`.
@@ -1302,9 +1338,7 @@ def _recursive_directive_children(
     var child = document.first_child(owner)
     while child != NO_NODE:
         if document.role(child) == Role.DIRECTIVE:
-            var status = _recursive_directive(
-                schema, document, child, directives, types
-            )
+            var status = _recursive_directive(schema, document, child, search)
             if status != _OK:
                 return status
         child = document.next_sibling(child)
@@ -1314,8 +1348,7 @@ def _recursive_directive_children(
 def _recursive_directive_definition(
     schema: Schema,
     definition: Int,
-    mut directives: List[String],
-    mut types: List[String],
+    mut search: _DirectiveSearch,
 ) -> Int:
     """Follow the arguments of a directive definition: upstream
     `FindRecursiveDirective::directive_definition`.
@@ -1323,8 +1356,7 @@ def _recursive_directive_definition(
     Args:
         schema: The schema.
         definition: The index in `schema.directive_definitions`.
-        directives: The directive names on the path, root first.
-        types: The type names on the path.
+        search: The state of the search.
 
     Returns:
         `_OK`, `_RECURSED` or `_LIMIT`.
@@ -1335,9 +1367,7 @@ def _recursive_directive_definition(
     var child = document.first_child(node)
     while child != NO_NODE:
         if document.role(child) == Role.ARGUMENT:
-            var status = _recursive_input_value(
-                schema, document, child, directives, types
-            )
+            var status = _recursive_input_value(schema, document, child, search)
             if status != _OK:
                 return status
         child = document.next_sibling(child)
@@ -1348,8 +1378,7 @@ def _recursive_input_value(
     schema: Schema,
     document: Document,
     node: Int,
-    mut directives: List[String],
-    mut types: List[String],
+    mut search: _DirectiveSearch,
 ) -> Int:
     """Follow the directives and the type of an input value: upstream
     `FindRecursiveDirective::input_value`.
@@ -1358,36 +1387,34 @@ def _recursive_input_value(
         schema: The schema.
         document: The document of the input value.
         node: An `InputValueDefinition` node.
-        directives: The directive names on the path, root first.
-        types: The type names on the path.
+        search: The state of the search.
 
     Returns:
         `_OK`, `_RECURSED` or `_LIMIT`.
     """
-    var status = _recursive_directive_children(
-        schema, document, node, directives, types
-    )
+    var status = _recursive_directive_children(schema, document, node, search)
     if status != _OK:
         return status
-    var name = String(document.named_type(document.child(node, Role.TYPE)))
-    var index = schema.get_type(name)
-    if index < 0 or name in types:
+    var index = schema.get_type(
+        document.named_type(document.child(node, Role.TYPE))
+    )
+    if index < 0 or search.seen_types[index]:
         return _OK
+    search.seen_types[index] = True
     if schema.is_built_in(index):
-        return _recursive_type(schema, index, directives, types)
-    types.append(name)
-    if len(types) > _RECURSION_LIMIT:
+        return _recursive_type(schema, index, search)
+    search.types += 1
+    if search.types > _RECURSION_LIMIT:
         return _LIMIT
-    status = _recursive_type(schema, index, directives, types)
-    _ = types.pop()
+    status = _recursive_type(schema, index, search)
+    search.types -= 1
     return status
 
 
 def _recursive_type(
     schema: Schema,
     index: Int,
-    mut directives: List[String],
-    mut types: List[String],
+    mut search: _DirectiveSearch,
 ) -> Int:
     """Follow the directives of a type, and of its enum values or input
     fields: upstream `FindRecursiveDirective::type_definition`.
@@ -1395,8 +1422,7 @@ def _recursive_type(
     Args:
         schema: The schema.
         index: The type's index in `schema.types`.
-        directives: The directive names on the path, root first.
-        types: The type names on the path.
+        search: The state of the search.
 
     Returns:
         `_OK`, `_RECURSED` or `_LIMIT`.
@@ -1409,8 +1435,7 @@ def _recursive_type(
             schema,
             schema.sources[Int(component.source)],
             Int(component.node),
-            directives,
-            types,
+            search,
         )
         if status != _OK:
             return status
@@ -1425,11 +1450,11 @@ def _recursive_type(
         var status: Int
         if kind == TypeKind.ENUM:
             status = _recursive_directive_children(
-                schema, document, Int(member.node), directives, types
+                schema, document, Int(member.node), search
             )
         else:
             status = _recursive_input_value(
-                schema, document, Int(member.node), directives, types
+                schema, document, Int(member.node), search
             )
         if status != _OK:
             return status
@@ -1463,12 +1488,8 @@ def _validate_directive_definitions(
         )
         _validate_argument_definitions(schema, files, source, node, list)
         var name = String(document.name(node))
-        var directives = List[String]()
-        directives.append(name)
-        var types = List[String]()
-        var status = _recursive_directive_definition(
-            schema, definition, directives, types
-        )
+        var search = _DirectiveSearch(schema, definition)
+        var status = _recursive_directive_definition(schema, definition, search)
         if status == _RECURSED:
             _push(
                 schema,

@@ -186,9 +186,11 @@ def _type(mut out: String, document: Document, node: Int):
     while document.kind(current) != Kind.NAMED_TYPE:
         if document.kind(current) == Kind.LIST_TYPE:
             out += "["
-            closers = "]" + closers
+            var next_closers = "]" + closers
+            closers = next_closers^
         else:
-            closers = "!" + closers
+            var next_closers = "!" + closers
+            closers = next_closers^
         current = document.child(current, Role.TYPE)
     out += document.name(current)
     out += closers
@@ -324,11 +326,11 @@ def _string(mut out: String, text: String):
     while index < len(bytes):
         var byte = bytes[index]
         if (byte < 32 and byte != 9) or byte == 34 or byte == 92:
-            out += StringSlice(unsafe_from_utf8=bytes[start:index])
+            out += StringSpan(unsafe_from_utf8=bytes[start:index])
             out += _escape(byte)
             start = index + 1
         index += 1
-    out += StringSlice(unsafe_from_utf8=bytes[start:])
+    out += StringSpan(unsafe_from_utf8=bytes[start:])
     out += '"'
 
 

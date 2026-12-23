@@ -5,7 +5,7 @@
 
 """Tests for `append_vary`.
 
-The cases follow Hive Router `bin/router/src/http_utils/headers.rs`.
+The cases follow Hive Router `http_utils/headers.rs`.
 """
 
 from gql_router.headers import HeaderMap, append_vary

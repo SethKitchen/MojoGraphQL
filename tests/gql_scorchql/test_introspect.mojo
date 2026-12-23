@@ -20,7 +20,7 @@ from gql_scorchql.introspect import (
 from std.testing import TestSuite, assert_equal, assert_raises
 
 
-def _body(text: StringSlice) -> List[UInt8]:
+def _body(text: StringSpan) -> List[UInt8]:
     return List[UInt8](text.as_bytes())
 
 

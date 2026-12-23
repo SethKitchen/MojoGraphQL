@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """The apollo-compiler executable document build, against apollo-compiler
-1.33.0.
+1.34.0.
 
 `apollo-compiler/executable-from-ast` times what the Rust baseline times:
 `ExecutableDocument::builder(Some(&schema), &mut errors)` with

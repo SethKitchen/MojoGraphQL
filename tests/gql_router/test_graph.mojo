@@ -5,12 +5,13 @@
 
 """Tests for the query planner graph.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/graph/tests.rs`. The helpers mirror the
+Ports the tests of Hive Router `0.6.2`
+`query_planner/graph/tests.rs`. The helpers mirror the
 upstream `FoundEdges`, `find_node` and `follow`.
 """
 
 from _fixtures import (
+    context_basic,
     bench_supergraph,
     nested_provides,
     provides_copies,
@@ -32,6 +33,7 @@ from _fixtures import (
 from gql_language.parser import parse
 from gql_router.ast import NONE
 from gql_router.federation_spec import (
+    JoinFieldContextArgument,
     JoinFieldDirective,
     OperationKind,
     OverrideLabel,
@@ -41,6 +43,8 @@ from gql_router.graph import (
     Edge,
     EdgeKind,
     Graph,
+    NarrowedField,
+    Node,
     NodeKind,
     PlannerOverrideContext,
     ProvidedPool,
@@ -49,6 +53,7 @@ from gql_router.graph import (
     _prune_provided,
     _provided_node,
     _root_of,
+    _type_condition_can_match,
     build_graph,
     field_availability,
 )
@@ -612,7 +617,9 @@ def test_provides_fieldset_with_typename_on_list() raises:
         items_edge.kind == EdgeKind.FIELD_MOVE,
         "expected a field move edge, got " + items_edge.debug_text(store),
     )
-    assert_true(items_edge.is_list, "expected 'items' field move to be a list")
+    assert_true(
+        items_edge.list_depth == 1, "expected 'items' field move to be a list"
+    )
     var node = outgoing.others[at]
     assert_true(graph.nodes[node].is_using_provides())
     var node_outgoing = _outgoing(graph, graph.node_name(store, node))
@@ -666,8 +673,8 @@ def test_provides_fieldset_with_typename_and_requires() raises:
 def test_kinds_are_valid_in_range() raises:
     assert_true(NodeKind.SUBGRAPH_TYPE.is_valid())
     assert_false(NodeKind(4).is_valid())
-    assert_true(Specialization.UNION_MEMBERS.is_valid())
-    assert_false(Specialization(3).is_valid())
+    assert_true(Specialization.NARROWED.is_valid())
+    assert_false(Specialization(4).is_valid())
     assert_true(EdgeKind.INTERFACE_OBJECT_TYPE_MOVE.is_valid())
     assert_false(EdgeKind(7).is_valid())
 
@@ -716,6 +723,7 @@ def test_field_move_debug_text_shows_its_join_field() raises:
         String("b"),
         OverrideLabel(True, 50 * PERCENTAGE_SCALE_FACTOR, NONE),
         False,
+        List[JoinFieldContextArgument](),
     )
     assert_equal(
         field.debug_text(store),
@@ -733,16 +741,33 @@ def test_field_move_debug_text_shows_its_join_field() raises:
         String("b"),
         OverrideLabel(False, 0, store.sym("flag")),
         False,
+        List[JoinFieldContextArgument](),
     )
     assert_equal(
         field.debug_text(store), "price @override(from: b, label: flag)"
     )
     field.join_field = JoinFieldDirective(
-        store.sym("A"), None, None, None, False, String("b"), None, False
+        store.sym("A"),
+        None,
+        None,
+        None,
+        False,
+        String("b"),
+        None,
+        False,
+        List[JoinFieldContextArgument](),
     )
     assert_equal(field.debug_text(store), "price @override(from: b)")
     field.join_field = JoinFieldDirective(
-        store.sym("A"), None, None, None, False, None, None, False
+        store.sym("A"),
+        None,
+        None,
+        None,
+        False,
+        None,
+        None,
+        False,
+        List[JoinFieldContextArgument](),
     )
     assert_equal(field.debug_text(store), "price")
 
@@ -759,7 +784,7 @@ def test_reentry_moves_compare_name_type_and_list() raises:
     b.type_name = store.sym("Admin")
     assert_false(a.same_as(store, b))
     b = a.copy()
-    b.is_list = True
+    b.list_depth = 1
     assert_false(a.same_as(store, b))
 
 
@@ -914,6 +939,53 @@ def test_provides_fold_the_own_type_and_keep_other_types() raises:
     assert_equal(abstract_moves, 1)
 
 
+def test_a_provided_tree_folds_a_condition_on_the_same_type() raises:
+    # As `provides: "... on Book { id ... on Book { name } }"` on a field that
+    # returns `Book` in the subgraph.
+    var store = Store()
+    var pool = ProvidedPool()
+    var book = store.sym("Book")
+    var just_name = pool.with_entry(store, 0, store.sym("name"), 0, False)
+    var just_id = pool.with_entry(store, 0, store.sym("id"), 0, False)
+    var both = pool.with_entry(store, just_id, book, just_name, True)
+    assert_equal(
+        pool.text(store, pool.on_type(store, both, book)),
+        "{...on Book{id name}}",
+    )
+    assert_equal(
+        pool.text(store, pool.on_type(store, just_id, book)),
+        "{...on Book{id}}",
+    )
+
+
+def test_which_fragments_a_context_selection_keeps() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(union_list.sdl()))
+    var other = store.sym("Query")
+    var kinds = 0
+    for definition in state.definitions:
+        var name = definition.name
+        assert_true(_type_condition_can_match(state, name, name))
+        assert_false(
+            name != other and _type_condition_can_match(state, name, other)
+        )
+        for member in definition.union_types:
+            assert_true(_type_condition_can_match(state, name, member))
+            assert_false(_type_condition_can_match(state, member, name))
+            kinds += 1
+        for member in state.interface_members(name):
+            assert_true(_type_condition_can_match(state, name, member))
+            kinds += 1
+    assert_true(kinds > 0)
+
+
+def test_a_context_selection_with_a_missing_brace() raises:
+    var store = Store()
+    var sdl = context_basic.sdl()
+    with assert_raises(contains="context selection must end with '}'"):
+        _ = _graph(store, sdl.replace("currency }", "currency "))
+
+
 def test_provides_drop_a_type_condition_its_members_resolve() raises:
     var store = Store()
     var state = new_supergraph_state(store, parse(provides_on_interface.sdl()))
@@ -1009,6 +1081,33 @@ def test_interface_objects_without_a_resolvable_key_add_no_type_moves() raises:
     # Only `NodeWithName` in `b` keeps its type moves.
     assert_equal(len(type_moves), 1)
     assert_equal(type_moves[0], "NodeWithName/b")
+
+
+def test_a_narrowed_field_that_no_subgraph_lists() raises:
+    # Each subgraph that narrows the field returns an `@interfaceObject`.
+    var graph = Graph()
+    graph.narrowed_fields.append(
+        NarrowedField(1, 2, List[Int](), List[List[Int]]())
+    )
+    assert_equal(len(graph.narrowed_types(1, 2, 3)), 0)
+    assert_equal(len(graph.narrowed_types(1, 4, 3)), 0)
+
+
+def test_a_field_of_a_member_resolves_with_a_reentry() raises:
+    var store = Store()
+    var ctx = PlannerOverrideContext.default()
+    var graph = Graph()
+    var book = store.sym("Book")
+    var title = store.sym("title")
+    for name in ["Media", "Book", "String"]:
+        _ = graph.add_node(
+            Node.subgraph_type(store.sym(name), store.sym("a"), False)
+        )
+    _ = graph.add_edge(0, 1, Edge(EdgeKind.ABSTRACT_MOVE, book))
+    # The type is there, and the field is not.
+    assert_false(graph.field_resolvable_for(store, 0, book, title, ctx))
+    _ = graph.add_edge(1, 2, Edge(EdgeKind.REENTRY_MOVE, title))
+    assert_true(graph.field_resolvable_for(store, 0, book, title, ctx))
 
 
 def main() raises:

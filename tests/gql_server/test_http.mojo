@@ -282,17 +282,6 @@ def test_variable_coercion_errors() raises:
         + ' was not provided.","locations":[{"line":1,"column":9}],'
         + '"extensions":{"code":"BAD_USER_INPUT"}}]}',
     )
-    var opts = options()
-    opts.status400_for_variable_coercion_errors = False
-    var lenient = make_server(opts^)
-    var response = run(
-        lenient,
-        json_post(
-            '{"query":"query q($n: Int!) { testInt(n: $n) }","variables":'
-            + '{"n":"x"}}'
-        ),
-    )
-    assert_equal(response.status, 0)
 
 
 def test_introspection_request() raises:

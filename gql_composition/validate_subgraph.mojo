@@ -5,7 +5,7 @@
 
 """The validation of one subgraph.
 
-Port of `validateSubgraph` of Hive Federation Composition v0.27.0
+Port of `validateSubgraph` of Hive Federation Composition v0.30.0
 `src/subgraph/validation/validate-subgraph.ts`.
 
 The subgraph is walked twice. The first walk builds the state and runs the
@@ -321,7 +321,12 @@ def _full_definitions(
         while position < len(link_spec.types):
             ref definition = link_spec.types[position]
             position += 1
-            if context.state.find_type(definition.name) == -1:
+            var defined: Int
+            if definition.is_directive:
+                defined = context.state.find_directive(definition.name)
+            else:
+                defined = context.state.find_type(definition.name)
+            if defined == -1:
                 full.append(
                     copy_spec_definition(
                         context.document, link_spec, definition, definition.name
@@ -366,7 +371,7 @@ def _mark_shareable(mut context: SubgraphContext) raises:
     """Mark the key fields of object types as shareable, as upstream does
     after the walks."""
     for ref coordinate in context.fields_to_mark_as_shareable():
-        var dot = coordinate.find(".")
+        var dot = coordinate.find(".").or_else(-1)
         var type_name = String(coordinate[byte=:dot])
         if context.state.is_interface_object(type_name):
             continue
@@ -397,7 +402,7 @@ def validate_subgraph(
         id: The id of the subgraph.
         federation: The federation version and imports.
         state: The state that `create_state` started.
-        facts: Receives the facts the `v2.14` and `v2.15` checks read.
+        facts: Receives the facts the supergraph checks read.
 
     Returns:
         The errors, each with the `[<name>] ` prefix and the subgraph
@@ -448,7 +453,8 @@ def validate_subgraph(
     errors.extend(state_errors^)
     for ref error in errors:
         if not error.subgraph_name:
-            error.message = "[" + name + "] " + error.message
+            var next_message = "[" + name + "] " + error.message
+            error.message = next_message^
             error.subgraph_name = name
     facts.append(graph_facts(context.state, context.document))
     return errors^

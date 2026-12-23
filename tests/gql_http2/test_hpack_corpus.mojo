@@ -44,7 +44,7 @@ def _hex_digit(byte: UInt8) -> Int:
     return (Int(byte) | 32) - 87
 
 
-def _wire(text: StringSlice) -> List[UInt8]:
+def _wire(text: StringSpan) -> List[UInt8]:
     var data = text.as_bytes()
     var out = List[UInt8](capacity=len(data) // 2)
     var index = 0
@@ -118,7 +118,7 @@ def _story(path: String) raises -> Int:
     return checked
 
 
-def _directory(name: StringSlice) raises:
+def _directory(name: StringSpan) raises:
     var directory = _root() + name
     # `make coverage` runs a suite inside its build folder, beside
     # `manifest.txt`. There each line of the library writes a record, and

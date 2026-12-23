@@ -49,12 +49,12 @@ struct _Line(Copyable, Movable):
     """Whether a line break ends the line."""
 
 
-def _is_item(text: StringSlice) -> Bool:
+def _is_item(text: StringSpan) -> Bool:
     """Return True for a block sequence entry: `-` alone or `- x`."""
     return text == "-" or text.startswith("- ")
 
 
-def _entry_colon(text: StringSlice, number: Int) raises -> Int:
+def _entry_colon(text: StringSpan, number: Int) raises -> Int:
     """Return the index of the `:` of a mapping entry, or -1; the text is
     not empty."""
     var bytes = text.as_bytes()
@@ -77,7 +77,7 @@ def _entry_colon(text: StringSlice, number: Int) raises -> Int:
     return -1
 
 
-def _key(text: StringSlice, colon: Int, number: Int) raises -> String:
+def _key(text: StringSpan, colon: Int, number: Int) raises -> String:
     """Return the key of a mapping entry whose `:` is at `colon`."""
     var bytes = text.as_bytes()
     if bytes[0] == UInt8(ord('"')) or bytes[0] == UInt8(ord("'")):
@@ -234,12 +234,12 @@ struct _Reader(Movable):
         if text == "[]":
             return self.document.add_array()
         var refused = "{[&*!%@`"
-        if refused.find(String(text[byte=:1])) >= 0:
+        if String(text[byte=:1]) in refused:
             raise yaml_error(
                 number,
                 "flow collections, anchors, aliases and tags are not supported",
             )
-        if text.find(": ") >= 0:
+        if ": " in text:
             raise yaml_error(number, "a mapping value is not allowed here")
         return add_plain(self.document, text)
 
@@ -314,7 +314,7 @@ def _fold(lines: List[String]) -> String:
     return out^
 
 
-def _split(text: StringSlice) raises -> List[_Line]:
+def _split(text: StringSpan) raises -> List[_Line]:
     """Split a text into lines, and find the indent of each."""
     var out = List[_Line]()
     var started = False
@@ -347,7 +347,7 @@ def _split(text: StringSlice) raises -> List[_Line]:
     return out^
 
 
-def parse_yaml(text: StringSlice) raises -> JsonDocument:
+def parse_yaml(text: StringSpan) raises -> JsonDocument:
     """Read a YAML text into a `gql_json` document.
 
     Args:

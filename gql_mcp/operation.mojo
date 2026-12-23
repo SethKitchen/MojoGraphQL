@@ -5,7 +5,7 @@
 
 """GraphQL operations as MCP tools.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/operations/operation.rs`, the
 `RawOperation` of `operations/raw_operation.rs` and the `OperationError`
 of `errors.rs`.
@@ -24,6 +24,8 @@ Differences from upstream:
 - The server writes no log lines. Upstream logs a skipped unnamed,
   mutation or subscription operation, and the character count of each
   tool; `tool_character_length` returns that count.
+- `client_operation_defs` counts the tokens of `gql_language`. Upstream
+  also counts white space, commas and comments.
 - `@private` is detected and removed from the text that the server sends,
   as upstream does. The response filter and the output schema without the
   private fields are phase 2, so the output schema still lists them.
@@ -38,9 +40,11 @@ Differences from upstream:
   `properties` member here.
 """
 
+from gql_json.parser import parse as parse_json
 from gql_json.value import JsonKind
 from gql_language.ast import Document, Kind, NO_NODE, OperationType, Role
-from gql_language.parser import parse
+from gql_language.error import GraphQLError
+from gql_language.parser import ParseOptions, parse
 from gql_language.source import Source
 from gql_mcp.executable_descriptions import node_description
 from gql_mcp.executable_descriptions import non_blank_description
@@ -51,9 +55,16 @@ from gql_mcp.executable_print import (
     print_definition,
     print_document,
 )
+from gql_mcp.graphql import normalized_json
 from gql_mcp.json_tree import JsonTree
 from gql_mcp.output_schema import selection_set_to_schema
-from gql_mcp.schema_walker import ast_type_ref, type_to_schema
+from gql_mcp.param_headers import ParamHeaders, X_MCP_HEADER
+from gql_mcp.private_fields import selects_private_fields
+from gql_mcp.schema_walker import (
+    ast_type_ref,
+    header_param_to_schema,
+    type_to_schema,
+)
 from gql_mcp.tool import (
     AnnotationOverrides,
     MutationMode,
@@ -86,6 +97,14 @@ struct OperationErrorKind(Equatable, ImplicitlyCopyable):
     """A file could not be read."""
     comptime MANIFEST = OperationErrorKind(7)
     """A persisted-query manifest could not be fetched."""
+    comptime TOKEN_LIMIT = OperationErrorKind(8)
+    """An operation from a client has too many tokens."""
+    comptime PARAM_HEADER = OperationErrorKind(9)
+    """A variable cannot be sent in a header field."""
+    comptime SELECTION_LIMIT = OperationErrorKind(10)
+    """The selections of an operation are over a limit."""
+    comptime PRIVATE_FIELDS = OperationErrorKind(11)
+    """`@private` cannot be applied to an operation."""
 
     def __init__(out self, value: UInt8):
         """Make a kind from its number.
@@ -96,12 +115,12 @@ struct OperationErrorKind(Equatable, ImplicitlyCopyable):
         self.value = value
 
     def is_valid(self) -> Bool:
-        """Return whether the kind is one of the eight kinds.
+        """Return whether the kind is one of the twelve kinds.
 
         Returns:
             True for a known kind.
         """
-        return self.value <= 7
+        return self.value <= 11
 
 
 @fieldwise_init
@@ -115,7 +134,8 @@ struct OperationError(Copyable, Movable, Writable):
     var source_path: Optional[String]
     """The file of the operation, if any."""
     var count: Int
-    """The number of operations, for `TOO_MANY_OPERATIONS`."""
+    """The number of operations, for `TOO_MANY_OPERATIONS`, or the limit, for
+    `TOKEN_LIMIT`."""
 
     def write_to(self, mut writer: Some[Writer]):
         """Write the message that upstream `Display` writes.
@@ -124,7 +144,10 @@ struct OperationError(Copyable, Movable, Writable):
             writer: The writer.
         """
         if self.kind == OperationErrorKind.GRAPHQL_DOCUMENT:
-            writer.write("Could not parse GraphQL document: ", self.message)
+            writer.write("Could not parse GraphQL document:")
+            if not self.message.startswith("\n"):
+                writer.write(" ")
+            writer.write(self.message)
         elif self.kind == OperationErrorKind.INTERNAL:
             writer.write("Internal error: ", self.message)
         elif self.kind == OperationErrorKind.JSON:
@@ -133,7 +156,12 @@ struct OperationError(Copyable, Movable, Writable):
             writer.write(
                 "Error fetching persisted-query manifest: ", self.message
             )
-        elif self.kind == OperationErrorKind.FILE:
+        elif self.kind == OperationErrorKind.TOKEN_LIMIT:
+            writer.write("Operation has more than ", self.count, " tokens")
+        elif (
+            self.kind == OperationErrorKind.FILE
+            or self.kind.value >= OperationErrorKind.PARAM_HEADER.value
+        ):
             writer.write(self.message)
         else:
             if self.source_path:
@@ -148,6 +176,71 @@ struct OperationError(Copyable, Movable, Writable):
                 writer.write(
                     "Too many operations. Expected 1 but got ", self.count
                 )
+
+
+def _operation_error(
+    kind: OperationErrorKind, operation: String, reason: String
+) -> OperationError:
+    """Make the error of a named operation."""
+    return _error(kind, "Operation " + operation + ": " + reason)
+
+
+comptime CLIENT_TOKEN_LIMIT = 100_000
+"""The most tokens that an operation from a client can have."""
+
+comptime CLIENT_DIAGNOSTIC_LIMIT = 10
+"""The most errors of one document that a client sees."""
+
+comptime CLIENT_DIAGNOSTIC_MESSAGE_LIMIT = 200
+"""The most characters of one error message that a client sees."""
+
+
+def client_diagnostics(errors: List[GraphQLError]) -> String:
+    """Return a short text for the errors of a document from a client, as
+    upstream `client_diagnostics`.
+
+    There is one line, `line:column: message`, for each of the first
+    `CLIENT_DIAGNOSTIC_LIMIT` errors, then the count of the others. A line
+    break in a message becomes a space.
+
+    Args:
+        errors: The errors.
+
+    Returns:
+        The text.
+    """
+    var out = String()
+    var index = 0
+    while index < len(errors) and index < CLIENT_DIAGNOSTIC_LIMIT:
+        ref error = errors[index]
+        if index > 0:
+            out += "\n"
+        if len(error.locations) > 0:
+            out += String(error.locations[0].line, ":")
+            out += String(error.locations[0].column, ": ")
+        out += _one_line(error.message)
+        index += 1
+    var remaining = len(errors) - index
+    if remaining > 0:
+        out += String("\n... and ", remaining, " more error")
+        if remaining > 1:
+            out += "s"
+    return out^
+
+
+def _one_line(message: String) -> String:
+    """The start of a message, with a space for each line break."""
+    var out = String()
+    var count = 0
+    for character in message.codepoint_slices():
+        if count == CLIENT_DIAGNOSTIC_MESSAGE_LIMIT:
+            return out + "..."
+        count += 1
+        if character == "\n" or character == "\r":
+            out += " "
+        else:
+            out += character
+    return out^
 
 
 def _error(
@@ -245,6 +338,45 @@ def extract_and_format_comments(comments: Optional[String]) -> Optional[String]:
     return trimmed^
 
 
+def client_operation_defs(
+    source_text: String, allow_mutations: Bool
+) raises OperationError -> Optional[OperationDefs]:
+    """Parse exactly one operation that a client sent, as `operation_defs`.
+
+    Args:
+        source_text: The GraphQL text.
+        allow_mutations: Whether the caller runs mutations.
+
+    Returns:
+        The document, the operation and the comments before it, or `None`.
+
+    Raises:
+        OperationError: As `operation_defs`, with the text of
+            `client_diagnostics` for a syntax error; and `TOKEN_LIMIT` for
+            more than `CLIENT_TOKEN_LIMIT` tokens.
+    """
+    var options = ParseOptions()
+    options.max_tokens = CLIENT_TOKEN_LIMIT
+    var document: Document
+    try:
+        document = parse(Source(source_text, "operation.graphql"), options)
+    except e:
+        if e.message.startswith("Syntax Error: Document contains more that"):
+            raise _error(
+                OperationErrorKind.TOKEN_LIMIT,
+                String(),
+                None,
+                CLIENT_TOKEN_LIMIT,
+            )
+        var errors = List[GraphQLError]()
+        errors.append(e.copy())
+        raise _error(
+            OperationErrorKind.GRAPHQL_DOCUMENT,
+            "\n" + client_diagnostics(errors),
+        )
+    return _one_operation(document^, allow_mutations, None)
+
+
 def operation_defs(
     source_text: String, allow_mutations: Bool, source_path: Optional[String]
 ) raises OperationError -> Optional[OperationDefs]:
@@ -274,6 +406,13 @@ def operation_defs(
         document = parse(Source(source_text, name))
     except e:
         raise _error(OperationErrorKind.GRAPHQL_DOCUMENT, String(e))
+    return _one_operation(document^, allow_mutations, source_path)
+
+
+def _one_operation(
+    var document: Document, allow_mutations: Bool, source_path: Optional[String]
+) raises OperationError -> Optional[OperationDefs]:
+    """Return the one operation of a document, when its type is allowed."""
     var definitions = document.definitions()
     var last_offset = 0
     var found = NO_NODE
@@ -504,7 +643,8 @@ def get_json_schema(
     schema: Schema,
     custom_scalars: CustomScalarMap,
     variable_overrides: Optional[JsonTree],
-) -> JsonTree:
+    param_headers: Optional[ParamHeaders] = None,
+) raises -> JsonTree:
     """Make the JSON Schema of an operation's variables, as upstream
     `get_json_schema`, with the keyword order of `serde_json::to_value`.
 
@@ -520,10 +660,20 @@ def get_json_schema(
         schema: The schema.
         custom_scalars: The schemas of custom scalars.
         variable_overrides: Variables the operation fixes, if any.
+        param_headers: The variables that a client also sends in header
+            fields, if any.
 
     Returns:
         The schema; its root is an object.
+
+    Raises:
+        Error: When a variable of `param_headers` cannot be in a header
+            field. The text is the upstream text.
     """
+    if param_headers:
+        _check_declared(
+            document, operation, variable_overrides, param_headers.value()
+        )
     var tree = JsonTree()
     tree.root = tree.add_object()
     tree.set(tree.root, "type", tree.add_string("object"))
@@ -535,11 +685,7 @@ def get_json_schema(
         var name = String(
             document.name(document.child(variable, Role.VARIABLE))
         )
-        var fixed = False
-        if variable_overrides:
-            ref overrides = variable_overrides.value()
-            fixed = overrides.find(overrides.root, name) != NO_NODE
-        if not fixed:
+        if not _is_fixed(variable_overrides, name):
             var description: Optional[String] = None
             if name in description_overrides:
                 description = description_overrides.get(name).value()
@@ -549,16 +695,37 @@ def get_json_schema(
                     description = String("#").join(joined)
             var type_node = document.child(variable, Role.TYPE)
             var default = document.child(variable, Role.DEFAULT_VALUE)
-            var nested = type_to_schema(
-                tree,
-                definitions,
-                schema,
-                ast_type_ref(schema, document, type_node),
-                custom_scalars,
-                description,
-                document,
-                default,
-            )
+            var type = ast_type_ref(schema, document, type_node)
+            var header = Optional[String](None)
+            if param_headers:
+                header = param_headers.value().get(name)
+            var nested: Int
+            if header:
+                try:
+                    nested = header_param_to_schema(
+                        tree,
+                        schema,
+                        type,
+                        _named_type(document, type_node),
+                        custom_scalars,
+                        description,
+                        document,
+                        default,
+                    )
+                except e:
+                    raise _unmirrorable(name, String(e))
+                tree.set(nested, X_MCP_HEADER, tree.add_string(header.value()))
+            else:
+                nested = type_to_schema(
+                    tree,
+                    definitions,
+                    schema,
+                    type,
+                    custom_scalars,
+                    description,
+                    document,
+                    default,
+                )
             tree.set(properties, name, nested)
             if document.kind(type_node) == Kind.NON_NULL_TYPE and (
                 default == NO_NODE
@@ -572,6 +739,79 @@ def get_json_schema(
         tree.set(tree.root, "definitions", definitions)
     tree.order_schema(tree.root)
     return tree^
+
+
+def _is_fixed(overrides: Optional[JsonTree], name: StringSpan) -> Bool:
+    """Whether the operation fixes the value of a variable."""
+    if not overrides:
+        return False
+    ref fixed = overrides.value()
+    return fixed.find(fixed.root, name) != NO_NODE
+
+
+def _named_type(document: Document, type_node: Int) -> String:
+    """The name that a type node names, without its wrappers."""
+    var current = type_node
+    while document.kind(current) != Kind.NAMED_TYPE:
+        current = document.child(current, Role.TYPE)
+    return String(document.name(current))
+
+
+def _unmirrorable(variable: String, reason: String) -> Error:
+    """The error of a variable that cannot be in a header field."""
+    return Error(
+        "variable `$"
+        + variable
+        + "` can't be mirrored into a header: "
+        + reason
+    )
+
+
+def _check_declared(
+    document: Document,
+    operation: Int,
+    overrides: Optional[JsonTree],
+    param_headers: ParamHeaders,
+) raises:
+    """Check that each annotated variable is a parameter of the tool."""
+    for name in param_headers.variables():
+        var declared = False
+        var variable = document.child(operation, Role.VARIABLE_DEFINITION)
+        while variable != NO_NODE:
+            if document.name(document.child(variable, Role.VARIABLE)) == name:
+                declared = True
+            variable = document.next_with_role(variable)
+        if not declared:
+            raise _unmirrorable(name, "the operation declares no such variable")
+        if _is_fixed(overrides, name):
+            raise _unmirrorable(
+                name,
+                (
+                    "the operation's `variables` fix its value, so it is not a"
+                    " tool parameter"
+                ),
+            )
+
+
+def _is_structured(schema: Schema, type: TypeRef) -> Bool:
+    """Whether a variable type is a list or an input object."""
+    if type.nullable().is_list():
+        return True
+    var named = Int(type.named)
+    return named >= 0 and schema.types[named].kind == TypeKind.INPUT_OBJECT
+
+
+def _parsed_structure(text: String) -> Optional[JsonTree]:
+    """The JSON object or array that a text holds, if it holds one."""
+    try:
+        var document = parse_json(text)
+        var tree = normalized_json(document, document.root)
+        var kind = tree.kind(tree.root)
+        if kind == JsonKind.OBJECT or kind == JsonKind.ARRAY:
+            return tree^
+    except:
+        pass
+    return None
 
 
 def tool_character_length(tool: Tool) -> Int:
@@ -596,57 +836,6 @@ def tool_character_length(tool: Tool) -> Int:
     return length
 
 
-def _has_private(document: Document, selection_set: Int) -> Bool:
-    """Whether a field reachable from a selection set has `@private`, as
-    upstream `collect_private_fields(...).has_private_fields()`."""
-    var visited = List[String]()
-    var stack = List[Int]()
-    stack.append(selection_set)
-    while len(stack) > 0:
-        var selection = document.first_child(stack.pop())
-        while selection != NO_NODE:
-            var kind = document.kind(selection)
-            if kind == Kind.FRAGMENT_SPREAD:
-                var name = String(document.name(selection))
-                var fragment = _fragment(document, name)
-                if fragment != NO_NODE and not (name in visited):
-                    visited.append(name)
-                    stack.append(document.child(fragment, Role.SELECTION_SET))
-            else:
-                if kind == Kind.FIELD and _is_private(document, selection):
-                    return True
-                var inner = document.child(selection, Role.SELECTION_SET)
-                if inner != NO_NODE:
-                    stack.append(inner)
-            selection = document.next_sibling(selection)
-    return False
-
-
-def _is_private(document: Document, field: Int) -> Bool:
-    """Whether a field has the `@private` directive."""
-    var directive = document.child(field, Role.DIRECTIVE)
-    while directive != NO_NODE:
-        if document.name(directive) == "private":
-            return True
-        directive = document.next_with_role(directive)
-    return False
-
-
-def _fragment(document: Document, name: StringSlice) -> Int:
-    """Return the last fragment definition with a name, or `NO_NODE`."""
-    var found = NO_NODE
-    var definitions = document.definitions()
-    var index = 0
-    while index < len(definitions):
-        var definition = definitions[index]
-        if document.kind(definition) == Kind.FRAGMENT_DEFINITION and (
-            document.name(definition) == name
-        ):
-            found = definition
-        index += 1
-    return found
-
-
 struct Operation(Copyable, Movable):
     """A named GraphQL operation, exposed as an MCP tool."""
 
@@ -660,6 +849,11 @@ struct Operation(Copyable, Movable):
     """The text without descriptions and `@private`, when it had some."""
     var has_private_fields: Bool
     """Whether a selected field has `@private`."""
+    var variables_with_defaults: List[String]
+    """The variables that have a default value."""
+    var structured_variables: List[String]
+    """The variables of a list or input object type. A client can send
+    their values as JSON strings."""
 
     def __init__(
         out self,
@@ -668,6 +862,8 @@ struct Operation(Copyable, Movable):
         var raw: RawOperation,
         var stripped_source_text: Optional[String],
         has_private_fields: Bool,
+        var variables_with_defaults: List[String],
+        var structured_variables: List[String],
     ):
         """Make an operation from its parts.
 
@@ -677,12 +873,17 @@ struct Operation(Copyable, Movable):
             raw: The operation as it was loaded.
             stripped_source_text: The text to send, when it differs.
             has_private_fields: Whether a selected field has `@private`.
+            variables_with_defaults: The variables with a default value.
+            structured_variables: The variables of a list or input object
+                type.
         """
         self.tool = tool^
         self.name = name^
         self.raw = raw^
         self.stripped_source_text = stripped_source_text^
         self.has_private_fields = has_private_fields
+        self.variables_with_defaults = variables_with_defaults^
+        self.structured_variables = structured_variables^
 
     @staticmethod
     def from_raw(
@@ -695,6 +896,7 @@ struct Operation(Copyable, Movable):
         enable_output_schema: Bool,
         annotation_overrides: Dict[String, AnnotationOverrides],
         description_overrides: Dict[String, String],
+        param_headers: Dict[String, ParamHeaders],
     ) raises OperationError -> Optional[Operation]:
         """Make the tool of an operation, as upstream `Operation::from_raw`.
 
@@ -711,13 +913,17 @@ struct Operation(Copyable, Movable):
             annotation_overrides: Configured annotations, by operation name.
             description_overrides: Configured descriptions, by operation
                 name.
+            param_headers: The variables that a client also sends in header
+                fields, by operation name.
 
         Returns:
             The operation, or `None` for a subscription, a refused mutation
             and an operation without a name.
 
         Raises:
-            OperationError: When the text is not exactly one operation.
+            OperationError: When the text is not exactly one operation, when
+                its selections are over a limit, or when `@private` or a
+                header annotation cannot be applied.
         """
         var found = operation_defs(
             raw.source_text,
@@ -732,13 +938,28 @@ struct Operation(Copyable, Movable):
         if document.child(operation, Role.NAME) == NO_NODE:
             return None
         var name = String(document.name(operation))
+        var selections = document.child(operation, Role.SELECTION_SET)
+        var has_private: Bool
+        # This is before the walk of the schema, so an operation over the
+        # `@private` limits is refused first.
+        try:
+            has_private = selects_private_fields(document, selections)
+        except e:
+            raise _operation_error(
+                OperationErrorKind.PRIVATE_FIELDS, name, String(e)
+            )
         var variable_overrides = variable_description_overrides(
             raw.source_text, document, operation
         )
         var shaker = SchemaTreeShaker(schema)
-        shaker.retain_operation(
-            schema, document, operation, DepthLimit.UNLIMITED
-        )
+        try:
+            shaker.retain_operation(
+                schema, document, operation, DepthLimit.UNLIMITED
+            )
+        except e:
+            raise _operation_error(
+                OperationErrorKind.SELECTION_LIMIT, name, String(e)
+            )
         var description: String
         if name in description_overrides:
             description = description_overrides.get(name).value()
@@ -752,24 +973,34 @@ struct Operation(Copyable, Movable):
                 disable_type_description,
                 disable_schema_description,
             )
-        var input = get_json_schema(
-            document,
-            operation,
-            shaker.argument_descriptions(),
-            variable_overrides,
-            schema,
-            custom_scalars,
-            raw.variables,
-        )
-        var selections = document.child(operation, Role.SELECTION_SET)
-        var has_private = _has_private(document, selections)
+        var input: JsonTree
+        try:
+            input = get_json_schema(
+                document,
+                operation,
+                shaker.argument_descriptions(),
+                variable_overrides,
+                schema,
+                custom_scalars,
+                raw.variables,
+                param_headers.get(name),
+            )
+        except e:
+            raise _operation_error(
+                OperationErrorKind.PARAM_HEADER, name, String(e)
+            )
         var tool = Tool(name.copy(), description^, input^)
         var root = schema.root_type(document.operation(operation).value)
         if enable_output_schema and root != NO_TYPE:
             var output = JsonTree()
-            output.root = selection_set_to_schema(
-                output, schema, document, selections, root, custom_scalars
-            )
+            try:
+                output.root = selection_set_to_schema(
+                    output, schema, document, selections, root, custom_scalars
+                )
+            except e:
+                raise _operation_error(
+                    OperationErrorKind.SELECTION_LIMIT, name, String(e)
+                )
             output.order_schema(output.root)
             tool.output_schema = output^
         var stripped_descriptions = strip_executable_descriptions(document)
@@ -786,7 +1017,32 @@ struct Operation(Copyable, Movable):
         if name in annotation_overrides:
             annotation_overrides.get(name).value().apply_to(annotations)
         tool.annotations = annotations^
-        return Operation(tool^, name^, raw^, stripped^, has_private)
+        var with_defaults = List[String]()
+        var structured = List[String]()
+        var variable = document.child(operation, Role.VARIABLE_DEFINITION)
+        while variable != NO_NODE:
+            var variable_name = String(
+                document.name(document.child(variable, Role.VARIABLE))
+            )
+            if document.child(variable, Role.DEFAULT_VALUE) != NO_NODE:
+                with_defaults.append(variable_name.copy())
+            if _is_structured(
+                schema,
+                ast_type_ref(
+                    schema, document, document.child(variable, Role.TYPE)
+                ),
+            ):
+                structured.append(variable_name^)
+            variable = document.next_with_role(variable)
+        return Operation(
+            tool^,
+            name^,
+            raw^,
+            stripped^,
+            has_private,
+            with_defaults^,
+            structured^,
+        )
 
     def query(self) -> String:
         """Return the text to send to the endpoint, as the `query` of
@@ -798,6 +1054,34 @@ struct Operation(Copyable, Movable):
         if self.stripped_source_text:
             return self.stripped_source_text.value()
         return self.raw.source_text.copy()
+
+    def _arguments(self, input: JsonTree, node: Int) -> JsonTree:
+        """Return the arguments as the endpoint must get them.
+
+        A `null` for a variable with a default value is left out, because an
+        explicit `null` takes the place of the default. A JSON string for a
+        list or an input object is parsed, because some clients send one."""
+        var out = JsonTree()
+        if input.kind(node) != JsonKind.OBJECT:
+            out.root = out.copy_from(input, node)
+            return out^
+        out.root = out.add_object()
+        var index = 0
+        while index < input.length(node):
+            var key = input.key(node, index)
+            var item = input.item(node, index)
+            index += 1
+            var kind = input.kind(item)
+            if kind == JsonKind.NULL and key in self.variables_with_defaults:
+                continue
+            if kind == JsonKind.STRING and key in self.structured_variables:
+                var parsed = _parsed_structure(input.text(item))
+                if parsed:
+                    ref value = parsed.value()
+                    out.set(out.root, key, out.copy_from(value, value.root))
+                    continue
+            out.set(out.root, key, out.copy_from(input, item))
+        return out^
 
     def variables(self, input: JsonTree, node: Int) raises -> JsonTree:
         """Return the variables to send: the tool's arguments and the
@@ -815,17 +1099,14 @@ struct Operation(Copyable, Movable):
             Error: When the arguments are not an object or `null`, or set a
                 variable that the operation fixes.
         """
-        var out = JsonTree()
+        var out = self._arguments(input, node)
         if not self.raw.variables:
-            out.root = out.copy_from(input, node)
             return out^
         ref fixed = self.raw.variables.value()
         var kind = input.kind(node)
-        if kind == JsonKind.OBJECT:
-            out.root = out.copy_from(input, node)
-        elif kind == JsonKind.NULL:
+        if kind == JsonKind.NULL:
             out.root = out.add_object()
-        else:
+        elif kind != JsonKind.OBJECT:
             raise Error("Variables must be a JSON object or null")
         var index = 0
         while index < fixed.length(fixed.root):

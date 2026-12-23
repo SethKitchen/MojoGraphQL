@@ -5,7 +5,7 @@
 
 """Tests for the tag filter and the unreachable-type pass of contracts.
 
-Modeled on Hive Federation Composition v0.27.0
+Modeled on Hive Federation Composition v0.30.0
 `__tests__/contracts/compose-schema-contract.spec.ts`,
 `__tests__/contracts/federation-tag-extraction.spec.ts`, and
 `__tests__/contracts/reachable-type-filter.spec.ts`. The expected SDL is
@@ -42,7 +42,7 @@ def _tags(name: String) -> List[String]:
 
 def _from_graphs(sdl: String) -> String:
     """Return the supergraph from `enum join__Graph` onward."""
-    var at = sdl.find("enum join__Graph")
+    var at = sdl.find("enum join__Graph").or_else(-1)
     return String(sdl[byte=at:])
 
 
@@ -196,9 +196,9 @@ def test_include_hides_enums_and_inputs() raises:
             _sg(
                 "shop",
                 _link(_KEY_TAG)
-                + 'type Query { a: String @tag(name: "public") b(size: Size):'
-                ' String @tag(name: "public") c(f: F): String @tag(name:'
-                ' "public") }\n'
+                + 'type Query { a: String @tag(name: "public") b(size: Size'
+                ' @tag(name: "team")): String @tag(name: "public") c(f: F'
+                ' @tag(name: "team")): String @tag(name: "public") }\n'
                 + "enum Size { S M }\n"
                 + "input F { x: String }\n",
             )
@@ -236,6 +236,41 @@ comptime _INCLUDE_PUBLIC = """type Query {
   b: String
   c: String
 }"""
+
+
+def test_an_argument_uses_the_tags_of_its_field() raises:
+    # The arguments have no tag, so the tag of the field keeps them, and
+    # their hidden types are an error.
+    var result = compose_contract(
+        [
+            _sg(
+                "shop",
+                _link(_KEY_TAG)
+                + 'type Query { a: String @tag(name: "public") b(size: Size):'
+                ' String @tag(name: "public") c(f: F): String @tag(name:'
+                ' "public") }\n'
+                + "enum Size { S M }\n"
+                + "input F { x: String }\n",
+            )
+        ],
+        _tags("public"),
+        List[String](),
+    )
+    assert_equal(len(result.errors), 2)
+    assert_equal(
+        result.errors[0].message,
+        (
+            'Type "Size" is @inaccessible but is referenced by'
+            ' "Query.b(size:)", which is in the API schema.'
+        ),
+    )
+    assert_equal(
+        result.errors[1].message,
+        (
+            'Type "F" is @inaccessible but is referenced by "Query.c(f:)",'
+            " which is in the API schema."
+        ),
+    )
 
 
 comptime _SHAREABLE = '"@shareable", "@tag", "@inaccessible"'
@@ -603,12 +638,10 @@ def test_policy_and_scope_scalars_are_marked() raises:
     )
     assert_equal(len(result.errors), 0)
     var sdl = result.supergraph_sdl
-    assert_true(sdl.find("\nscalar policy__Policy @inaccessible\n") != -1)
-    assert_true(
-        sdl.find("\nscalar requiresScopes__Scope @inaccessible\n") != -1
-    )
-    assert_true(sdl.find("\nscalar join__FieldSet\n") != -1)
-    assert_true(sdl.find("\nscalar link__Import\n") != -1)
+    assert_true("\nscalar policy__Policy @inaccessible\n" in sdl)
+    assert_true("\nscalar requiresScopes__Scope @inaccessible\n" in sdl)
+    assert_true("\nscalar join__FieldSet\n" in sdl)
+    assert_true("\nscalar link__Import\n" in sdl)
     assert_equal(result.public_sdl, "type Query {\n  a: String\n  b: String\n}")
 
 

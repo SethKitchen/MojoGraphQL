@@ -7,7 +7,7 @@
 field that reads it.
 
 Port of `AuthOnRequiresRule` and `AuthOnContextRule` of Hive Federation
-Composition v0.27.0
+Composition v0.30.0
 `src/supergraph/validation/rules/auth-on-requires-rule.ts` and
 `src/supergraph/validation/rules/auth-on-context-rule.ts`.
 
@@ -240,7 +240,7 @@ def _check_field(
         if missing.byte_length() == 0:
             continue
         var place = String('field "') + missing + '"'
-        if missing.find(".") == -1:
+        if "." not in missing:
             place = String('type "') + missing + '"'
         errors.append(
             CompositionError(

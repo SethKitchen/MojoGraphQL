@@ -5,8 +5,8 @@
 
 """Operation normalization for the query planner.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/ast/normalization/`: `mod.rs`,
+Port of Hive Router `0.6.2`
+`query_planner/ast/normalization/`: `mod.rs`,
 `context.rs`, `error.rs` and the eleven passes of `pipeline/`, in the
 upstream order: `drop_unused_operations`, `drop_skipped_fields`,
 `normalize_fields`, `inline_fragment_spreads`,
@@ -38,6 +38,7 @@ from gql_router.operation import (
     VariableDefinition,
     value_from_ast,
 )
+from gql_router.mutation_fields import order_root_fields
 from gql_router.store import Store
 from gql_router.supergraph_state import DefinitionKind, SupergraphState
 
@@ -135,7 +136,7 @@ def _args_of(mut store: Store, document: Document, node: Int) raises -> Int:
     return store.intern_args(names, values)
 
 
-def _literal_condition(store: Store, directives: Int, name: StringSlice) -> Int:
+def _literal_condition(store: Store, directives: Int, name: StringSpan) -> Int:
     """Return the first boolean `if` of a named directive: 1, 0 or `NONE`."""
     for id in store.directive_items(directives):
         var directive = store.directives[id].copy()
@@ -331,10 +332,13 @@ struct _PossibleTypes(Movable):
 
     var types: Dict[Int, List[Int]]
     """The object types, as symbols, by abstract type."""
+    var graph_id: Int
+    """The subgraph that the field set is for, or `NONE`."""
 
-    def __init__(out self):
+    def __init__(out self, graph_id: Int):
         """Start an empty map."""
         self.types = Dict[Int, List[Int]]()
+        self.graph_id = graph_id
 
     def get(self, store: Store, type_name: Int) raises -> List[Int]:
         """Return the object types of a type, or raise."""
@@ -402,14 +406,19 @@ def _field_index(
 
 
 def _field_type(
-    store: Store, state: SupergraphState, parent: Int, field: Int
+    store: Store,
+    state: SupergraphState,
+    parent: Int,
+    field: Int,
+    graph_id: Int = NONE,
 ) raises -> Int:
-    """Return the definition of the named type a field returns, or raise."""
+    """Return the definition of the named type a field returns, or raise. With
+    a subgraph, it is the type the field returns there."""
     var index = _field_index(store, state, parent, field)
     return _definition(
         store,
         state,
-        state.definitions[parent].fields[index].field_type.inner_type(),
+        state.definitions[parent].fields[index].inner_type_in(graph_id),
     )
 
 
@@ -457,7 +466,7 @@ def _flatten_possible_types(
 ) -> _PossibleTypes:
     """Build the possible types of `flatten_fragments`: only the types and
     the members of one subgraph, when there is one."""
-    var out = _PossibleTypes()
+    var out = _PossibleTypes(graph_id)
     var index = 0
     while index < len(state.definitions):
         ref definition = state.definitions[index]
@@ -507,7 +516,9 @@ def _flatten_set(
         var kind = store.items[selection].kind
         if kind == ItemKind.FIELD:
             if not _is_meta(store, selection) and not store.is_empty(selection):
-                var inner = _field_type(store, state, parent, selection)
+                var inner = _field_type(
+                    store, state, parent, selection, possible.graph_id
+                )
                 _flatten_set(store, state, possible, inner, selection)
             new_items.append(selection)
         else:
@@ -538,7 +549,7 @@ def _flatten_fragment(
                 return _expand_abstract(
                     store, state, possible, parent, fragment
                 )
-        return [fragment]
+        return _with_conditions_pushed_down(store, fragment)
     var condition_definition = _definition(store, state, condition)
     if _is_abstract(state, condition_definition):
         return _expand_abstract(store, state, possible, parent, fragment)
@@ -548,6 +559,51 @@ def _flatten_fragment(
         return List[Int]()
     _flatten_set(store, state, possible, condition_definition, fragment)
     return [fragment]
+
+
+def _with_conditions_pushed_down(mut store: Store, fragment: Int) -> List[Int]:
+    """Return the children of a fragment on the type of its parent, each with
+    the conditions of the fragment, as upstream `with_conditions_pushed_down`.
+
+    `... on Animal @include(if: $x) { ... on Dog { tricks } }` on an `Animal`
+    is `... on Dog @include(if: $x) { tricks }`. The dogs are then at the same
+    path as a `... on Dog` next to it, and one call fetches both. The result
+    is the fragment itself when a child is not a fragment, or has the same
+    directive with other arguments."""
+    var conditions = store.directive_items(store.items[fragment].directives)
+    for id in conditions:  # pragma: no branch
+        # A fragment with no condition is spliced before.
+        ref name = store.name(store.directives[id].name)
+        if name != "include" and name != "skip":
+            return [fragment]
+    var children = store.children(fragment)
+    var lists = List[List[Int]]()
+    for child in children:
+        if store.items[child].kind != ItemKind.FRAGMENT:
+            return [fragment]
+        var own = store.directive_items(store.items[child].directives)
+        for id in conditions:  # pragma: no branch
+            # A fragment with no condition is spliced before.
+            var same_named = _same_named(store, own, id)
+            if same_named == NONE:
+                own.append(id)
+            elif same_named != id:
+                return [fragment]
+        lists.append(own^)
+    for index in range(len(children)):
+        store.items[children[index]].directives = store.directive_list(
+            lists[index]
+        )
+    return children^
+
+
+def _same_named(store: Store, own: List[Int], directive: Int) -> Int:
+    """Return the directive of a list with the name of another directive, or
+    `NONE`."""
+    for id in own:
+        if store.directives[id].name == store.directives[directive].name:
+            return id
+    return NONE
 
 
 def _applies_to(
@@ -621,14 +677,7 @@ def _expand_abstract(
                 for parent_directive in store.directive_items(
                     fragment_directives
                 ):
-                    var same_named = NONE
-                    for directive in own:
-                        if (
-                            store.directives[directive].name
-                            == store.directives[parent_directive].name
-                        ):
-                            same_named = directive
-                            break
+                    var same_named = _same_named(store, own, parent_directive)
                     if same_named == NONE:
                         to_merge.append(parent_directive)
                     elif same_named != parent_directive:
@@ -670,7 +719,7 @@ def _expand_possible_types(
 ) -> _PossibleTypes:
     """Build the possible types of `type_expand`: the abstract types of one
     subgraph, when there is one, with every member and implementation."""
-    var out = _PossibleTypes()
+    var out = _PossibleTypes(graph_id)
     var index = 0
     while index < len(state.definitions):
         ref definition = state.definitions[index]
@@ -739,7 +788,11 @@ def _expand_set(
                 continue
             if not store.is_empty(selection):
                 var inner = _field_type(
-                    store, state, type_definition, selection
+                    store,
+                    state,
+                    type_definition,
+                    selection,
+                    possible.graph_id,
                 )
                 _expand_set(store, state, possible, inner, selection)
             new_items.append(selection)
@@ -838,7 +891,7 @@ def _expand_field(
                 var inner = _definition(
                     store,
                     state,
-                    definition.fields[index].field_type.inner_type(),
+                    definition.fields[index].inner_type_in(possible.graph_id),
                 )
                 _expand_set(store, state, possible, inner, copy)
         var fragment = store.add_item(ItemKind.FRAGMENT, name)
@@ -860,25 +913,37 @@ def _append_children(mut store: Store, target: Int, source: Int):
 
 
 def _merge_fragments_set(
-    mut store: Store, state: SupergraphState, set: Int, parent: Int
+    mut store: Store,
+    state: SupergraphState,
+    set: Int,
+    parent: Int,
+    into_previous: Bool,
 ) raises:
-    """Merge equal inline fragments, as upstream `merge_inline_fragments`."""
+    """Merge equal inline fragments, as upstream `merge_inline_fragments`.
+
+    With `into_previous`, a fragment merges only into the one right before
+    it. That is for the root of a mutation, whose fields run in order.
+    """
     var new_items = List[Int]()
     for selection in store.children(set):
         var kind = store.items[selection].kind
         if kind == ItemKind.FIELD:
             if not _is_meta(store, selection) and not store.is_empty(selection):
                 var inner = _field_type(store, state, parent, selection)
-                _merge_fragments_set(store, state, selection, inner)
+                _merge_fragments_set(store, state, selection, inner, False)
             new_items.append(selection)
         else:
             # Every fragment has a known type by now.
             var condition = store.items[selection].name
             var child_parent = state.definition(condition)
-            _merge_fragments_set(store, state, selection, child_parent)
+            _merge_fragments_set(
+                store, state, selection, child_parent, into_previous
+            )
             _flatten_redundant(store, selection)
             var merged = False
-            for existing in new_items:
+            var start = max(len(new_items) - 1, 0) if into_previous else 0
+            for at in range(start, len(new_items)):
+                var existing = new_items[at]
                 if (
                     store.items[existing].kind == ItemKind.FRAGMENT
                     and store.items[existing].name == condition
@@ -886,7 +951,9 @@ def _merge_fragments_set(
                     == store.items[selection].directives
                 ):
                     _append_children(store, existing, selection)
-                    _merge_fragments_set(store, state, existing, child_parent)
+                    _merge_fragments_set(
+                        store, state, existing, child_parent, into_previous
+                    )
                     merged = True
                     break
             if not merged:
@@ -909,7 +976,8 @@ def _flatten_redundant(mut store: Store, parent: Int):
                 or store.items[child].directives == directives
             )
         ):
-            for grandchild in store.children(child):
+            for grandchild in store.children(child):  # pragma: no branch
+                # The passes before this one drop an empty fragment.
                 new_items.append(grandchild)
         else:
             new_items.append(child)
@@ -1146,7 +1214,9 @@ def _run_passes(
     _flatten_set(store, state, flatten_types, root, set)
     var expand_types = _expand_possible_types(store, state, graph_id)
     _expand_set(store, state, expand_types, root, set)
-    _merge_fragments_set(store, state, set, root)
+    _merge_fragments_set(
+        store, state, set, root, root_type == state.mutation_type
+    )
     _matching_set(store, state, set, root)
     _merge_fields_set(store, set)
     _drop_duplicates_set(store, set)
@@ -1218,6 +1288,8 @@ def normalize_operation(
     var root_type = roots.type_for(kind)
     _run_passes(store, state, set, root_type, NONE, fragments)
     _inject_skipped_typename(store, state, set, root_type)
+    if kind == OperationKind.MUTATION:
+        order_root_fields(store, set, root_type)
     var out = OperationDefinition(kind, set)
     if document.child(operation, Role.NAME) != NO_NODE:
         out.name = store.sym(document.name(operation))

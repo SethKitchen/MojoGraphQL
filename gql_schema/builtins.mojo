@@ -5,7 +5,7 @@
 
 """The types and directives every schema has, written as SDL.
 
-The text holds the specified scalars of graphql-js 16.14.2
+The text holds the specified scalars of graphql-js 16.15.0
 `type/scalars.ts`, the specified directives of `type/directives.ts`, and the
 introspection types of `type/introspection.ts`, with the same descriptions,
 in the same order. A schema parses it once and builds these definitions

@@ -6,7 +6,7 @@
 """Tests for Hive `sortSDL`.
 
 The expected text is what `sortSDL` then graphql-js `print` produces.
-The `test_upstream_*` cases port Hive Federation Composition v0.27.0
+The `test_upstream_*` cases port Hive Federation Composition v0.30.0
 `__tests__/graphql/sort-sdl.spec.ts`; they compare the printed document.
 """
 

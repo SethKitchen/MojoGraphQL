@@ -26,7 +26,7 @@ from gql_quic.crypto import (
 )
 
 
-def unhex(text: StringSlice) -> List[UInt8]:
+def unhex(text: StringSpan) -> List[UInt8]:
     """Parse hexadecimal digits, and skip every other character."""
     var out = List[UInt8]()
     var high = -1

@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Client
 
-`gql_client` is the normalized cache of a GraphQL client. It is a port of the `InMemoryCache` of Apollo Client 4.3.3 (`ae0dfce`). It writes query results into a store of entities, and reads queries and fragments back. It also merges the payloads of `@defer` and `@stream`, and writes each payload and each subscription result to the cache. It needs only `gql_language` and `gql_json`.
+`gql_client` is the normalized cache of a GraphQL client. It is a port of the `InMemoryCache` of Apollo Client 4.3.12 (`f653ad4`). It writes query results into a store of entities, and reads queries and fragments back. It also merges the payloads of `@defer` and `@stream`, and writes each payload and each subscription result to the cache. It needs only `gql_language` and `gql_json`.
 
 | Module | Contents | Apollo Client source |
 | --- | --- | --- |
@@ -186,10 +186,10 @@ var handler = GraphQL17Alpha9Handler()
 var query = cache.transform_document(
     handler.transform_document(parse("{ hero { id ... @defer { name } } }"))
 )
-var request = handler.start_request()
+var request = handler.start_request(query)
 var first = mark_result(cache, request, query, parse_json(
     '{"data":{"hero":{"__typename":"Hero","id":"1"}},'
-    '"pending":[{"id":"0","path":["hero"]}],"hasNext":true}'
+    '"pending":[{"id":"0","path":["hero"],"label":"ac_0"}],"hasNext":true}'
 ))
 # first.data_state is DataState.STREAMING
 var last = mark_result(cache, request, query, parse_json(
@@ -201,7 +201,7 @@ var last = mark_result(cache, request, query, parse_json(
 
 | Member of a handler | Apollo Client | Use |
 | --- | --- | --- |
-| `start_request()` | `startRequest` | A new `IncrementalRequest` or `DeferRequest` |
+| `start_request(query)` | `startRequest` | A new `IncrementalRequest` or `DeferRequest` |
 | `is_incremental_result(result)` | `isIncrementalResult` | True when the result has `hasNext` |
 | `extract_errors(result)` | `extractErrors` | The array of the errors, or None |
 | `prepare_accept(document, accept)` | `prepareRequest` | The `accept` values, with the multipart type first for `@defer` or `@stream` |
@@ -209,7 +209,7 @@ var last = mark_result(cache, request, query, parse_json(
 
 `request.handle(cache_data, chunk)` merges one payload and returns a `FormattedExecutionResult`. Its members are indices into `request.acc.values`. `request.stringify(result)` gives the JSON text, `request.to_json(result)` a `JsonDocument`, and `request.data_json(result)` the data alone. `cache_data` is None for `undefined`: the request then goes on from its own data. `request.has_next` is the `hasNext` of the last payload.
 
-An `IncrementalRequest` has `stream_info`, the `@stream` arrays by path, and `pending_with_info()`, as `getPendingWithInfo`. When a request has a stream, `result.has_stream_info` is True, and `extensions` is `{}` at least, as upstream shows the symbol key.
+An `IncrementalRequest` has `stream_info`, the `@stream` arrays by path, and `is_defer_pending()`, as `isDeferPending`. It finds a pending `@defer` by its label, so the query must be the result of `transform_document`. Without a label, `start_request` raises. When a request has a stream, `result.has_stream_info` is True, and `extensions` is `{}` at least, as upstream shows the symbol key.
 
 `mark_result(cache, request, query, chunk, variables, error_policy, cache_write_behavior, return_partial_data)` does the cache part of `QueryInfo.markQueryResult`:
 
@@ -243,20 +243,21 @@ A part must have no content type, or a JSON content type. A result that is an em
 - **Optimistic layers.** `record_optimistic_transaction`, `remove_optimistic` and `perform_transaction` manage optimistic layers on top of the root store.
 - **Not ported.** Custom scalars, the fragment registry, reactive variables, `updateQuery`, `updateFragment` and the `storage` of policy functions.
 - **No client.** `ApolloClient`, `QueryManager`, `ObservableQuery`, the links and the network are not ported. `query_info` ports only the cache writes of a result. Apollo Link has the network; `gql_client_http` ports only its response parsing.
-- **No incremental reads.** `cache.diff` does not prune the pending `@defer` boundaries (`deferInfo`) or cut the pending `@stream` arrays (`StreamArrayState.truncate`) of Apollo Client 4.3. A result whose deferred data is to come has the data state `STREAMING` and the read with partial data. The memo of the last stream merge (`streamInfo.previous`) is not ported, so a merge function runs for each write.
+- **No incremental reads.** `cache.diff` does not prune the pending `@defer` boundaries (`isDeferPending`) or cut the pending `@stream` arrays (`markStreamedPendingForTruncation`) of Apollo Client 4.3. A result whose deferred data is to come has the data state `STREAMING` and the read with partial data. The memo of the last stream merge (`streamInfo.previous`) is not ported, so a merge function runs for each write.
 - **No data masking.** `maskOperation`, `maskFragment` and `@unmask` are not ported. They change the data that a client gives to a component, not the data that the cache stores.
 - **Results as values.** A handler result is a set of value indices, and the stream information is `request.stream_info`, not a `WeakRef` under a symbol key. A hole of a sparse `@stream` array becomes `null` in `data_json`, so a cache write keeps no hole.
 - **HTTP errors.** `ServerError`, `ServerParseError` and `CombinedProtocolErrors` are not classes: they are `Error`s with the upstream messages, and a parse error has the message of `gql_json`.
 - **No warnings.** The development warnings of upstream, such as the data loss warning, are not printed.
 - **Options.** The methods take their options as arguments. `extract` gives JSON text. A key function returns a `String`, not a new specifier.
 - **Numbers.** A number keeps the text that `JSON.stringify` writes for it. Two numbers are equal when their texts are equal.
+- **Lists in nested key fields.** With `keyFields: ["tags", ["name"]]`, Apollo Client 4.3.12 changes a written list `tags` into an object, and a read gives `{"name": ["a", "b"]}` in place of the list. `gql_client` keeps the list, as Apollo Client 4.3.3 does. A caller reads what it wrote.
 - **Malformed input.** An `@connection` key that is not a string goes in the store field name as JSON. A forbidden alias in a fragment document gives the usual error. Upstream fails with a `TypeError` in both cases.
 
 ## Tests
 
-The tests are in `tests/gql_client/`. They port these upstream files of `src/cache/inmemory/__tests__/`: `writeToStore.ts`, `readFromStore.ts`, `cache.ts`, `policies.ts`, `entityStore.ts`, `roundtrip.ts`, `diffAgainstStore.ts`, `key-extractor.ts`, `helpers.ts` and `fragmentMatcher.ts`. Each module docstring lists the upstream cases that it does not port, and the reason.
+The tests are in `tests/gql_client/`. The npm package of 4.3.12 has no tests. They port these files of `src/cache/inmemory/__tests__/` of Apollo Client 4.3.3: `writeToStore.ts`, `readFromStore.ts`, `cache.ts`, `policies.ts`, `entityStore.ts`, `roundtrip.ts`, `diffAgainstStore.ts`, `key-extractor.ts`, `helpers.ts` and `fragmentMatcher.ts`. Each module docstring lists the upstream cases that it does not port, and the reason.
 
-`test_extract_exact.mojo` compares `extract()` and read results with the bytes that Apollo Client 4.3.3 gives in Node.js.
+`test_extract_exact.mojo` compares `extract()` and read results with the bytes that Apollo Client 4.3.12 gives in Node.js.
 
 `test_incremental_graphql17_defer.mojo`, `test_incremental_graphql17_stream.mojo`, `test_incremental_defer20220824_defer.mojo` and `test_incremental_defer20220824_stream.mojo` port the four files of `src/incremental/handlers/__tests__/`. Each case has the payloads and the results of the upstream test. They were recorded in Node.js with graphql 17.0.0-alpha.9 or alpha.2, the versions of the upstream tests. `test_query_info.mojo` ports the cache part of the upstream cases that run `ApolloClient`, and of `cache.writeQuery/extensions.test.ts`. `test_incremental_paths.mojo` tests the helpers and the malformed payloads.
 
@@ -264,7 +265,7 @@ The tests of `gql_client_http` are in `tests/gql_client_http/`. They port `src/l
 
 ## Benchmarks
 
-`bench/gql_client/client.mojo` and `bench/baselines/js-client/bench.mjs` run the same workloads on `bench/fixtures/client-items-1000.json`. The fixture has 1000 `Item` entities, each with an `Author` entity and an embedded object. Apollo Client 4.3.3 publishes no runtime benchmark of its cache, so the workloads are the project's own.
+`bench/gql_client/client.mojo` and `bench/baselines/js-client/bench.mjs` run the same workloads on `bench/fixtures/client-items-1000.json`. The fixture has 1000 `Item` entities, each with an `Author` entity and an embedded object. Apollo Client 4.3.12 publishes no runtime benchmark of its cache, so the workloads are the project's own.
 
 `bench/gql_client/incremental.mojo` runs `client/merge-deferred-chunks-100`: a new `GraphQL17Alpha9Handler` request, then `handle` of 101 payloads. The first payload has 100 items, each with a pending `@defer`. Each next payload delivers one item. The payloads are parsed in setup, as the link parses them before the handler. The baseline runs the same workload.
 

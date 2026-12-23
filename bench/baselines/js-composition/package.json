@@ -9,7 +9,7 @@
     "bench": "node bench.mjs"
   },
   "dependencies": {
-    "@theguild/federation-composition": "0.27.0",
+    "@theguild/federation-composition": "0.30.0",
     "graphql": "16.14.2"
   }
 }

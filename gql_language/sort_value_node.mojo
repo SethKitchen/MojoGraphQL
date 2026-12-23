@@ -5,7 +5,7 @@
 
 """Sort the fields of an input object value, at every depth.
 
-Port of graphql-js 16.14.2 `utilities/sortValueNode.ts` and
+Port of graphql-js 16.15.0 `utilities/sortValueNode.ts` and
 `jsutils/naturalCompare.ts`. The fields of each object value are sorted by
 name in natural order, where a run of digits compares as a number. The sort
 is stable, as JavaScript `Array.prototype.sort` is.
@@ -36,7 +36,7 @@ def _is_digit(code: Int) -> Bool:
     return code >= 48 and code <= 57
 
 
-def _natural_compare(a: StringSlice, b: StringSlice) -> Int:
+def _natural_compare(a: StringSpan, b: StringSpan) -> Int:
     """Compare two texts as graphql-js `naturalCompare`: negative when `a`
     comes first, positive when `b` comes first."""
     var a_bytes = a.as_bytes()

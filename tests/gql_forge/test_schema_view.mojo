@@ -56,18 +56,18 @@ def test_type_ref_and_roots() raises:
     assert_equal(root_type_name(schema, Int32(-2)), "")
     assert_equal(root_type_name(schema, Int32(9999)), "")
     var json = schema_index_from_sdl(SDL)
-    assert_true(json.find("[String!]!") >= 0)
+    assert_true("[String!]!" in json)
 
 
 def test_schema_index() raises:
     var json = schema_index_from_sdl(SDL)
-    assert_true(json.find('"queryType":"Query"') >= 0)
-    assert_true(json.find('"name":"Product"') >= 0)
-    assert_true(json.find('"kind":"INTERFACE"') >= 0)
-    assert_true(json.find('"kind":"UNION"') >= 0)
-    assert_true(json.find('"kind":"ENUM"') >= 0)
-    assert_true(json.find('"kind":"INPUT_OBJECT"') >= 0)
-    assert_true(json.find("HOT") >= 0)
+    assert_true('"queryType":"Query"' in json)
+    assert_true('"name":"Product"' in json)
+    assert_true('"kind":"INTERFACE"' in json)
+    assert_true('"kind":"UNION"' in json)
+    assert_true('"kind":"ENUM"' in json)
+    assert_true('"kind":"INPUT_OBJECT"' in json)
+    assert_true("HOT" in json)
     var names = user_type_names(build_schema(SDL))
     assert_true(len(names) >= 5)
     _ = schema_index_json(build_schema("type Query { a: String }"))
@@ -82,13 +82,35 @@ def test_schema_index() raises:
     schema.type_lists.append(Int32(9999))
     var writer = JsonWriter()
     write_type_names(writer, schema, len(schema.type_lists) - 2, 2)
-    assert_true(writer^.take_string().find("Unknown") >= 0)
+    assert_true(writer^.take_string().find("Unknown").or_else(-1) >= 0)
     _ = schema_index_json(
         build_schema(
             "type Query { a: String }\ntype Mutation { b: String }\n"
             + "type Subscription { c: String }\n"
         )
     )
+
+
+def test_types_that_are_not_user_types() raises:
+    var schema = build_schema(SDL)
+    assert_equal(
+        type_ref_text(schema, TypeRef.of(len(schema.types))), "Unknown"
+    )
+    var count = len(user_type_names(schema))
+    # An introspection name that is not marked as built in.
+    var hidden = schema.types[schema.type_named("Product")].copy()
+    hidden.name = String("__Directive")
+    schema.types.append(hidden^)
+    schema.type_map.append(Int32(len(schema.types) - 1))
+    assert_equal(len(user_type_names(schema)), count)
+    var writer = JsonWriter()
+    write_user_types(writer, schema)
+    assert_true("__Directive" not in writer^.take_string())
+    schema.type_map.clear()
+    assert_equal(len(user_type_names(schema)), 0)
+    var empty = JsonWriter()
+    write_user_types(empty, schema)
+    assert_equal(empty^.take_string(), "[]")
 
 
 def main() raises:

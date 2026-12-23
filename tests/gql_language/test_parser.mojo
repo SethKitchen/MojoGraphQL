@@ -29,7 +29,7 @@ from std.testing import TestSuite, assert_equal, assert_true
 
 
 def expect_syntax_error(
-    text: StringSlice, message: String, line: Int, column: Int
+    text: StringSpan, message: String, line: Int, column: Int
 ) raises:
     """Assert that parsing a text fails with a message at a location."""
     try:
@@ -43,7 +43,7 @@ def expect_syntax_error(
 
 
 def expect_error_message(
-    text: StringSlice, options: ParseOptions, message: String
+    text: StringSpan, options: ParseOptions, message: String
 ) raises:
     """Assert that parsing a text with options fails with a message."""
     try:
@@ -170,6 +170,82 @@ def test_limit_maximum_number_of_tokens() raises:
         options,
         "Syntax Error: Document contains more that 7 tokens. Parsing aborted.",
     )
+
+
+def test_limit_maximum_number_of_lexical_tokens() raises:
+    var options = ParseOptions()
+    options.max_lexical_tokens = 3
+    # The newer option wins over `max_tokens`.
+    options.max_tokens = 2
+    _ = parse("{ foo }", options)
+    options.max_lexical_tokens = 2
+    options.max_tokens = 3
+    expect_error_message(
+        "{ foo }",
+        options,
+        "Syntax Error: Document contains more that 2 tokens. Parsing aborted.",
+    )
+
+
+def _error_of(text: String, options: ParseOptions) raises -> GraphQLError:
+    """Return the error of a parse that must fail."""
+    try:
+        _ = parse(text, options)
+    except error:
+        return error.copy()
+    raise Error("no error for: " + text)
+
+
+def test_limit_maximum_number_of_comments() raises:
+    var options = ParseOptions()
+    options.max_comments = 2
+    _ = parse("# a\n{ foo # b\n}", options)
+    # The parser looks one token ahead at `foo`, and counts `# b` once.
+    var error = _error_of("# a\n{ foo # b\n # c\n}", options)
+    assert_equal(
+        error.message,
+        (
+            "Syntax Error: Document contains more than 2 comments. Parsing"
+            " aborted."
+        ),
+    )
+    assert_equal(error.locations[0].line, 3)
+    assert_equal(error.locations[0].column, 2)
+    options.max_comments = 0
+    _ = parse("{ foo }", options)
+    error = _error_of("{ foo } #", options)
+    assert_equal(
+        error.message,
+        (
+            "Syntax Error: Document contains more than 0 comments. Parsing"
+            " aborted."
+        ),
+    )
+
+
+def test_limit_maximum_source_length() raises:
+    var options = ParseOptions()
+    options.max_source_length = 7
+    _ = parse("{ foo }", options)
+    options.max_source_length = 6
+    var error = _error_of("{ foo }", options)
+    assert_equal(
+        error.message,
+        (
+            "Syntax Error: Source contains more than 6 UTF-16 code units."
+            " Parsing aborted."
+        ),
+    )
+    assert_equal(error.locations[0].column, 7)
+    # An emoji is two units, and an accented letter is one.
+    options.max_source_length = 14
+    _ = parse('{ f(a: "\U0001F600") }', options)
+    options.max_source_length = 9
+    error = _error_of('{ f(a: "\U0001F600") }', options)
+    assert_equal(error.locations[0].column, 9)
+    options.max_source_length = 10
+    error = _error_of('{ f(a: "\u00E9é") }', options)
+    assert_equal(error.locations[0].column, 11)
 
 
 def test_parses_variable_inline_values() raises:
@@ -450,7 +526,7 @@ def test_parse_value_allows_variables() raises:
 
 
 def expect_value_error(
-    text: StringSlice, is_const: Bool, message: String, column: Int
+    text: StringSpan, is_const: Bool, message: String, column: Int
 ) raises:
     """Assert that parsing a value fails on line 1."""
     try:
@@ -561,7 +637,7 @@ def test_parse_schema_coordinate_parses_member() raises:
 
 
 def expect_coordinate_error(
-    text: StringSlice, message: String, column: Int
+    text: StringSpan, message: String, column: Int
 ) raises:
     """Assert that parsing a schema coordinate fails on line 1."""
     try:

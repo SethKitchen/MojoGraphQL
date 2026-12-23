@@ -18,12 +18,12 @@ from gql_client.fuzzy import (
 from std.testing import TestSuite, assert_false, assert_raises, assert_true
 
 
-def _whole(pattern: StringSlice, text: StringSlice) raises -> Bool:
+def _whole(pattern: StringSpan, text: StringSpan) raises -> Bool:
     """Return `text.match(new RegExp(pattern))?.[0] === text`."""
     return compile_pattern(pattern).first_match_is_whole(text)
 
 
-def _test(pattern: StringSlice, text: StringSlice) raises -> Bool:
+def _test(pattern: StringSpan, text: StringSpan) raises -> Bool:
     """Return `new RegExp(pattern).test(text)`."""
     return compile_pattern(pattern).test(text)
 

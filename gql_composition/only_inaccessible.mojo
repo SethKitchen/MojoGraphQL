@@ -6,7 +6,7 @@
 """A public type must keep one visible child.
 
 Port of `OnlyInaccessibleChildrenRule` of Hive Federation Composition
-v0.27.0
+v0.30.0
 `src/supergraph/validation/rules/only-inaccessible-children-rule.ts`.
 
 A child is `@inaccessible` when any subgraph marks it `@inaccessible`.

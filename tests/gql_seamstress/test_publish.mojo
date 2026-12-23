@@ -16,10 +16,12 @@ from std.os import setenv, unsetenv
 
 from _gateway import start_gateway
 from gql_seamstress.cli import run_seamstress
-from gql_seamstress.publish import PublishedEntry, gateway_base, read_schema
+from gql_seamstress.publish import PublishedEntry, _messages, _refused
+from gql_seamstress.publish import gateway_base, read_schema
 from gql_seamstress.publish import read_state, registry_token, subgraph_table
-from gql_seamstress.publish import utc_time
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from gql_seamstress.publish import subgraph_list, utc_time
+from std.testing import TestSuite, assert_equal, assert_false, assert_raises
+from std.testing import assert_true
 
 comptime SDL = "type Query {\n  a: Int\n}\n"
 
@@ -260,6 +262,55 @@ def test_refusals() raises:
     _ = pool.stop()
 
 
+def test_other_answers() raises:
+    _ = unsetenv("APOLLO_KEY")
+    _ = unsetenv("SCORCHQL_TOKEN")
+    var pool = start_gateway()
+    var gateway = "http://127.0.0.1:" + String(pool.port)
+    var publish: List[String] = [
+        "subgraph",
+        "publish",
+        gateway,
+        "--name",
+        "first",
+        "--routing-url",
+        "http://x/",
+    ]
+    assert_true("'first' was created" in _run(publish)[1])
+    # A second name does not match the subgraph that the gateway has.
+    publish[4] = "second"
+    assert_true("'second' was created" in _run(publish)[1])
+    # A subgraph from the configuration file has no time.
+    assert_equal(
+        subgraph_list(gateway + "/unpublished").members,
+        '"subgraphs":[{"name":"a","url":"http://a/","updated_at":null}]',
+    )
+    # An answer that is not JSON has no change and no revision.
+    publish[4] = "odd"
+    assert_true("'odd' subgraph was NOT updated" in _run(publish)[1])
+    # The gateway stops between the state and the publish.
+    publish[4] = "hangup"
+    var lost = _run(publish)
+    assert_true("(subgraph: hangup).\nerror: Service error" in lost[1])
+    assert_equal(lost[2], "1")
+    _ = pool.stop()
+
+
+def test_messages() raises:
+    var messages = _messages(
+        '{"errors":["plain",{"message":"object"},{"message":7},{"code":1}]}'
+    )
+    assert_equal(len(messages), 2)
+    assert_equal(messages[0], "plain")
+    assert_equal(messages[1], "object")
+    assert_equal(len(_messages('{"errors":[]}')), 0)
+    assert_equal(len(_messages('{"errors":"x"}')), 0)
+    assert_equal(len(_messages("{}")), 0)
+    assert_equal(len(_messages("not JSON")), 0)
+    var silent = _refused(500, "", "http://h", "a")
+    assert_equal(len(silent.causes), 0)
+
+
 def test_token() raises:
     _ = unsetenv("APOLLO_KEY")
     _ = unsetenv("SCORCHQL_TOKEN")
@@ -380,6 +431,8 @@ def test_read_schema() raises:
         lost[1].value().message,
         "Invalid path. No file found at /nonexistent/x.graphql",
     )
+    var line = read_schema("-", String("\r\n"))
+    assert_equal(line[1].value().message, "The SDL you passed was empty")
     var path = "/dev/null"
     var blank = read_schema(path, None)
     assert_equal(blank[1].value().message, "The SDL you passed was empty")
@@ -394,6 +447,7 @@ def test_gateway_base() raises:
     assert_equal(gateway_base("http://h:4000/"), "http://h:4000")
     assert_equal(gateway_base("http://h:4000/graphql/"), "http://h:4000")
     assert_equal(gateway_base("http://h/api/graphql"), "http://h/api")
+    assert_equal(gateway_base("http://h:4000//graphql"), "http://h:4000")
 
 
 def test_utc_time() raises:
@@ -426,7 +480,7 @@ def test_subgraph_table() raises:
 def test_read_state() raises:
     var entries = read_state(
         '{"subgraphs":[{"name":"a","url":"http://h/","publishedAt":5},'
-        '{"name":7},{"name":"b","url":null}]}'
+        '{"name":7},{"url":"http://n/"},{"name":"b","url":null}]}'
     )
     assert_equal(len(entries), 2)
     assert_equal(entries[0].url, "http://h/")
@@ -434,6 +488,8 @@ def test_read_state() raises:
     assert_equal(entries[1].name, "b")
     assert_equal(entries[1].url, "")
     assert_equal(entries[1].published_at, 0)
+    with assert_raises(contains="no 'subgraphs' list"):
+        _ = read_state('{"subgraphs":{}}')
 
 
 def main() raises:

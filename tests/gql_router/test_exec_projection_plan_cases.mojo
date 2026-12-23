@@ -5,8 +5,8 @@
 
 """Projection plan cases beyond the upstream snapshots.
 
-Covers Hive Router `1a29df9`
-`bin/router/src/executor/projection/plan/`: `ir.rs` (type sets and
+Covers Hive Router `0.6.2`
+`executor/projection/plan/`: `ir.rs` (type sets and
 conditions), `collect.rs` (`Collector`), `merge.rs` (`Merger`),
 `tables.rs` and `display.rs`. Upstream has no test for most of these
 cases. The plan tests print the plan of a normalized operation on a small
@@ -180,12 +180,14 @@ type ItemB implements Item
 
 interface Lonely @join__type(graph: LOCAL) {
   id: ID!
+  next: Lonely
 }
 
 interface Sub implements Lonely
   @join__type(graph: LOCAL)
   @join__implements(graph: LOCAL, interface: "Lonely") {
   id: ID!
+  next: Sub
 }
 
 interface Empty @join__type(graph: LOCAL) {
@@ -330,7 +332,6 @@ def test_fragment_directive_is_inherited_by_children() raises:
       conditions: (Include(if: $y) AND FieldType(OneOf(ItemA, ItemX)))
       selections:
         id: {
-          type guard: OneOf(ItemA, ItemX)
           conditions: Include(if: $y)
         }
     }
@@ -363,7 +364,8 @@ def test_merged_child_keeps_either_directive() raises:
 
 
 def test_unconditional_variant_absorbs_conditional_one() raises:
-    var expected = String(
+    assert_equal(
+        _plan(_VARIABLES + "{ node { id ... on A @include(if: $y) { id } } }"),
         """node: {
   conditions: FieldType(OneOf(A, B, Node))
   selections:
@@ -373,18 +375,19 @@ def test_unconditional_variant_absorbs_conditional_one() raises:
     id: {
       type guard: Exact(B)
     }
-}"""
+}""",
     )
-    assert_equal(
-        _plan(_VARIABLES + "{ node { id ... on A @include(if: $y) { id } } }"),
-        expected,
-    )
-    # The variant with a multi-type scope comes first.
+    # A fragment on the parent type itself has every type, so nothing splits.
     assert_equal(
         _plan(
             _VARIABLES + "{ node { ... on Node @include(if: $y) { id } id } }"
         ),
-        expected,
+        """node: {
+  conditions: FieldType(OneOf(A, B, Node))
+  selections:
+    id: {
+    }
+}""",
     )
 
 
@@ -409,7 +412,6 @@ def test_two_ambiguous_keys_share_the_object_types() raises:
       conditions: (FieldType(OneOf(Item, ItemA, ItemB, ItemX)) OR (Include(if: $y) AND FieldType(OneOf(ItemA, ItemX))))
       selections:
         id: {
-          type guard: Exact(ItemA)
         }
     }
     item: {
@@ -433,11 +435,9 @@ def test_mixed_outputs_resolve_to_the_declared_type() raises:
   conditions: FieldType(OneOf(A, B, Node))
   selections:
     item: {
-      type guard: OneOf(A, B, Node)
       conditions: (Include(if: $y) AND FieldType(OneOf(Item, ItemA, ItemB, ItemX)))
       selections:
         id: {
-          type guard: OneOf(Item, ItemA, ItemB, ItemX)
           conditions: Include(if: $y)
         }
     }
@@ -487,7 +487,6 @@ def test_mismatched_shapes_keep_the_kept_value() raises:
       type guard: Exact(Dog)
       selections:
         name: {
-          type guard: OneOf(Animal, Cat, Dog, Pet)
         }
     }
 }""",
@@ -495,14 +494,43 @@ def test_mismatched_shapes_keep_the_kept_value() raises:
 
 
 def test_interface_without_object_types_drops_ambiguous_fields() raises:
+    # Each variant is for no object type, in both orders.
+    for selections in [
+        "id ... on Lonely @include(if: $y) { id }",
+        "... on Lonely @include(if: $y) { id } id",
+    ]:
+        assert_equal(
+            _plan(_VARIABLES + "{ lonely { " + selections + " } }"),
+            """lonely: {
+  conditions: FieldType(OneOf(Lonely, Sub))
+  selections:
+}""",
+        )
+
+
+def test_two_scopes_without_object_types() raises:
     assert_equal(
         _plan(
             _VARIABLES
-            + "{ lonely { id ... on Lonely @include(if: $y) { id } } }"
+            + "{ lonely { ... on Lonely @include(if: $y) { id }"
+            + " ... on Lonely @include(if: $z) { next { ... on Lonely"
+            + " @include(if: $y) { id } } } } }"
         ),
         """lonely: {
   conditions: FieldType(OneOf(Lonely, Sub))
   selections:
+    id: {
+      type guard: OneOf(Lonely, Sub)
+      conditions: Include(if: $y)
+    }
+    next: {
+      type guard: OneOf(Lonely, Sub)
+      conditions: (Include(if: $z) AND FieldType(OneOf(Lonely, Sub)))
+      selections:
+        id: {
+          conditions: (Include(if: $z) AND Include(if: $y))
+        }
+    }
 }""",
     )
 
@@ -543,8 +571,8 @@ def test_union_and_intersect() raises:
     var ab = tables.intern_sorted(["a", "b"])
     var bc = tables.intern_sorted(["b", "c"])
     var empty = tables.intern_sorted(List[String]())
-    assert_equal(tables.union(ab, ab), ab)
-    assert_equal(tables.union(ab, bc), tables.intern_sorted(["a", "b", "c"]))
+    assert_equal(tables.`union`(ab, ab), ab)
+    assert_equal(tables.`union`(ab, bc), tables.intern_sorted(["a", "b", "c"]))
     assert_equal(tables.intersect(ab, ab), ab)
     assert_equal(tables.intersect(ab, bc), tables.exact("b"))
     assert_equal(tables.intersect(empty, ab), empty)
@@ -563,7 +591,7 @@ def test_or_of_conditions() raises:
     var pbc = tables.set_cond(CondKind.PARENT_TYPE, bc)
     assert_equal(
         tables.or_(pab, pbc),
-        tables.set_cond(CondKind.PARENT_TYPE, tables.union(ab, bc)),
+        tables.set_cond(CondKind.PARENT_TYPE, tables.`union`(ab, bc)),
     )
     assert_equal(
         tables.and_(pab, pbc),
@@ -630,7 +658,7 @@ def test_parent_type_set() raises:
         tables.parent_type_set(
             tables.or_(tables.and_(pab, x), tables.and_(pbc, y))
         ),
-        tables.union(ab, bc),
+        tables.`union`(ab, bc),
     )
 
 

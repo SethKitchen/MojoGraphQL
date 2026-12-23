@@ -178,12 +178,12 @@ def _review_field(index: Int, column: Int) -> StaticString:
     return materialize[_REVIEWS]()[index * 5 + column]
 
 
-def _string(mut values: Values, object: Int, key: String, text: StringSlice):
+def _string(mut values: Values, object: Int, key: String, text: StringSpan):
     """Add a string member to an object."""
     values.add_member(object, key, values.add_string(text))
 
 
-def _number(mut values: Values, object: Int, key: String, text: StringSlice):
+def _number(mut values: Values, object: Int, key: String, text: StringSpan):
     """Add a number member, from its text, to an object."""
     var number: Float64 = 0
     try:
@@ -516,7 +516,7 @@ def start_demo() raises -> List[DemoServer]:
 
 
 def _start(
-    name: String, sdl: StringSlice, var resolvers: SubgraphResolvers, port: Int
+    name: String, sdl: StringSpan, var resolvers: SubgraphResolvers, port: Int
 ) raises -> WorkerPool:
     """Build one subgraph and serve it over HTTP and WebSocket in a child
     process."""

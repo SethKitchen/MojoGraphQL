@@ -35,7 +35,7 @@ comptime NESTED = """
 				}"""
 
 
-def run(operation: StringSlice, spread_name: StringSlice, want: Int) raises:
+def run(operation: StringSpan, spread_name: StringSpan, want: Int) raises:
     """Find the depth of the first spread of a fragment: upstream `run`.
 
     Args:

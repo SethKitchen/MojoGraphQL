@@ -17,7 +17,7 @@ from _fixtures import read_fixture
 from gql_json.number import write_int, write_number
 
 
-def _hex(text: StringSlice) -> UInt64:
+def _hex(text: StringSpan) -> UInt64:
     var bits = UInt64(0)
     for byte in text.as_bytes():
         var digit = UInt64(byte - 48) if byte < 58 else UInt64(byte - 87)
@@ -48,9 +48,9 @@ def test_write_int() raises:
     out.append(UInt8(ord(" ")))
     write_int(out, -5)
     out.append(UInt8(ord(" ")))
-    write_int(out, Int64.MAX)
+    write_int(out, Int64.max)
     out.append(UInt8(ord(" ")))
-    write_int(out, Int64.MIN)
+    write_int(out, Int64.min)
     assert_equal(
         String(unsafe_from_utf8=out),
         "0 -5 9223372036854775807 -9223372036854775808",

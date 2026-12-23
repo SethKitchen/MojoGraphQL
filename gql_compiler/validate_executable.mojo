@@ -5,7 +5,7 @@
 
 """Executable document validation of apollo-compiler.
 
-Port of apollo-compiler 1.33.0 (`b7eee5c`) `src/executable/validation.rs`,
+Port of apollo-compiler 1.34.0 (`1cef434`) `src/executable/validation.rs`,
 `src/validation/operation.rs`, `src/validation/fragment.rs`,
 `src/validation/selection.rs`, `src/validation/variable.rs`, the
 `validate_field` and `validate_leaf_field_selection` functions of
@@ -50,9 +50,12 @@ from gql_compiler.schema import Component, DEFINITION_ORIGIN, Schema, TypeKind
 from gql_compiler.validate_common import (
     find_argument,
     is_required,
+    VariablePosition,
+    VariablePositionKind,
+    validate_argument_value,
     validate_arguments,
     validate_directives,
-    validate_variable_usage,
+    validate_unique_input_object_fields,
     value_of_correct_type,
 )
 
@@ -131,6 +134,40 @@ struct _Frag(ImplicitlyCopyable, Movable):
     """The selection set. Its type is the type condition."""
 
 
+@fieldwise_init
+struct _VariableArgument(ImplicitlyCopyable, Movable):
+    """An argument in a fragment whose value has a variable: an item of
+    upstream `ValidatedFragment::variable_arguments`."""
+
+    var definition_source: Int
+    """The index of the document of the definition in `Schema.sources`, or
+    `NOT_FOUND` for the definitions of the meta fields."""
+    var definition: Int
+    """The `InputValueDefinition` node."""
+    var source: Int
+    """The index of the document in `ExecutableDocument.sources`."""
+    var argument: Int
+    """The `Argument` node."""
+
+
+struct _ValidatedFragment(Copyable, Movable):
+    """What a fragment definition leaves for each operation that spreads
+    it: upstream `ValidatedFragment`."""
+
+    var done: Bool
+    """Whether the definition was validated."""
+    var arguments: List[_VariableArgument]
+    """The arguments that depend on the variables of the operation."""
+    var spreads: List[Int]
+    """The fragments that this fragment spreads."""
+
+    def __init__(out self):
+        """Start with a definition that was not validated."""
+        self.done = False
+        self.arguments = List[_VariableArgument]()
+        self.spreads = List[Int]()
+
+
 def _no_definition() -> Component:
     """Return the definition of a selection that has none."""
     return Component(Int32(0), Int32(NO_NODE), DEFINITION_ORIGIN)
@@ -152,8 +189,15 @@ struct _Context(Movable):
     """The fragment names, under owner 0, without a schema."""
     var implementers: List[List[Int]]
     """The object types that implement each interface, once computed."""
-    var validated: List[Bool]
-    """The fragments that the current operation has validated."""
+    var visited: List[Bool]
+    """The fragments that the current operation has visited."""
+    var validated: List[_ValidatedFragment]
+    """The state of each fragment for the whole document."""
+    var current_fragment: Int
+    """The fragment whose definition is validated now, or `NOT_FOUND`."""
+    var record: Bool
+    """Whether to keep the arguments of `current_fragment` that have variables, for
+    the operations that spread it later."""
     var var_source: Int
     """The document of the current operation."""
     var operation: Int
@@ -178,7 +222,10 @@ struct _Context(Movable):
         self.frags = List[_Frag]()
         self.names = NameTable()
         self.implementers = List[List[Int]]()
-        self.validated = List[Bool]()
+        self.visited = List[Bool]()
+        self.validated = List[_ValidatedFragment]()
+        self.current_fragment = NOT_FOUND
+        self.record = False
         self.var_source = 0
         self.operation = NO_NODE
         if not standalone:
@@ -244,7 +291,7 @@ struct _Context(Movable):
                 self.ops.append(_Op(source, node, ast.operation(node), set))
             source += 1
 
-    def fragment(self, document: ExecutableDocument, name: StringSlice) -> Int:
+    def fragment(self, document: ExecutableDocument, name: StringSpan) -> Int:
         """Return the index of a fragment by name.
 
         Args:
@@ -405,6 +452,9 @@ def validate_executable_into(
     """
     var meta = _Meta()
     var ctx = _Context(document, files, standalone)
+    ctx.validated = List[_ValidatedFragment](
+        length=len(ctx.frags), fill=_ValidatedFragment()
+    )
     # validate_with_or_without_schema
     var index = 0
     while index < len(ctx.ops):
@@ -434,7 +484,7 @@ def validate_executable_into(
 def _directives(
     schema: Schema,
     document: ExecutableDocument,
-    ctx: _Context,
+    mut ctx: _Context,
     source: Int,
     owner: Int,
     location: DirectiveLocation,
@@ -464,6 +514,58 @@ def _directives(
         document.sources[ctx.var_source],
         operation,
     )
+    if not ctx.record:
+        return
+    var child = ast.first_child(owner)
+    while child != NO_NODE:
+        if ast.role(child) == Role.DIRECTIVE:
+            var index = schema.get_directive_definition(ast.name(child))
+            if index >= 0:
+                ref definition = schema.directive_definitions[index]
+                _record_arguments(
+                    ast,
+                    source,
+                    child,
+                    schema.sources[Int(definition.source)],
+                    Int(definition.source),
+                    Int(definition.node),
+                    ctx,
+                )
+        child = ast.next_sibling(child)
+
+
+def _has_variable(ast: Document, value: Int) -> Bool:
+    """Return True when a value is a variable, or holds one."""
+    if ast.kind(value) == Kind.VARIABLE:
+        return True
+    var child = ast.first_child(value)
+    while child != NO_NODE:
+        if _has_variable(ast, child):
+            return True
+        child = ast.next_sibling(child)
+    return False
+
+
+def _record_arguments(
+    ast: Document,
+    source: Int,
+    owner: Int,
+    def_document: Document,
+    definition_source: Int,
+    definition: Int,
+    mut ctx: _Context,
+):
+    """Keep the arguments of a field or a directive in the current fragment
+    whose values have variables, for the next operations."""
+    var child = ast.first_child(owner)
+    while child != NO_NODE:
+        if ast.role(child) == Role.ARGUMENT and _has_variable(ast, child):
+            var input = find_argument(def_document, definition, ast.name(child))
+            if input != NO_NODE:
+                ctx.validated[ctx.current_fragment].arguments.append(
+                    _VariableArgument(definition_source, input, source, child)
+                )
+        child = ast.next_sibling(child)
 
 
 def _validate_operation(
@@ -478,7 +580,7 @@ def _validate_operation(
     var op = ctx.ops[index]
     ctx.var_source = op.source
     ctx.operation = op.node
-    ctx.validated = List[Bool](length=len(ctx.frags), fill=False)
+    ctx.visited = List[Bool](length=len(ctx.frags), fill=False)
     _directives(
         schema,
         document,
@@ -497,7 +599,7 @@ def _validate_operation(
 def _validate_variable_definitions(
     schema: Schema,
     document: ExecutableDocument,
-    ctx: _Context,
+    mut ctx: _Context,
     mut list: DiagnosticList,
     op: _Op,
 ):
@@ -537,6 +639,9 @@ def _validate_variable_definitions(
                 elif _is_input(schema.types[index].kind):
                     var default = ast.child(child, Role.DEFAULT_VALUE)
                     if default != NO_NODE:
+                        validate_unique_input_object_fields(
+                            ast, default, file, list
+                        )
                         value_of_correct_type(
                             schema,
                             ast,
@@ -547,6 +652,9 @@ def _validate_variable_definitions(
                             list,
                             ast,
                             NO_NODE,
+                            VariablePosition(
+                                VariablePositionKind.VARIABLE_DEFAULT, NO_NODE
+                            ),
                         )
                 else:
                     list.push(
@@ -1170,6 +1278,19 @@ def _validate_field_definition(
         _validate_field_arguments(
             schema, document, ctx, list, against, s, def_document, definition
         )
+        if ctx.record:
+            var definition_source = NOT_FOUND
+            if s.meta == MetaField.NONE:
+                definition_source = Int(s.definition.source)
+            _record_arguments(
+                ast,
+                s.source,
+                s.node,
+                def_document,
+                definition_source,
+                definition,
+                ctx,
+            )
     if def_document.child(definition, Role.ARGUMENT) != NO_NODE:
         _validate_required_arguments(
             schema, document, ctx, list, against, s, def_document, definition
@@ -1213,22 +1334,13 @@ def _validate_field_arguments(
                         _coordinate(schema, against, ast, s.node),
                     )
                 )
-            elif validate_variable_usage(
-                def_document,
-                input,
-                ast,
-                child,
-                file,
-                list,
-                var_document,
-                ctx.operation,
-            ):
-                value_of_correct_type(
+            else:
+                validate_argument_value(
                     schema,
                     def_document,
-                    def_document.child(input, Role.TYPE),
+                    input,
                     ast,
-                    ast.child(child, Role.VALUE),
+                    child,
                     file,
                     list,
                     var_document,
@@ -1467,9 +1579,82 @@ def _validate_fragment_spread(
             s,
             String(name),
         )
-    if not ctx.validated[target]:
-        ctx.validated[target] = True
-        _validate_fragment_definition(schema, document, meta, ctx, list, target)
+    if ctx.current_fragment != NOT_FOUND:
+        ctx.validated[ctx.current_fragment].spreads.append(target)
+    else:
+        _validate_fragments_in_operation(
+            schema, document, meta, ctx, list, target
+        )
+
+
+def _validate_fragments_in_operation(
+    schema: Schema,
+    document: ExecutableDocument,
+    meta: _Meta,
+    mut ctx: _Context,
+    mut list: DiagnosticList,
+    target: Int,
+):
+    """Validate a fragment and the fragments that it spreads, each once for
+    the document. Only the values with variables are validated again for
+    each operation: upstream `validate_fragments_in_operation`."""
+    var stack: List[Int] = [target]
+    while len(stack) > 0:
+        var index = stack.pop()
+        if ctx.visited[index]:
+            continue
+        ctx.visited[index] = True
+        if ctx.validated[index].done:
+            for used in ctx.validated[index].arguments:
+                if used.definition_source == NOT_FOUND:
+                    _validate_again(
+                        schema, document, ctx, list, meta.document, used
+                    )
+                else:
+                    _validate_again(
+                        schema,
+                        document,
+                        ctx,
+                        list,
+                        schema.sources[used.definition_source],
+                        used,
+                    )
+        else:
+            ctx.validated[index].done = True
+            ctx.current_fragment = index
+            ctx.record = not ctx.standalone and len(ctx.ops) > 1
+            _validate_fragment_definition(
+                schema, document, meta, ctx, list, index
+            )
+            ctx.record = False
+            ctx.current_fragment = NOT_FOUND
+        var position = len(ctx.validated[index].spreads)
+        while position > 0:
+            position -= 1
+            stack.append(ctx.validated[index].spreads[position])
+
+
+def _validate_again(
+    schema: Schema,
+    document: ExecutableDocument,
+    ctx: _Context,
+    mut list: DiagnosticList,
+    def_document: Document,
+    used: _VariableArgument,
+):
+    """Validate an argument of a fragment with the variables of one more
+    operation."""
+    validate_argument_value(
+        schema,
+        def_document,
+        used.definition,
+        document.sources[used.source],
+        used.argument,
+        ctx.files[used.source],
+        list,
+        document.sources[ctx.var_source],
+        ctx.operation,
+    )
 
 
 def _validate_fragment_definition(
@@ -1639,7 +1824,8 @@ def _same_value(
                 return False
             a = left_document.next_sibling(a)
             b = right_document.next_sibling(b)
-        return True
+        # Lists of different lengths differ.
+        return a == b
     if kind == Kind.OBJECT:
         if left_document.count(left, Role.FIELD) != right_document.count(
             right, Role.FIELD
@@ -1751,6 +1937,10 @@ struct _FieldsInSetCanMerge(Movable):
         self.groups = List[Int]()
         self.current = 0
         self.high = 0
+        # Mojo 1.3.0 destroys a field that is first set after a nested loop
+        # that uses `self`, so each field must have a value before the loops.
+        self.slot = List[Int]()
+        self.seen_fragment = List[Bool]()
         var set = 0
         while set < len(document.selection_sets):
             ref model = document.selection_sets[set]
@@ -2234,7 +2424,7 @@ struct _ArgumentLookup(Movable):
             child = document.next_sibling(child)
         self.names = names^
 
-    def by_name(self, document: Document, field: Int, name: StringSlice) -> Int:
+    def by_name(self, document: Document, field: Int, name: StringSpan) -> Int:
         """Return the first argument with a name.
 
         Args:

@@ -5,8 +5,8 @@
 
 """Subgraph subscriptions over `graphql-transport-ws`, and their pool.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/executors/websocket_pool.rs` (`WebSocketPool`,
+Port of Hive Router `0.6.2`
+`executor/executors/websocket_pool.rs` (`WebSocketPool`,
 `PooledWebSocketExecutor`, `ConnectionOwner::run`) and the message
 handling of `executor/executors/websocket_client.rs`
 (`handle_text_frame`, `WsClientError`).
@@ -49,7 +49,7 @@ def _now_ms() -> Int:
     return Int(perf_counter_ns() // 1_000_000)
 
 
-def websocket_url(url: StringSlice, path: StringSlice) -> String:
+def websocket_url(url: StringSpan, path: StringSpan) -> String:
     """Make the WebSocket URL of a subgraph URL, as upstream.
 
     Args:
@@ -69,7 +69,7 @@ def websocket_url(url: StringSlice, path: StringSlice) -> String:
         rest = String(text[byte=7:])
     if path.byte_length() == 0:
         return scheme + rest
-    var slash = rest.find("/")
+    var slash = rest.find("/").or_else(-1)
     var authority = rest if slash < 0 else String(rest[byte=:slash])
     return scheme + authority + String(path)
 
@@ -187,7 +187,7 @@ struct WsPool(Movable):
         return len(self._connections) - 1
 
     def subscribe(
-        mut self, url: String, payload: StringSlice
+        mut self, url: String, payload: StringSpan
     ) raises WsError -> Int:
         """Start a subscription.
 
@@ -218,7 +218,7 @@ struct WsPool(Movable):
         self._operations.append(operation^)
         return len(self._operations) - 1
 
-    def _find(self, connection: Int, id: StringSlice) -> Int:
+    def _find(self, connection: Int, id: StringSpan) -> Int:
         """Find the running operation with an id on a connection.
 
         The client drops a message whose operation has ended, and an
@@ -250,7 +250,7 @@ struct WsPool(Movable):
                 and operation.connection == connection
             ):
                 operation.events.append(
-                    List[UInt8](StringSlice(CONNECTION_CLOSED).as_bytes())
+                    List[UInt8](StringSpan(CONNECTION_CLOSED).as_bytes())
                 )
                 operation.done = True
 

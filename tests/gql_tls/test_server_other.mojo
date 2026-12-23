@@ -56,7 +56,7 @@ def test_big_greeting_and_answer() raises:
     assert_equal(read_count(server, client, BIG), BIG)
     turns(server, 2)
     send_text(client, "abc")
-    assert_true(read_text(server, client, "ABC").find("ABC") >= 0)
+    assert_true("ABC" in read_text(server, client, "ABC"))
     send_text(client, String("a") * 40000)
     assert_equal(read_count(server, client, 40000), 40000)
     send_text(client, "*")

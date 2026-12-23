@@ -50,10 +50,10 @@ def test_bodies() raises:
 
 
 def _request(
-    method: StringSlice,
-    target: StringSlice,
-    body: StringSlice = "",
-    accept: StringSlice = "multipart/mixed;deferSpec=20220824",
+    method: StringSpan,
+    target: StringSpan,
+    body: StringSpan = "",
+    accept: StringSpan = "multipart/mixed;deferSpec=20220824",
 ) -> String:
     var text = (
         String(method) + " " + String(target) + " HTTP/1.1\r\nHost: x\r\n"
@@ -76,7 +76,7 @@ def test_incremental_http() raises:
     assert_true(
         text.find(
             'content-type: multipart/mixed; boundary="-"; deferSpec=20220824'
-        )
+        ).or_else(-1)
         > 0,
         text,
     )
@@ -84,11 +84,11 @@ def test_incremental_http() raises:
         text.find(
             "\r\n---\r\ncontent-type: application/json;"
             ' charset=utf-8\r\n\r\n{"data":{"n":1}}'
-        )
+        ).or_else(-1)
         > 0,
         text,
     )
-    assert_true(text.find("\r\n-----\r\n") > 0, text)
+    assert_true(text.find("\r\n-----\r\n").or_else(-1) > 0, text)
     assert_true(text.endswith("0\r\n\r\n"), text)
     text = exchange(server, _request("POST", "/", '{"query":"{ a }"}'))
     assert_true(text.endswith('\r\n\r\n{"data":{"q":"{ a }"}}'), text)
@@ -101,7 +101,7 @@ def test_incremental_http() raises:
     assert_true(text.startswith("HTTP/1.1 406"), text)
     text = exchange(server, _request("GET", "/?query=mutation"))
     assert_true(text.startswith("HTTP/1.1 405"), text)
-    assert_true(text.find("allow: POST") > 0, text)
+    assert_true(text.find("allow: POST").or_else(-1) > 0, text)
     text = exchange(server, _request("POST", "/", '{"query":"syntax"}'))
     assert_true(text.startswith("HTTP/1.1 400"), text)
     text = exchange(server, _request("PUT", "/"))

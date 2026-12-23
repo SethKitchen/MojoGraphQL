@@ -27,7 +27,7 @@ def _bytes_error(var bytes: List[UInt8]) raises -> JsonError:
 
 
 def _check(
-    text: StringSlice, message: StringSlice, offset: Int, max_depth: Int = 1000
+    text: StringSpan, message: StringSpan, offset: Int, max_depth: Int = 1000
 ) raises:
     var error = parse_error(text, max_depth)
     assert_equal(error.message, String(message), String(text))
@@ -195,7 +195,7 @@ def test_max_length() raises:
     assert_true(refused)
     var document = parse("[1, 2]", max_length=6)
     assert_equal(document.length(document.root), 2)
-    var large = parse("[]", max_length=Int.MAX)
+    var large = parse("[]", max_length=Int.max)
     assert_equal(large.length(large.root), 0)
     assert_true(MAX_LENGTH < 2_147_483_647)
 

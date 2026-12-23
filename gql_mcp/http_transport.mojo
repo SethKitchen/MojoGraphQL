@@ -7,7 +7,7 @@
 
 The MCP specification (2025-06-18, "Transports") defines the transport.
 The status codes, the texts and the event framing are those of the
-Apollo MCP Server 2.0.0 binary, whose transport is the SDK's (`rmcp`,
+Apollo MCP Server 2.4.0 binary, whose transport is the SDK's (`rmcp`,
 Apache-2.0 only); this module ports no code.
 
 A `POST` carries one JSON-RPC message. Its `Accept` must name both
@@ -229,9 +229,7 @@ struct McpHttpHandler(Handler):
                 "Unsupported Media Type: Content-Type must be application/json",
             )
             return
-        var message = parse_message(
-            StringSlice(unsafe_from_utf8=request.body())
-        )
+        var message = parse_message(StringSpan(unsafe_from_utf8=request.body()))
         if message.kind == MessageKind.MALFORMED:
             _text(
                 response,
@@ -319,7 +317,7 @@ struct McpHttpHandler(Handler):
 
 
 def _text(
-    mut response: ResponseWriter, status: Status, text: StringSlice
+    mut response: ResponseWriter, status: Status, text: StringSpan
 ) raises:
     """Send a plain-text error."""
     response.set_status(status)

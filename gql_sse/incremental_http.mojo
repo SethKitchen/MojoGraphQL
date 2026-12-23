@@ -76,7 +76,7 @@ struct IncrementalHandler[X: SseExecutor](Handler):
         if prepared.kind == PreparedKind.RESULT:
             return _answer(response, Status.OK, prepared.json)
         var accept = request.header("accept")
-        if not accept or accept.value().find("multipart/mixed") < 0:
+        if not accept or "multipart/mixed" not in accept.value():
             return _answer(
                 response,
                 Status.NOT_ACCEPTABLE,

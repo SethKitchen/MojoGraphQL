@@ -164,7 +164,7 @@ struct UdpIo(Movable):
             _store[Int](hdr, 24, 1)
             index += 1
 
-    def datagram(self, index: Int) -> Span[UInt8, origin_of(self.data)]:
+    def datagram(self, index: Int) -> Span[UInt8, origin_of(self.data[0])]:
         """Return a datagram of the last `recv`.
 
         Args:

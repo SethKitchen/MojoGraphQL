@@ -6,7 +6,7 @@
 """The request parameters, the executor interface, and the JSON answers of
 a GraphQL over SSE server.
 
-Ports graphql-sse 2.6.3 `src/handler.ts`: `parseReq`, the `RequestParams`
+Ports graphql-sse 2.6.4 `src/handler.ts`: `parseReq`, the `RequestParams`
 checks, and the error bodies. `SseExecutor` stands for the `prepare` and
 `perform` steps, so the server does not depend on an execution engine.
 
@@ -34,7 +34,7 @@ comptime EVENT_STREAM_TYPE = "text/event-stream; charset=utf-8"
 """The `content-type` of an event stream."""
 
 
-def error_json(message: StringSlice) -> String:
+def error_json(message: StringSpan) -> String:
     """Return `{"errors":[{"message":<message>}]}`.
 
     Args:
@@ -194,12 +194,12 @@ def parse_request(request: Request) -> ParseOutcome:
         if (
             request.method != Method.POST
             or not content_type
-            or (content_type.value().find("application/json") < 0)
+            or ("application/json" not in content_type.value())
         ):
             return ParseOutcome(None, Status.UNSUPPORTED_MEDIA_TYPE, String())
         if len(request.body()) == 0:
             raise Error("Missing body")
-        var document = parse(StringSlice(unsafe_from_utf8=request.body()))
+        var document = parse(StringSpan(unsafe_from_utf8=request.body()))
         if document.kind(0) != JsonKind.OBJECT:
             raise Error("JSON body must be an object")
         return ParseOutcome(RequestParams(document^, 0), Status.OK, String())

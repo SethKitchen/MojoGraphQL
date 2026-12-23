@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """The incremental delivery workload of the client, against Apollo Client
-4.3.3 `GraphQL17Alpha9Handler`.
+4.3.12 `GraphQL17Alpha9Handler`.
 
 - `client/merge-deferred-chunks-100`: a new request, then `handle` of 101
   payloads in the graphql-js 17 format. The initial payload has 100 items
@@ -20,6 +20,8 @@ workload.
 from gql_client.incremental import GraphQL17Alpha9Handler
 from gql_json.parser import parse as parse_json
 from gql_json.value import JsonDocument
+from gql_language.ast import Document
+from gql_language.parser import parse
 
 from _harness import Workload, measure
 
@@ -80,6 +82,8 @@ struct MergeDeferred(Movable, Workload):
     """The parsed payloads."""
     var handler: GraphQL17Alpha9Handler
     """The handler."""
+    var query: Document
+    """The query of the payloads."""
 
     def __init__(out self) raises:
         """Parse the payloads.
@@ -94,6 +98,9 @@ struct MergeDeferred(Movable, Workload):
             self.chunks.append(parse_json(texts[index]))
             index += 1
         self.handler = GraphQL17Alpha9Handler()
+        self.query = parse(
+            '{ items { id ... @defer(label: "ac_0") { title score } } }'
+        )
 
     def run(mut self) raises -> Int:
         """Merge the payloads.
@@ -104,7 +111,7 @@ struct MergeDeferred(Movable, Workload):
         Raises:
             Error: If a payload does not merge.
         """
-        var request = self.handler.start_request()
+        var request = self.handler.start_request(self.query)
         var index = 0
         var data = 0
         while index < len(self.chunks):

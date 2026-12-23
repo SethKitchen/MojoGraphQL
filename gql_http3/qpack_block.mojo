@@ -13,7 +13,7 @@ entries that the table can hold, and the base as a signed delta from it
 instruction. The kinds tell the representation from its first byte.
 
 This module ports `h3/src/qpack/block.rs` and `h3/src/qpack/stream.rs` of
-hyperium/h3 h3-v0.0.8 (22c1aa3), MIT.
+hyperium/h3 h3-v0.0.9 (e67c880), MIT.
 
 Differences from upstream: upstream has a type for each representation,
 with `encode` and `decode`. Here a writer appends each one, and the coder in

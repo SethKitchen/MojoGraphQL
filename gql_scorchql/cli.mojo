@@ -350,7 +350,7 @@ def parse_cli(args: List[String]) raises -> CliOptions:
             raise Error("unexpected argument '" + arg + "'")
         var flag = arg
         var value: String
-        var equals = arg.find("=")
+        var equals = arg.find("=").or_else(-1)
         if equals > 0:
             flag = String(arg[byte=:equals])
             value = String(arg[byte = equals + 1 :])

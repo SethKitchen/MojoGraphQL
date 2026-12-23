@@ -5,7 +5,7 @@
 
 """An in-process publish and subscribe engine.
 
-Port of graphql-subscriptions 3.0.0 `src/pubsub.ts`, `src/pubsub-engine.ts`
+Port of graphql-subscriptions 3.1.0 `src/pubsub.ts`, `src/pubsub-engine.ts`
 and `src/pubsub-async-iterable-iterator.ts`. `publish(trigger, payload)`
 gives the payload to each listener of the trigger, in the order of their
 subscriptions, and wakes each iterator that waits. A
@@ -216,7 +216,7 @@ struct PubSub(Copyable, Movable):
         """Make an engine with no listeners."""
         self._engine = ArcPointer(_Engine())
 
-    def publish(mut self, trigger: StringSlice, payload: Event):
+    def publish(mut self, trigger: StringSpan, payload: Event):
         """Give a payload to each listener of a trigger, and wake them.
 
         Each listener gets a copy of the event, which shares the document.
@@ -227,9 +227,7 @@ struct PubSub(Copyable, Movable):
         """
         self._engine[].publish(String(trigger), payload)
 
-    def subscribe(
-        mut self, trigger: StringSlice
-    ) -> PubSubAsyncIterableIterator:
+    def subscribe(mut self, trigger: StringSpan) -> PubSubAsyncIterableIterator:
         """Listen to a trigger from now on.
 
         Args:
@@ -245,7 +243,7 @@ struct PubSub(Copyable, Movable):
         return iterator^
 
     def async_iterable_iterator(
-        mut self, trigger: StringSlice
+        mut self, trigger: StringSpan
     ) -> PubSubAsyncIterableIterator:
         """Make an iterator of one trigger: `asyncIterableIterator`.
 
@@ -288,7 +286,7 @@ struct PubSub(Copyable, Movable):
         """
         return self._engine[].unsubscribe(sub_id)
 
-    def listener_count(self, trigger: StringSlice) -> Int:
+    def listener_count(self, trigger: StringSpan) -> Int:
         """Return the count of listeners of a trigger, as the
         `EventEmitter` `listenerCount` of upstream tests.
 

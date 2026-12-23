@@ -123,8 +123,8 @@ struct H3WebSocket(MessageSocket):
 
     def handshake(
         mut self,
-        authority: StringSlice,
-        path: StringSlice,
+        authority: StringSpan,
+        path: StringSpan,
         protocols: List[String] = [],
     ) raises WsError:
         """Send the extended `CONNECT`, and check the answer, within
@@ -246,7 +246,7 @@ struct H3WebSocket(MessageSocket):
             if not self._fill(deadline):
                 return False
 
-    def send_text(mut self, text: StringSlice) raises WsError:
+    def send_text(mut self, text: StringSpan) raises WsError:
         """Send a text message.
 
         Args:
@@ -283,7 +283,7 @@ struct H3WebSocket(MessageSocket):
         self.flush()
 
     def close(
-        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSlice = ""
+        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSpan = ""
     ) raises WsError:
         """Send a close frame. Read on until `read` raises `CLOSED`.
 
@@ -300,7 +300,7 @@ struct H3WebSocket(MessageSocket):
 
 def connect_h3(
     var client: H3Client,
-    url: StringSlice,
+    url: StringSpan,
     protocols: List[String] = [],
     config: ClientConfig = ClientConfig(),
 ) raises WsError -> H3WebSocket:
@@ -355,8 +355,8 @@ def connect_h3(
 
 def connect_transport_h3(
     var client: H3Client,
-    url: StringSlice,
-    connection_params: StringSlice = "",
+    url: StringSpan,
+    connection_params: StringSpan = "",
     ack_timeout_ms: Int = 0,
     config: ClientConfig = ClientConfig(),
 ) raises WsError -> H3TransportClient:

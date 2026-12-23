@@ -5,40 +5,71 @@
 
 """Fetch steps and the fetch graph.
 
-Port of Hive Router `1a29df9` `bin/router/src/query_planner/planner/fetch/`:
+Port of Hive Router `0.6.2` `query_planner/planner/fetch/`:
 `fetch_step_data.rs`, `selections.rs`, `state.rs` and the graph part of
 `fetch_graph.rs`, and `FetchRewrite` of `plan_nodes/mod.rs`.
 
 The fetch graph keeps the adjacency of `petgraph` `StableDiGraph`: the
 edges of a step are visited newest first, a removed step leaves a hole,
 and a new step takes the index that was freed last.
-
-**Differences from upstream.** Upstream marks a step as single-type while
-the graph is built and as multi-type while it is optimized, with a type
-parameter. This port has one step type; the builder uses only the
-single-type methods.
 """
 
 from gql_router.ast import NONE, Cond, ItemKind
 from gql_router.federation_spec import OperationKind
-from gql_router.merge_path import MergePath, SegmentKind
+from gql_router.merge_path import MergePath, Segment, SegmentKind
 from gql_router.operation import VariableDefinition
 from gql_router.selection_set import (
     find_by_path,
+    find_each_by_segments,
     items_are_subset_of,
+    merge_mutation_root,
     merge_selection_set,
+    path_through_condition,
+    response_keys_conflict,
     set_text,
     variable_usages,
 )
 from gql_router.store import Store
 
 
-@fieldwise_init
 struct QueryPlannerOptions(Copyable, Movable):
     """The planner options, as upstream `QueryPlannerOptions`."""
 
     var experimental_abstract_type_folding: Bool
     """Fold the selections of object types into their interface."""
+    var merge_across_waves: Bool
+    """Move an entity call to a later wave, when that does not make the plan
+    longer, so that it shares a request with other calls to its subgraph.
+    Upstream has this on for the router. Tests can turn it off."""
+    var default_max_aliases: Int
+    """Upstream `max_aliases_per_request`: the most aliased `_entities`
+    fields that one entity request carries, or `NONE` for no limit."""
+    var subgraph_max_aliases: Dict[String, Int]
+    """Upstream `subgraph_max_aliases_per_request`: the limit of each
+    subgraph that has its own."""
+
+    def __init__(
+        out self,
+        experimental_abstract_type_folding: Bool = False,
+        max_aliases_per_request: Int = NONE,
+        merge_across_waves: Bool = True,
+    ):
+        """Make options with no limit of one subgraph.
+
+        Args:
+            experimental_abstract_type_folding: Whether to fold the
+                selections of object types into their interface.
+            max_aliases_per_request: The most aliased `_entities` fields that
+                one entity request carries, or `NONE` for no limit.
+            merge_across_waves: Whether to move entity calls to a later wave
+                to share a request.
+        """
+        self.merge_across_waves = merge_across_waves
+        self.experimental_abstract_type_folding = (
+            experimental_abstract_type_folding
+        )
+        self.default_max_aliases = max_aliases_per_request
+        self.subgraph_max_aliases = Dict[String, Int]()
 
     @staticmethod
     def default() -> QueryPlannerOptions:
@@ -47,7 +78,23 @@ struct QueryPlannerOptions(Copyable, Movable):
         Returns:
             Options with every experiment off.
         """
-        return QueryPlannerOptions(False)
+        return QueryPlannerOptions()
+
+    def max_aliases_per_request(self, subgraph_name: String) -> Int:
+        """Return the alias limit of a subgraph.
+
+        Args:
+            subgraph_name: The subgraph name.
+
+        Returns:
+            The limit, never less than 1, or `Int.max` for no limit.
+        """
+        var limit = self.subgraph_max_aliases.get(subgraph_name).or_else(
+            self.default_max_aliases
+        )
+        if limit == NONE:
+            return Int.max
+        return max(limit, 1)
 
 
 @fieldwise_init
@@ -84,14 +131,21 @@ struct FetchStepFlags(Equatable, ImplicitlyCopyable, Movable):
     """The fetch resolves a `@requires`."""
     comptime USED_FOR_TYPE_CONDITION = FetchStepFlags(2)
     """The fetch resolves a type condition on an interface."""
+    comptime CONDITIONAL_INPUT = FetchStepFlags(4)
+    """A part of the input is only fetched under an `@include` or `@skip`. A
+    merge of calls with different conditions sets it, because the condition of
+    the merged call does not show that."""
+
+    comptime FETCHES_REQUIREMENTS = FetchStepFlags(8)
+    """The fetch gets what a `@requires` field needs, not the field itself."""
 
     def is_valid(self) -> Bool:
         """Return True if only known bits are set.
 
         Returns:
-            Whether the value is at most 3.
+            Whether the value is at most 15.
         """
-        return self.value <= 3
+        return self.value <= 15
 
     def contains(self, other: FetchStepFlags) -> Bool:
         """Return True if every bit of a flag is set.
@@ -121,11 +175,28 @@ struct FetchNodePathSegment(Copyable, Equatable, Movable):
     """One step of a rewrite path, as upstream `FetchNodePathSegment`."""
 
     var is_key: Bool
-    """True for `Key`, False for `TypenameEquals`."""
+    """True for `Key` and `Parent`, False for `TypenameEquals`."""
     var key: Int
-    """The key, as a symbol, for `Key`."""
+    """The key, as a symbol, for `Key`, or `NONE` for `Parent`."""
     var types: Int
     """The interned type set, for `TypenameEquals`."""
+
+    @staticmethod
+    def parent() -> FetchNodePathSegment:
+        """Return `Parent`: one field up, for a context rewrite.
+
+        Returns:
+            The step.
+        """
+        return FetchNodePathSegment(True, NONE, NONE)
+
+    def is_parent(self) -> Bool:
+        """Return True for `Parent`.
+
+        Returns:
+            Whether the step goes one field up.
+        """
+        return self.is_key and self.key == NONE
 
 
 @fieldwise_init
@@ -179,14 +250,6 @@ struct FetchStepSelections(Copyable, Movable):
             The first type, as a symbol.
         """
         return self.types[0]
-
-    def selection_set(self) -> Int:
-        """Return the set of a single-type step.
-
-        Returns:
-            The first set.
-        """
-        return self.sets[0]
 
     def is_fetching_multiple_types(self) -> Bool:
         """Return True for more than one type.
@@ -329,97 +392,179 @@ struct FetchStepSelections(Copyable, Movable):
         """
         merge_selection_set(store, self.sets[0], set, False)
 
-    def add_at_path_inner(
+    def add_at_path(
         mut self,
         mut store: Store,
         definition_name: Int,
         path: MergePath,
         set: Int,
-        as_first: Bool,
+        as_first: Bool = False,
     ) raises:
-        """Merge a set at a path of a type's set.
+        """Merge a set at a path of a type's set, as upstream `add_at_path`.
+
+        A type condition with several types on the path means the fragment of
+        each of these types.
 
         Args:
             store: The store.
-            definition_name: The type, as a symbol.
-            path: The path in the type's set.
+            definition_name: The type name, or `NONE` for the only type.
+            path: The path.
             set: The set.
-            as_first: Put new items first.
+            as_first: Put the new items first.
 
         Raises:
             Error: When the type or the path is missing, or on a response
                 key conflict.
         """
-        var current = self.selections_for_definition(definition_name)
+        var current = self.sets[
+            0
+        ] if definition_name == NONE else self.selections_for_definition(
+            definition_name
+        )
         if current == NONE:
             raise Error(
                 "Unexpected missing definition: " + store.name(definition_name)
             )
-        var at = find_by_path(store, current, path)
-        if at == NONE:
+        var found = List[Int]()
+        if not find_each_by_segments(store, current, path.segments, 0, found):
             raise Error(
                 "Path '"
                 + path.text(store)
                 + "' cannot be found in selection set of type "
-                + store.name(definition_name)
+                + (
+                    "" if definition_name
+                    == NONE else store.name(definition_name)
+                )
             )
-        merge_selection_set(store, at, set, as_first)
-
-    def add_at_path(
-        mut self, mut store: Store, path: MergePath, set: Int
-    ) raises:
-        """Merge a set at a path of a single-type step.
-
-        Args:
-            store: The store.
-            path: The path.
-            set: The set.
-
-        Raises:
-            Error: When the path is missing, or on a key conflict.
-        """
-        self.add_at_path_inner(store, self.types[0], path, set, False)
+        for at in found:  # pragma: no branch
+            # The lookup found the path, so there is a set.
+            merge_selection_set(store, at, set, as_first)
 
     def add_selection_typename(
-        mut self, mut store: Store, path: MergePath
+        mut self, mut store: Store, definition_name: Int, path: MergePath
     ) raises:
-        """Put `__typename` first at a path of a single-type step.
+        """Put `__typename` first at a path of a type's set.
 
         Args:
             store: The store.
+            definition_name: The type name, or `NONE` for the only type.
             path: The path.
 
         Raises:
-            Error: When the path is missing.
+            Error: When the path is missing, or on a response key conflict.
         """
         var set = store.new_set()
         store.append(
             set, store.add_item(ItemKind.FIELD, store.sym("__typename"))
         )
-        self.add_at_path_inner(store, self.types[0], path, set, True)
+        self.add_at_path(store, definition_name, path, set, True)
 
-    def migrate_from_another(
-        mut self, mut store: Store, other: Self, path: MergePath
+    def add_to(
+        mut self, mut store: Store, definition_name: Int, set: Int
     ) raises:
-        """Merge another step's selections at a path, as upstream
-        `migrate_from_another`.
+        """Merge a set into the set of a type.
+
+        Args:
+            store: The store.
+            definition_name: The type name.
+            set: The set.
+
+        Raises:
+            Error: When the type is missing, or on a response key conflict.
+        """
+        self.add_at_path(store, definition_name, MergePath(), set)
+
+    def path_under_condition(
+        self, mut store: Store, path: MergePath, cond: Cond
+    ) -> MergePath:
+        """Return where the output of a conditional step goes, as upstream
+        `path_under_condition`.
+
+        Args:
+            store: The store.
+            path: The path of the step's objects.
+            cond: The condition of the step.
+
+        Returns:
+            The path, or the same path through a fragment with the condition,
+            where a conditional step that merged before put its fields.
+        """
+        if (
+            len(self.types) != 1
+            or find_by_path(store, self.sets[0], path) != NONE
+        ):
+            return path.copy()
+        var found = path_through_condition(
+            store, self.sets[0], path.segments, 0, cond
+        )
+        if not found:
+            return path.copy()
+        return MergePath(found.take())
+
+    def migrate(
+        mut self,
+        mut store: Store,
+        other: Self,
+        path: MergePath,
+        definition_name: Int = NONE,
+    ) raises:
+        """Merge another step's selections at a path, as upstream `migrate`.
 
         Args:
             store: The store.
             other: The other selections.
             path: The path.
+            definition_name: The type that takes them. With `NONE`, it is the
+                only type here, or else the same type.
 
         Raises:
-            Error: When a type or the path is missing.
+            Error: When a type or the path is missing, or on a response key
+                conflict.
         """
-        var single = self.try_as_single()
-        var index = 0
-        while index < len(other.types):
-            var target = single if single != NONE else other.types[index]
-            self.add_at_path_inner(
-                store, target, path, other.sets[index], False
+        var into = definition_name
+        if into == NONE:
+            into = self.try_as_single()
+        var several = other.is_fetching_multiple_types()
+        for index in range(len(other.types)):
+            # A type with no selection has nothing to move.
+            if store.is_empty(other.sets[index]):
+                continue
+            var own = other.types[index]
+            self.add_at_path(
+                store,
+                into if into != NONE else own,
+                _path_of_type(store, several, path, own),
+                other.sets[index],
             )
-            index += 1
+
+    def migrate_mutation_root(mut self, mut store: Store, other: Self) raises:
+        """Add another step's selections after these at the root of a
+        mutation, as upstream `migrate_mutation_root`.
+
+        Args:
+            store: The store.
+            other: The other selections; each type must be here too.
+
+        Raises:
+            Error: On a response key conflict.
+        """
+        for index in range(len(other.types)):
+            merge_mutation_root(
+                store,
+                self.selections_for_definition(other.types[index]),
+                other.sets[index],
+            )
+
+    def remove_definition(mut self, definition_name: Int):
+        """Remove a type, when it is there.
+
+        Args:
+            definition_name: The type name.
+        """
+        var index = self.index_of(definition_name)
+        if index != NONE:
+            _ = self.types.pop(index)
+            _ = self.sets.pop(index)
 
     # --- conditions -----------------------------------------------------
 
@@ -458,6 +603,25 @@ struct FetchStepSelections(Copyable, Movable):
                     break
                 at += 1
             index += 1
+
+    def response_keys_conflict_with(self, store: Store, other: Self) -> Bool:
+        """Return True if a type that both select would get a response key
+        with two values, as upstream `response_keys_conflict_with`.
+
+        Args:
+            store: The store.
+            other: The other selections.
+
+        Returns:
+            Whether the two sets of a type conflict.
+        """
+        for index in range(len(self.types)):
+            var set = other.selections_for_definition(self.types[index])
+            if set != NONE and response_keys_conflict(
+                store, self.sets[index], set
+            ):
+                return True
+        return False
 
     def take_shared_top_level_fragment_condition(
         mut self, mut store: Store
@@ -582,6 +746,21 @@ struct FetchStepSelections(Copyable, Movable):
         return FetchStepSelections(self.types.copy(), sets^)
 
 
+def _path_of_type(
+    mut store: Store, several: Bool, path: MergePath, type_name: Int
+) -> MergePath:
+    """Return where the objects of a type are, when a step's selections move
+    to a path of another step, as upstream `path_of_type`: with several types,
+    the fields of each type go under its own type condition."""
+    if not several or path.is_empty():
+        return path.copy()
+    if path.ends_with_type_condition():
+        return path.with_only_type_at(store, len(path) - 1, type_name)
+    return path.push(
+        Segment.type_condition(store.single_type_set(type_name), Cond.none())
+    )
+
+
 def _append_copies(mut store: Store, parent: Int, source: Int, clear: Bool):
     """Append a copy of each child of `source` to `parent`; `clear` drops
     the copies' `@skip` and `@include`."""
@@ -599,6 +778,10 @@ def _wrap_with_condition(
     mut store: Store, type_name: Int, set: Int, cond: Cond
 ):
     """Move a set's items into `... on Type` with a condition."""
+    # A type can be declared before it gets selections, and an empty
+    # fragment is not valid GraphQL.
+    if store.is_empty(set):
+        return
     var fragment = store.add_item(
         ItemKind.FRAGMENT, type_name, skip=cond.skip, include=cond.include
     )
@@ -650,39 +833,59 @@ def _liftable_condition(store: Store, type_name: Int, set: Int) -> Cond:
 
 
 def type_condition_types(store: Store, path: MergePath) -> List[Int]:
-    """Return the types of the type conditions of a response path, as
-    upstream `type_condition_types_from_response_path`.
+    """Return the types of the type condition that a response path ends with,
+    as upstream `type_condition_types_from_response_path`.
 
     Args:
         store: The store with the type sets.
         path: The response path.
 
     Returns:
-        The types, sorted by name, once each; empty when there are none.
+        The types, sorted by name. The list is empty when the path does not
+        end with a type condition: `similar|[Book].reviews` is about the
+        reviews.
     """
-    var out = List[Int]()
-    var index = 0
-    while index < len(path.segments):
-        ref segment = path.segments[index]
-        index += 1
-        if segment.kind != SegmentKind.TYPE_CONDITION:
-            continue
-        ref names = store.type_sets[segment.types]
-        var at_name = 0
-        while at_name < len(names):
-            var name = names[at_name]
-            at_name += 1
-            var seen = False
-            for known in out:
-                if known == name:
-                    seen = True
-            if seen:
-                continue
-            var at = len(out)
-            while at > 0 and store.less(name, out[at - 1]):
-                at -= 1
-            out.insert(at, name)
-    return out^
+    var length = len(path.segments)
+    if (
+        length == 0
+        or path.segments[length - 1].kind != SegmentKind.TYPE_CONDITION
+    ):
+        return List[Int]()
+    return store.type_sets[path.segments[length - 1].types].copy()
+
+
+def keep_common_conditions(mut conditions: List[Cond], others: List[Cond]):
+    """Drop the conditions that another list does not have.
+
+    Args:
+        conditions: The conditions to filter.
+        others: The other list.
+    """
+    var kept = List[Cond]()
+    for condition in conditions:
+        if condition in others:
+            kept.append(condition)
+    conditions = kept^
+
+
+@fieldwise_init
+struct NestedPlace(Equatable, ImplicitlyCopyable, Movable):
+    """Where the output of a deeper step goes, as upstream `NestedPlace`."""
+
+    var type_name: Int
+    """The type that takes it, or `NONE` when each type goes in its own."""
+    var rest: Int
+    """The first step of the nested path below that type, or `NONE` for no
+    place."""
+
+    @staticmethod
+    def nowhere() -> NestedPlace:
+        """Return the value for no place.
+
+        Returns:
+            Upstream `None`.
+        """
+        return NestedPlace(NONE, NONE)
 
 
 struct FetchStepData(Copyable, Movable):
@@ -707,6 +910,11 @@ struct FetchStepData(Copyable, Movable):
     """The flags."""
     var condition: Cond
     """The condition of the whole fetch."""
+    var gated_by: List[Cond]
+    """The step only runs when all of these hold, outermost first. A step
+    under a conditional field of another step has only its own condition in
+    `condition`. A merge with a step of another branch keeps the conditions
+    that both have."""
     var variable_usages: List[Int]
     """The variables the output uses."""
     var has_variable_usages: Bool
@@ -725,6 +933,15 @@ struct FetchStepData(Copyable, Movable):
     """The output rewrites."""
     var has_output_rewrites: Bool
     """False when upstream `output_rewrites` is `None`."""
+    var context_rewrites: List[FetchRewrite]
+    """Where each context variable reads its value: key renamers whose path
+    starts with `Parent` steps."""
+    var has_context_rewrites: Bool
+    """False when upstream `context_rewrites` is `None`."""
+    var context_variable_definitions: List[VariableDefinition]
+    """The definitions of the `__context_{n}` variables."""
+    var context_producers: List[Int]
+    """The ids of the steps that fetch the context values."""
 
     def __init__(
         out self,
@@ -762,6 +979,7 @@ struct FetchStepData(Copyable, Movable):
         self.operation_kind = operation_kind
         self.flags = flags
         self.condition = condition
+        self.gated_by = List[Cond]()
         self.variable_usages = List[Int]()
         self.has_variable_usages = False
         self.variable_definitions = List[VariableDefinition]()
@@ -771,6 +989,10 @@ struct FetchStepData(Copyable, Movable):
         self.has_input_rewrites = False
         self.output_rewrites = List[FetchRewrite]()
         self.has_output_rewrites = False
+        self.context_rewrites = List[FetchRewrite]()
+        self.has_context_rewrites = False
+        self.context_variable_definitions = List[VariableDefinition]()
+        self.context_producers = List[Int]()
 
     def is_entity_call(self) -> Bool:
         """Return True for an entity call.
@@ -790,6 +1012,142 @@ struct FetchStepData(Copyable, Movable):
             self.input.is_fetching_multiple_types()
             or self.output.is_fetching_multiple_types()
         )
+
+    def runs_whenever(self, other: Self) -> Bool:
+        """Return True if this step runs each time another step does, as
+        upstream `runs_whenever`.
+
+        Args:
+            other: The other step.
+
+        Returns:
+            Whether each condition of this step is a condition of the other.
+        """
+        for condition in self.gated_by:
+            if condition not in other.gated_by:
+                return False
+        return not self.condition.is_some() or self.condition in other.gated_by
+
+    def _type_slot(self) -> Int:
+        """Return where a path at or under this step's path has the type
+        condition that picks one of the types of this step, as upstream
+        `type_slot`."""
+        var ours = len(self.response_path)
+        return (
+            ours - 1 if self.response_path.ends_with_type_condition() else ours
+        )
+
+    def place_of_nested(self, store: Store, path: MergePath) -> NestedPlace:
+        """Return where the output of a deeper step goes in this step's
+        output, as upstream `place_of_nested`.
+
+        Args:
+            store: The store.
+            path: The response path of the deeper step.
+
+        Returns:
+            The place; `NestedPlace.nowhere()` when the path does not say it,
+            or is not under the path of this step.
+        """
+        var ours = len(self.response_path)
+        if len(path) < ours:
+            return NestedPlace.nowhere()
+        var single = self.output.try_as_single()
+        if single != NONE:
+            return NestedPlace(single, ours)
+        if len(path) == ours:
+            return NestedPlace(NONE, ours)
+        var slot = self._type_slot()
+        if path.segments[slot].kind != SegmentKind.TYPE_CONDITION:
+            return NestedPlace.nowhere()
+        ref names = store.type_sets[path.segments[slot].types]
+        if len(names) != 1 or not self.output.is_selecting_definition(names[0]):
+            return NestedPlace.nowhere()
+        return NestedPlace(names[0], slot + 1)
+
+    def _output_types_at(
+        self, store: Store, response_path: MergePath
+    ) raises -> List[Int]:
+        """Return the types that the objects at a response path have in the
+        output, as upstream `output_types_at`; none for the only type."""
+        if not self.output.is_fetching_multiple_types():
+            return List[Int]()
+        var slot = self._type_slot()
+        if (
+            slot >= len(response_path)
+            or response_path.segments[slot].kind != SegmentKind.TYPE_CONDITION
+        ):
+            raise Error(
+                "Unexpected missing definition: no type at "
+                + response_path.text(store)
+                + " in a step at "
+                + self.response_path.text(store)
+            )
+        return store.type_sets[response_path.segments[slot].types].copy()
+
+    def add_output_at(
+        mut self,
+        mut store: Store,
+        response_path: MergePath,
+        path: MergePath,
+        set: Int,
+    ) raises:
+        """Merge a set at a path of the output, as upstream `add_output_at`.
+
+        Args:
+            store: The store.
+            response_path: Where the objects are in the response. It says
+                which type of a step with several types the set is for.
+            path: The path in the output.
+            set: The set.
+
+        Raises:
+            Error: When the type or the path is missing, or on a response
+                key conflict.
+        """
+        var types = self._output_types_at(store, response_path)
+        if len(types) == 0:
+            self.output.add_at_path(store, NONE, path, set)
+        for type_name in types:
+            self.output.add_at_path(store, type_name, path, set)
+
+    def add_output_typename_at(
+        mut self,
+        mut store: Store,
+        response_path: MergePath,
+        path: MergePath,
+    ) raises:
+        """Put `__typename` first at a path of the output, as upstream
+        `add_output_typename_at`.
+
+        Args:
+            store: The store.
+            response_path: Where the objects are in the response.
+            path: The path in the output.
+
+        Raises:
+            Error: When the type or the path is missing.
+        """
+        var types = self._output_types_at(store, response_path)
+        if len(types) == 0:
+            self.output.add_selection_typename(store, NONE, path)
+        for type_name in types:
+            self.output.add_selection_typename(store, type_name, path)
+
+    def move_condition_to_path_types(mut self, mut store: Store):
+        """Move the condition of the fetch to the types that its path ends
+        with, as upstream `move_condition_to_path_types`. A fetch with other
+        types then does not skip as a whole. Nothing changes when the path
+        does not end with a type condition.
+
+        Args:
+            store: The store.
+        """
+        if (
+            self.condition.is_some()
+            and self.response_path.ends_with_type_condition()
+        ):
+            self.scope_condition_to_output(store, True)
 
     def add_input_rewrite(mut self, var rewrite: FetchRewrite):
         """Add an input rewrite once.
@@ -962,6 +1320,11 @@ struct FetchGraph(Movable):
     """The freed edge slots; the last one is reused first."""
     var step_count: Int
     """The number of steps."""
+    var last_fetch_id: Int
+    """The id of the newest step."""
+    var uses_context: Bool
+    """Whether a step has `context_producers`. A merge only looks for a renamed
+    producer when one has."""
     var root_index: Int
     """The root step, or `NONE`."""
     var operation_kind: OperationKind
@@ -981,16 +1344,20 @@ struct FetchGraph(Movable):
         self.edges = List[FetchEdge]()
         self.free_edges = List[Int]()
         self.step_count = 0
+        self.last_fetch_id = 0
+        self.uses_context = False
         self.root_index = NONE
         self.operation_kind = kind
 
-    def create_fetch_id(self) -> Int:
-        """Return the id for a new step: the step count plus one.
+    def create_fetch_id(mut self) -> Int:
+        """Return the id for a new step. The ids only go up, so a step that is
+        added after a removal does not get the id of another step.
 
         Returns:
             The id.
         """
-        return self.step_count + 1
+        self.last_fetch_id += 1
+        return self.last_fetch_id
 
     def add_step(mut self, var data: FetchStepData) -> Int:
         """Add a step, in the slot freed last when there is one.
@@ -1001,6 +1368,8 @@ struct FetchGraph(Movable):
         Returns:
             Its index.
         """
+        if len(data.context_producers) > 0:
+            self.uses_context = True
         self.step_count += 1
         if len(self.free_steps) > 0:
             var index = self.free_steps.pop()

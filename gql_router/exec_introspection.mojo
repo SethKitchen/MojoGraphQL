@@ -5,8 +5,8 @@
 
 """The router's own resolver of introspection fields.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/introspection/resolve.rs`.
+Port of Hive Router `0.6.2`
+`executor/introspection/resolve.rs`.
 
 `resolve_introspection` resolves the introspection part of an operation
 (see `gql_router.exec_partition`) against the consumer schema (see
@@ -79,7 +79,7 @@ struct _Index(Movable):
                     self.order.append(definition)
             definition = schema.next_sibling(definition)
 
-    def find(self, name: StringSlice) -> Int:
+    def find(self, name: StringSpan) -> Int:
         """Return the definition of a type, or `NO_NODE`."""
         var found = self.types.get(String(name))
         if found:
@@ -121,7 +121,7 @@ def _field_name(store: Store, item: Int) -> String:
     return store.name(store.items[item].name)
 
 
-def _directive(schema: Document, node: Int, name: StringSlice) -> Int:
+def _directive(schema: Document, node: Int, name: StringSpan) -> Int:
     """Return the first directive of a definition with a name, or
     `NO_NODE`."""
     var child = schema.first_child(node)
@@ -135,8 +135,8 @@ def _directive(schema: Document, node: Int, name: StringSlice) -> Int:
 def _directive_string(
     schema: Document,
     node: Int,
-    directive_name: StringSlice,
-    argument_name: StringSlice,
+    directive_name: StringSpan,
+    argument_name: StringSpan,
 ) -> Int:
     """Return the string value of an argument of a directive, as upstream
     `get_deprecation_reason` and `get_specified_by_url`.
@@ -729,7 +729,7 @@ def _resolve_root_type(
     metadata: SchemaMetadata,
     variables: CoerceVariablesPayload,
     mut out: JsonDocument,
-    name: StringSlice,
+    name: StringSpan,
     item: Int,
 ) -> Int:
     """Resolve a type by name, or `null` when the schema lacks it."""

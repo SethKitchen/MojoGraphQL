@@ -129,7 +129,7 @@ def _connect(mut sys: Sys, port: Int, mut buffer: List[UInt8]) raises -> _Echo:
             raise Error("the handshake did not finish")
 
 
-def _send_text(mut echo: _Echo, text: StringSlice) raises:
+def _send_text(mut echo: _Echo, text: StringSpan) raises:
     """Send a text message on the stream."""
     echo.ws.send_text(text)
     echo.conn.send_data(
@@ -161,7 +161,7 @@ def run_echo(name: String, port: Int) raises:
     var round_start = Int(perf_counter_ns()) + WARMUP_NS
     var round = -1
     var count = 0
-    var best = Float64.MAX
+    var best = Float64.max
     while round < ROUNDS:
         var n = sys.epoll_wait(epoll, events.unsafe_ptr(), 256, 100)
         var index = 0

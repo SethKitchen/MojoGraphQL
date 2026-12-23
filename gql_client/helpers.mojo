@@ -5,7 +5,7 @@
 
 """Document and store-name helpers of the normalized cache.
 
-Port of Apollo Client 4.3.3 `src/cache/inmemory/helpers.ts` and of the
+Port of Apollo Client 4.3.12 `src/cache/inmemory/helpers.ts` and of the
 pieces of `src/utilities` that the cache uses:
 
 | Function | Upstream |
@@ -70,7 +70,7 @@ comptime KNOWN_DIRECTIVES: Array[StaticString, 8] = [
 """The directives that `get_store_key_name` leaves out of a store name."""
 
 
-def field_name_from_store_name(store_field_name: StringSlice) -> String:
+def field_name_from_store_name(store_field_name: StringSpan) -> String:
     """Return the field name at the start of a store field name.
 
     The field name is the longest prefix that matches
@@ -87,11 +87,11 @@ def field_name_from_store_name(store_field_name: StringSlice) -> String:
     if length == 0:
         return String(store_field_name)
     return String(
-        StringSlice(unsafe_from_utf8=store_field_name.as_bytes()[:length])
+        StringSpan(unsafe_from_utf8=store_field_name.as_bytes()[:length])
     )
 
 
-def name_prefix_length(text: StringSlice) -> Int:
+def name_prefix_length(text: StringSpan) -> Int:
     """Return the length of the GraphQL name at the start of a text.
 
     Args:
@@ -361,7 +361,7 @@ def arguments_object_from_field(
 
 
 def get_store_key_name(
-    field_name: StringSlice, mut values: Values, args: Int, directives: Int
+    field_name: StringSpan, mut values: Values, args: Int, directives: Int
 ) -> String:
     """Return the store field name of a field, its arguments and directives.
 
@@ -456,7 +456,7 @@ def _sorted_texts(values: Values, array: Int) -> List[String]:
     return out^
 
 
-def _is_known_directive(name: StringSlice) -> Bool:
+def _is_known_directive(name: StringSpan) -> Bool:
     """Return True for a directive that a store name leaves out."""
     var known = materialize[KNOWN_DIRECTIVES]()
     var index = 0
@@ -621,7 +621,7 @@ def get_default_values(
 
 
 def get_fragment_query_document(
-    document: Document, fragment_name: StringSlice = ""
+    document: Document, fragment_name: StringSpan = ""
 ) raises -> Document:
     """Return a query that spreads one fragment of a fragment document.
 

@@ -6,8 +6,8 @@
 """Query plan tests of `@requires` aliases under interfaces, type
 conditions and `@include`.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/requires_alias_scopes.rs`. A
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/requires_alias_scopes.rs`. A
 `@requires` reads `price(currency: "EUR")` while the client asks for
 `price(currency: "GBP")` on the same objects, so one of them gets an
 internal alias. The tests check where the plan reads and writes it.

@@ -18,6 +18,7 @@ from gql_client.incremental import (
 )
 from gql_json.parser import parse as parse_json
 from gql_json.value import JsonDocument
+from gql_language.parser import parse
 
 comptime UNDEFINED = "undefined"
 """The `cache_data` of a step that passes `undefined`."""
@@ -93,7 +94,7 @@ def run_graphql17(steps: List[Step]) raises:
         Error: When a result differs.
     """
     var handler = GraphQL17Alpha9Handler()
-    var request = handler.start_request()
+    var request = handler.start_request(parse("{ a }"))
     var index = 0
     while index < len(steps):
         ref step = steps[index]
@@ -118,7 +119,7 @@ def run_defer20220824(steps: List[Step]) raises:
         Error: When a result differs.
     """
     var handler = Defer20220824Handler()
-    var request = handler.start_request()
+    var request = handler.start_request(parse("{ a }"))
     var index = 0
     while index < len(steps):
         ref step = steps[index]

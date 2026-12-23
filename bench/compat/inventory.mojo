@@ -75,7 +75,7 @@ comptime INVENTORY_ID = "apollo-oss"
 """The id of the one inventory."""
 
 
-def _is_string(values: Values, value: Int, text: StringSlice) -> Bool:
+def _is_string(values: Values, value: Int, text: StringSpan) -> Bool:
     """Return True when a value is the string `text`, as JavaScript `==`."""
     return (
         values.kind(value) == ValueKind.STRING and values.string(value) == text

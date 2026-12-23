@@ -129,11 +129,13 @@ struct Response(Movable):
         self._body_start = 0
         self._body_end = 0
 
-    def _slice(self, start: Int, end: Int) -> StringSlice[origin_of(self.data)]:
+    def _slice(
+        self, start: Int, end: Int
+    ) -> StringSpan[origin_of(self.data[0])]:
         """Return bytes of `data` as text."""
-        return StringSlice(unsafe_from_utf8=Span(self.data)[start:end])
+        return StringSpan(unsafe_from_utf8=Span(self.data)[start:end])
 
-    def reason(self) -> StringSlice[origin_of(self.data)]:
+    def reason(self) -> StringSpan[origin_of(self.data[0])]:
         """Return the reason phrase, such as `OK`.
 
         Returns:
@@ -149,7 +151,7 @@ struct Response(Movable):
         """
         return len(self.head.fields)
 
-    def header_name(self, index: Int) -> StringSlice[origin_of(self.data)]:
+    def header_name(self, index: Int) -> StringSpan[origin_of(self.data[0])]:
         """Return the name of a field, case kept.
 
         Args:
@@ -161,7 +163,7 @@ struct Response(Movable):
         var field = self.head.fields[index]
         return self._slice(Int(field.name_start), Int(field.name_end))
 
-    def header_value(self, index: Int) -> StringSlice[origin_of(self.data)]:
+    def header_value(self, index: Int) -> StringSpan[origin_of(self.data[0])]:
         """Return the value of a field.
 
         Args:
@@ -174,8 +176,8 @@ struct Response(Movable):
         return self._slice(Int(field.value_start), Int(field.value_end))
 
     def header(
-        self, name: StringSlice
-    ) -> Optional[StringSlice[origin_of(self.data)]]:
+        self, name: StringSpan
+    ) -> Optional[StringSpan[origin_of(self.data[0])]]:
         """Return the value of the first field with a name, case folded.
 
         Args:
@@ -191,7 +193,7 @@ struct Response(Movable):
                 return self.header_value(index)
         return None
 
-    def body(self) -> Span[UInt8, origin_of(self.data)]:
+    def body(self) -> Span[UInt8, origin_of(self.data[0])]:
         """Return the content, after chunked decoding.
 
         Returns:
@@ -209,7 +211,7 @@ struct Response(Movable):
             HttpError: `PROTOCOL` when the content is not UTF-8.
         """
         try:
-            return String(StringSlice(from_utf8=self.body()))
+            return String(StringSpan(from_utf8=self.body()))
         except:
             raise HttpError(ErrorKind.PROTOCOL, "the content is not UTF-8", 0)
 
@@ -304,7 +306,7 @@ struct Client(Movable, ResponseSource):
             self.sys.close(idle.fd)
         self._idle.clear()
 
-    def endpoint(mut self, url: StringSlice) raises HttpError -> Endpoint:
+    def endpoint(mut self, url: StringSpan) raises HttpError -> Endpoint:
         """Parse an `http` URL and resolve its host.
 
         The client remembers each host that it resolved.
@@ -340,7 +342,7 @@ struct Client(Movable, ResponseSource):
         self._hosts.append(_Resolved(host.copy(), address))
         return address
 
-    def get(mut self, url: StringSlice) raises HttpError -> Response:
+    def get(mut self, url: StringSpan) raises HttpError -> Response:
         """Send a `GET` request.
 
         Args:
@@ -358,7 +360,7 @@ struct Client(Movable, ResponseSource):
         return self.send(endpoint, Method.GET, target, Headers(), List[UInt8]())
 
     def post(
-        mut self, url: StringSlice, content_type: StringSlice, body: StringSlice
+        mut self, url: StringSpan, content_type: StringSpan, body: StringSpan
     ) raises HttpError -> Response:
         """Send a `POST` request with content.
 
@@ -386,7 +388,7 @@ struct Client(Movable, ResponseSource):
         mut self,
         endpoint: Endpoint,
         method: Method,
-        target: StringSlice,
+        target: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises HttpError -> Response:
@@ -417,7 +419,7 @@ struct Client(Movable, ResponseSource):
         mut self,
         endpoint: Endpoint,
         method: Method,
-        target: StringSlice,
+        target: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises HttpError -> PendingRequest:
@@ -580,7 +582,7 @@ struct Client(Movable, ResponseSource):
         mut self,
         endpoint: Endpoint,
         method: Method,
-        target: StringSlice,
+        target: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises HttpError:

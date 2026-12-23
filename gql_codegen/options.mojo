@@ -64,7 +64,7 @@ struct AddTypename(Equatable, ImplicitlyCopyable, Writable):
         return "<invalid>"
 
     @staticmethod
-    def parse(text: StringSlice) raises -> AddTypename:
+    def parse(text: StringSpan) raises -> AddTypename:
         """Read an upstream mode name.
 
         Args:
@@ -132,7 +132,7 @@ struct CodegenModels(Equatable, ImplicitlyCopyable, Writable):
         return "<invalid>"
 
     @staticmethod
-    def parse(text: StringSlice) raises -> CodegenModels:
+    def parse(text: StringSpan) raises -> CodegenModels:
         """Read an upstream shape name.
 
         Args:

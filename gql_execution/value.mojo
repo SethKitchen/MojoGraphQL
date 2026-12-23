@@ -31,7 +31,7 @@ kinds stand in for JavaScript objects that are not plain data:
 `mark` and `release` drop the values of one subscription event, when no
 older value links to them.
 
-Port of the value model of graphql-js 16.14.2 `jsutils/inspect.ts` and of
+Port of the value model of graphql-js 16.15.0 `jsutils/inspect.ts` and of
 the JavaScript values that `execution/execute.ts` reads.
 
 **Differences from upstream.**
@@ -212,7 +212,7 @@ struct Values(Movable):
         )
         return len(self.nodes) - 1
 
-    def _add_text(mut self, kind: ValueKind, text: StringSlice) -> Int:
+    def _add_text(mut self, kind: ValueKind, text: StringSpan) -> Int:
         """Add a node whose text goes after the bytes."""
         var start = len(self.bytes)
         self.bytes.extend(text.as_bytes())
@@ -258,7 +258,7 @@ struct Values(Movable):
             ValueKind.NUMBER, 0, 0, payload=bitcast[DType.int64](value)
         )
 
-    def add_string(mut self, text: StringSlice) -> Int:
+    def add_string(mut self, text: StringSpan) -> Int:
         """Add a string.
 
         Args:
@@ -269,7 +269,7 @@ struct Values(Movable):
         """
         return self._add_text(ValueKind.STRING, text)
 
-    def add_error(mut self, message: StringSlice) -> Int:
+    def add_error(mut self, message: StringSpan) -> Int:
         """Add an `Error` instance, which a resolver returns as a value.
 
         Args:
@@ -332,7 +332,7 @@ struct Values(Movable):
         else:
             nodes[unsafe_offset=last].next = Int32(item)
 
-    def add_member(mut self, object: Int, key: StringSlice, item: Int):
+    def add_member(mut self, object: Int, key: StringSpan, item: Int):
         """Make a value the last member of an object, with a key.
 
         The method does not look for the key: use `set` to replace a
@@ -350,7 +350,7 @@ struct Values(Movable):
         member.key_end = Int32(len(self.bytes))
         self.append(object, item)
 
-    def set(mut self, object: Int, key: StringSlice, item: Int):
+    def set(mut self, object: Int, key: StringSpan, item: Int):
         """Set a property of an object, as JavaScript `object[key] = item`.
 
         A new key goes last. A key that is there keeps its position and
@@ -499,7 +499,7 @@ struct Values(Movable):
         """
         return bitcast[DType.float64](self.node(value).payload)
 
-    def string(self, value: Int) -> StringSlice[origin_of(self.bytes)]:
+    def string(self, value: Int) -> StringSpan[origin_of(self.bytes[0])]:
         """Return the text of a string, or the message of an error.
 
         Args:
@@ -509,11 +509,11 @@ struct Values(Movable):
             A view of the text.
         """
         var found = self.node(value)
-        return StringSlice(
+        return StringSpan(
             unsafe_from_utf8=Span(self.bytes)[Int(found.start) : Int(found.end)]
         )
 
-    def key(self, member: Int) -> StringSlice[origin_of(self.bytes)]:
+    def key(self, member: Int) -> StringSpan[origin_of(self.bytes[0])]:
         """Return the key of an object member.
 
         Args:
@@ -523,7 +523,7 @@ struct Values(Movable):
             A view of the key.
         """
         var found = self.node(member)
-        return StringSlice(
+        return StringSpan(
             unsafe_from_utf8=Span(self.bytes)[
                 Int(found.key_start) : Int(found.key_end)
             ]
@@ -585,7 +585,7 @@ struct Values(Movable):
             at += 1
         return current
 
-    def member(self, object: Int, key: StringSlice) -> Int:
+    def member(self, object: Int, key: StringSpan) -> Int:
         """Return the member of an object with a key.
 
         Args:
@@ -616,7 +616,7 @@ struct Values(Movable):
             current = Int(found.next)
         return UNDEFINED
 
-    def get(self, object: Int, key: StringSlice) -> Int:
+    def get(self, object: Int, key: StringSpan) -> Int:
         """Return a property of a value, as JavaScript `value[key]`.
 
         Args:
@@ -739,7 +739,7 @@ struct Values(Movable):
         """
         return self.add_handle(PROMISE_TAG, resolved, first=0)
 
-    def add_rejected_promise(mut self, message: StringSlice) -> Int:
+    def add_rejected_promise(mut self, message: StringSpan) -> Int:
         """Add a rejected promise value, as JavaScript
         `Promise.reject(new Error(message))`.
 

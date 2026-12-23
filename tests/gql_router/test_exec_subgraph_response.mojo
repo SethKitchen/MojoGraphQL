@@ -5,8 +5,8 @@
 
 """Tests of the read of a subgraph response body.
 
-Port of the tests of Hive Router `1a29df9`
-`bin/router/src/executor/response/subgraph_response.rs`. The tests after
+Port of the tests of Hive Router `0.6.2`
+`executor/response/subgraph_response.rs`. The tests after
 the ported ones cover the error cases of `read_subgraph_response` and the
 read of the error objects.
 
@@ -47,16 +47,14 @@ from std.testing import (
 )
 
 
-def _body(text: StringSlice) -> List[UInt8]:
+def _body(text: StringSpan) -> List[UInt8]:
     """Return the bytes of a response body."""
     var out = List[UInt8]()
     out.extend(text.as_bytes())
     return out^
 
 
-def _read(
-    mut arena: JsonDocument, text: StringSlice
-) raises -> SubgraphResponse:
+def _read(mut arena: JsonDocument, text: StringSpan) raises -> SubgraphResponse:
     """Read a response body into an arena."""
     return read_subgraph_response(arena, _body(text))
 
@@ -68,7 +66,7 @@ def _json(document: JsonDocument, node: Int) -> String:
     return String(unsafe_from_utf8=out)
 
 
-def _fails(text: StringSlice, message: StringSlice) raises:
+def _fails(text: StringSpan, message: StringSpan) raises:
     """Check that a body fails to read with a message."""
     var arena = JsonDocument()
     with assert_raises(contains=String(message)):
@@ -454,6 +452,19 @@ def test_an_error_reads_locations_path_and_extensions() raises:
     assert_equal(extension_value(error, "detail"), '{"n":[1]}')
 
 
+def test_a_code_or_service_that_is_not_text_stays_as_it_is() raises:
+    var arena = JsonDocument()
+    var response = _read(
+        arena,
+        '{"errors":[{"message":"m","extensions":{"code":404,"service":null}}]}',
+    )
+    ref error = response.errors[0]
+    assert_equal(error.code, "")
+    assert_equal(error.service, "")
+    assert_equal(extension_value(error, "code"), "404")
+    assert_equal(extension_value(error, "service"), "null")
+
+
 def test_an_error_reads_null_members_as_missing() raises:
     var arena = JsonDocument()
     var response = _read(
@@ -500,14 +511,6 @@ def test_an_error_rejects_members_of_other_types() raises:
     )
     _fails(
         '{"errors":[{"message":"m","path":["a",-1]}]}', "invalid path segment"
-    )
-    _fails(
-        '{"errors":[{"message":"m","extensions":{"code":1}}]}',
-        "invalid type: `code` must be a string",
-    )
-    _fails(
-        '{"errors":[{"message":"m","extensions":{"service":null}}]}',
-        "invalid type: `service` must be a string",
     )
     _fails(
         '{"errors":[{"message":"m","extensions":{"affectedPath":3}}]}',

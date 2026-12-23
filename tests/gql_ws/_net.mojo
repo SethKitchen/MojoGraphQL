@@ -35,7 +35,7 @@ def send_all(mut sys: Sys, fd: Int, data: Span[UInt8, _]) raises:
         sent += n
 
 
-def send_text(mut sys: Sys, fd: Int, text: StringSlice) raises:
+def send_text(mut sys: Sys, fd: Int, text: StringSpan) raises:
     """Send the bytes of a text."""
     send_all(sys, fd, text.as_bytes())
 

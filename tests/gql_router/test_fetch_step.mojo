@@ -5,8 +5,8 @@
 
 """Tests for fetch steps and the fetch graph.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/fetch/selections.rs`. The fetch
+Ports the tests of Hive Router `0.6.2`
+`query_planner/planner/fetch/selections.rs`. The fetch
 graph tests check the `petgraph` `StableDiGraph` behavior the planner
 depends on.
 """
@@ -21,6 +21,8 @@ from gql_router.fetch_step import (
     FetchStepFlags,
     FetchStepKind,
     FetchStepSelections,
+    NestedPlace,
+    type_condition_types,
 )
 from gql_router.merge_path import MergePath, Segment
 from gql_router.normalize import selection_set_from_text
@@ -109,7 +111,9 @@ def test_does_not_lift_when_top_level_fragments_have_different_types() raises:
     )
 
 
-def _step(mut store: Store, graph: FetchGraph, name: String) -> FetchStepData:
+def _step(
+    mut store: Store, mut graph: FetchGraph, name: String
+) -> FetchStepData:
     return FetchStepData(
         graph.create_fetch_id(),
         store.sym(name),
@@ -154,7 +158,7 @@ def test_kinds_and_flags_are_valid() raises:
         FetchStepFlags.USED_FOR_TYPE_CONDITION
     )
     assert_true(flags.is_valid())
-    assert_false(FetchStepFlags(4).is_valid())
+    assert_false(FetchStepFlags(16).is_valid())
 
 
 def _single(
@@ -174,9 +178,7 @@ def test_selections_of_a_missing_type() raises:
     assert_false(selections.contains(store, store.sym("Film"), other))
     var message = String()
     try:
-        selections.add_at_path_inner(
-            store, store.sym("Film"), MergePath(), other, False
-        )
+        selections.add_to(store, store.sym("Film"), other)
     except e:
         message = String(e)
     assert_equal(message, "Unexpected missing definition: Film")
@@ -184,12 +186,123 @@ def test_selections_of_a_missing_type() raises:
         [Segment.field(store.sym("author"), NONE, NONE, Cond.none())]
     )
     try:
-        selections.add_at_path(store, path, other)
+        selections.add_at_path(store, NONE, path, other)
     except e:
         message = String(e)
     assert_equal(
         message,
-        "Path 'author' cannot be found in selection set of type Book",
+        "Path 'author' cannot be found in selection set of type ",
+    )
+
+
+def test_type_condition_types_and_remove_definition() raises:
+    var store = Store()
+    var book = store.sym("Book")
+    var author = Segment.field(store.sym("author"), NONE, NONE, Cond.none())
+    var condition = Segment.type_condition(
+        store.single_type_set(book), Cond.none()
+    )
+    assert_equal(len(type_condition_types(store, MergePath())), 0)
+    var after = MergePath([condition, author])
+    assert_equal(len(type_condition_types(store, after)), 0)
+    var at_end = MergePath([author, condition])
+    assert_equal(type_condition_types(store, at_end), [book])
+    var selections = _single(store, "Book", "{ id }")
+    selections.remove_definition(store.sym("Film"))
+    assert_equal(len(selections.types), 1)
+    selections.remove_definition(book)
+    assert_equal(len(selections.types), 0)
+
+
+def test_several_types_move_under_their_type_conditions() raises:
+    var store = Store()
+    var other = FetchStepSelections.new_empty()
+    for name in ["Book", "Film"]:
+        other.declare_known_type(store, store.sym(name))
+        other.add_to(
+            store,
+            store.sym(name),
+            selection_set_from_text(store, "{ title }"),
+        )
+    var field = Segment.field(store.sym("media"), NONE, NONE, Cond.none())
+    var both = Segment.type_condition(
+        store.type_set([store.sym("Book"), store.sym("Film")]), Cond.none()
+    )
+    var paths: List[List[Segment]] = [[field], [field, both]]
+    for segments in paths:
+        var target = _single(
+            store,
+            "Query",
+            "{ media { ... on Book { id } ... on Film { id } } }",
+        )
+        target.migrate(store, other, MergePath(segments.copy()))
+        assert_equal(
+            target.text(store),
+            "{media{...on Book{id title} ...on Film{id title}}}",
+        )
+
+
+def test_the_output_of_several_types_needs_the_type() raises:
+    var store = Store()
+    var graph = FetchGraph(OperationKind.QUERY)
+    var step = _step(store, graph, "a")
+    step.output = FetchStepSelections.new_empty()
+    for name in ["Book", "Film"]:
+        step.output.declare_known_type(store, store.sym(name))
+    var set = selection_set_from_text(store, "{ title }")
+    var field = Segment.field(store.sym("media"), NONE, NONE, Cond.none())
+    for path in [MergePath(), MergePath([field])]:
+        var message = String()
+        try:
+            step.add_output_at(store, path, MergePath(), set)
+        except e:
+            message = String(e)
+        assert_equal(
+            message,
+            "Unexpected missing definition: no type at "
+            + path.text(store)
+            + " in a step at ",
+        )
+
+
+def test_path_under_condition() raises:
+    var store = Store()
+    var selections = _single(
+        store, "Query", "{ ... on Query @include(if: $x) { media { id } } }"
+    )
+    var path = MergePath(
+        [Segment.field(store.sym("media"), NONE, NONE, Cond.none())]
+    )
+    var cond = Cond(NONE, store.sym("x"))
+    assert_equal(
+        selections.path_under_condition(store, path, cond).text(store),
+        "|[Query] @include(if: $x).media",
+    )
+    # With another condition the path stays.
+    cond = Cond(store.sym("x"), NONE)
+    assert_true(selections.path_under_condition(store, path, cond) == path)
+    # A step with several types has no single set to look in.
+    cond = Cond(NONE, store.sym("x"))
+    selections.declare_known_type(store, store.sym("Other"))
+    assert_true(selections.path_under_condition(store, path, cond) == path)
+
+
+def test_a_path_above_a_step_is_nowhere_in_it() raises:
+    var store = Store()
+    var graph = FetchGraph(OperationKind.QUERY)
+    var step = _step(store, graph, "a")
+    var field = Segment.field(store.sym("media"), NONE, NONE, Cond.none())
+    step.response_path = MergePath([field])
+    assert_true(
+        step.place_of_nested(store, MergePath()) == NestedPlace.nowhere()
+    )
+    # With several output types, a deeper path must say the type.
+    step.output = FetchStepSelections.new_empty()
+    for name in ["Book", "Film"]:
+        step.output.declare_known_type(store, store.sym(name))
+    assert_true(
+        step.place_of_nested(store, MergePath([field, field]))
+        == NestedPlace.nowhere()
     )
 
 
@@ -203,7 +316,9 @@ def test_empty_selections() raises:
     var copy = empty.copy_into(store)
     assert_equal(len(copy.sets), 0)
     var target = _single(store, "Book", "{ id }")
-    target.migrate_from_another(store, empty, MergePath())
+    target.migrate(store, empty, MergePath())
+    target.migrate_mutation_root(store, empty)
+    assert_false(empty.response_keys_conflict_with(store, target))
     target.wrap_with_condition_for_types(
         store, Cond(store.sym("x"), NONE), List[Int]()
     )

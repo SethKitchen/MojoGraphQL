@@ -54,6 +54,6 @@ def number(mut options: FieldFunctionOptions, value: Int) -> Int:
         return 0
 
 
-def arg(mut options: FieldFunctionOptions, name: StringSlice) -> Int:
+def arg(mut options: FieldFunctionOptions, name: StringSpan) -> Int:
     """Return an argument of the field, or `NO_VALUE`."""
     return options.cache[].values.get(options.args, name)

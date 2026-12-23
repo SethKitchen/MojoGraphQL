@@ -5,8 +5,8 @@
 
 """Response keys for the fields the planner adds on its own.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/fetch/response_keys.rs`.
+Port of Hive Router `0.6.2`
+`query_planner/planner/fetch/response_keys.rs`.
 
 A key belongs to a place in the response, not to a fetch or a fragment.
 A place is the response keys from the root, without lists, type
@@ -45,6 +45,19 @@ struct _Place(Copyable, Movable):
     """The planner fields that got a key so far."""
     var picked_keys: List[Int]
     """The key each of `picked_signatures` got."""
+    var children: Dict[Int, Int]
+    """The place under each key."""
+
+    @staticmethod
+    def empty() -> _Place:
+        """Return a place that nothing writes to."""
+        return _Place(
+            List[Int](),
+            List[List[Signature]](),
+            List[Signature](),
+            List[Int](),
+            Dict[Int, Int](),
+        )
 
     def occupant_index(self, key: Int) -> Int:
         """Return the position of a key in `occupant_keys`."""
@@ -63,27 +76,16 @@ struct _Place(Copyable, Movable):
             self.occupants[index].append(signature)
 
 
-def _place_text(place: List[Int]) -> String:
-    """Return the map key of a place."""
-    var out = String()
-    for key in place:
-        out += String(key)
-        out += ","
-    return out^
-
-
 struct ResponseKeys(Copyable, Movable):
     """The keys of the planner's own fields, as upstream `ResponseKeys`."""
 
-    var place_ids: Dict[String, Int]
-    """The index in `places` of each place, by its text."""
     var places: List[_Place]
-    """Every place seen so far."""
+    """Every place seen so far, the root first. A place knows its children, so
+    a lookup copies nothing."""
 
     def __init__(out self):
-        """Start with no place."""
-        self.place_ids = Dict[String, Int]()
-        self.places = List[_Place]()
+        """Start with the root only."""
+        self.places = [_Place.empty()]
 
     @staticmethod
     def from_operation(store: Store, selection_set: Int) -> ResponseKeys:
@@ -97,30 +99,30 @@ struct ResponseKeys(Copyable, Movable):
             The response keys.
         """
         var keys = ResponseKeys()
-        var place = List[Int]()
-        keys._take_client_keys(store, place, selection_set)
+        keys._take_client_keys(store, 0, selection_set)
         return keys^
 
-    def _place(mut self, place: List[Int]) -> Int:
-        """Return the index of a place, adding it when new."""
-        var text = _place_text(place)
-        var found = self.place_ids.get(text)
+    def _child(mut self, place: Int, key: Int) -> Int:
+        """Return the place under a key, and add it when it is new."""
+        var found = self.places[place].children.get(key)
         if found:
             return found.value()
-        self.places.append(
-            _Place(
-                List[Int](),
-                List[List[Signature]](),
-                List[Signature](),
-                List[Int](),
-            )
-        )
+        self.places.append(_Place.empty())
         var index = len(self.places) - 1
-        self.place_ids[text^] = index
+        self.places[place].children[key] = index
         return index
 
+    def _place_of(mut self, path: MergePath) -> Int:
+        """Return the place a path points at, by its response keys, as
+        upstream `place_of`."""
+        var place = 0
+        for segment in path.segments:
+            if segment.kind == SegmentKind.FIELD:
+                place = self._child(place, segment.response_key())
+        return place
+
     def _take_client_keys(
-        mut self, store: Store, mut place: List[Int], selection_set: Int
+        mut self, store: Store, place: Int, selection_set: Int
     ):
         """Record each client field at its place, recursively."""
         var child = store.items[selection_set].first
@@ -128,53 +130,40 @@ struct ResponseKeys(Copyable, Movable):
             var item = store.items[child]
             if item.kind == ItemKind.FIELD:
                 var key = store.response_key(child)
-                var index = self._place(place)
-                self.places[index].occupy(key, Signature(item.name, item.args))
-                place.append(key)
-                self._take_client_keys(store, place, child)
-                _ = place.pop()
+                self.places[place].occupy(key, Signature(item.name, item.args))
+                # A leaf needs no place under it.
+                if item.first != NONE:
+                    self._take_client_keys(
+                        store, self._child(place, key), child
+                    )
             elif item.kind == ItemKind.FRAGMENT:
                 self._take_client_keys(store, place, child)
             child = item.next
 
-    def wire_key(
-        mut self, mut store: Store, place: List[Int], field: Int
-    ) -> Int:
-        """Return the key a field goes under at a place, as upstream
-        `wire_key`.
-
-        Args:
-            store: The store with the selections.
-            place: The place, as key symbols.
-            field: The field item.
-
-        Returns:
-            The field's own name, unless something else writes that key
-            there; then the first `_internal_qp_alias_N` nobody uses there.
-        """
-        return self.wire_key_of(
-            store, place, store.items[field].name, store.items[field].args
-        )
-
     def wire_key_of(
-        mut self, mut store: Store, place: List[Int], name: Int, args: Int
+        mut self, mut store: Store, path: MergePath, name: Int, args: Int
     ) -> Int:
         """Return the key of a field given by name and arguments, as
         upstream `wire_key` of a field with no selections.
 
         Args:
             store: The store with the names.
-            place: The place, as key symbols.
+            path: The response path of the place.
             name: The field name, as a symbol.
             args: The interned argument map, or `NONE`.
 
         Returns:
             The key, as a symbol.
         """
-        if store.name(name) == "__typename":
+        return self._wire_key(store, self._place_of(path), name, args)
+
+    def _wire_key(
+        mut self, mut store: Store, index: Int, name: Int, args: Int
+    ) -> Int:
+        """Return the key of a field at a place, as upstream `wire_key_at`."""
+        if name == store.sym("__typename"):
             return name
         var signature = Signature(name, args)
-        var index = self._place(place)
         ref found = self.places[index]
         for at in range(len(found.picked_signatures)):
             if found.picked_signatures[at] == signature:
@@ -205,41 +194,41 @@ struct ResponseKeys(Copyable, Movable):
         return key
 
     def output(
-        mut self, mut store: Store, place: List[Int], selection_set: Int
+        mut self, mut store: Store, path: MergePath, selection_set: Int
     ) -> Int:
         """Return a set the way a fetch writes it at a place:
         `_internal_qp_alias_0: price`, as upstream `output`.
 
         Args:
             store: The store with the selections.
-            place: The place, as key symbols.
+            path: The response path of the place.
             selection_set: The set.
 
         Returns:
             A new `ROOT` set.
         """
-        return self._map(store, place, selection_set, False)
+        return self._map(store, self._place_of(path), selection_set, False)
 
     def input(
-        mut self, mut store: Store, place: List[Int], selection_set: Int
+        mut self, mut store: Store, path: MergePath, selection_set: Int
     ) -> Int:
         """Return a set the way a representation reads it at a place:
         `price: _internal_qp_alias_0`, as upstream `input`.
 
         Args:
             store: The store with the selections.
-            place: The place, as key symbols.
+            path: The response path of the place.
             selection_set: The set.
 
         Returns:
             A new `ROOT` set.
         """
-        return self._map(store, place, selection_set, True)
+        return self._map(store, self._place_of(path), selection_set, True)
 
     def _map(
         mut self,
         mut store: Store,
-        place: List[Int],
+        place: Int,
         selection_set: Int,
         is_input: Bool,
     ) -> Int:
@@ -248,10 +237,12 @@ struct ResponseKeys(Copyable, Movable):
         for child in store.children(selection_set):
             var item = store.items[child]
             if item.kind == ItemKind.FIELD:
-                var key = self.wire_key(store, place, child)
-                var nested = place.copy()
-                nested.append(key)
-                var mapped = self._map(store, nested, child, is_input)
+                var key = self._wire_key(store, place, item.name, item.args)
+                var mapped = NONE
+                if item.first != NONE:
+                    mapped = self._map(
+                        store, self._child(place, key), child, is_input
+                    )
                 var copy = store.add_item(
                     item.kind,
                     item.name,
@@ -262,7 +253,8 @@ struct ResponseKeys(Copyable, Movable):
                     item.omit,
                 )
                 store.items[copy].directives = item.directives
-                store.set_children(copy, store.children(mapped))
+                if mapped != NONE:
+                    store.set_children(copy, store.children(mapped))
                 if key != item.name:
                     if is_input:
                         store.items[copy].alias = item.name
@@ -287,20 +279,3 @@ struct ResponseKeys(Copyable, Movable):
             else:
                 store.append(out, store.copy_item(child))
         return out
-
-
-def place_of(path: MergePath) -> List[Int]:
-    """Return the place a path points at: its response keys, as upstream
-    `place_of`.
-
-    Args:
-        path: The response path.
-
-    Returns:
-        The response key of each field segment, as symbols.
-    """
-    var out = List[Int]()
-    for segment in path.segments:
-        if segment.kind == SegmentKind.FIELD:
-            out.append(segment.response_key())
-    return out^

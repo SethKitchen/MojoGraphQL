@@ -39,6 +39,27 @@ from std.sys import argv
 
 comptime RESULTS = "bench/RESULTS.md"
 """The report the tool writes."""
+comptime PASSES = 3
+"""How many times the tool runs every program. The fastest time counts, for
+each implementation, so a slow minute of the machine does not decide a
+comparison: the passes are far apart."""
+comptime CURRENT = "1.3"
+"""The minor version of the pinned Mojo, as the report names it."""
+comptime PREVIOUS = "1.2"
+"""The minor version of the Mojo that the report compares with the pinned
+one. Its programs are built from the last commit that it compiles."""
+comptime CURRENT_BINARIES = ".cache/bin-mojo13"
+"""The helper programs of the pinned Mojo, for a run that also measures the
+previous one."""
+comptime PREVIOUS_BINARIES = ".cache/bin-mojo12"
+"""The benchmark and helper programs of the previous Mojo. The tool measures
+them when this directory exists."""
+comptime PREVIOUS_ROOT = ".cache/root-mojo12"
+"""A checkout of the commit that `PREVIOUS_BINARIES` is built from. Its
+programs run there, because a program compares its results with the fixtures
+of its own commit."""
+comptime PREVIOUS_MOJO = ".venv-mojo12/bin/mojo"
+"""The compiler that built the programs in `PREVIOUS_BINARIES`."""
 comptime TOOL_PATH = (
     'PATH="$PATH:$HOME/node/bin:$HOME/.cargo/bin:$HOME/go-sdk/go/bin"; '
 )
@@ -137,7 +158,7 @@ def baselines() -> List[Baseline]:
     var out = List[Baseline]()
     out.append(
         Baseline(
-            "graphql-js 16.14.2 (Node.js)",
+            "graphql-js 16.15.0 (Node.js)",
             "bench/baselines/js",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs",
@@ -145,7 +166,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "apollo-parser 0.8.6 (Rust, CST)",
+            "apollo-parser 0.8.8 (Rust, CST)",
             "bench/baselines/rust",
             "cargo build --release --locked --quiet",
             "./target/release/apollo-parser",
@@ -153,7 +174,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "apollo-compiler 1.33.0 (Rust, AST)",
+            "apollo-compiler 1.34.0 (Rust, AST)",
             "bench/baselines/rust",
             "cargo build --release --locked --quiet",
             "./target/release/apollo-compiler",
@@ -161,7 +182,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "graphql-go-tools 2.28.0 (Go)",
+            "graphql-go-tools 2.38.0 (Go)",
             "bench/baselines/go",
             "go build -o bench-go .",
             "./bench-go",
@@ -169,7 +190,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "graphql-go-tools 9ef6e24 (Go), astnormalization and astminify",
+            "graphql-go-tools 2.38.0 (Go), astnormalization and astminify",
             "bench/baselines/go-normalization",
             "go build -o bench-normalization-go .",
             "./bench-normalization-go",
@@ -186,7 +207,7 @@ def baselines() -> List[Baseline]:
     out.append(
         Baseline(
             (
-                "graphql-js 16.14.2 subscribe, graphql-subscriptions 3.0.0"
+                "graphql-js 16.15.0 subscribe, graphql-subscriptions 3.1.0"
                 " (Node.js)"
             ),
             "bench/baselines/js-stream",
@@ -196,7 +217,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "graphql-js 17.0.2 experimentalExecuteIncrementally (Node.js)",
+            "graphql-js 17.1.0 experimentalExecuteIncrementally (Node.js)",
             "bench/baselines/js-incremental",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs",
@@ -204,7 +225,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "Apollo Client 4.3.3 InMemoryCache (Node.js)",
+            "Apollo Client 4.3.12 InMemoryCache (Node.js)",
             "bench/baselines/js-client",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node --conditions=production bench.mjs",
@@ -212,7 +233,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "Hive Federation Composition 0.27.0 (Node.js)",
+            "Hive Federation Composition 0.30.0 (Node.js)",
             "bench/baselines/js-composition",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs",
@@ -275,7 +296,7 @@ def baselines() -> List[Baseline]:
     # HTTPS/1.1 for gql_tls, and HTTP/2 after ALPN h2 for gql_https2.
     out.append(
         Baseline(
-            "hyper 1.12.0, h2 0.4.20 and rustls 0.23.45 (Rust)",
+            "hyper 1.12.0, h2 0.4.21 and rustls 0.23.45 (Rust)",
             "bench/baselines/rust-tls",
             "cargo build --release --locked --quiet",
             "./target/release/hyper-rustls && ./target/release/hyper-rustls-h2",
@@ -283,22 +304,22 @@ def baselines() -> List[Baseline]:
     )
     # The HTTP/2 servers run under the Mojo h2c load generator of
     # gql_http2. h2's HPACK coder is private, so the crate compiles its
-    # sources from the cargo registry copy of h2 0.4.20.
+    # sources from the cargo registry copy of h2 0.4.21.
     out.append(
         Baseline(
-            "hyper 1.12.0 and h2 0.4.20 (Rust)",
+            "hyper 1.12.0 and h2 0.4.21 (Rust)",
             "bench/baselines/rust-http2",
             "cargo build --release --locked --quiet && " + H2_LOADGEN_BUILD,
             H2_LOADGEN
             + " ./target/release/hyper-h2-server && ./target/release/h2-hpack",
         )
     )
-    # h3's QPACK coder is private: build.sh fetches h3 at the pinned
-    # revision and the crate includes its sources. h3-roundtrip runs h3,
+    # h3's QPACK coder is private: build.sh copies the pinned h3 crate from
+    # the cargo registry and the crate includes it. h3-roundtrip runs h3,
     # h3-quinn and quinn over localhost UDP.
     out.append(
         Baseline(
-            "h3 0.0.8 and quinn 0.11 (Rust)",
+            "h3 0.0.9 and quinn 0.11 (Rust)",
             "bench/baselines/rust-http3",
             "sh build.sh",
             "./target/release/h3-qpack && ./target/release/h3-roundtrip",
@@ -315,16 +336,12 @@ def baselines() -> List[Baseline]:
         )
     )
     # The HTTP workload of Apollo Server runs under the same Mojo load
-    # generator as the gql_server one. `incremental/` has its own
-    # node_modules: Apollo Server runs @defer only with graphql-js
-    # 17.0.0-alpha.9.
+    # generator as the gql_server one.
     out.append(
         Baseline(
-            "Apollo Server 5.5.1 (Node.js)",
+            "Apollo Server 6.0.1 (Node.js)",
             "bench/baselines/js-server",
-            "([ -d node_modules ] || npm ci --no-audit --no-fund) && (cd"
-            " incremental && ([ -d node_modules ] || npm ci --no-audit"
-            " --no-fund)) && "
+            "([ -d node_modules ] || npm ci --no-audit --no-fund) && "
             + HTTP_LOADGEN_BUILD,
             (
                 "node bench.mjs && node incremental/bench.mjs &&"
@@ -335,7 +352,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "@apollo/subgraph 2.14.4 (Node.js)",
+            "@apollo/subgraph 2.17.1 (Node.js)",
             "bench/baselines/js-subgraph",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs",
@@ -345,7 +362,7 @@ def baselines() -> List[Baseline]:
     # only the server differs from the Mojo benchmark.
     out.append(
         Baseline(
-            "Apollo MCP Server 2.0.0 (Rust)",
+            "Apollo MCP Server 2.4.0 (Rust)",
             "bench/baselines/rust-mcp",
             "./build.sh && " + MCP_DRIVER_BUILD,
             "./target/release/tool && "
@@ -355,7 +372,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "Hive Router 1a29df9 query planner (Rust)",
+            "Hive Router 0.6.2 query planner (Rust)",
             "bench/baselines/rust-router",
             "./build.sh",
             "./target/release/mojographql-bench-router-rust",
@@ -377,7 +394,7 @@ def baselines() -> List[Baseline]:
     # the same process driver as the seamstress program.
     out.append(
         Baseline(
-            "Hive Federation Composition 0.27.0 composeServices (Node.js)",
+            "Hive Federation Composition 0.30.0 composeServices (Node.js)",
             "bench/baselines/js-seamstress",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs",
@@ -410,7 +427,7 @@ def baselines() -> List[Baseline]:
     # gql_ws_http2.
     out.append(
         Baseline(
-            "h2 0.4.20 and tungstenite 0.30.0 (Rust)",
+            "h2 0.4.21 and tungstenite 0.30.0 (Rust)",
             "bench/baselines/rust-ws_http2",
             "cargo build --release --locked --quiet && " + H2WS_LOAD_BUILD,
             H2WS_LOAD + " ./target/release/ws-h2-server",
@@ -418,7 +435,7 @@ def baselines() -> List[Baseline]:
     )
     out.append(
         Baseline(
-            "ws 8.18.3 and graphql-ws 6.4.1 (Node.js)",
+            "ws 8.18.3 and graphql-ws 6.5.0 (Node.js)",
             "bench/baselines/js-ws",
             "([ -d node_modules ] || npm ci --no-audit --no-fund) && "
             + WS_LOAD_BUILD,
@@ -433,7 +450,7 @@ def baselines() -> List[Baseline]:
     # gql_http.
     out.append(
         Baseline(
-            "graphql-sse 2.6.3 and meros 1.3.2 (Node.js)",
+            "graphql-sse 2.6.4 and meros 1.3.2 (Node.js)",
             "bench/baselines/js-sse",
             "[ -d node_modules ] || npm ci --no-audit --no-fund",
             "node bench.mjs sse && node bench.mjs multipart",
@@ -491,7 +508,7 @@ def serves(baseline: Baseline, packages: List[String]) -> Bool:
     for index in range(0, len(also), 2):
         if name == also[index] and String(also[index + 1]) in packages:
             return True
-    var dash = name.find("-")
+    var dash = name.find("-").or_else(-1)
     if dash >= 0:
         return "gql_" + String(name[byte = dash + 1 :]) in packages
     var core = materialize[CORE_PACKAGES]()
@@ -619,6 +636,24 @@ def mojo_benches(package: String) raises -> List[String]:
     return out^
 
 
+def use_helpers(directory: String) -> String:
+    """Return the shell prefix that puts one compiler's helper programs in
+    `.cache/bin/`, where the benchmarks start them.
+
+    Args:
+        directory: The directory of the helpers, ready for the shell.
+
+    Returns:
+        The prefix. It skips a program that the directory does not have.
+    """
+    var out = String("")
+    for name in ["mcp_server", "gql_seamstress"]:
+        var program = directory + "/" + name
+        out += "([ ! -x " + program + " ] || cp " + program + " .cache/bin/"
+        out += String(name) + ") && "
+    return out^
+
+
 def run_mojo(mojo: String, program: String) raises -> List[Measurement]:
     """Build one Mojo benchmark in release mode, run it and read its results.
 
@@ -655,12 +690,7 @@ def run_mojo(mojo: String, program: String) raises -> List[Measurement]:
         raise Error("BUILD FAILED: " + program)
     print("running ", program)
     var ran = shell(
-        "([ ! -x .cache/bin-mojo12/mcp_server ] || cp"
-        " .cache/bin-mojo12/mcp_server .cache/bin/mcp_server) && ([ ! -x"
-        " .cache/bin-mojo12/gql_seamstress ] || cp"
-        " .cache/bin-mojo12/gql_seamstress .cache/bin/gql_seamstress) && "
-        + quote(binary)
-        + " < /dev/null"
+        use_helpers(CURRENT_BINARIES) + quote(binary) + " < /dev/null"
     )
     if ran[0] != 0:
         print(ran[1], end="")
@@ -668,21 +698,22 @@ def run_mojo(mojo: String, program: String) raises -> List[Measurement]:
     var results = parse_results("Mojo", ran[1])
     if len(results) == 0:
         raise Error(program + " printed no BENCH lines")
-    var binary11 = ".cache/bin-mojo11/" + name
-    if isdir(".cache/bin-mojo11"):
-        print("running  Mojo 1.1.0", program)
-        var ran11 = shell(
-            "([ ! -x .cache/bin-mojo11/mcp_server ] || cp"
-            " .cache/bin-mojo11/mcp_server .cache/bin/mcp_server) && ([ ! -x"
-            " .cache/bin-mojo11/gql_seamstress ] || cp"
-            " .cache/bin-mojo11/gql_seamstress .cache/bin/gql_seamstress) && "
-            + quote(binary11)
+    var previous_binary = PREVIOUS_BINARIES + "/" + name
+    if isdir(PREVIOUS_BINARIES):
+        print("running  Mojo", PREVIOUS, program)
+        var previous_run = shell(
+            'root="$PWD" && cd '
+            + PREVIOUS_ROOT
+            + " && mkdir -p .cache/bin && "
+            + use_helpers('"$root"/' + PREVIOUS_BINARIES)
+            + '"$root"/'
+            + quote(previous_binary)
             + " < /dev/null"
         )
-        if ran11[0] != 0:
-            print(ran11[1], end="")
-            raise Error("FAILED: " + binary11)
-        results.extend(parse_results("Mojo 1.1.0", ran11[1]))
+        if previous_run[0] != 0:
+            print(previous_run[1], end="")
+            raise Error("FAILED: " + previous_binary)
+        results.extend(parse_results("Mojo " + PREVIOUS, previous_run[1]))
     return results^
 
 
@@ -741,14 +772,17 @@ def fixed(value: Float64, digits: Int) -> String:
     var bytes = whole.as_bytes()
     for index in range(len(bytes) - 1, -1, -1):
         if count > 0 and count % 3 == 0:
-            grouped = "," + grouped
-        grouped = chr(Int(bytes[index])) + grouped
+            var next_grouped = "," + grouped
+            grouped = next_grouped^
+        var next_grouped = chr(Int(bytes[index])) + grouped
+        grouped = next_grouped^
         count += 1
     if digits == 0:
         return grouped^
     var fraction = String(scaled % scale)
     while fraction.byte_length() < digits:
-        fraction = "0" + fraction
+        var next_fraction = "0" + fraction
+        fraction = next_fraction^
     return grouped + "." + fraction
 
 
@@ -773,6 +807,26 @@ def find(
     return -1
 
 
+def keep_fastest(mut results: List[Measurement], measured: List[Measurement]):
+    """Add measurements, and keep the fastest time of each one.
+
+    Args:
+        results: The measurements of the earlier passes and programs.
+        measured: The new measurements.
+    """
+    for ref new in measured:
+        var known = False
+        for ref result in results:
+            if (
+                result.implementation == new.implementation
+                and result.workload == new.workload
+            ):
+                known = True
+                result.nanoseconds = min(result.nanoseconds, new.nanoseconds)
+        if not known:
+            results.append(new.copy())
+
+
 def machine(mojo: String) raises -> String:
     """Describe the machine and the toolchains as Markdown list items.
 
@@ -792,12 +846,20 @@ def machine(mojo: String) raises -> String:
     out += "- CPU: " + cpu + ", " + first_line("nproc") + " logical cores\n"
     out += "- OS: " + first_line("uname -sr") + "\n"
     out += "- Mojo: " + first_line(quote(mojo) + " --version") + "\n"
-    if isdir(".cache/bin-mojo11"):
+    if isdir(PREVIOUS_BINARIES):
         out += (
-            "- Mojo 1.1: "
+            "- Mojo "
+            + PREVIOUS
+            + ": "
             + first_line(
-                "env -u PYTHONPATH -u VIRTUAL_ENV .venv-mojo11/bin/mojo"
-                " --version"
+                # `mojo run` sets these, and they select the pinned compiler.
+                "env -u PYTHONPATH -u VIRTUAL_ENV"
+                " -u MODULAR_MAX_PACKAGE_ROOT"
+                " -u MODULAR_MOJO_MAX_PACKAGE_ROOT"
+                " -u MODULAR_MOJO_MAX_DRIVER_PATH"
+                " -u MODULAR_MOJO_MAX_IMPORT_PATH "
+                + PREVIOUS_MOJO
+                + " --version"
             )
             + "\n"
         )
@@ -840,9 +902,9 @@ def upstream() -> List[Upstream]:
     Returns:
         One entry per upstream benchmark, in report order.
     """
-    comptime JS = "graphql-js 16.14.2"
-    comptime PARSER = "apollo-parser 0.8.6"
-    comptime COMPILER = "apollo-compiler 1.33.0"
+    comptime JS = "graphql-js 16.15.0"
+    comptime PARSER = "apollo-parser 0.8.8"
+    comptime COMPILER = "apollo-compiler 1.34.0"
     comptime GO = "graphql-go-tools v2"
     comptime ASTPARSER = "v2/pkg/astparser/parser_test.go"
     var out = List[Upstream]()
@@ -1237,7 +1299,7 @@ def suite_of(workload: String) -> String:
     Returns:
         Such as `go-tools`.
     """
-    var slash = workload.find("/")
+    var slash = workload.find("/").or_else(-1)
     if slash < 0:
         return workload
     return String(workload[byte=:slash])
@@ -1305,15 +1367,18 @@ def report(
         + ". Do not edit this file by hand.\n\n"
     )
     out += (
-        "Each number is the time of one operation, in microseconds: the"
-        " fastest of 5 rounds of at least one second each, after a warm-up."
+        "Each number is the time of one operation, in microseconds: the fastest"
+        " of 5 rounds of at least one second each, after a warm-up. Every"
+        " program ran "
+        + String(PASSES)
+        + " times, and the fastest time counts."
         " The speedup is the baseline time divided by the Mojo time. A"
         " speedup above 1.00x means that Mojo is faster. Every implementation"
         " runs every workload that its library can express. `n/a` means that"
         " the library cannot do the operation.\n\n"
     )
     var losses = 0
-    var tightest = Float64.MAX
+    var tightest = Float64.max
     var tightest_text = String("")
     for ref workload in workloads:
         var mojo = find(results, "Mojo", workload)
@@ -1342,24 +1407,31 @@ def report(
         + ".\n"
     )
 
-    var has_11 = find(results, "Mojo 1.1.0", workloads[0]) >= 0
+    var has_previous = find(results, "Mojo " + PREVIOUS, workloads[0]) >= 0
     out += "\n## Summary\n"
     var suite = String("")
     for ref workload in workloads:
         if suite_of(workload) != suite:
             suite = suite_of(workload)
-            if has_11:
+            if has_previous:
                 out += (
                     "\n### "
                     + suite
-                    + "\n\n| Workload | Mojo 1.2 (µs) | Mojo 1.1 (µs) | 1.2 vs"
-                    " 1.1 |"
+                    + "\n\n| Workload | Mojo "
+                    + CURRENT
+                    + " (µs) | Mojo "
+                    + PREVIOUS
+                    + " (µs) | "
+                    + CURRENT
+                    + " vs "
+                    + PREVIOUS
+                    + " |"
                 )
             else:
                 out += "\n### " + suite + "\n\n| Workload | Mojo (µs) |"
             for ref name in names:
                 out += " " + name + " |"
-            if has_11:
+            if has_previous:
                 out += "\n|---|---:|---:|---:|"
             else:
                 out += "\n|---|---:|"
@@ -1368,16 +1440,16 @@ def report(
             out += "\n"
         var mojo = find(results, "Mojo", workload)
         out += "| `" + workload + "` | " + fixed(mojo / 1000.0, 2) + " |"
-        if has_11:
-            var mojo11 = find(results, "Mojo 1.1.0", workload)
-            if mojo11 < 0:
+        if has_previous:
+            var previous = find(results, "Mojo " + PREVIOUS, workload)
+            if previous < 0:
                 out += " n/a | n/a |"
             else:
                 out += (
                     " "
-                    + fixed(mojo11 / 1000.0, 2)
+                    + fixed(previous / 1000.0, 2)
                     + " | "
-                    + fixed(mojo11 / mojo, 2)
+                    + fixed(previous / mojo, 2)
                     + "x |"
                 )
         for ref name in names:
@@ -1440,19 +1512,23 @@ def report(
         out += "\n### `" + workload + "`\n\n"
         out += "| Implementation | Time (µs) | Speedup of Mojo |\n"
         out += "|---|---:|---:|\n"
-        if has_11:
+        if has_previous:
             out += (
-                "| MojoGraphQL (Mojo 1.2.0) | "
+                "| MojoGraphQL (Mojo "
+                + CURRENT
+                + ") | "
                 + fixed(mojo / 1000.0, 2)
                 + " | |\n"
             )
-            var mojo11 = find(results, "Mojo 1.1.0", workload)
-            if mojo11 >= 0:
+            var previous = find(results, "Mojo " + PREVIOUS, workload)
+            if previous >= 0:
                 out += (
-                    "| MojoGraphQL (Mojo 1.1.0) | "
-                    + fixed(mojo11 / 1000.0, 2)
+                    "| MojoGraphQL (Mojo "
+                    + PREVIOUS
+                    + ") | "
+                    + fixed(previous / 1000.0, 2)
                     + " | "
-                    + fixed(mojo11 / mojo, 2)
+                    + fixed(previous / mojo, 2)
                     + "x |\n"
                 )
         else:
@@ -1529,28 +1605,35 @@ def main() raises:
 
     var results = List[Measurement]()
     var workloads = List[String]()
-    for ref package in packages:
-        for ref program in mojo_benches(package):
-            for ref result in run_mojo(mojo, program):
-                if result.implementation == "Mojo":
+    var names = List[String]()
+    for ref baseline in baselines():
+        if serves(baseline, packages):
+            names.append(baseline.name)
+    for turn in range(PASSES):
+        print("pass", turn + 1, "of", PASSES)
+        for ref package in packages:
+            for ref program in mojo_benches(package):
+                var measured = run_mojo(mojo, program)
+                for ref result in measured:
+                    if turn > 0 or result.implementation != "Mojo":
+                        continue
                     if result.workload in workloads:
                         raise Error("two programs measure " + result.workload)
                     workloads.append(result.workload)
-                results.append(result.copy())
-    workloads = in_suite_order(workloads)
-    if len(workloads) == 0:
-        print("No benchmarks in bench/ for:", " ".join(packages))
-        return
-
-    var names = List[String]()
-    for ref baseline in baselines():
-        if not serves(baseline, packages):
-            continue
-        names.append(baseline.name)
-        results.extend(run_baseline(baseline))
-
-    Path(RESULTS).write_text(report(results, workloads, names, packages, mojo))
-    print("wrote", RESULTS)
+                keep_fastest(results, measured)
+        if len(workloads) == 0:
+            print("No benchmarks in bench/ for:", " ".join(packages))
+            return
+        if turn == 0:
+            workloads = in_suite_order(workloads)
+        for ref baseline in baselines():
+            if serves(baseline, packages):
+                keep_fastest(results, run_baseline(baseline))
+        # A run that stops in a later pass leaves the report so far.
+        Path(RESULTS).write_text(
+            report(results, workloads, names, packages, mojo)
+        )
+        print("wrote", RESULTS)
 
     var losses = List[String]()
     for ref workload in workloads:

@@ -15,7 +15,7 @@ it a transport after ALPN chose `h2`.
 answer the preface with `SETTINGS` speaks HTTP/1.1: the client remembers
 that, and sends the request, and later ones, with the gql_http client.
 
-This module ports the request parts of h2 v0.4.20 `src/client.rs`
+This module ports the request parts of h2 v0.4.21 `src/client.rs`
 (`handshake`, `SendRequest`, `ResponseFuture`).
 
 Differences from upstream: h2 sends a request and returns a future of its
@@ -115,7 +115,7 @@ struct Response(Movable):
 
     def header_name(
         self, index: Int
-    ) -> StringSlice[origin_of(self.headers.data)]:
+    ) -> StringSpan[origin_of(self.headers.data[0])]:
         """Return the name of a field.
 
         Args:
@@ -124,11 +124,11 @@ struct Response(Movable):
         Returns:
             The name; lowercase for HTTP/2.
         """
-        return StringSlice(unsafe_from_utf8=self.headers.name(index))
+        return StringSpan(unsafe_from_utf8=self.headers.name(index))
 
     def header_value(
         self, index: Int
-    ) -> StringSlice[origin_of(self.headers.data)]:
+    ) -> StringSpan[origin_of(self.headers.data[0])]:
         """Return the value of a field.
 
         Args:
@@ -137,11 +137,11 @@ struct Response(Movable):
         Returns:
             The value.
         """
-        return StringSlice(unsafe_from_utf8=self.headers.value(index))
+        return StringSpan(unsafe_from_utf8=self.headers.value(index))
 
     def header(
-        self, name: StringSlice
-    ) -> Optional[StringSlice[origin_of(self.headers.data)]]:
+        self, name: StringSpan
+    ) -> Optional[StringSpan[origin_of(self.headers.data[0])]]:
         """Return the value of the first field with a name, case folded.
 
         Args:
@@ -167,7 +167,7 @@ struct Response(Movable):
             index += 1
         return None
 
-    def body(self) -> Span[UInt8, origin_of(self.data)]:
+    def body(self) -> Span[UInt8, origin_of(self.data[0])]:
         """Return the content.
 
         Returns:
@@ -197,7 +197,7 @@ def _now_ns() -> Int:
 
 def _is_connection_field(name: Span[UInt8, _]) -> Bool:
     """Return True for a field that HTTP/2 does not allow in a request."""
-    var text = StringSlice(unsafe_from_utf8=name)
+    var text = StringSpan(unsafe_from_utf8=name)
     return (
         text == "connection"
         or text == "keep-alive"
@@ -262,10 +262,10 @@ struct ClientConnection[T: Transport](Movable):
 
     def send(
         mut self,
-        method: StringSlice,
-        scheme: StringSlice,
-        authority: StringSlice,
-        path: StringSlice,
+        method: StringSpan,
+        scheme: StringSpan,
+        authority: StringSpan,
+        path: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
         timeout_ms: Int,
@@ -531,7 +531,7 @@ struct Client(Movable):
             index += 1
         return False
 
-    def endpoint(mut self, url: StringSlice) raises HttpError -> Endpoint:
+    def endpoint(mut self, url: StringSpan) raises HttpError -> Endpoint:
         """Parse an `http` URL and resolve its host.
 
         Args:
@@ -545,7 +545,7 @@ struct Client(Movable):
         """
         return self.http1.endpoint(url)
 
-    def get(mut self, url: StringSlice) raises HttpError -> Response:
+    def get(mut self, url: StringSpan) raises HttpError -> Response:
         """Send a `GET` request.
 
         Args:
@@ -563,7 +563,7 @@ struct Client(Movable):
         return self.send(endpoint, Method.GET, target, Headers(), List[UInt8]())
 
     def post(
-        mut self, url: StringSlice, content_type: StringSlice, body: StringSlice
+        mut self, url: StringSpan, content_type: StringSpan, body: StringSpan
     ) raises HttpError -> Response:
         """Send a `POST` request with content.
 
@@ -591,7 +591,7 @@ struct Client(Movable):
         mut self,
         endpoint: Endpoint,
         method: Method,
-        target: StringSlice,
+        target: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises HttpError -> Response:
@@ -661,7 +661,7 @@ struct Client(Movable):
         index: Int,
         endpoint: Endpoint,
         method: Method,
-        target: StringSlice,
+        target: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises H2Error -> Response:

@@ -79,14 +79,14 @@ def test_merges_cache_updates_that_happen_concurrently() raises:
     var query = cache.transform_document(
         handler.transform_document(gql(_CONCURRENT))
     )
-    var request = handler.start_request()
+    var request = handler.start_request(query)
     var first = mark_result(
         cache,
         request,
         query,
         json(
             '{"data":{"hero":{"__typename":"Hero","id":"1","job":"Farmer"}},'
-            '"pending":[{"id":"0","path":["hero"]}],"hasNext":true}'
+            '"pending":[{"id":"0","path":["hero"],"label":"ac_0"}],"hasNext":true}'
         ),
     )
     assert_equal(
@@ -123,7 +123,7 @@ def test_merges_cache_updates_that_happen_concurrently_defer20220824() raises:
     var cache = InMemoryCache()
     var handler = Defer20220824Handler()
     var query = cache.transform_document(gql(_CONCURRENT))
-    var request = handler.start_request()
+    var request = handler.start_request(query)
     var first = mark_result(
         cache,
         request,
@@ -170,7 +170,7 @@ def test_returns_error_on_initial_result() raises:
             )
         )
     )
-    var request = handler.start_request()
+    var request = handler.start_request(query)
     var result = mark_result(
         cache,
         request,
@@ -199,7 +199,7 @@ def test_error_policy_none_does_not_write() raises:
     var cache = InMemoryCache()
     var handler = GraphQL17Alpha9Handler()
     var query = gql("{ hero { id } }")
-    var request = handler.start_request()
+    var request = handler.start_request(query)
     var result = mark_result(
         cache,
         request,
@@ -243,8 +243,9 @@ def _check_stream_merge(
     return incoming
 
 
-def test_provides_stream_field_info_to_merge_functions() raises:
-    """Provides streamFieldInfo to merge functions."""
+def _run_stream_merge(field: String, key: String) raises:
+    """Stream `friendList` in three payloads, as `field` with the result
+    key `key`."""
     var config = InMemoryCacheConfig()
     var policy = FieldPolicy()
     policy.merge = Merge(_check_stream_merge)
@@ -252,17 +253,20 @@ def test_provides_stream_field_info_to_merge_functions() raises:
     var cache = InMemoryCache(config)
     var handler = GraphQL17Alpha9Handler()
     var query = cache.transform_document(
-        gql("query { friendList @stream(initialCount: 1) { id name } }")
+        gql("query { " + field + " @stream(initialCount: 1) { id name } }")
     )
-    var request = handler.start_request()
+    var request = handler.start_request(query)
     var first = mark_result(
         cache,
         request,
         query,
         json(
-            '{"data":{"friendList":[{"__typename":"Friend","id":"1",'
-            '"name":"Luke"}]},"pending":[{"id":"0","path":["friendList"]}],'
-            '"hasNext":true}'
+            '{"data":{"'
+            + key
+            + '":[{"__typename":"Friend","id":"1","name":"Luke"}]},"pending":['
+            + '{"id":"0","path":["'
+            + key
+            + '"]}],"hasNext":true}'
         ),
     )
     assert_true(first.data_state == DataState.COMPLETE)
@@ -288,11 +292,23 @@ def test_provides_stream_field_info_to_merge_functions() raises:
     assert_equal(
         text_of(last.result),
         (
-            '{"data":{"friendList":[{"__typename":"Friend","id":"1","name":'
-            '"Luke"},{"__typename":"Friend","id":"2","name":"Han"},'
-            '{"__typename":"Friend","id":"3","name":"Leia"}]},"extensions":{}}'
+            '{"data":{"'
+            + key
+            + '":[{"__typename":"Friend","id":"1","name":'
+            + '"Luke"},{"__typename":"Friend","id":"2","name":"Han"},'
+            + '{"__typename":"Friend","id":"3","name":"Leia"}]},"extensions":{}}'
         ),
     )
+
+
+def test_provides_stream_field_info_to_merge_functions() raises:
+    """Provides streamFieldInfo to merge functions."""
+    _run_stream_merge("friendList", "friendList")
+
+
+def test_provides_stream_field_info_for_an_aliased_field() raises:
+    """Apollo Client 4.3.4: the path of a field has its alias."""
+    _run_stream_merge("friends: friendList", "friends")
 
 
 def _stream_info(is_last: Bool, position: Int) -> StreamInfo:
@@ -647,7 +663,7 @@ def test_mark_result_with_a_partial_read() raises:
     var handler = GraphQL17Alpha9Handler()
     var query = cache.transform_document(gql("{ hero { id name } }"))
     var chunk = json('{"data":{"hero":{"__typename":"Hero","id":"1"}}}')
-    var request = handler.start_request()
+    var request = handler.start_request(query)
     var kept = mark_result(cache, request, query, chunk)
     assert_true(kept.data_state == DataState.COMPLETE)
     assert_equal(

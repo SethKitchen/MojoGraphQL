@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 //! `h3-interop-client`: an HTTP/3 client for the gql_http3 interop tests,
-//! on h3 0.0.8, h3-quinn 0.0.10 and quinn 0.11. It is a test peer, not a
+//! on h3 0.0.9, h3-quinn 0.0.12 and quinn 0.11. It is a test peer, not a
 //! measurement.
 //!
 //! Usage: `h3-interop-client --url https://<host>:<port>/<path>

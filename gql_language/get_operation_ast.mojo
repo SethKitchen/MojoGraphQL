@@ -5,7 +5,7 @@
 
 """Find the operation of a document that a request selects.
 
-Port of graphql-js 16.14.2 `utilities/getOperationAST.ts`.
+Port of graphql-js 16.15.0 `utilities/getOperationAST.ts`.
 
 **Differences from upstream.** The result is a node index, and `NO_NODE`
 takes the place of `null`. An absent operation name is an empty

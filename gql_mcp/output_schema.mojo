@@ -5,7 +5,7 @@
 
 """The JSON Schema of the result of an operation.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/operations/schema_walker/output.rs`.
 
 `selection_set_to_schema` walks a selection set and returns the schema of
@@ -36,6 +36,7 @@ from gql_mcp.schema_walker import (
     simple_type,
     with_desc,
 )
+from gql_mcp.selection_limits import SelectionLimitError, SelectionLimits
 from gql_schema.definition import NO_TYPE, Schema, TypeKind, TypeRef
 
 
@@ -49,6 +50,9 @@ struct _Selected(Copyable, Movable):
     """The type that the field is selected on."""
     var members: List[Int]
     """The positions of the members, in order."""
+    var gated: Bool
+    """Whether the field or an enclosing fragment has `@include` or
+    `@skip`, so the field can be absent."""
 
 
 struct _Walk(Movable):
@@ -58,11 +62,14 @@ struct _Walk(Movable):
     """The fragment definitions by name; the last one of a name wins."""
     var definitions: Int
     """The object of named schemas."""
+    var limits: SelectionLimits
+    """The levels and the fragments that the walk has followed."""
 
     def __init__(out self, document: Document, definitions: Int):
         """Collect the fragments of a document."""
         self.fragments = Dict[String, Int]()
         self.definitions = definitions
+        self.limits = SelectionLimits()
         var definition = document.first_child(document.root)
         while definition != NO_NODE:
             if document.kind(definition) == Kind.FRAGMENT_DEFINITION:
@@ -77,7 +84,7 @@ def selection_set_to_schema(
     selection_set: Int,
     root_type: Int,
     custom_scalars: CustomScalarMap,
-) -> Int:
+) raises SelectionLimitError -> Int:
     """Return the JSON Schema of the response to a selection set.
 
     Args:
@@ -92,12 +99,24 @@ def selection_set_to_schema(
 
     Returns:
         The schema of the response, with its `definitions`.
+
+    Raises:
+        SelectionLimitError: When the selections nest too deep or follow too
+            many fragments.
     """
     var definitions = tree.add_object()
     var walk = _Walk(document, definitions)
     var data = _selection_set(
-        tree, schema, document, custom_scalars, walk, selection_set, root_type
+        tree,
+        schema,
+        document,
+        custom_scalars,
+        walk,
+        selection_set,
+        root_type,
+        False,
     )
+    walk.limits.check()
     var response = simple_type(tree, "object")
     var properties = tree.add_object()
     tree.set(response, "properties", properties)
@@ -197,13 +216,41 @@ def _key_of(name: String, members: List[Int]) -> String:
     return key^
 
 
+def _is_conditional(document: Document, selection: Int) -> Bool:
+    """Whether a selection has an `@include` or a `@skip` that can leave it
+    out. `@include(if: true)` and `@skip(if: false)` always keep it."""
+    var directive = document.child(selection, Role.DIRECTIVE)
+    while directive != NO_NODE:
+        var name = document.name(directive)
+        if name == "include" or name == "skip":
+            if not _is_literal_if(document, directive, name == "include"):
+                return True
+        directive = document.next_with_role(directive)
+    return False
+
+
+def _is_literal_if(document: Document, directive: Int, value: Bool) -> Bool:
+    """Whether the `if` argument of a directive is a given Boolean."""
+    var argument = document.child(directive, Role.ARGUMENT)
+    while argument != NO_NODE:
+        if document.name(argument) == "if":
+            var node = document.child(argument, Role.VALUE)
+            return (
+                document.kind(node) == Kind.BOOLEAN
+                and document.boolean_value(node) == value
+            )
+        argument = document.next_with_role(argument)
+    return False
+
+
 def _collect(
     schema: Schema,
     document: Document,
-    walk: _Walk,
+    mut walk: _Walk,
     selection_set: Int,
     parent: Int,
     members: List[Int],
+    optional_subtree: Bool,
 ) -> List[_Selected]:
     """The fields of a selection set and of its fragments, in order, each
     with the members it applies to, as upstream
@@ -215,13 +262,16 @@ def _collect(
     while position < len(members):
         all.append(position)
         position += 1
-    # A stack of frames: the next selection, its type and its members.
+    # A stack of frames: the next selection, its type, its members, and
+    # whether a directive can leave it out.
     var next = List[Int]()
     var declared = List[Int]()
     var applicable = List[List[Int]]()
+    var gates = List[Bool]()
     next.append(document.first_child(selection_set))
     declared.append(parent)
     applicable.append(all^)
+    gates.append(optional_subtree)
     while len(next) > 0:
         var top = len(next) - 1
         var selection = next[top]
@@ -229,12 +279,18 @@ def _collect(
             _ = next.pop()
             _ = declared.pop()
             _ = applicable.pop()
+            _ = gates.pop()
+            if len(next) > 0:
+                walk.limits.leave()
             continue
         next[top] = document.next_sibling(selection)
         var kind = document.kind(selection)
+        var gated = gates[top] or _is_conditional(document, selection)
         if kind == Kind.FIELD:
             fields.append(
-                _Selected(selection, declared[top], applicable[top].copy())
+                _Selected(
+                    selection, declared[top], applicable[top].copy(), gated
+                )
             )
             continue
         var target = declared[top]
@@ -262,12 +318,17 @@ def _collect(
             continue
         if kind != Kind.INLINE_FRAGMENT:
             var key = _key_of(visit_key, matching)
+            if gated:
+                key += "?"
             if key in visited:
                 continue
             visited[key] = True
+        if not walk.limits.follow_fragment() or not walk.limits.enter():
+            continue
         next.append(document.first_child(body))
         declared.append(target)
         applicable.append(matching^)
+        gates.append(gated)
     return fields^
 
 
@@ -326,6 +387,23 @@ def _wrap(mut tree: JsonTree, keyword: StaticString, items: List[Int]) -> Int:
     return object
 
 
+def _duplicate_keys(
+    document: Document, fields: List[_Selected]
+) -> List[String]:
+    """The response keys that more than one field has."""
+    var seen = Dict[String, Int]()
+    var out = List[String]()
+    var index = 0
+    while index < len(fields):
+        var key = _response_key(document, fields[index].field)
+        var count = seen.get(key, 0)
+        if count == 1:
+            out.append(key.copy())
+        seen[key^] = count + 1
+        index += 1
+    return out^
+
+
 def _selection_set(
     mut tree: JsonTree,
     schema: Schema,
@@ -334,13 +412,21 @@ def _selection_set(
     mut walk: _Walk,
     selection_set: Int,
     parent: Int,
+    optional_subtree: Bool,
 ) -> Int:
     """One schema for each pattern of fragment applicability, as upstream
     `build_selection_set_schema`."""
     var members = _members(schema, parent)
     var fields = _collect(
-        schema, document, walk, selection_set, parent, members
+        schema,
+        document,
+        walk,
+        selection_set,
+        parent,
+        members,
+        optional_subtree,
     )
+    var duplicates = _duplicate_keys(document, fields)
     var common = List[_Selected]()
     var conditional = List[_Selected]()
     var common_keys = List[String]()
@@ -355,7 +441,14 @@ def _selection_set(
             conditional.append(fields[index].copy())
         index += 1
     var common_schema = _fields(
-        tree, schema, document, custom_scalars, walk, common
+        tree,
+        schema,
+        document,
+        custom_scalars,
+        walk,
+        common,
+        optional_subtree,
+        duplicates,
     )
     if len(conditional) == 0:
         return common_schema
@@ -403,7 +496,14 @@ def _selection_set(
             var one = List[_Selected]()
             one.append(conditional[index].copy())
             var node = _fields(
-                tree, schema, document, custom_scalars, walk, one
+                tree,
+                schema,
+                document,
+                custom_scalars,
+                walk,
+                one,
+                optional_subtree,
+                duplicates,
             )
             var name = String("$sharedField", tree.length(walk.definitions))
             tree.set(walk.definitions, name, node)
@@ -424,6 +524,8 @@ def _selection_set(
                 shared,
                 exclusions,
                 other_keys,
+                optional_subtree,
+                duplicates,
             )
         )
         index += 1
@@ -444,6 +546,8 @@ def _branch(
     shared: List[Int],
     exclusions: List[String],
     other_keys: Int,
+    optional_subtree: Bool,
+    duplicates: List[String],
 ) -> Int:
     """The schema of one group of members."""
     var selected = List[_Selected]()
@@ -460,7 +564,16 @@ def _branch(
         if key in exclusions:
             _insert_sorted(keys, key)
         index += 1
-    var branch = _fields(tree, schema, document, custom_scalars, walk, selected)
+    var branch = _fields(
+        tree,
+        schema,
+        document,
+        custom_scalars,
+        walk,
+        selected,
+        optional_subtree,
+        duplicates,
+    )
     if len(refs) > 0:
         var parts = List[Int]()
         parts.append(branch)
@@ -492,9 +605,15 @@ def _fields(
     custom_scalars: CustomScalarMap,
     mut walk: _Walk,
     selected: List[_Selected],
+    optional_subtree: Bool,
+    duplicates: List[String],
 ) -> Int:
     """An object schema of fields, as upstream `build_fields_schema`: a
-    response key with several different schemas gets `allOf`."""
+    response key with several different schemas gets `allOf`.
+
+    Each schema of a merged key applies to its value. Thus a field that can
+    be absent must not require its nested fields when another field has the
+    same key."""
     var keys = List[String]()
     var schemas = List[List[Int]]()
     var required = List[String]()
@@ -520,17 +639,26 @@ def _fields(
             if definition == NO_TYPE:
                 continue
             ref field_def = schema.fields[definition]
-            if field_def.type.is_non_null() and key not in required:
+            if (
+                field_def.type.is_non_null()
+                and not field.gated
+                and key not in required
+            ):
                 required.append(key)
-            node = _output_type(
-                tree,
-                schema,
-                document,
-                custom_scalars,
-                walk,
-                field_def.type,
-                document.child(field.field, Role.SELECTION_SET),
-            )
+            if walk.limits.enter():
+                node = _output_type(
+                    tree,
+                    schema,
+                    document,
+                    custom_scalars,
+                    walk,
+                    field_def.type,
+                    document.child(field.field, Role.SELECTION_SET),
+                    optional_subtree or (field.gated and key in duplicates),
+                )
+                walk.limits.leave()
+            else:
+                node = tree.add_object()
             if field_def.description.exists():
                 node = with_desc(
                     tree, node, schema.description_text(field_def.description)
@@ -572,6 +700,7 @@ def _output_type(
     mut walk: _Walk,
     type: TypeRef,
     selection_set: Int,
+    optional_subtree: Bool,
 ) -> Int:
     """The schema of an output type: a nullable type also allows `null`,
     as upstream `type_to_output_schema`."""
@@ -595,6 +724,7 @@ def _output_type(
         walk,
         Int(type.named),
         selection_set,
+        optional_subtree,
     )
     if not non_null:
         node = nullable(tree, node)
@@ -617,6 +747,7 @@ def _named(
     mut walk: _Walk,
     named: Int,
     selection_set: Int,
+    optional_subtree: Bool,
 ) -> Int:
     """The schema of a named output type, as upstream
     `named_type_to_output_schema`."""
@@ -637,7 +768,14 @@ def _named(
         if selection_set == NO_NODE:
             return tree.add_object()
         return _selection_set(
-            tree, schema, document, custom_scalars, walk, selection_set, named
+            tree,
+            schema,
+            document,
+            custom_scalars,
+            walk,
+            selection_set,
+            named,
+            optional_subtree,
         )
     if type.kind == TypeKind.ENUM:
         var values = tree.add_array()

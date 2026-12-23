@@ -26,7 +26,7 @@ def _server() raises -> McpServer:
     )
 
 
-def _run(input: StringSlice) raises -> Tuple[Int, String]:
+def _run(input: StringSpan) raises -> Tuple[Int, String]:
     var server = _server()
     var sys = Sys()
     var inp = sys.pipe()
@@ -74,7 +74,7 @@ def test_failures() raises:
         '{"jsonrpc":"2.0","id":1,"method":"ping"}',
     ]:
         var inp = sys.pipe()
-        var bytes = StringSlice(text).as_bytes()
+        var bytes = StringSpan(text).as_bytes()
         _ = sys.write(inp[1], bytes.unsafe_ptr(), len(bytes))
         sys.close(inp[1])
         assert_true(serve_stream(server, inp[0], -1) < 0)

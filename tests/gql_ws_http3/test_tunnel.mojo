@@ -54,7 +54,7 @@ struct Pair(Movable):
         self.server.out.clear()
         self.client.receive(Span(data), self.client_decoder)
 
-    def request(mut self, path: StringSlice = "/graphql") raises:
+    def request(mut self, path: StringSpan = "/graphql") raises:
         self.client.request(
             self.client_encoder, "https", "localhost", path, [GTW]
         )

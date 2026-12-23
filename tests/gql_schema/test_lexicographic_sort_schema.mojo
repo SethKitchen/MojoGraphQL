@@ -425,11 +425,11 @@ def test_sorts_specified_directives() raises:
     var printed = print_introspection_schema(
         lexicographic_sort_schema(original)
     )
-    var deprecated = printed.find("directive @deprecated")
-    var include = printed.find("directive @include")
-    var one_of = printed.find("directive @oneOf")
-    var skip = printed.find("directive @skip")
-    var specified_by = printed.find("directive @specifiedBy")
+    var deprecated = printed.find("directive @deprecated").or_else(-1)
+    var include = printed.find("directive @include").or_else(-1)
+    var one_of = printed.find("directive @oneOf").or_else(-1)
+    var skip = printed.find("directive @skip").or_else(-1)
+    var specified_by = printed.find("directive @specifiedBy").or_else(-1)
     assert_true(deprecated >= 0)
     assert_true(deprecated < include and include < one_of)
     assert_true(one_of < skip and skip < specified_by)
@@ -437,7 +437,7 @@ def test_sorts_specified_directives() raises:
         printed.find(
             "\n) on ARGUMENT_DEFINITION | DIRECTIVE_DEFINITION | ENUM_VALUE |"
             " FIELD_DEFINITION | INPUT_FIELD_DEFINITION\n"
-        )
+        ).or_else(-1)
         > 0
     )
     # The source schema keeps its order.

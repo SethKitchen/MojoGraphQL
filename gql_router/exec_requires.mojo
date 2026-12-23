@@ -6,9 +6,9 @@
 """Write the entity representations of a fetch, and hash them.
 
 Port of `project_requires` and `project_requires_map_mut` of Hive Router
-`1a29df9` `bin/router/src/executor/projection/request.rs`, and of
+`0.6.2` `executor/projection/request.rs`, and of
 `Value::to_hash` with `hash_with_requires` of
-`bin/router/src/executor/response/value.rs`.
+`executor/response/value.rs`.
 
 A requires selection set is an item of the planner `Store`: its children
 are fields and inline fragments. `project_requires` writes the JSON of one
@@ -50,14 +50,14 @@ comptime _TYPENAME_FIELD = '"__typename":'
 
 
 @always_inline
-def _put(mut buffer: List[UInt8], text: StringSlice):
+def _put(mut buffer: List[UInt8], text: StringSpan):
     """Append text to a buffer."""
     append_text(buffer, text)
 
 
 def _write_response_key(
     first: Bool,
-    response_key: StringSlice,
+    response_key: StringSpan,
     has_key: Bool,
     mut buffer: List[UInt8],
 ):
@@ -92,19 +92,25 @@ struct _Applied(ImplicitlyCopyable, Movable):
 
 
 def _has_complete_key(
-    document: JsonDocument, entity: Int, type_keys: List[List[String]]
+    store: Store, found: List[Int], type_keys: List[List[String]]
 ) -> Bool:
-    """Return True if the entity has every field of one of its keys."""
-    var index = 0
-    while index < len(type_keys):
+    """Return True if the representation got every field of one key from the
+    entity. A key field can be below an internal alias, with a field of the
+    client below its name, so the fields of the entity do not count."""
+    for key in type_keys:  # pragma: no branch
+        # An entity type has a key.
         var complete = True
-        for field in type_keys[index]:
-            if object_get(document, entity, field) == NO_NODE:
+        for field in key:
+            var is_found = False
+            for name in found:
+                if store.name(name) == field:
+                    is_found = True
+                    break
+            if not is_found:
                 complete = False
                 break
         if complete:
             return True
-        index += 1
     return False
 
 
@@ -112,7 +118,7 @@ def _type_matches(
     possible_types: PossibleTypes,
     document: JsonDocument,
     type_node: Int,
-    condition: StringSlice,
+    condition: StringSpan,
 ) -> Bool:
     """Return True if either side of a type condition satisfies the other,
     as upstream checks for projection."""
@@ -131,7 +137,7 @@ def project_requires(
     entity: Int,
     mut buffer: List[UInt8],
     first: Bool,
-    response_key: StringSlice,
+    response_key: StringSpan,
     has_key: Bool,
     nested: Bool,
     subgraph_keys: KeysByType,
@@ -255,7 +261,7 @@ struct _Requires[
         selections: Int,
         entity: Int,
         first: Bool,
-        response_key: StringSlice,
+        response_key: StringSpan,
         has_key: Bool,
         nested: Bool,
         has_keys: Bool,
@@ -289,6 +295,13 @@ struct _Requires[
                     selections, item, item_first, "", False, nested, has_keys
                 ):
                     item_first = False
+                elif nested:
+                    # An item of a list inside the representation keeps its
+                    # place, because the subgraph can read the positions.
+                    if not item_first:
+                        buffer.append(UInt8(ord(",")))
+                    _put(buffer, "null")
+                    item_first = False
                 item = document.next(item)
             buffer.append(UInt8(ord("]")))
             return True
@@ -318,6 +331,7 @@ struct _Requires[
                 )
         var keys_known = key_index >= 0
         var object_start = len(buffer)
+        var found = List[Int]()
         var applied = self.project_map(
             selections,
             entity,
@@ -327,17 +341,24 @@ struct _Requires[
             has_key,
             parent_first,
             keys_known,
+            found,
         )
         if keys_known and not _has_complete_key(
-            document, entity, self.keys[].keys[key_index]
+            self.store[], found, self.keys[].keys[key_index]
         ):
             buffer.resize(object_start, 0)
             return False
+        if nested and applied.missing_field:
+            buffer.resize(object_start, 0)
+            _write_response_key(parent_first, response_key, has_key, buffer)
+            _put(buffer, "null")
+            return True
         if (
             object_first
             and not applied.missing_field
-            and (nested or applied.typename)
             and type_node != NO_NODE
+            # With a known key and no field, the key is `__typename` alone.
+            and (nested or applied.typename)
         ):
             _write_response_key(parent_first, response_key, has_key, buffer)
             buffer.append(UInt8(ord("{")))
@@ -354,10 +375,11 @@ struct _Requires[
         entity: Int,
         type_node: Int,
         mut first: Bool,
-        parent_response_key: StringSlice,
+        parent_response_key: StringSpan,
         parent_has_key: Bool,
         parent_first: Bool,
         keys_known: Bool,
+        mut found: List[Int],
     ) -> _Applied:
         """Write the selected fields of an object, as upstream
         `project_requires_map_mut`.
@@ -371,6 +393,7 @@ struct _Requires[
             parent_has_key: Whether there is a key to write.
             parent_first: Whether nothing was written in the parent.
             keys_known: Whether the keys of the entity type are known.
+            found: Receives the names of the fields that the object has.
 
         Returns:
             What the selections that apply ask for.
@@ -403,6 +426,7 @@ struct _Requires[
                         parent_has_key,
                         parent_first,
                         keys_known,
+                        found,
                     )
                     applied.typename = applied.typename or inner.typename
                     applied.missing_field = (
@@ -410,18 +434,20 @@ struct _Requires[
                     )
                 continue
             ref field_name = store.name(item.name)
-            var response_key = field_name
-            if item.alias != NONE:
-                response_key = store.name(item.alias)
+            var response_name = item.name if item.alias == NONE else item.alias
+            ref response_key = store.name(response_name)
             if response_key == TYPENAME:
                 applied.typename = True
                 continue
+            # Only the place where the fetch wrote it: below the response key
+            # can be another field of the client.
             var original = object_get(document, entity, field_name)
             if original == NO_NODE:
-                original = object_get(document, entity, response_key)
-            if original == NO_NODE and not keys_known:
-                applied.missing_field = True
-                continue
+                if not keys_known:
+                    applied.missing_field = True
+                    continue
+            elif keys_known:
+                found.append(response_name)
             var object_start = -1
             if first:
                 object_start = len(buffer)
@@ -471,7 +497,11 @@ struct _Requires[
             var hash = state
             var item = document.first(node)
             while item != NO_NODE:
-                hash = self.hash_with_requires(selections, item, hash)
+                # Each item keeps its place in the representation, also one
+                # that adds nothing to the hash, so mark where it ends.
+                hash = hash_tag(
+                    self.hash_with_requires(selections, item, hash), 0xFF
+                )
                 item = document.next(item)
             return hash
         return hash_value(document, node, state)

@@ -8,7 +8,7 @@
 They reach each case of `variablesExtractionVisitor`,
 `inputCoercionForListVisitor`, `inputFieldDefaultInjectionVisitor` and
 `variablesDefaultValueExtractionVisitor`, with the behavior of
-graphql-go-tools v2 at 9ef6e24.
+graphql-go-tools v2 at 82a7f59.
 """
 
 from _norm import *
@@ -78,7 +78,7 @@ def test_extract_in_inline_fragment() raises:
     )
 
 
-def _coerce(operation: StringSlice, variables: StringSlice) raises:
+def _coerce(operation: StringSpan, variables: StringSpan) raises:
     """Run `inputCoercionForList` on values that it leaves alone."""
     run_vars(
         coercion_pass,
@@ -101,7 +101,7 @@ def test_coercion_leaves_values() raises:
 
 
 def _inject(
-    operation: StringSlice, variables: StringSlice, expected: StringSlice
+    operation: StringSpan, variables: StringSpan, expected: StringSpan
 ) raises:
     """Run `injectInputFieldDefaults`."""
     run_vars(
@@ -136,10 +136,10 @@ def test_inject_into_nested_lists() raises:
 
 
 def _defaults(
-    operation: StringSlice,
-    expected: StringSlice,
-    variables: StringSlice,
-    expected_variables: StringSlice,
+    operation: StringSpan,
+    expected: StringSpan,
+    variables: StringSpan,
+    expected_variables: StringSpan,
 ) raises:
     """Run `extractVariablesDefaultValue`."""
     run_vars(

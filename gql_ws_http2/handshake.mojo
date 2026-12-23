@@ -128,7 +128,7 @@ def server_accept(
     return H2Accepted(_text(fields, path) if path >= 0 else String(), chosen^)
 
 
-def response_head(protocol: StringSlice) -> HeaderList:
+def response_head(protocol: StringSpan) -> HeaderList:
     """Make the answer to a valid handshake: `200`, and the subprotocol.
 
     Args:
@@ -162,9 +162,9 @@ def reject_head(error: WsError) -> HeaderList:
 
 
 def client_head(
-    scheme: StringSlice,
-    authority: StringSlice,
-    path: StringSlice,
+    scheme: StringSpan,
+    authority: StringSpan,
+    path: StringSpan,
     protocols: List[String],
 ) -> HeaderList:
     """Make the head of an extended `CONNECT` for a WebSocket.

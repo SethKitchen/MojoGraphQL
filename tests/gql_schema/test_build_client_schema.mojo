@@ -611,6 +611,36 @@ def test_type_reference_and_missing_fields_errors() raises:
             ' { kind: "SCALAR" }.'
         ),
     )
+    check_json(
+        '{"__schema":{"queryType":null,"types":[{"name":"X"}]}}',
+        (
+            "ERROR: Invalid or incomplete introspection result. Ensure that a f"
+            "ull introspection query is used in order to build a client schema:"
+            ' { name: "X" }.'
+        ),
+    )
+    check_json(
+        (
+            '{"__schema":{"queryType":null,"types":[{"kind":"INTERFACE","name":'
+            '"X","fields":[]}]}}'
+        ),
+        (
+            'ERROR: Introspection result missing interfaces: { kind: "INTERFACE'
+            '", name: "X", fields: [] }.'
+        ),
+    )
+    check_json(
+        (
+            '{"__schema":{"queryType":{"name":"X"},"types":[{"kind":"OBJECT","n'
+            'ame":"X","interfaces":[],"fields":[{"name":"a","args":[],"type":{"'
+            'kind":"OBJECT","name":"Missing"}}]}]}}'
+        ),
+        (
+            "ERROR: Invalid or incomplete schema, unknown type: Missing. Ensure"
+            " that a full introspection query is used in order to build a clien"
+            "t schema."
+        ),
+    )
     check_cycle(
         "type Query {\n  foo: [[[[[[[[[[String]]]]]]]]]]\n}",
         "ERROR: Decorated type deeper than introspection query.",

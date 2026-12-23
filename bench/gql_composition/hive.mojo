@@ -6,7 +6,7 @@
 """The subgraph phase of composition on the Hive benchmark fixtures.
 
 `composition/validate-subgraphs-<fixture>` validates the subgraphs of an
-upstream Hive Federation Composition v0.27.0 fixture: the `basicServices`
+upstream Hive Federation Composition v0.30.0 fixture: the `basicServices`
 of `benchmark.ts`, `__tests__/fixtures/stars-stuff.ts`,
 `__tests__/fixtures/dgs` and `__tests__/fixtures/huge-schema`. The
 subgraphs are parsed in setup, as `benchmark.ts` parses them. The baseline

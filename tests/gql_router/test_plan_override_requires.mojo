@@ -5,8 +5,8 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/override_requires.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/override_requires.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
@@ -46,7 +46,6 @@ def test_override_with_requires_many() raises:
             cName
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -77,94 +76,37 @@ def test_override_with_requires_many() raises:
         }
       },
     },
-    Parallel {
-      BatchFetch(service: \"b\") {
-        {
-          _e0 {
-            paths: [
-              \"userInC\"
-              \"userInA\"
-            ]
-            {
-              ... on User {
-                __typename
-                id
-              }
-            }
-          }
-        }
-        {
-          _e0: _entities(representations: $__batch_reps_0) {
-            ... on User {
-              name
-            }
-          }
-        }
-      },
-      Flatten(path: \"userInB\") {
-        Fetch(service: \"c\") {
+    BatchFetch(service: \"b\") {
+      {
+        _e0 {
+          paths: [
+            \"userInC\"
+            \"userInA\"
+          ]
           {
             ... on User {
               __typename
-              name
               id
             }
-          } =>
-          {
-            ... on User {
-              cName
-            }
           }
-        },
-      },
-      Flatten(path: \"userInB\") {
-        Fetch(service: \"a\") {
-          {
-            ... on User {
-              __typename
-              name
-              id
-            }
-          } =>
-          {
-            ... on User {
-              aName
-            }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on User {
+            name
           }
-        },
-      },
+        }
+      }
     },
     Parallel {
-      BatchFetch(service: \"c\") {
-        {
-          _e0 {
-            paths: [
-              \"userInC\"
-              \"userInA\"
-            ]
-            {
-              ... on User {
-                __typename
-                name
-                id
-              }
-            }
-          }
-        }
-        {
-          _e0: _entities(representations: $__batch_reps_0) {
-            ... on User {
-              cName
-            }
-          }
-        }
-      },
       BatchFetch(service: \"a\") {
         {
           _e0 {
             paths: [
               \"userInC\"
               \"userInA\"
+              \"userInB\"
             ]
             {
               ... on User {
@@ -179,6 +121,31 @@ def test_override_with_requires_many() raises:
           _e0: _entities(representations: $__batch_reps_0) {
             ... on User {
               aName
+            }
+          }
+        }
+      },
+      BatchFetch(service: \"c\") {
+        {
+          _e0 {
+            paths: [
+              \"userInC\"
+              \"userInA\"
+              \"userInB\"
+            ]
+            {
+              ... on User {
+                __typename
+                name
+                id
+              }
+            }
+          }
+        }
+        {
+          _e0: _entities(representations: $__batch_reps_0) {
+            ... on User {
+              cName
             }
           }
         }

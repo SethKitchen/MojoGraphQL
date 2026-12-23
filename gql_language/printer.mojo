@@ -5,7 +5,7 @@
 
 """Print an AST back to GraphQL text.
 
-Port of graphql-js 16.14.2 `language/printer.ts`. Each kind's case is the
+Port of graphql-js 16.15.0 `language/printer.ts`. Each kind's case is the
 `leave` function of the same kind in graphql-js `printDocASTReducer`, so the
 output is the same text, byte for byte.
 
@@ -17,10 +17,11 @@ list:
   empty, both are cut off again, which is what graphql-js `join` does when
   it drops an empty part.
 - `indent` is applied as the text is written: every line feed is followed
-  by two spaces per open block.
+  by two spaces per open block. At `max_indent_depth` and deeper, a line
+  break is one space, except in a block string, as graphql-js `render`.
 - The two layout tests that graphql-js does on finished strings, "has a
   multi-line item" and "longer than 80 characters", print the one-line form
-  first, test it, and print the other form in its place when needed. The
+  first, count its line breaks and its length, and print the other form in its place when needed. The
   80-character test prints at indent 0, so it measures the same unindented
   text as graphql-js.
 
@@ -74,28 +75,42 @@ def _after_break(data: _Text, line_end: Int, stop: Int) -> Int:
 
 
 @always_inline
+def _make_room(mut out: List[UInt8], count: Int):
+    """Make the capacity enough for `count` more bytes."""
+    var needed = len(out) + count
+    if needed > out.capacity():
+        out.reserve(max(out.capacity() * 2, needed))
+
+
+@always_inline
+def _copy_ends[
+    width: Int
+](target: MutPointer[UInt8, _], source: _Bytes, count: Int):
+    """Copy `width` to `2 * width` bytes as the first and the last `width`
+    bytes, which can overlap."""
+    var head = source.unsafe_load[width=width]()
+    var last = source.unsafe_offset(count - width).unsafe_load[width=width]()
+    target.unsafe_store(head)
+    target.unsafe_offset(count - width).unsafe_store(last)
+
+
+@always_inline
 def _newline(mut out: List[UInt8], level: Int):
     """Write a line feed and two spaces per open block."""
-    comptime spaces: StaticString = "                                "
-    out.append(0x0A)
+    comptime step = 32
     var count = level * 2
-    while count > 0:
-        var run = min(count, spaces.byte_length())
-        out.extend(spaces.as_bytes()[0:run])
-        count -= run
-
-
-def _write_lines(mut out: List[UInt8], level: Int, text: Span[UInt8, _]):
-    """Write bytes, indenting after each line feed."""
-    var chunk = 0
+    # Whole steps are written, so the last one can pass the end.
+    _make_room(out, count + 1 + step)
+    var length = len(out)
+    var target = out.unsafe_ptr().unsafe_offset(length)
+    target[] = 0x0A
     var index = 0
-    while index < len(text):
-        if text[index] == 0x0A:
-            out.extend(text[chunk:index])
-            _newline(out, level)
-            chunk = index + 1
-        index += 1
-    out.extend(text[chunk : len(text)])
+    while index < count:
+        target.unsafe_offset(1 + index).unsafe_store(
+            SIMD[DType.uint8, step](0x20)
+        )
+        index += step
+    out._len = length + 1 + count
 
 
 def _write_block_value(mut out: List[UInt8], level: Int, value: Span[UInt8, _]):
@@ -162,12 +177,17 @@ struct _State(Movable):
 
     var out: List[UInt8]
     var level: Int
+    var max_level: Int
+    var breaks: Int
     var value: List[UInt8]
 
-    def __init__(out self, capacity: Int):
-        """Start with an empty buffer."""
+    def __init__(out self, capacity: Int, max_level: Int):
+        """Start with an empty buffer. Text at `max_level` or deeper has no
+        line breaks but those of its block strings."""
         self.out = List[UInt8](capacity=capacity)
         self.level = 0
+        self.max_level = max_level
+        self.breaks = 0
         self.value = List[UInt8]()
 
 
@@ -232,21 +252,24 @@ struct _Printer(ImplicitlyCopyable, Movable):
     def put(self, source: _Bytes, count: Int):
         """Copy bytes to the end of the buffer.
 
-        The text written is short, so a byte loop beats a call to `memcpy`.
+        The text written is short, so a few moves of a fixed width beat a
+        byte loop and a call to `memcpy`.
         """
+        _make_room(self.s[].out, count)
         var length = len(self.s[].out)
-        if length + count > self.s[].out.capacity():
-            self.s[].out.reserve(
-                max(self.s[].out.capacity() * 2, length + count)
-            )
         var target = self.s[].out.unsafe_ptr().unsafe_offset(length)
-        if count > 16:
+        if count > 32:
             unsafe_memcpy(dest=target, src=source, count=count)
-        else:
-            var index = 0
-            while index < count:
-                target[unsafe_offset=index] = source[unsafe_offset=index]
-                index += 1
+        elif count >= 16:
+            _copy_ends[16](target, source, count)
+        elif count >= 8:
+            _copy_ends[8](target, source, count)
+        elif count >= 4:
+            _copy_ends[4](target, source, count)
+        elif count >= 2:
+            _copy_ends[2](target, source, count)
+        elif count == 1:
+            target[] = source[]
         self.s[].out._len = length + count
 
     @always_inline
@@ -257,9 +280,27 @@ struct _Printer(ImplicitlyCopyable, Movable):
         self.put(self.bytes.unsafe_offset(start), Int(found.end) - start)
 
     @always_inline
-    def newline(self):
-        """Write a line feed and the indent of the open blocks."""
-        _newline(self.s[].out, self.s[].level)
+    def newline(self, inner: Int = 0):
+        """Write a line feed and the indent of the open blocks, or one space
+        at the maximum depth. `inner` is 1 when the text after the break is
+        one level deeper than the break."""
+        self.s[].breaks += 1
+        if self.s[].level >= self.s[].max_level:
+            self.write(" ")
+        else:
+            _newline(self.s[].out, self.s[].level + inner)
+
+    @always_inline
+    def text_level(self) -> Int:
+        """Return the indent of the lines of a block string, which keep
+        their line breaks at each depth."""
+        return min(self.s[].level, self.s[].max_level)
+
+    @always_inline
+    def text_newline(self):
+        """Write a line feed of a block string, and the indent."""
+        self.s[].breaks += 1
+        _newline(self.s[].out, self.text_level())
 
     @always_inline
     def cut(self, size: Int):
@@ -271,11 +312,6 @@ struct _Printer(ImplicitlyCopyable, Movable):
         """Cut back to `mark` when nothing was written after `body`."""
         if len(self.s[].out) == body:
             self.cut(mark)
-
-    def has_line_feed(self, start: Int) -> Bool:
-        """Return True if a line feed was written after `start` bytes."""
-        var size = len(self.s[].out)
-        return find_byte2(Span(self.s[].out), start, size, 0x0A, 0x0A) < size
 
     # --- children ---------------------------------------------------------
 
@@ -295,16 +331,15 @@ struct _Printer(ImplicitlyCopyable, Movable):
             self.print_child(found)
 
     def join(self, kids: _Kids, role: Role, separator: StaticString):
-        """Print the children with a role, separated, as graphql-js `join`."""
+        """Print the children with a role, separated, as graphql-js `join`.
+        The separator has no line feed."""
         var first = True
         var current = kids[role]
         while current != NO_NODE:
             if self.role(current) == role:
                 var mark = len(self.s[].out)
                 if not first:
-                    _write_lines(
-                        self.s[].out, self.s[].level, separator.as_bytes()
-                    )
+                    self.write(separator)
                 var body = len(self.s[].out)
                 self.print_child(current)
                 if len(self.s[].out) == body:
@@ -313,14 +348,17 @@ struct _Printer(ImplicitlyCopyable, Movable):
                     first = False
             current = self.next(current)
 
-    def join_lines(self, kids: _Kids, role: Role):
-        """Print the children with a role, one per line."""
+    def join_lines(self, kids: _Kids, role: Role, spaced: Bool = False):
+        """Print the children with a role, one per line; `spaced` puts an
+        empty line between two of them."""
         var first = True
         var current = kids[role]
         while current != NO_NODE:
             if self.role(current) == role:
                 var mark = len(self.s[].out)
                 if not first:
+                    if spaced:
+                        self.newline()
                     self.newline()
                 var body = len(self.s[].out)
                 self.node(current)
@@ -353,12 +391,10 @@ struct _Printer(ImplicitlyCopyable, Movable):
     def lines_in_parentheses(self, kids: _Kids, role: Role, indent: Bool):
         """Print the children one per line between parentheses."""
         self.write("(")
-        if indent:
-            self.s[].level += 1
-        self.newline()
+        self.newline(Int(indent))
+        self.s[].level += Int(indent)
         self.join_lines(kids, role)
-        if indent:
-            self.s[].level -= 1
+        self.s[].level -= Int(indent)
         self.newline()
         self.write(")")
 
@@ -368,8 +404,8 @@ struct _Printer(ImplicitlyCopyable, Movable):
             return
         var mark = len(self.s[].out)
         self.write("{")
+        self.newline(1)
         self.s[].level += 1
-        self.newline()
         var body = len(self.s[].out)
         self.join_lines(kids, role)
         self.s[].level -= 1
@@ -435,8 +471,9 @@ struct _Printer(ImplicitlyCopyable, Movable):
         if not kids.has(Role.ARGUMENT):
             return
         var start = len(self.s[].out)
+        var breaks = self.s[].breaks
         self.wrapped(kids, Role.ARGUMENT, "(", ", ", ")")
-        if self.has_line_feed(start):
+        if self.s[].breaks != breaks:
             self.cut(start)
             self.lines_in_parentheses(kids, Role.ARGUMENT, True)
 
@@ -528,6 +565,7 @@ struct _Printer(ImplicitlyCopyable, Movable):
         var arguments_start = len(self.s[].out)
         # graphql-js measures the line before an enclosing block indents it.
         var level = self.s[].level
+        var breaks = self.s[].breaks
         self.s[].level = 0
         self.wrapped(kids, Role.ARGUMENT, "(", ", ", ")")
         self.s[].level = level
@@ -535,7 +573,7 @@ struct _Printer(ImplicitlyCopyable, Movable):
         if utf16_count(line) > MAX_LINE_LENGTH:
             self.cut(arguments_start)
             self.lines_in_parentheses(kids, Role.ARGUMENT, True)
-        elif level > 0 and self.has_line_feed(arguments_start):
+        elif level > 0 and self.s[].breaks != breaks:
             self.cut(arguments_start)
             self.wrapped(kids, Role.ARGUMENT, "(", ", ", ")")
 
@@ -590,10 +628,12 @@ struct _Printer(ImplicitlyCopyable, Movable):
         var layout = block_string_layout(Span(self.s[].value))
         self.write('"""')
         if layout.leading_newline:
-            self.newline()
-        _write_block_value(self.s[].out, self.s[].level, Span(self.s[].value))
+            self.text_newline()
+        _write_block_value(
+            self.s[].out, self.text_level(), Span(self.s[].value)
+        )
         if layout.trailing_newline:
-            self.newline()
+            self.text_newline()
         self.write('"""')
 
     def block_from_source(self, start: Int, end: Int) -> Bool:
@@ -612,9 +652,9 @@ struct _Printer(ImplicitlyCopyable, Movable):
         var bytes = data.unsafe_ptr()
         var first = start + 3
         var stop = end - 3
-        var common_indent = Int.MAX
+        var common_indent = Int.max
         # The least indent of a non-blank line after the first kept line.
-        var later_indent = Int.MAX
+        var later_indent = Int.max
         var first_line = -1
         var last_line = -1
         var first_start = 0
@@ -654,7 +694,7 @@ struct _Printer(ImplicitlyCopyable, Movable):
         if first_line < 0:
             self.write('""""""')
             return True
-        if common_indent == Int.MAX:
+        if common_indent == Int.max:
             common_indent = 0
         # The layout of graphql-js `printBlockString`, from the kept lines.
         var single = first_line == last_line
@@ -668,7 +708,7 @@ struct _Printer(ImplicitlyCopyable, Movable):
         # A later line starts with white space after the dedent exactly
         # when its indent is more than the common one.
         var later_indented = (
-            later_indent == Int.MAX or later_indent > common_indent
+            later_indent == Int.max or later_indent > common_indent
         )
         var force_leading = not single and later_indented
         var trailing_quote = bytes[unsafe_offset=last_end - 1] == 0x22
@@ -680,13 +720,13 @@ struct _Printer(ImplicitlyCopyable, Movable):
         # A forced leading line break needs more than one line, so it is
         # one of the multiple-line cases.
         if multiple and not skip_leading:
-            self.newline()
+            self.text_newline()
         line = first_line
         position = first_start
         while line <= last_line:
             var line_end = find_byte2(data, position, stop, 0x0A, 0x0D)
             if line > first_line:
-                self.newline()
+                self.text_newline()
             var begin = position
             if line != 0:
                 begin = min(position + common_indent, line_end)
@@ -695,7 +735,7 @@ struct _Printer(ImplicitlyCopyable, Movable):
             line += 1
         # A trailing quote forces the multiple-line layout.
         if multiple:
-            self.newline()
+            self.text_newline()
         self.write('"""')
         return True
 
@@ -728,7 +768,7 @@ struct _Printer(ImplicitlyCopyable, Movable):
         """Print a document, an operation or a fragment definition."""
         var kids = self.kids(node)
         if kind == Kind.DOCUMENT:
-            self.join(kids, Role.DEFINITION, "\n\n")
+            self.join_lines(kids, Role.DEFINITION, True)
         elif kind == Kind.OPERATION_DEFINITION:
             var start = len(self.s[].out)
             self.description(kids)
@@ -767,8 +807,9 @@ struct _Printer(ImplicitlyCopyable, Movable):
         if not kids.has(Role.VARIABLE_DEFINITION):
             return
         var start = len(self.s[].out)
+        var breaks = self.s[].breaks
         self.wrapped(kids, Role.VARIABLE_DEFINITION, "(", ", ", ")")
-        if self.has_line_feed(start):
+        if self.s[].breaks != breaks:
             self.cut(start)
             self.lines_in_parentheses(kids, Role.VARIABLE_DEFINITION, False)
 
@@ -893,29 +934,36 @@ struct _Printer(ImplicitlyCopyable, Movable):
         self.spaced_block(kids, Role.ENUM_VALUE)
 
 
-def print_ast(document: Document) -> String:
+def print_ast(document: Document, max_indent_depth: Int = Int.max) -> String:
     """Print a document's root node, as graphql-js `print`.
 
     Args:
         document: The document.
+        max_indent_depth: The `maxIndentDepth` of graphql-js
+            `PrintOptions`; see `print_node`.
 
     Returns:
         The GraphQL text.
     """
-    return print_node(document, document.root)
+    return print_node(document, document.root, max_indent_depth)
 
 
-def print_node(document: Document, node: Int) -> String:
+def print_node(
+    document: Document, node: Int, max_indent_depth: Int = Int.max
+) -> String:
     """Print one node and its descendants, as graphql-js `print`.
 
     Args:
         document: The document that holds the node.
         node: The node's index.
+        max_indent_depth: The `maxIndentDepth` of graphql-js
+            `PrintOptions`. At this depth and deeper, a space replaces each
+            line break, and a block string keeps its line breaks.
 
     Returns:
         The GraphQL text of the node, or empty for an invalid kind.
     """
-    var state = _State(document.source.length * 2 + 64)
+    var state = _State(document.source.length * 2 + 64, max_indent_depth)
     var printer = _Printer(
         document.nodes.unsafe_ptr().unsafe_origin_cast[
             UntrackedOrigin[mut=False]

@@ -74,7 +74,7 @@ def service_error(cause: String) -> RoverError:
     return error^
 
 
-def request_body(query: StringSlice, operation_name: StringSlice) -> String:
+def request_body(query: StringSpan, operation_name: StringSpan) -> String:
     """Return the JSON body of a query with no variables.
 
     Args:
@@ -102,9 +102,9 @@ def _error(
 
 def graphql_request(
     mut client: Client,
-    url: StringSlice,
-    query: StringSlice,
-    operation_name: StringSlice,
+    url: StringSpan,
+    query: StringSpan,
+    operation_name: StringSpan,
     headers: List[Header],
 ) -> GraphQLResponse:
     """Send a query, as Rover `GraphQLService::call`.
@@ -138,7 +138,7 @@ def graphql_request(
             endpoint, Method.POST, target, fields, body.as_bytes()
         )
         status = response.status.code
-        var text = String(StringSlice(unsafe_from_utf8=response.body()))
+        var text = String(StringSpan(unsafe_from_utf8=response.body()))
         return _read(text, status)
     except e:
         var error = service_error("Upstream service error")
@@ -203,10 +203,7 @@ def _read(text: String, status: Int) -> GraphQLResponse:
                 messages.append(document.string_value(message))
         for ref message in messages:
             var lower = message.lower()
-            if (
-                lower.find("unauthorized") >= 0
-                or lower.find("invalid credentials") >= 0
-            ):
+            if "unauthorized" in lower or "invalid credentials" in lower:
                 return _error(
                     document^,
                     service_error(

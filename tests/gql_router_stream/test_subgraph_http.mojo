@@ -5,8 +5,8 @@
 
 """Tests of a subgraph subscription over HTTP streaming.
 
-Follows the errors of `subscribe` in Hive Router `1a29df9`
-`bin/router/src/executor/executors/http.rs`: a status that is not 2xx, a
+Follows the errors of `subscribe` in Hive Router `0.6.2`
+`executor/executors/http.rs`: a status that is not 2xx, a
 content type that does not stream, a bad multipart boundary, and a stream
 that breaks. The subgraph is a socket in a child process that writes fixed
 bytes, so that each response can be wrong in one way.
@@ -26,7 +26,8 @@ def _hex(value: Int) -> String:
     var out = String()
     var rest = value
     while rest > 0:
-        out = digits[byte = rest % 16 : rest % 16 + 1] + out
+        var next_out = digits[byte = rest % 16 : rest % 16 + 1] + out
+        out = next_out^
         rest //= 16
     return out^
 
@@ -38,7 +39,7 @@ def _chunk(mut out: List[UInt8], data: Span[UInt8, _]):
     out.extend("\r\n".as_bytes())
 
 
-def _text_chunk(mut out: List[UInt8], text: StringSlice):
+def _text_chunk(mut out: List[UInt8], text: StringSpan):
     _chunk(out, text.as_bytes())
 
 
@@ -147,14 +148,14 @@ def _serve_one(mut sys: Sys, fd: Int):
             break
         request.extend(Span(buffer)[:n])
         var text = String(unsafe_from_utf8=Span(request))
-        var end = text.find("\r\n\r\n")
+        var end = text.find("\r\n\r\n").or_else(-1)
         if end >= 0 and head_end < 0:
             head_end = end + 4
             var lower = text[byte=:end].lower()
-            var at = lower.find("content-length:")
+            var at = lower.find("content-length:").or_else(-1)
             if at >= 0:
                 var rest = String(lower[byte = at + 15 :])
-                var stop = rest.find("\r\n")
+                var stop = rest.find("\r\n").or_else(-1)
                 if stop >= 0:
                     var head = String(rest[byte=:stop])
                     rest = head^
@@ -163,8 +164,8 @@ def _serve_one(mut sys: Sys, fd: Int):
                 except:
                     length = 0
     var text = String(unsafe_from_utf8=Span(request))
-    var first = text.find(" ")
-    var second = text.find(" ", first + 1)
+    var first = text.find(" ").or_else(-1)
+    var second = text.find(" ", first + 1).or_else(-1)
     var path = String(text[byte = first + 1 : second])
     if path == "/close":
         sys.close(fd)

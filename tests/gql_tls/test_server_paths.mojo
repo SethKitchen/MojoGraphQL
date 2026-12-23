@@ -43,13 +43,15 @@ def test_continue_fail_and_bad_request() raises:
         )
     )
     send_text(client, "hi")
-    assert_true(read_text(server, client, "/a:hi").find("/a:hi") > 0)
+    assert_true(
+        read_text(server, client, "/a:hi").find("/a:hi").or_else(-1) > 0
+    )
     send_text(client, "GET /fail HTTP/1.1\r\nHost: x\r\n\r\n")
     assert_true(
         read_text(server, client, "\r\n\r\n").startswith("HTTP/1.1 500")
     )
     send_text(client, "BAD\r\n\r\n")
-    assert_true(read_text(server, client, "never").find("HTTP/1.1 400") >= 0)
+    assert_true("HTTP/1.1 400" in read_text(server, client, "never"))
     assert_equal(server.open_connections, 0)
     sys.close(client.fd)
 
@@ -68,7 +70,7 @@ def test_big_response() raises:
     # The connection stays open, and closes after a big response that
     # asks for it.
     send_text(client, "GET /a HTTP/1.1\r\nHost: x\r\n\r\n")
-    assert_true(read_text(server, client, "/a:").find("/a:") > 0)
+    assert_true(read_text(server, client, "/a:").find("/a:").or_else(-1) > 0)
     send_text(client, "GET /bigclose HTTP/1.1\r\nHost: x\r\n\r\n")
     assert_true(read_count(server, client, 2 * BIG) > BIG)
     assert_equal(server.open_connections, 0)

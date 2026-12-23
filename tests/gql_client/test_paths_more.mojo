@@ -10,7 +10,7 @@ These cases have no upstream test file: result keys that two fields share,
 the `__typename` fields that `transformDocument` adds, fragments without a
 type condition, merge trees of an entity that a write meets more than
 once, long error messages, and the default values of variables. Each
-expected text is the output of Apollo Client 4.3.3 in Node.js.
+expected text is the output of Apollo Client 4.3.12 in Node.js.
 """
 
 from gql_client.cache import (
@@ -185,7 +185,7 @@ def test_merge_trees_of_an_entity_met_more_than_once() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Author:1":{"__typename":"Author","id":1,"books":["c"]},"ROOT_QUERY":{"__typename":"Query","author({\\"n\\":1})":{"__ref":"Author:1"},"author({\\"n\\":2})":{"__ref":"Author:1"},"author({\\"n\\":3})":{"__ref":"Author:1"},"author({\\"n\\":4})":{"__ref":"Author:1"}}}',
+        '{"Author:1":{"id":1,"__typename":"Author","books":["c"]},"ROOT_QUERY":{"__typename":"Query","author({\\"n\\":1})":{"__ref":"Author:1"},"author({\\"n\\":2})":{"__ref":"Author:1"},"author({\\"n\\":3})":{"__ref":"Author:1"},"author({\\"n\\":4})":{"__ref":"Author:1"}}}',
     )
     var other = _author_cache()
     _ = write(
@@ -198,7 +198,7 @@ def test_merge_trees_of_an_entity_met_more_than_once() raises:
     )
     assert_extract_exact(
         other,
-        '{"Author:1":{"__typename":"Author","id":1,"books":["a"]},"ROOT_QUERY":{"__typename":"Query","author({\\"n\\":3})":{"__ref":"Author:1"},"author({\\"n\\":1})":{"__ref":"Author:1"}}}',
+        '{"Author:1":{"id":1,"__typename":"Author","books":["a"]},"ROOT_QUERY":{"__typename":"Query","author({\\"n\\":3})":{"__ref":"Author:1"},"author({\\"n\\":1})":{"__ref":"Author:1"}}}',
     )
 
 
@@ -285,7 +285,7 @@ def test_merge_trees_with_keys_on_one_side_only() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Author:1":{"__typename":"Author","id":1,"books":["b"],"tags":["t2"],"pets":["p"]},"ROOT_QUERY":{"__typename":"Query","author({\\"n\\":1})":{"__ref":"Author:1"},"author({\\"n\\":2})":{"__ref":"Author:1"}}}',
+        '{"Author:1":{"id":1,"__typename":"Author","books":["b"],"tags":["t2"],"pets":["p"]},"ROOT_QUERY":{"__typename":"Query","author({\\"n\\":1})":{"__ref":"Author:1"},"author({\\"n\\":2})":{"__ref":"Author:1"}}}',
     )
 
 

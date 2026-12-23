@@ -235,12 +235,11 @@ struct Server[W: WsHandler, H: Handler](Movable):
             count = 0
         if count < 0:
             raise HttpError.os("epoll_wait", -count)
-        var events = self._events.unsafe_ptr()
         var extra = self.handler.fd()
         var index = 0
         while index < count:
-            var fd = event_fd(events, index)
-            var flags = event_flags(events, index)
+            var fd = event_fd(self._events.unsafe_ptr(), index)
+            var flags = event_flags(self._events.unsafe_ptr(), index)
             index += 1
             if fd == self._listen_fd:
                 self._accept()

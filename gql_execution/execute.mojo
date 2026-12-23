@@ -5,7 +5,7 @@
 
 """Execute a GraphQL operation against a schema, with resolvers.
 
-Port of graphql-js 16.14.2 `execution/execute.ts`: `execute`,
+Port of graphql-js 16.15.0 `execution/execute.ts`: `execute`,
 `executeSync`, `buildExecutionContext`, `executeOperation`,
 `executeFields`, `executeField`, `completeValue` and its list, leaf,
 abstract and object cases, `defaultFieldResolver`, `defaultTypeResolver`
@@ -63,7 +63,7 @@ the same order, and the same errors with their locations and paths.
 - A meta field and an introspection field always use their own resolver.
   An introspection type used by a schema field, with a source that is not
   an introspection handle, uses the default field resolver.
-- Incremental delivery adds graphql-js v17.0.2: with
+- Incremental delivery adds graphql-js v17.1.0: with
   `IncrementalState.enabled`, the executor runs `incremental_fields`, the
   port of `executeCollectedRootFields` and `executeCollectedSubfields`,
   and completes a list with `@stream` as 17 `completeIterableValue` does.
@@ -268,7 +268,7 @@ struct Resolvers(Copyable, Movable):
         self.default_subscribe = resolve
 
     def subscribe_function(
-        self, type_name: StringSlice, field_name: StringSlice
+        self, type_name: StringSpan, field_name: StringSpan
     ) -> FieldResolver:
         """Return the `subscribe` of a field, or the default.
 
@@ -458,15 +458,18 @@ struct ExecutionArgs(Movable):
     """The graphql-js `options.maxCoercionErrors`."""
     var assume_valid_schema: Bool
     """Skip `assertValidSchema`, for a schema that is known to be valid."""
+    var hide_suggestions: Bool
+    """Leave `Did you mean` out of the errors of the variable values: the
+    graphql-js `hideSuggestions`."""
     var field_timing: Bool
     """Record a `FieldTiming` for each resolved field, for the Apollo
     Server `willResolveField` hook."""
     var abort_signal: Optional[AbortSignal]
-    """The graphql-js v17.0.2 `abortSignal`, for
+    """The graphql-js v17.1.0 `abortSignal`, for
     `experimental_execute_incrementally`. `execute` does not read it, as
     graphql-js 16 has none."""
     var enable_early_execution: Bool
-    """The graphql-js v17.0.2 `enableEarlyExecution`, for
+    """The graphql-js v17.1.0 `enableEarlyExecution`, for
     `experimental_execute_incrementally`: execute the deferred fragments of
     the initial result before the initial result returns."""
 
@@ -482,6 +485,7 @@ struct ExecutionArgs(Movable):
         self.resolvers = Resolvers()
         self.max_coercion_errors = DEFAULT_MAX_ERRORS
         self.assume_valid_schema = False
+        self.hide_suggestions = False
         self.field_timing = False
 
 
@@ -711,6 +715,7 @@ struct _Executor[
     var field_timing: Bool
     var field_timings: List[FieldTiming]
     var sync_only: Bool
+    var hide_suggestions: Bool
     var saw_async: Bool
     # The records of incremental delivery; `inc.enabled` is False for
     # `execute`.
@@ -752,6 +757,7 @@ struct _Executor[
         self.field_timing = False
         self.field_timings = List[FieldTiming]()
         self.sync_only = False
+        self.hide_suggestions = False
         self.saw_async = False
         self.inc = IncrementalState()
         self._bind(schema, resolvers)
@@ -2005,7 +2011,7 @@ struct _Executor[
             flag
         ) == ValueKind.BOOLEAN and self.values.bool_value(flag)
 
-    def _text_or_null(mut self, present: Bool, text: StringSlice) -> Int:
+    def _text_or_null(mut self, present: Bool, text: StringSpan) -> Int:
         """Return a string, or `null`."""
         if present:
             return self.data.add_string(text)
@@ -2373,6 +2379,7 @@ struct _Executor[
             self.values,
             inputs,
             max_errors,
+            self.hide_suggestions,
         )
         if len(coerced.errors) > 0:
             var data = JsonDocument()
@@ -2571,6 +2578,7 @@ def _execute_with_resolvers(
     var executor = _Executor(schema, document, resolvers, values^)
     executor.custom_default = resolvers.has_default_field
     executor.field_timing = args.field_timing
+    executor.hide_suggestions = args.hide_suggestions
     executor.sync_only = sync_only
     var result: ExecutionResult
     try:
@@ -2643,6 +2651,7 @@ def resolve_source_event(
     var values = Values(capacity=0)
     swap(values, args.values)
     var executor = _Executor(schema, document, resolvers, values^)
+    executor.hide_suggestions = args.hide_suggestions
     var value = UNDEFINED
     var early: Optional[ExecutionResult]
     try:
@@ -2755,7 +2764,7 @@ def _is_js_space(bytes: Span[UInt8, _], at: Int) -> Int:
     return 0
 
 
-def js_number(text: StringSlice) -> Float64:
+def js_number(text: StringSpan) -> Float64:
     """Convert a string to a number, as ECMAScript `Number(string)`.
 
     Args:
@@ -2783,7 +2792,7 @@ def js_number(text: StringSlice) -> Float64:
         end = back
     if start == end:
         return 0
-    var body = StringSlice(unsafe_from_utf8=bytes[start:end])
+    var body = StringSpan(unsafe_from_utf8=bytes[start:end])
     if body == "Infinity" or body == "+Infinity":
         return inf[DType.float64]()
     if body == "-Infinity":
@@ -2894,12 +2903,12 @@ def _slot(table: List[Int32], index: Int) -> Int:
     return Int(table.unsafe_ptr()[unsafe_offset=index])
 
 
-def _intro_code(which: Int, name: StringSlice) -> Int:
+def _intro_code(which: Int, name: StringSpan) -> Int:
     """Return the resolver code of a field of an introspection type: `20 *
     which + position + 1`. Every field of the six types is in `_CODES`: an
     extension of an introspection type does not change the built-in type.
     """
-    var words = StringSlice(_CODES).split("|")[which].split(" ")
+    var words = StringSpan(_CODES).split("|")[which].split(" ")
     var position = 0
     while words[position] != name:
         position += 1

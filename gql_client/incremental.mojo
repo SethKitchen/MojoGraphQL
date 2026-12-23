@@ -6,7 +6,7 @@
 """Incremental delivery on the client: merging `@defer` and `@stream`
 payloads into one result.
 
-Port of Apollo Client 4.3.3 `src/incremental/handlers/graphql17Alpha9.ts`
+Port of Apollo Client 4.3.12 `src/incremental/handlers/graphql17Alpha9.ts`
 (`GraphQL17Alpha9Handler` and its `IncrementalRequest`),
 `src/incremental/handlers/defer20220824.ts` (`Defer20220824Handler` and
 its `DeferRequest`), and of the helpers they use from
@@ -178,7 +178,7 @@ struct StreamInfo(Boolable, Copyable, Movable):
         self.entries[key] = entry
 
 
-def path_key_append(mut key: String, segment: StringSlice, is_index: Bool):
+def path_key_append(mut key: String, segment: StringSpan, is_index: Bool):
     """Add one segment to a path key.
 
     Args:
@@ -272,7 +272,7 @@ def has_directives(
     return len(left) < unique
 
 
-def _argument(document: Document, directive: Int, name: StringSlice) -> Int:
+def _argument(document: Document, directive: Int, name: StringSpan) -> Int:
     """Return the first argument of a directive that has a name."""
     var argument = document.child(directive, Role.ARGUMENT)
     while argument != NO_AST_NODE:
@@ -337,7 +337,7 @@ def add_defer_fragment_labels(document: Document) -> Document:
 
 
 def prepare_accept(
-    document: Document, accept: List[String], value: StringSlice
+    document: Document, accept: List[String], value: StringSpan
 ) -> List[String]:
     """Return the `accept` values of a request, as `prepareRequest`.
 
@@ -559,20 +559,6 @@ struct FormattedExecutionResult(ImplicitlyCopyable):
     """Whether upstream adds the stream information to `extensions`."""
 
 
-@fieldwise_init
-struct PendingWithInfo(Copyable, Movable):
-    """One pending result: an item of upstream `getPendingWithInfo`."""
-
-    var is_stream: Bool
-    """True for `type: "stream"`, False for `type: "defer"`."""
-    var delivered: Bool
-    """For a defer, whether it completed without errors."""
-    var path: Int
-    """The path array."""
-    var label: Int
-    """For a defer, the label string, or `NO_VALUE`."""
-
-
 def _result_object(
     values: Values, result: FormattedExecutionResult
 ) -> List[Member]:
@@ -646,7 +632,7 @@ def _id_text(chunk: JsonDocument, node: Int) -> String:
     return String(chunk.text(id))
 
 
-def _items(chunk: JsonDocument, node: Int, key: StringSlice) -> List[Int]:
+def _items(chunk: JsonDocument, node: Int, key: StringSpan) -> List[Int]:
     """Return the items of an array member, or none when the member is
     not an array."""
     var out = List[Int]()
@@ -842,17 +828,12 @@ trait IncrementalRequestType(Movable):
         """
         ...
 
-    def is_streaming(self, document: Document) raises -> Bool:
-        """Tell if the data state of the last result is `streaming`.
-
-        Args:
-            document: The operation document.
+    def is_defer_pending(self) -> Bool:
+        """Tell if deferred data has to come, so that the data state is
+        `streaming`: upstream `isDeferPending()` with no path.
 
         Returns:
-            True while deferred data has to come.
-
-        Raises:
-            Error: Never.
+            True while a `@defer` has not given its data.
         """
         ...
 
@@ -924,56 +905,58 @@ struct IncrementalRequest(IncrementalRequestType):
     """The slot of each pending id."""
     var stream_info: StreamInfo
     """The `@stream` arrays, by path."""
+    var defer_labels: List[String]
+    """The labels of the `@defer` directives of the query."""
+    var pending_defer_count: Int
+    """How many `@defer` fragments are pending: a fragment that completed
+    with errors stays pending."""
 
-    def __init__(out self):
-        """Start a request."""
+    def __init__(out self, query: Document) raises:
+        """Start a request.
+
+        Args:
+            query: The query, as `transform_document` gives it.
+
+        Raises:
+            Error: When a `@defer` has no `label` string.
+        """
         self.has_next = True
         self.acc = _Accumulator()
         self.slots = List[_Pending]()
         self.pending = Dict[String, Int]()
         self.stream_info = StreamInfo()
+        self.defer_labels = List[String]()
+        self.pending_defer_count = 0
+        for directive in _directives(query):
+            if not query.has_text(query.child(directive, Role.NAME), "defer"):
+                continue
+            var argument = _argument(query, directive, "label")
+            if argument != NO_AST_NODE:
+                var value = query.child(argument, Role.VALUE)
+                if query.kind(value) == Kind.STRING:
+                    self.defer_labels.append(query.string_value(value))
+                    continue
+            raise Error("Expected a label for @defer directive")
 
-    def pending_with_info(self) -> List[PendingWithInfo]:
-        """Return the pending results, as `getPendingWithInfo`.
-
-        Returns:
-            One item for each pending id, in order.
-        """
-        var out = List[PendingWithInfo]()
-        var index = 0
-        while index < len(self.slots):
-            ref slot = self.slots[index]
-            index += 1
-            if slot.position >= 0:
-                out.append(PendingWithInfo(True, False, slot.path, NO_VALUE))
-            else:
-                out.append(
-                    PendingWithInfo(
-                        False, slot.delivered, slot.path, slot.label
-                    )
-                )
-        return out^
-
-    def is_streaming(self, document: Document) raises -> Bool:
-        """Tell if a deferred fragment is pending and not delivered, the
-        rule of upstream `QueryInfo.markQueryResult`.
-
-        Args:
-            document: The operation document.
-
-        Returns:
-            True when a defer has not completed without errors.
-
-        Raises:
-            Error: Never.
-        """
-        var pending = self.pending_with_info()
-        var index = 0
-        while index < len(pending):
-            if not pending[index].is_stream and not pending[index].delivered:
+    def _is_defer(self, slot: Int) -> Bool:
+        """Tell if a pending result is a `@defer` of the query, by its
+        label."""
+        var label = self.slots[slot].label
+        if self.acc.values.kind(label) != ValueKind.STRING:
+            return False
+        for ref known in self.defer_labels:
+            if self.acc.values.text(label) == known:
                 return True
-            index += 1
         return False
+
+    def is_defer_pending(self) -> Bool:
+        """Tell if a `@defer` of the query has not completed without
+        errors.
+
+        Returns:
+            True while deferred data has to come, or failed to come.
+        """
+        return self.pending_defer_count != 0
 
     def current_stream_info(self) -> StreamInfo:
         """Return the stream information that a cache write gets.
@@ -1037,6 +1020,8 @@ struct IncrementalRequest(IncrementalRequestType):
                 self.slots[slot].path = path
                 self.slots[slot].label = label
                 self.slots[slot].segments = segments.copy()
+            if self._is_defer(slot):
+                self.pending_defer_count += 1
             if data_node == NO_NODE:
                 continue
             var at = _value_at(values, chunk_data, segments, 0)
@@ -1097,11 +1082,16 @@ struct IncrementalRequest(IncrementalRequestType):
         var data = values.from_json(chunk, chunk.find(node, "data"))
         # A stream inside deferred data starts after the items that the
         # deferred data has.
+        var data_is_array = values.is_array(data)
         var index = 0
         while index < len(self.slots):
             ref other = self.slots[index]
             index += 1
             if other.position >= 0:
+                continue
+            if len(other.segments) <= depth and not data_is_array:
+                # The path ends at the data itself. Most pending results
+                # end here, and there can be many of them.
                 continue
             var at = _value_at(values, data, other.segments, depth)
             if values.is_array(at):
@@ -1124,6 +1114,8 @@ struct IncrementalRequest(IncrementalRequestType):
         var path = self.slots[slot].segments.copy()
         var errors = chunk.find(node, "errors")
         self.slots[slot].delivered = errors == NO_NODE
+        if self.slots[slot].delivered and self._is_defer(slot):
+            self.pending_defer_count -= 1
         var position = self.slots[slot].position
         if position >= 0:
             # Cut the array to the streamed items, for a payload that has
@@ -1290,13 +1282,19 @@ struct GraphQL17Alpha9Handler(Copyable, Defaultable, Movable):
         """
         return _extract_errors(result, True, True)
 
-    def start_request(self) -> IncrementalRequest:
+    def start_request(self, query: Document) raises -> IncrementalRequest:
         """Start the merge of the payloads of one request.
+
+        Args:
+            query: The query, as `transform_document` gives it.
 
         Returns:
             The new request.
+
+        Raises:
+            Error: When a `@defer` has no `label` string.
         """
-        return IncrementalRequest()
+        return IncrementalRequest(query)
 
 
 # --- Defer20220824Handler ------------------------------------------------
@@ -1313,28 +1311,32 @@ struct DeferRequest(IncrementalRequestType):
     var ignored_impossible_stream_paths: List[String]
     """The `@stream` paths whose `items` was `null`: their later items
     are not merged."""
+    var has_defer: Bool
+    """Whether the query has `@defer`."""
+    var has_failed_defer: Bool
+    """Whether a `@defer` came with `data: null`: its data never comes."""
 
-    def __init__(out self):
-        """Start a request."""
+    def __init__(out self, query: Document):
+        """Start a request.
+
+        Args:
+            query: The query.
+        """
+        self.has_defer = has_directives(["defer"], query)
+        self.has_failed_defer = False
         self.has_next = True
         self.acc = _Accumulator()
         self.ignored_impossible_stream_paths = List[String]()
 
-    def is_streaming(self, document: Document) raises -> Bool:
-        """Tell if the data state is `streaming`, as upstream
-        `QueryInfo.markQueryResult` decides it for this format: payloads
-        are to come and the document has `@defer`.
-
-        Args:
-            document: The operation document.
+    def is_defer_pending(self) -> Bool:
+        """Tell if deferred data has to come. This format does not name a
+        `@defer`, so the answer is for all of them.
 
         Returns:
-            True while payloads are to come for a document with `@defer`.
-
-        Raises:
-            Error: Never.
+            True for a query with `@defer`, while payloads are to come or
+            after a `@defer` failed.
         """
-        return self.has_next and has_directives(["defer"], document)
+        return self.has_defer and (self.has_next or self.has_failed_defer)
 
     def current_stream_info(self) -> StreamInfo:
         """Return the stream information that a cache write gets.
@@ -1414,6 +1416,7 @@ struct DeferRequest(IncrementalRequestType):
             data = self.acc.values.from_json(chunk, chunk.find(node, "data"))
             if data == NULL_VALUE:
                 # `data: null` of a `@defer` is not merged.
+                self.has_failed_defer = True
                 data = NO_VALUE
         var last = len(path) - 1
         if (
@@ -1516,10 +1519,13 @@ struct Defer20220824Handler(Copyable, Defaultable, Movable):
         """
         return _extract_errors(result, False, False)
 
-    def start_request(self) -> DeferRequest:
+    def start_request(self, query: Document) -> DeferRequest:
         """Start the merge of the payloads of one request.
+
+        Args:
+            query: The query.
 
         Returns:
             The new request.
         """
-        return DeferRequest()
+        return DeferRequest(query)

@@ -56,11 +56,11 @@ def _status(text: String) -> String:
 
 
 def _body(text: String) -> String:
-    var at = text.find("\r\n\r\n")
+    var at = text.find("\r\n\r\n").or_else(-1)
     return String(text[byte = at + 4 :])
 
 
-def _stream(query: StringSlice, incremental: Bool = True) raises -> String:
+def _stream(query: StringSpan, incremental: Bool = True) raises -> String:
     var server = sse_server(incremental)
     return exchange(
         server, request("GET", "/?query=" + encode(query), "text/event-stream")
@@ -70,9 +70,11 @@ def _stream(query: StringSlice, incremental: Bool = True) raises -> String:
 def test_defer_over_sse() raises:
     var text = _stream(DEFER)
     assert_equal(_status(text), "200")
-    var first = text.find("event: next\ndata: " + INITIAL + "\n\n")
-    var second = text.find("event: next\ndata: " + SUBSEQUENT + "\n\n")
-    var end = text.find("event: complete\ndata:\n\n")
+    var first = text.find("event: next\ndata: " + INITIAL + "\n\n").or_else(-1)
+    var second = text.find("event: next\ndata: " + SUBSEQUENT + "\n\n").or_else(
+        -1
+    )
+    var end = text.find("event: complete\ndata:\n\n").or_else(-1)
     assert_true(first > 0 and second > first and end > second, text)
 
 
@@ -80,11 +82,13 @@ def test_results() raises:
     # Without `@defer` the incremental executor gives one result.
     var text = _stream("{ a }")
     assert_true(
-        text.find('event: next\ndata: {"data":{"a":"A"}}\n\n') > 0, text
+        text.find('event: next\ndata: {"data":{"a":"A"}}\n\n').or_else(-1) > 0,
+        text,
     )
     text = _stream("{ a }", False)
     assert_true(
-        text.find('event: next\ndata: {"data":{"a":"A"}}\n\n') > 0, text
+        text.find('event: next\ndata: {"data":{"a":"A"}}\n\n').or_else(-1) > 0,
+        text,
     )
     # Variables reach the execution.
     var server = sse_server()
@@ -100,15 +104,38 @@ def test_results() raises:
             ),
         ),
     )
-    assert_true(text.find('data: {"data":{"a":"A"}}') > 0, text)
+    assert_true(text.find('data: {"data":{"a":"A"}}').or_else(-1) > 0, text)
+
+
+def test_result_without_data() raises:
+    # graphql-sse 2.6.4: a result with `errors` and no `data` is a result.
+    # A variable with no value gives one. The npm package has no tests.
+    for incremental in [False, True]:
+        var server = sse_server(incremental)
+        var text = exchange(
+            server,
+            request(
+                "POST",
+                "/",
+                "text/event-stream",
+                body='{"query":"query Q($b: Boolean!) { a @skip(if: $b) }"}',
+            ),
+        )
+        assert_equal(_status(text), "200")
+        assert_true('event: next\ndata: {"errors":[{"message":' in text, text)
+        assert_true("event: complete" in text, text)
 
 
 def test_subscription() raises:
     var text = _stream("subscription { greetings }")
-    var hi = text.find('event: next\ndata: {"data":{"greetings":"hi"}}')
-    var hey = text.find('event: next\ndata: {"data":{"greetings":"hey"}}')
+    var hi = text.find(
+        'event: next\ndata: {"data":{"greetings":"hi"}}'
+    ).or_else(-1)
+    var hey = text.find(
+        'event: next\ndata: {"data":{"greetings":"hey"}}'
+    ).or_else(-1)
     assert_true(hi > 0 and hey > hi, text)
-    assert_true(text.find("event: complete") > hey, text)
+    assert_true(text.find("event: complete").or_else(-1) > hey, text)
     # A subscription field without a stream raises, as `perform` throws.
     var server = sse_server(True, False)
     text = exchange(
@@ -150,14 +177,14 @@ def test_refusals() raises:
         ),
     )
     assert_equal(_status(text), "405")
-    assert_true(text.find("allow: POST") > 0, text)
+    assert_true(text.find("allow: POST").or_else(-1) > 0, text)
     text = exchange(
         server,
         request(
             "POST", "/", "text/event-stream", body='{"query":"mutation { m }"}'
         ),
     )
-    assert_true(text.find('data: {"data":{"m":"M"}}') > 0, text)
+    assert_true(text.find('data: {"data":{"m":"M"}}').or_else(-1) > 0, text)
 
 
 def test_validation() raises:
@@ -165,7 +192,8 @@ def test_validation() raises:
     var text = _stream("{ nope }")
     assert_equal(_status(text), "200")
     assert_true(
-        text.find('event: next\ndata: {"errors":[{"message":') > 0, text
+        text.find('event: next\ndata: {"errors":[{"message":').or_else(-1) > 0,
+        text,
     )
     # An operation request of the single connection mode gets a 400.
     var server = sse_server()
@@ -184,15 +212,19 @@ def test_validation() raises:
     # Without `incremental`, `@defer` does not defer.
     text = _stream(DEFER, False)
     assert_true(
-        text.find('data: {"data":{"hero":{"id":"1","name":"Luke"}}}') > 0, text
+        text.find('data: {"data":{"hero":{"id":"1","name":"Luke"}}}').or_else(
+            -1
+        )
+        > 0,
+        text,
     )
 
 
 def _post(
     mut client: Client,
     endpoint: Endpoint,
-    query: StringSlice,
-    accept: StringSlice,
+    query: StringSpan,
+    accept: StringSpan,
 ) raises -> ResponseStream:
     var headers = Headers()
     headers.add("content-type", "application/json")
@@ -285,8 +317,10 @@ def test_subscription_errors() raises:
             ),
         ),
     )
-    assert_true(text.find('event: next\ndata: {"errors":[') > 0, text)
-    assert_true(text.find("event: complete") > 0, text)
+    assert_true(
+        text.find('event: next\ndata: {"errors":[').or_else(-1) > 0, text
+    )
+    assert_true(text.find("event: complete").or_else(-1) > 0, text)
 
 
 def test_incremental_stream_close() raises:

@@ -7,7 +7,7 @@
 own way, for `test_serialize` and `test_minify`.
 
 The expected texts of the tests are the output of the Apollo MCP Server
-2.0.0 `introspect` tool for this schema, with `depth: 1`.
+2.4.0 `introspect` tool for this schema, with `depth: 1`.
 """
 
 

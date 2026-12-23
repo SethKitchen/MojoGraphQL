@@ -6,7 +6,7 @@
 """The GraphQL type system: a schema, its named types, fields, arguments,
 enum values and directives.
 
-Port of the data model of graphql-js 16.14.2 `type/definition.ts`,
+Port of the data model of graphql-js 16.15.0 `type/definition.ts`,
 `type/directives.ts` and `type/schema.ts`.
 
 **Arenas, not objects.** A `Schema` keeps each kind of element in one list:
@@ -665,7 +665,7 @@ struct Schema(Copyable, Movable):
 
     # --- lookups ----------------------------------------------------------
 
-    def type_named(self, name: StringSlice) -> Int:
+    def type_named(self, name: StringSpan) -> Int:
         """Return the type with a name, as graphql-js `getType`.
 
         Args:
@@ -676,7 +676,7 @@ struct Schema(Copyable, Movable):
         """
         return self._type_names.find(-1, name)
 
-    def field_named(self, type: Int, name: StringSlice) -> Int:
+    def field_named(self, type: Int, name: StringSpan) -> Int:
         """Return a field of an object or interface type by name.
 
         Args:
@@ -697,7 +697,7 @@ struct Schema(Copyable, Movable):
             return NO_TYPE
         return self._member_names.find(type, name)
 
-    def input_field_named(self, type: Int, name: StringSlice) -> Int:
+    def input_field_named(self, type: Int, name: StringSpan) -> Int:
         """Return a field of an input object type by name.
 
         Args:
@@ -713,7 +713,7 @@ struct Schema(Copyable, Movable):
             self.types[type].input_fields, type, name, False
         )
 
-    def enum_value_named(self, type: Int, name: StringSlice) -> Int:
+    def enum_value_named(self, type: Int, name: StringSpan) -> Int:
         """Return a value of an enum type by name.
 
         Args:
@@ -734,7 +734,7 @@ struct Schema(Copyable, Movable):
             return NO_TYPE
         return self._member_names.find(type, name)
 
-    def argument_named(self, field: Int, name: StringSlice) -> Int:
+    def argument_named(self, field: Int, name: StringSpan) -> Int:
         """Return an argument of a field by name.
 
         Args:
@@ -749,7 +749,7 @@ struct Schema(Copyable, Movable):
         )
 
     def _input_value_named(
-        self, span: Range, key: Int, name: StringSlice, by_argument: Bool
+        self, span: Range, key: Int, name: StringSpan, by_argument: Bool
     ) -> Int:
         """Find an input value by name in a span: a scan for a short span,
         a name table for a long one."""
@@ -763,7 +763,7 @@ struct Schema(Copyable, Movable):
             return self._argument_names.find(key, name)
         return self._member_names.find(key, name)
 
-    def directive_named(self, name: StringSlice) -> Int:
+    def directive_named(self, name: StringSpan) -> Int:
         """Return a directive by name, as graphql-js `getDirective`.
 
         Args:
@@ -774,9 +774,7 @@ struct Schema(Copyable, Movable):
         """
         return self._directive_names.find(-1, name)
 
-    def directive_argument_named(
-        self, directive: Int, name: StringSlice
-    ) -> Int:
+    def directive_argument_named(self, directive: Int, name: StringSpan) -> Int:
         """Return an argument of a directive by name.
 
         Args:

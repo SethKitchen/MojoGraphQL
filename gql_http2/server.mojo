@@ -17,7 +17,7 @@ RFC 9113 deprecates the upgrade, so it is off by default.
 One `Handler` serves both protocols. For TLS, a TLS layer chooses the
 protocol with ALPN and calls `serve_transport` of `gql_http2.session`.
 
-This module ports the accept and handshake parts of h2 v0.4.20
+This module ports the accept and handshake parts of h2 v0.4.21
 `src/server.rs` (`handshake`, `Builder`, `Connection::graceful_shutdown`),
 and the worker model of gql_http.
 
@@ -294,11 +294,10 @@ struct Server[H: Handler](Movable):
         if count < 0:
             raise HttpError.os("epoll_wait", -count)
         self._now = _now_ms()
-        var events = self._events.unsafe_ptr()
         var index = 0
         while index < count:
-            var fd = event_fd(events, index)
-            var flags = event_flags(events, index)
+            var fd = event_fd(self._events.unsafe_ptr(), index)
+            var flags = event_flags(self._events.unsafe_ptr(), index)
             index += 1
             if fd == self._listen_fd:
                 self._accept()

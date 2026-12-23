@@ -7,7 +7,7 @@
 
 Port of `SchemaMetadata`, `PossibleTypes`, `FieldNullability`,
 `FieldTypeInfo`, `InputObjectInfo` and `InputFieldInfo` of Hive Router
-`1a29df9` `bin/router/src/executor/introspection/schema.rs`, and of
+`0.6.2` `executor/introspection/schema.rs`, and of
 `SchemaWithMetadata for ConsumerSchema`.
 
 `schema_metadata(document)` reads the consumer schema. It records the
@@ -114,7 +114,7 @@ struct PossibleTypes(Copyable, Movable):
         self.map = Dict[String, Set[String]]()
 
     def entity_satisfies_type_condition(
-        self, type_name: StringSlice, type_condition: StringSlice
+        self, type_name: StringSpan, type_condition: StringSpan
     ) -> Bool:
         """Return True if an object of a type matches a type condition.
 
@@ -320,9 +320,11 @@ def _shape(document: Document, node: Int) -> String:
     while document.kind(current) != Kind.NAMED_TYPE:
         if document.kind(current) == Kind.LIST_TYPE:
             prefix += "["
-            suffix = "]" + suffix
+            var next_suffix = "]" + suffix
+            suffix = next_suffix^
         else:
-            suffix = "!" + suffix
+            var next_suffix = "!" + suffix
+            suffix = next_suffix^
         current = document.first_child(current)
     return prefix + "%" + suffix
 
@@ -338,7 +340,7 @@ def _fields_of(document: Document, node: Int) -> Dict[String, FieldTypeInfo]:
     return fields^
 
 
-def _has_directive(document: Document, node: Int, name: StringSlice) -> Bool:
+def _has_directive(document: Document, node: Int, name: StringSpan) -> Bool:
     """Return True if a definition has a directive with a name."""
     for directive in document.children(node, Role.DIRECTIVE):
         if document.name(directive) == name:
@@ -377,13 +379,13 @@ struct _FirstPossible(Movable):
         """Append a member to the members of a type."""
         self.members[self.slot(interface)].append(member)
 
-    def set(mut self, union: String, var members: List[String]):
+    def set(mut self, union_type: String, var members: List[String]):
         """Replace the members of a type."""
-        self.members[self.slot(union)] = members^
+        self.members[self.slot(union_type)] = members^
 
 
 def _root_name(
-    document: Document, kind: OperationType, default_name: StringSlice
+    document: Document, kind: OperationType, default_name: StringSpan
 ) -> String:
     """Return a root type, as `graphql_tools` `root_type_name`."""
     var fallback = String()

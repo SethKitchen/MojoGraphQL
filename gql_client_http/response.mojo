@@ -6,7 +6,7 @@
 """The response parsing of the HTTP link: the results of a `multipart/mixed`
 response, and the check of a JSON response.
 
-Port of Apollo Client 4.3.3 `src/link/http/parseAndCheckHttpResponse.ts`:
+Port of Apollo Client 4.3.12 `src/link/http/parseAndCheckHttpResponse.ts`:
 `readMultipartBody`, the boundary and the part checks of
 `consumeMultipartBody`, `parseJsonEncoding`, `parseResponse` and
 `parseAndCheckHttpResponse`.
@@ -101,7 +101,7 @@ def _boundary_at(bytes: Span[UInt8, _], start: Int) -> Optional[String]:
     return None
 
 
-def boundary_from_content_type(content_type: StringSlice) -> String:
+def boundary_from_content_type(content_type: StringSpan) -> String:
     """Return the boundary of a `multipart/mixed` content type, as
     `consumeMultipartBody` reads it.
 
@@ -123,7 +123,7 @@ def boundary_from_content_type(content_type: StringSlice) -> String:
 
 
 def parse_json_encoding(
-    status: Int, body_text: StringSlice
+    status: Int, body_text: StringSpan
 ) raises -> JsonDocument:
     """Parse a response body, as upstream `parseJsonEncoding`.
 
@@ -149,10 +149,10 @@ def parse_json_encoding(
 
 
 def parse_and_check_http_response(
-    operation_name: StringSlice,
+    operation_name: StringSpan,
     status: Int,
-    content_type: StringSlice,
-    body_text: StringSlice,
+    content_type: StringSpan,
+    body_text: StringSpan,
 ) raises -> JsonDocument:
     """Parse and check a JSON response, as `parseAndCheckHttpResponse`.
 
@@ -279,7 +279,7 @@ struct MultipartBodyReader(Movable):
     var stopped: Bool
     """Whether a `{"payload": null}` result ended the reading."""
 
-    def __init__(out self, content_type: StringSlice, status: Int = 200):
+    def __init__(out self, content_type: StringSpan, status: Int = 200):
         """Start reading a response.
 
         Args:

@@ -5,11 +5,12 @@
 
 """Compose a schema contract by tag.
 
-Port of Hive Federation Composition v0.27.0 `src/contracts/schema-contract.ts`,
+Port of Hive Federation Composition v0.30.0 `src/contracts/schema-contract.ts`,
 `tag-extraction.ts`, and the unreachable-type half of
 `add-inaccessible-to-unreachable-types.ts`. A tag in `exclude` marks that
 coordinate `@inaccessible`. A coordinate is marked when `include` is not
-empty and the coordinate lacks every included tag. A tag on a type is copied
+empty and the coordinate lacks every included tag. An argument with no
+tag uses the tags of its field for the include filter. A tag on a type is copied
 onto its fields, arguments, and enum values, including a field that only
 another subgraph defines. A field tag is the union across subgraphs, so a
 tag in one subgraph hides that field in every subgraph. An `@external`
@@ -23,7 +24,11 @@ types that upstream lists. `policy__Policy` and `requiresScopes__Scope` are
 not in that list, so they are marked too.
 
 Differences from upstream: a `@tag` with no argument raises an `Error`.
-Upstream throws a `TypeError` at the same place.
+Upstream throws a `TypeError` at the same place. `compose_with_contracts`
+composes each contract from the filtered subgraphs. Upstream filters the
+state of the supergraph again, and shares the unchanged definitions, to
+save time. There is no `skipSatisfiability` option, because
+`compose_subgraphs` does not run `satisfiability_errors`.
 """
 
 from gql_composition.compose import CompositionResult, compose_subgraphs
@@ -40,8 +45,80 @@ from gql_language.parser import parse
 from std.collections import Dict
 
 
+@fieldwise_init
+struct ContractFilter(Copyable):
+    """One contract of `compose_with_contracts`, as an item of the upstream
+    `contracts` list."""
+
+    var include: List[String]
+    """Tags a coordinate must have. Empty means no include filter."""
+    var exclude: List[String]
+    """Tags that hide a coordinate."""
+    var remove_unreachable_types: Bool
+    """Whether to hide a type that the public schema cannot reach."""
+
+
+struct ContractsResult(Movable):
+    """A supergraph and its contracts, as the result of upstream
+    `composeServicesWithContracts`."""
+
+    var supergraph: CompositionResult
+    """The supergraph without a filter, or its errors."""
+    var contracts: List[CompositionResult]
+    """One result per contract, in order."""
+
+    def __init__(
+        out self,
+        var supergraph: CompositionResult,
+        var contracts: List[CompositionResult],
+    ):
+        """Create the result.
+
+        Args:
+            supergraph: The supergraph without a filter.
+            contracts: One result per contract.
+        """
+        self.supergraph = supergraph^
+        self.contracts = contracts^
+
+
+def compose_with_contracts(
+    subgraphs: List[Subgraph], contracts: List[ContractFilter]
+) raises -> ContractsResult:
+    """Compose the supergraph and each contract, as upstream
+    `composeServicesWithContracts`.
+
+    Args:
+        subgraphs: The subgraphs, in any order.
+        contracts: The contracts.
+
+    Returns:
+        The supergraph and one result per contract. An error in one result
+        does not stop the others.
+
+    Raises:
+        Error: The errors of `compose_contract`.
+        GraphQLError: The filtered supergraph does not parse.
+    """
+    var supergraph = compose_subgraphs(subgraphs)
+    var results = List[CompositionResult]()
+    for ref contract in contracts:
+        results.append(
+            compose_contract(
+                subgraphs,
+                contract.include,
+                contract.exclude,
+                contract.remove_unreachable_types,
+            )
+        )
+    return ContractsResult(supergraph^, results^)
+
+
 def compose_contract(
-    subgraphs: List[Subgraph], include: List[String], exclude: List[String]
+    subgraphs: List[Subgraph],
+    include: List[String],
+    exclude: List[String],
+    remove_unreachable_types: Bool = True,
 ) raises -> CompositionResult:
     """Compose a contract, as upstream `composeSchemaContract`.
 
@@ -49,6 +126,8 @@ def compose_contract(
         subgraphs: The subgraphs, in any order.
         include: Tags a coordinate must have. Empty means no include filter.
         exclude: Tags that hide a coordinate.
+        remove_unreachable_types: Whether to hide a type that the public
+            schema cannot reach.
 
     Returns:
         The supergraph and its public schema, or the composition errors.
@@ -94,7 +173,7 @@ def compose_contract(
         index += 1
     var marked_subgraphs = _mark_empty_types(filtered, trackers, applied)
     var result = compose_subgraphs(marked_subgraphs)
-    if len(result.errors) > 0:
+    if len(result.errors) > 0 or not remove_unreachable_types:
         return result^
     var marked = _mark_unreachable(result.supergraph_sdl, result.public_sdl)
     if marked == result.supergraph_sdl:
@@ -257,7 +336,7 @@ def _add_sub(
     var found = subs.get(type_name)
     if found:
         var existing = String(found.value())
-        if existing.find(needle) == -1:
+        if needle not in existing:
             subs[type_name] = existing + coordinate + "\n"
         return
     subs[type_name] = needle
@@ -343,7 +422,7 @@ def _intersects(blob: String, names: List[String]) -> Bool:
     """
     var index = 0
     while index < len(names):
-        if blob.find("\n" + names[index] + "\n") != -1:
+        if "\n" + names[index] + "\n" in blob:
             return True
         index += 1
     return False
@@ -367,6 +446,33 @@ def _excluded(
     if len(exclude) > 0 and _intersects(blob, exclude):
         return True
     return False
+
+
+def _argument_excluded(
+    blob: String,
+    field_blob: String,
+    include: List[String],
+    exclude: List[String],
+) -> Bool:
+    """Return True when the filter hides an argument, as upstream
+    `isArgumentExcludedByFilter`.
+
+    Args:
+        blob: The tags of the argument.
+        field_blob: The tags of its field. The include filter reads them
+            when the argument has no tag.
+        include: Tags that must intersect the argument.
+        exclude: Tags that hide the argument.
+
+    Returns:
+        Whether the argument is hidden.
+    """
+    if len(include) > 0:
+        # A blob with no tag is one newline.
+        var tagged = blob if blob.byte_length() > 1 else field_blob
+        if not _intersects(tagged, include):
+            return True
+    return _intersects(blob, exclude)
 
 
 def _filter_document(
@@ -545,7 +651,7 @@ def _copy_fields(
     var copy = _copy_one(dest, src, node, Role.DEFINITION)
     # Upstream applies `@inaccessible` once per type name in a subgraph.
     var pending = False
-    if type_hit and applied.find("\n" + type_name + "\n") == -1:
+    if type_hit and "\n" + type_name + "\n" not in applied:
         applied = applied + type_name + "\n"
         pending = not _has_directive(src, node, inaccessible_name)
     var child = src.first_child(node)
@@ -643,7 +749,12 @@ def _copy_member(
                     src.role(child),
                     tag_name,
                     inaccessible_name,
-                    _excluded(_lookup(tags, argument_coord), include, exclude),
+                    _argument_excluded(
+                        _lookup(tags, argument_coord),
+                        _lookup(tags, coord),
+                        include,
+                        exclude,
+                    ),
                 ),
             )
         elif (
@@ -829,7 +940,7 @@ def _mark_empty_types(
             # Each tracker line is `name=1` or `name=0`.
             var line = lines[line_index]
             line_index += 1
-            var eq = line.find("=")
+            var eq = line.find("=").or_else(-1)
             var name = String(line[byte=0:eq])
             if String(line[byte = eq + 1 :]) == "1":
                 var every = True
@@ -899,7 +1010,7 @@ def _mark_type_names(
         var hidden = False
         if _is_type(document.kind(child)):
             var wrapped = "\n" + String(document.name(child)) + "\n"
-            if marks.find(wrapped) != -1 and done.find(wrapped) == -1:
+            if wrapped in marks and wrapped not in done:
                 done = done + String(document.name(child)) + "\n"
                 hidden = True
         if hidden:
@@ -1253,7 +1364,7 @@ def _remove(blob: String, needle: String) -> String:
     Returns:
         The blob without that entry.
     """
-    var at = blob.find(needle)
+    var at = blob.find(needle).or_else(-1)
     if at == -1:
         return blob
     var head = String(blob[byte=0:at])
@@ -1271,9 +1382,9 @@ def _flag(blob: String, name: String) -> String:
     Returns:
         The flag, or empty when the type is absent.
     """
-    if blob.find("\n" + name + "=1\n") != -1:
+    if "\n" + name + "=1\n" in blob:
         return String("1")
-    if blob.find("\n" + name + "=0\n") != -1:
+    if "\n" + name + "=0\n" in blob:
         return String("0")
     return String("")
 

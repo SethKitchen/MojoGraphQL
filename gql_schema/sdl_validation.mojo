@@ -5,7 +5,7 @@
 
 """Validate SDL before a schema is built from it.
 
-Port of graphql-js 16.14.2 `validation/validate.ts` (`validateSDL`,
+Port of graphql-js 16.15.0 `validation/validate.ts` (`validateSDL`,
 `assertValidSDL`, `assertValidSDLExtension`), `validation/specifiedRules.ts`
 (`specifiedSDLRules`) and the fifteen SDL rules of `validation/rules/`:
 `LoneSchemaDefinitionRule`, `UniqueOperationTypesRule`,
@@ -281,9 +281,11 @@ def _print_type(document: Document, node: Int) -> String:
     while document.kind(current) != Kind.NAMED_TYPE:
         if document.kind(current) == Kind.LIST_TYPE:
             prefix += "["
-            suffix = "]" + suffix
+            var next_suffix = "]" + suffix
+            suffix = next_suffix^
         else:
-            suffix = "!" + suffix
+            var next_suffix = "!" + suffix
+            suffix = next_suffix^
         current = document.first_child(current)
     return prefix + String(document.name(current)) + suffix
 
@@ -395,7 +397,7 @@ struct _Validator(Movable):
 
     # --- setup ------------------------------------------------------------
 
-    def add_directive(mut self, name: StringSlice, var directive: _Directive):
+    def add_directive(mut self, name: StringSpan, var directive: _Directive):
         """Define a directive; a later definition of a name wins."""
         self.directive_table.assign(-1, name, len(self.directives))
         self.directives.append(directive^)

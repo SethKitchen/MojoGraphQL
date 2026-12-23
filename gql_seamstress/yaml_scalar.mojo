@@ -34,7 +34,7 @@ def yaml_error(line: Int, message: String) -> Error:
     return Error("line " + String(line) + ": " + message)
 
 
-def strip_comment(text: StringSlice) -> String:
+def strip_comment(text: StringSpan) -> String:
     """Remove a comment and the trailing white space from a line.
 
     A `#` starts a comment at the start of the line, or after a space or
@@ -82,7 +82,7 @@ def _hex(byte: UInt8) -> Int:
 
 
 def _escape(
-    text: StringSlice, at: Int, line: Int, mut out: String
+    text: StringSpan, at: Int, line: Int, mut out: String
 ) raises -> Int:
     """Append the character of the escape at `at`, after the backslash.
 
@@ -129,7 +129,7 @@ def _escape(
 
 
 def read_quoted(
-    text: StringSlice, start: Int, line: Int
+    text: StringSpan, start: Int, line: Int
 ) raises -> Tuple[String, Int]:
     """Read a single-quoted or double-quoted scalar.
 
@@ -173,7 +173,7 @@ def read_quoted(
     raise yaml_error(line, "a quoted scalar is not closed")
 
 
-def _is_integer(text: StringSlice) -> Bool:
+def _is_integer(text: StringSpan) -> Bool:
     """Return True for a decimal integer with an optional sign; the text
     is not empty."""
     var bytes = text.as_bytes()
@@ -189,7 +189,7 @@ def _is_integer(text: StringSlice) -> Bool:
     return True
 
 
-def _integer(text: StringSlice) -> Int64:
+def _integer(text: StringSpan) -> Int64:
     """Return the value of a text that `_is_integer` accepts."""
     var bytes = text.as_bytes()
     var value = Int64(0)
@@ -201,7 +201,7 @@ def _integer(text: StringSlice) -> Int64:
     return -value if bytes[0] == UInt8(ord("-")) else value
 
 
-def add_plain(mut document: JsonDocument, text: StringSlice) -> Int:
+def add_plain(mut document: JsonDocument, text: StringSpan) -> Int:
     """Add a plain scalar, resolved with the YAML 1.2 core schema.
 
     Args:

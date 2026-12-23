@@ -5,7 +5,7 @@
 
 """The rules about `@defer` and `@stream`.
 
-Port of graphql-js v17.0.2 (commit 71606d73)
+Port of graphql-js v17.1.0
 `validation/rules/DeferStreamDirectiveOnRootFieldRule.ts`,
 `DeferStreamDirectiveOnValidOperationsRule.ts`,
 `DeferStreamDirectiveLabelRule.ts` and `StreamDirectiveOnListFieldRule.ts`.
@@ -18,28 +18,21 @@ to define the directives.
 `DeferStreamDirectiveOnRootFieldRule` and
 `DeferStreamDirectiveOnValidOperationsRule` start at each operation and
 walk its selections and the fragments that it spreads, as graphql-js
-v17.0.2 does. An error of `DeferStreamDirectiveOnValidOperationsRule` has
-the location of the directive, then the locations of the fragment spreads
-that lead to it, the nearest first.
+v17.1.0 does. A fragment that is valid for one operation is not walked
+again for the next one. An error of
+`DeferStreamDirectiveOnValidOperationsRule` has the location of the
+directive, then the locations of the fragment spreads that lead to it, the
+nearest first.
 
-**Differences from upstream.**
-
-- graphql-js v17.0.2 puts these rules in `specifiedRules`. Here they are
-  not in `specified_rules()`, because `gql_validation` is a port of the
-  graphql-js 16 rules, and graphql-js 16 accepts a document that uses
-  `@defer` or `@stream` when the schema defines them. Add
-  `incremental_rules()` to the rule list to use them.
-- `DeferStreamDirectiveOnRootFieldRule` marks a fragment as visited before
-  it walks the fragment. graphql-js v17.0.2 marks it after, so a fragment
-  that spreads itself, such as `mutation { ...A } fragment A on Mutation {
-  ...A }`, recurses until graphql-js raises `RangeError: Maximum call stack
-  size exceeded`. Here the rule finds no error in that cycle, and
-  `NoFragmentCyclesRule` reports it. A document without a cycle gets the
-  upstream errors.
+**Difference from upstream.** graphql-js v17.1.0 puts these rules in
+`specifiedRules`. Here they are not in `specified_rules()`, because
+`gql_validation` is a port of the graphql-js 16 rules, and graphql-js 16
+accepts a document that uses `@defer` or `@stream` when the schema defines
+them. Add `incremental_rules()` to the rule list to use them.
 """
 
 from gql_language.ast import NO_NODE, Document, Kind, OperationType, Role
-from gql_language.names import NOT_FOUND, NameTable
+from gql_language.names import NOT_FOUND
 from gql_schema.definition import NO_TYPE, Schema
 from gql_validation.rules_arguments import field_name
 from gql_validation.state import Walk
@@ -58,7 +51,7 @@ def _title(document: Document, directive: Int) -> StaticString:
 
 
 def _argument_value(
-    document: Document, directive: Int, name: StringSlice
+    document: Document, directive: Int, name: StringSpan
 ) -> Int:
     """Return the value of the first argument with a name, or `NO_NODE`, as
     graphql-js `node.arguments?.find(...)?.value`."""
@@ -70,7 +63,7 @@ def _argument_value(
     return NO_NODE
 
 
-def _find_directive(document: Document, node: Int, name: StringSlice) -> Int:
+def _find_directive(document: Document, node: Int, name: StringSpan) -> Int:
     """Return the first directive of a node with a name, or `NO_NODE`, as
     graphql-js `node.directives?.find(...)`."""
     var directive = document.child(node, Role.DIRECTIVE)
@@ -134,7 +127,8 @@ def defer_stream_directive_on_root_field(
         operation_name = "subscription"
     if root == NO_TYPE:
         return
-    var visited = NameTable()
+    var errors = len(walk.ctx.errors)
+    var visited = List[Bool]()
     _forbid_defer_stream(
         walk,
         document,
@@ -142,6 +136,30 @@ def defer_stream_directive_on_root_field(
         document.child(node, Role.SELECTION_SET),
         visited,
     )
+    if len(walk.ctx.errors) == errors:
+        _add_marks(walk.checked_root_fragments, visited)
+
+
+def _mark(mut marks: List[Bool], id: Int) -> Bool:
+    """Mark a fragment id, and return False when it is marked already."""
+    while len(marks) <= id:
+        marks.append(False)
+    if marks[id]:
+        return False
+    marks[id] = True
+    return True
+
+
+def _is_marked(marks: List[Bool], id: Int) -> Bool:
+    """Return True when a fragment id is marked."""
+    return id < len(marks) and marks[id]
+
+
+def _add_marks(mut marks: List[Bool], more: List[Bool]):
+    """Mark each fragment id that `more` marks."""
+    for id in range(len(more)):
+        if more[id]:
+            _ = _mark(marks, id)
 
 
 def _forbid_defer_stream(
@@ -149,7 +167,7 @@ def _forbid_defer_stream(
     document: Document,
     suffix: String,
     selection_set: Int,
-    mut visited: NameTable,
+    mut visited: List[Bool],
 ):
     """Report each `@defer` and `@stream` of a root selection set: the
     graphql-js `forbidDeferStream`. `suffix` ends each message."""
@@ -166,12 +184,11 @@ def _forbid_defer_stream(
                 )
         elif kind == Kind.FRAGMENT_SPREAD:
             var name = document.name(selection)
-            # The visited mark comes before the walk; see the module
-            # docstring.
-            if visited.insert(-1, name, 0):
-                var fragment = walk.ctx.get_fragment(document, name)
-                if fragment != NO_NODE:
-                    _report_defer(walk, document, suffix, selection)
+            var id = walk.ctx.fragment_id(name)
+            var fragment = walk.ctx.fragment_by_id(document, id)
+            if _mark(visited, id) and fragment != NO_NODE:
+                _report_defer(walk, document, suffix, selection)
+                if not _is_marked(walk.checked_root_fragments, id):
                     _forbid_defer_stream(
                         walk,
                         document,
@@ -220,7 +237,8 @@ def defer_stream_directive_on_valid_operations(
     """
     if document.operation(node) != OperationType.SUBSCRIPTION:
         return
-    var visited = NameTable()
+    var errors = len(walk.ctx.errors)
+    var visited = List[Bool]()
     var parents = List[Int]()
     _forbid_unconditional_defer_stream(
         walk,
@@ -229,6 +247,8 @@ def defer_stream_directive_on_valid_operations(
         parents,
         visited,
     )
+    if len(walk.ctx.errors) == errors:
+        _add_marks(walk.checked_subscription_fragments, visited)
 
 
 def _forbid_unconditional_defer_stream(
@@ -236,7 +256,7 @@ def _forbid_unconditional_defer_stream(
     document: Document,
     selection_set: Int,
     mut parents: List[Int],
-    mut visited: NameTable,
+    mut visited: List[Bool],
 ):
     """Report each `@defer` and `@stream` that cannot be disabled: the
     graphql-js `forbidUnconditionalDeferStream`. `parents` holds the
@@ -271,18 +291,22 @@ def _forbid_unconditional_defer_stream(
         var kind = document.kind(selection)
         if kind == Kind.FRAGMENT_SPREAD:
             var name = document.name(selection)
-            if visited.insert(-1, name, 0):
-                var fragment = walk.ctx.get_fragment(document, name)
-                if fragment != NO_NODE:
-                    parents.append(selection)
-                    _forbid_unconditional_defer_stream(
-                        walk,
-                        document,
-                        document.child(fragment, Role.SELECTION_SET),
-                        parents,
-                        visited,
-                    )
-                    _ = parents.pop()
+            var id = walk.ctx.fragment_id(name)
+            var fragment = walk.ctx.fragment_by_id(document, id)
+            if (
+                not _is_marked(walk.checked_subscription_fragments, id)
+                and _mark(visited, id)
+                and fragment != NO_NODE
+            ):
+                parents.append(selection)
+                _forbid_unconditional_defer_stream(
+                    walk,
+                    document,
+                    document.child(fragment, Role.SELECTION_SET),
+                    parents,
+                    visited,
+                )
+                _ = parents.pop()
         else:
             var child = document.child(selection, Role.SELECTION_SET)
             if child != NO_NODE:

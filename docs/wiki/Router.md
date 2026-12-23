@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Router
 
-`gql_router` ports the query planner of Hive Router commit `1a29df9` (MIT), its executor, its request pipeline, and some other parts of the router. It depends on `gql_language`, `gql_json`, `gql_http`, `gql_schema` and `gql_validation`. `apollo-router-workspace/` is excluded.
+`gql_router` ports the query planner of Hive Router `0.6.2` (MIT), its executor, its request pipeline, and some other parts of the router. It depends on `gql_language`, `gql_json`, `gql_http`, `gql_schema` and `gql_validation`. `apollo-router-workspace/` is excluded.
 
 ## Modules
 
@@ -18,7 +18,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 | `gql_router.supergraph_state` | `SupergraphState`, `SupergraphDefinition`, `SupergraphField`, `DefinitionKind`, `new_supergraph_state` |
 | `gql_router.subgraph_state` | `SubgraphState`, `decompose_from_supergraph`, `decompose_all` |
 | `gql_router.normalize` | `normalize_operation`, `normalize_field_set`, `selection_set_from_text`, `RootTypes` |
-| `gql_router.walker` | `Walker`, `ResolvedOperation`, `find_best_paths`, `pick_shared_paths`, `BestPathTracker` |
+| `gql_router.walker` | `Walker`, `ResolvedOperation`, `pick_shared_paths`, `BestPathTracker` |
 | `gql_router.best` | `find_best_combination` |
 | `gql_router.fetch_graph` | `build_fetch_graph`, `FetchGraphBuilder`, `add_variables_to_fetch_steps` |
 | `gql_router.fetch_optimize` | `optimize_fetch_graph`, `optimize_fetch_graph_with_subgraphs` |
@@ -27,7 +27,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 | `gql_router.cache` | `OperationCache`, `CacheLimits`, `CacheConfig`, `CacheOverride`, `cache_config_from_json` |
 | `gql_router.headers` | `HeaderMap`, `append_vary` |
 | `gql_router.authorization` | `authorization_allows`, `element_authorized` |
-| `gql_router.authorize` | `AuthRules`, `DeniedElements`, `denied_elements`, `filter_operation`, `anonymous` |
+| `gql_router.authorize` | `AuthRules`, `DeniedElements`, `denied_elements`, `filter_operation`, `AuthorizationError`, `authorization_errors`, `anonymous` |
 | `gql_router.policies` | `collect_required_policies` |
 | `gql_router.auth_filter` | `authorize_fields` |
 | `gql_router.null_bubble` | `bubble_null_removals` |
@@ -97,7 +97,7 @@ A field with `@provides` points at a copy of the target node. The copy also has 
 
 ### Path cost
 
-A field move costs 1. Every other move costs 1000. A requirement adds the cost of its selection. `find_best_paths` keeps the paths of the lowest cost. On a tie, `pick_shared_paths` keeps the path whose edges the most leaves use.
+A field move costs 1. Every other move costs 1000. A requirement adds the cost of its selection. `BestPathTracker` keeps the paths of the lowest cost. On a tie, `pick_shared_paths` keeps the path whose edges the most leaves use.
 
 ## Planner options and overrides
 
@@ -115,17 +115,24 @@ The node kinds are `Fetch`, `BatchFetch`, `Sequence`, `Parallel`, `Flatten`, `Co
 
 `text(store)` prints the plan as upstream `Display`. The tests compare this text with the upstream snapshots byte for byte. `into_executable()` returns the executable form of the plan. That form prints each operation on one line.
 
+A node runs only when one of its `@skip` and `@include` conditions lets a field of it through. The condition is on the fetch when all its fields have the same one.
+
+A fetch can have contexts. They give the arguments that a subgraph sets with `@fromContext`. The executor reads each context value from the response, at the nearest object above the entity that has it.
+
 A batch fetch sends several entity calls to one subgraph in one request. Each call has an alias, such as `_e0`, and its own representations variable, such as `__batch_reps_0`.
 
 ## Differences from upstream
 
 - A plan has one type with an `executable` flag. Upstream uses a type parameter.
 - A plan has no JSON form. `custom_scalar_paths` and the operation hash are not kept, because only the executor and the JSON form read them.
+- There is no entity reuse. Upstream turns it off by default. An entity that two fetches of a plan reach is fetched twice.
+- The planner ignores `@defer`. [RouterStream](RouterStream) tells how `@defer` is delivered.
+- The arguments of the operation stay in its plan. Upstream moves them into variables, so that operations that differ only in a literal share a plan.
+- Upstream groups the fragments of a field that select the same field in the same subgraphs. This port does not, so some plans repeat a `__typename`. Four plan snapshots of upstream show the difference, and their tests are not ported.
 - There is no cancellation token. A plan cannot be canceled while it is built.
 - The graph reads the supergraph definitions in source order. Upstream uses `HashMap` order. Node and edge indices are the same on every run.
 - The supergraph state reads only what the planner uses. `@authenticated`, `@requiresScopes`, `@policy`, `@cost` and `@listSize` are not read into it.
 - Selection sets are identified by a canonical key, not by a 64-bit hash.
-- `find_best_combination` leaves out the branch and bound search of upstream. That search always stops at its root, because the greedy plan never costs more than its bound. The plan is the same.
 - Upstream checks some states that the fetch graph builder never makes, such as an edge of the wrong kind. This port leaves those checks out. Upstream `rewrite_root_output` is also left out, because a step at the root has only the root type.
 - Upstream panics on a bad `percent(...)` label, a missing type or field, and an in-degree error. This port raises `Error` with the same text.
 
@@ -133,13 +140,13 @@ The module docstrings give each difference in full.
 
 ## Tests
 
-The tests in `tests/gql_router/test_plan_*.mojo` port the snapshot tests of upstream `bin/router/src/query_planner/tests/`. They use the upstream fixtures from `bin/router/fixture/`, one module each in `tests/gql_router/_fixtures/`.
+The tests in `tests/gql_router/test_plan_*.mojo` port the snapshot tests of upstream `src/query_planner/tests/`. They use the upstream fixtures from `fixture/`, one module each in `tests/gql_router/_fixtures/`.
 
 `generated.rs` is not ported. It needs the random operation generator of `bin/differential`. `preparing_a_plan_preserves_its_wire_form` in `mod.rs` is not ported, because this port has no JSON form of a plan.
 
 `requires_alias_scopes.rs` reads the JSON form of a plan. Its port walks the plan arena for the same fields. Upstream checks one operation with the `graphql_tools` rule `OverlappingFieldsCanBeMerged`. The port checks the same rule for the types of the upstream test schema.
 
-The executor tests port the unit tests of upstream `bin/router/src/executor/`. The `test_exec_variables_*.mojo` suites port `variables/tests/`. The projection suites port `projection/`. `test_exec_value.mojo` and `test_exec_subgraph_response.mojo` port `response/`. `test_exec_traverse.mojo` ports `utils/traverse.rs`. `test_exec_requires.mojo` and `test_exec_plan.mojo` port `execution/plan.rs`.
+The executor tests port the unit tests of upstream `src/executor/`. The `test_exec_variables_*.mojo` suites port `variables/tests/`. The projection suites port `projection/`. `test_exec_value.mojo` and `test_exec_subgraph_response.mojo` port `response/`. `test_exec_traverse.mojo` ports `utils/traverse.rs`. `test_exec_requires.mojo` and `test_exec_plan.mojo` port `execution/plan.rs`.
 
 `test_pipeline.mojo` runs the upstream benchmark operation through `Router.execute` with the canned responses of the `hive-router/execute` benchmark. The response must equal the upstream `expected_response.json` byte for byte. `test_router_server.mojo` serves the router and two subgraphs over HTTP on the loopback interface. It also sends the probe requests of upstream `e2e/src/probes.rs`.
 
@@ -165,6 +172,8 @@ The router applies `@authenticated`, `@requiresScopes` and `@policy` to each req
 
 The response has `null` for each denied field, and one error for it. The error is `Unauthorized field or type`, with the code `UNAUTHORIZED_FIELD_OR_TYPE`. Its `affectedPath` holds the response keys of the field, such as `me.email`. A `null` of a non-null field bubbles to the nearest nullable parent. A selection set under a field that loses every field asks the subgraph for `__typename`. A request with only denied root fields makes no fetch.
 
+A fragment on a denied type is removed as one selection. It has one error, with the path of the field around it. A selection that `@skip` or `@include` turns off has no error.
+
 Pass the identity of a request as a `UserAuth` to `Router.execute` or `Router.prepare_request`:
 
 ```mojo
@@ -172,9 +181,9 @@ var user = UserAuth(True, ["read:email"], ["audit"])
 var response = router.execute(query, None, variables^, root, False, True, user)
 ```
 
-A request with no `UserAuth` is anonymous. `Router.enforce_jwt` is True at first, so an anonymous request does not see a field with `@authenticated` or `@requiresScopes`. Set it to False to apply `@policy` alone, as upstream does without JWT authentication. The operation cache keys a plan by the denied elements too, so a request never reuses the plan of a request that sees more.
+A request with no `UserAuth` is anonymous. `Router.enforce_jwt` is True at first, so an anonymous request does not see a field with `@authenticated` or `@requiresScopes`. Set it to False to apply `@policy` alone, as upstream does with `skip_authentication_rules_without_jwt`. The operation cache keys a plan by the denied elements too, so a request never reuses the plan of a request that sees more.
 
-`authorization_allows` checks `@authenticated`, `@requiresScopes`, and `@policy`. JWT rules apply only when enforcement is on. `@policy` always applies. Groups are an OR of AND lists. An empty group matches. No groups does not match.
+`authorization_allows` checks `@authenticated`, `@requiresScopes`, and `@policy`. JWT rules apply only when enforcement is on. `@policy` always applies. Groups are an OR of AND lists. An empty group matches, and so does an empty list. A rule with no argument does not match.
 
 An element with no rule is allowed. `collect_required_policies` returns policy names in the order they are first seen. The result is empty when authorization is off or the schema has no `@policy`.
 
@@ -265,6 +274,8 @@ The response type is `application/graphql-response+json` when the `Accept` heade
 
 `Executor[T].execute` runs a query plan through a `SubgraphTransport`, as upstream `execute_query_plan`. A sequence runs its children in order. A parallel node prepares each child from the same data. Then it starts each request, and then it reads and merges each response. A condition node runs the branch that its variable selects. A subscription node and a defer node raise `Error`.
 
+A mutation stops when a field of it that ran makes the whole response `null`: the fields after it do not run.
+
 `Router.prepare_request`, `subscription_start` and `subscription_event` are the steps of a subscription. `subscription_start` gives the request of the `Subscription` node. `subscription_event` runs the rest of the plan for one subgraph event, as `Executor.execute_event`, and projects it. `gql_router_stream` calls them; see [RouterStream](RouterStream). `pin` keeps the cached operation of an open subscription.
 
 A fetch sends the variables that it uses, and merges its data at the root. A flatten fetch walks its path, writes one representation for each different entity, and merges each returned entity back into each value that sent it. A batch fetch does the same for each alias. The merge uses the values that the prepare step found, so the path is walked once. When the subgraph returns errors, the merge walks the path again to get the error paths.
@@ -279,7 +290,7 @@ A failed request, an empty body, a bad content type and a malformed body each ad
 
 Each error object is read as upstream `GraphQLError`. `message` must be a string. `locations` and `path` can be `null` or missing.
 
-A location must have an integer `line` and `column` that are not negative. A path index must not be negative. `extensions` must be an object. In it, `code` and `service` must be strings, and `affectedPath` must be a string or `null`. A repeated member is malformed at each level.
+A location must have an integer `line` and `column` that are not negative. A path index must not be negative. `extensions` must be an object. In it, a `code` or a `service` that is not a string stays as it is. `affectedPath` must be a string or `null`. A repeated member is malformed at each level.
 
 `error_json` writes a GraphQL error. `handle_subgraph_errors` adds the subgraph name and the affected path. An `_entities` error moves to the path of each value that sent that entity.
 
@@ -303,10 +314,11 @@ A flatten fetch makes the text of its path only when the subgraph returns errors
 
 ## Differences from upstream in the executor
 
+- Persisted queries to subgraphs, connection limits and timeouts of subgraph requests are not ported. Upstream turns the persisted queries off by default.
 - One operation cache keeps the parse, normalization and plan results. Upstream keeps three caches.
 - A parallel node merges its responses in plan order. Upstream merges each response when it arrives. So the errors are in plan order.
 - A transport has no tasks. `start` sends a request, and `finish` reads the oldest response.
-- There is no JWT plugin. The caller gives the identity of a request as a `UserAuth`. `@authenticated` and `@requiresScopes` apply by default, also with no JWT configuration, where upstream skips them. Only filter mode is ported, and an authorization error has `affectedPath` but no `path`.
+- There is no JWT plugin. The caller gives the identity of a request as a `UserAuth`. Only filter mode is ported, and an authorization error has `affectedPath` but no `path`.
 - There are no plugins, coprocessors, persisted documents, demand control, CSRF prevention, CORS or request decompression. Subscriptions, SSE, WebSocket and multipart responses are in `gql_router_stream`.
 - Header propagation, error masking and operation name forwarding are not ported.
 - The representation hash folds eight bytes per multiply. Upstream uses XXH3. Equal representations still have equal hashes.

@@ -5,7 +5,7 @@
 
 """Tests for `gql_mcp.http_transport`.
 
-Ports the transport tests of Apollo MCP Server 2.0.0
+Ports the transport tests of Apollo MCP Server 2.4.0
 `crates/apollo-mcp-server/src/server/states/running.rs` that apply to
 phase 1 (`unknown_method_returns_http_not_found` and the Streamable HTTP
 round trips); the statuses, texts and event framing are those of the
@@ -68,7 +68,7 @@ def test_stateful_round_trip() raises:
         "data: \nid: 0\nretry: 3000\n\ndata: "
         + '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18",'
         + '"capabilities":{"tools":{"listChanged":true}},"serverInfo":{"name":'
-        + '"Apollo MCP Server","title":"Apollo MCP Server","version":"2.0.0",'
+        + '"Apollo MCP Server","title":"Apollo MCP Server","version":"2.4.0",'
         + '"description":"A Model Context Protocol (MCP) server for exposing'
         + ' GraphQL APIs as tools.","websiteUrl":'
         + '"https://www.apollographql.com/docs/apollo-mcp-server"}}}\n\n',
@@ -121,7 +121,7 @@ def test_failed_initialize_keeps_no_session() raises:
         post('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'),
     )
     assert_equal(_status(bad), "200")
-    assert_true(body_of(bad).find("-32602") >= 0, bad)
+    assert_true("-32602" in body_of(bad), bad)
     # The handshake failed, so its session is gone at once, as upstream.
     var id = header_of(bad, "mcp-session-id")
     assert_equal(id.byte_length(), 36)
@@ -131,7 +131,7 @@ def test_failed_initialize_keeps_no_session() raises:
     server.close()
 
 
-def _expect(response: String, status: StringSlice, body: StringSlice) raises:
+def _expect(response: String, status: StringSpan, body: StringSpan) raises:
     assert_equal(_status(response), status, response)
     assert_equal(body_of(response), body)
 

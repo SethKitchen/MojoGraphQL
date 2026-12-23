@@ -4,16 +4,14 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """Tests of incremental delivery with real executions, ported from Apollo
-Server 5.5.1 `packages/integration-testsuite/src/httpServerTests.ts`,
-`describe('tests that require graphql@17')`, and the cases of
-`formatErrorsInSubsequentResultsAlpha9` in `requestPipeline.ts`.
-
-The deferred entries have the key order of graphql-js 17.0.0-alpha.14,
-`{"id":...,"data":...}`. Upstream runs graphql-js 17.0.0-alpha.9, which
-writes `{"data":...,"id":...}`. Not ported: the cases of
-`legacyExecuteIncrementally` of `@yaacovcr/transform`.
+Server `packages/integration-testsuite/src/httpServerTests.ts`, the
+`incremental delivery` cases, and the cases of `formatSubsequentResult` in
+`requestPipeline.ts`. The npm package of 6.0.1 has no tests: the expected
+406 errors, batches and aborts come from Apollo Server 6.0.1 with
+graphql-js 17.1.0 in Node.js.
 """
 
+from std.os import getenv, setenv
 from std.testing import (
     TestSuite,
     assert_equal,
@@ -21,35 +19,35 @@ from std.testing import (
     assert_raises,
     assert_true,
 )
-from gql_execution.execute import Resolvers
+from gql_execution.abort import AbortController
+from gql_execution.execute import ResolveInfo, Resolvers
 from gql_execution.value import Values
+from gql_http.body import BodyPoll
 from gql_language.ast import Document
+from gql_server.errors import ServerError
 from gql_server.http_types import HTTPGraphQLResponse
+from gql_server.incremental import SubsequentPayload
 from gql_server.inline_trace import InlineTraceOptions
 from gql_server.plugin import NoPlugin, PluginPair, ServerPlugin
 from gql_server.server import ApolloServer, ApolloServerOptions
-from gql_server.types import GraphQLRequest
+from gql_server.types import GraphQLRequest, GraphQLRequestContext
+from gql_stream.poll import EventStream, Poll
+from gql_stream.stream import AnyStream
 from gql_stream.waker import Waker
 from _helpers import check, error_body, http_request
 from _incremental import (
-    ALPHA_2_ACCEPT,
-    ALPHA_9_ACCEPT,
+    LEGACY_ACCEPT,
+    INCREMENTAL_ACCEPT,
     INCREMENTAL_SDL,
+    LEGACY,
     NOT_ACCEPTED,
+    OTHER_SPEC,
     PART,
     body_of,
     incremental_resolvers,
+    test_string,
 )
 from _plugins import Recorder, joined
-
-comptime LEGACY = (
-    "Apollo Server received an operation that uses incremental delivery"
-    " (@defer or @stream) with the legacy incremental format, but the server"
-    " does not support the legacy incremental delivery format. Add the HTTP"
-    " header: 'Accept: multipart/mixed; incrementalSpec=v0.2' to use the"
-    " current incremental delivery format"
-)
-"""The 406 error of `executeIncrementally` for the legacy format."""
 
 comptime NOT_JSON = (
     "An 'accept' header was provided for this request which does not accept"
@@ -114,46 +112,93 @@ def _body(*parts: String) -> String:
 
 
 def test_errors_when_defer_is_used_without_multipart() raises:
-    var accepts: List[String] = [
-        "",
-        "application/json",
-        "multipart/mixed",
-        "multipart/mixed; deferSpec=12345",
+    var cases = [
+        ("", NOT_ACCEPTED),
+        ("application/json", NOT_ACCEPTED),
+        ("*/*", NOT_ACCEPTED),
+        ("application/json, multipart/*", NOT_ACCEPTED),
+        ("multipart/mixed, application/json", OTHER_SPEC),
+        ("application/json, Multipart/Mixed; incrementalSpec=v0.3", OTHER_SPEC),
+        ("application/json, multipart/mixed; deferSpec=12345", OTHER_SPEC),
+        (LEGACY_ACCEPT + ", application/json", LEGACY),
+        ("application/json, " + LEGACY_ACCEPT, LEGACY),
+        # `multipart/mixed` without a parameter takes the legacy format
+        # too, and gets the other message.
+        (LEGACY_ACCEPT + ", multipart/mixed, application/json", OTHER_SPEC),
     ]
-    for ref accept in accepts:
+    for item in cases:
         var server = _server()
         var response = _post(
-            server, accept, _query("{ ... @defer { testString } }")
+            server,
+            String(item[0]),
+            _query("{ first: testString ... @defer { testString } }"),
         )
-        assert_equal(response.status, 406)
-        assert_equal(
-            response.body, error_body(NOT_ACCEPTED, "BAD_REQUEST") + "\n"
-        )
+        check(response, 406, "", error_body(String(item[1]), "BAD_REQUEST"))
         assert_false(response.is_chunked())
 
 
-def test_legacy_format_is_not_supported() raises:
-    var query = _query("{ first: testString ... @defer { testString } }")
-    var accepts: List[String] = [
-        ALPHA_2_ACCEPT + ", application/json",
-        "application/json, " + ALPHA_2_ACCEPT,
-    ]
-    for ref accept in accepts:
-        var server = _server()
-        var response = _post(server, accept, query)
-        check(response, 406, "no-store", error_body(LEGACY, "BAD_REQUEST"))
-    # Without `application/json`, the single result of the legacy error
-    # has no content type: `runHttpQuery` gives its own 406 error.
+def test_client_that_accepts_both_formats() raises:
     var server = _server()
-    var response = _post(server, ALPHA_2_ACCEPT, query)
-    check(response, 406, "", error_body(NOT_JSON, "BAD_REQUEST"))
+    var response = _post(
+        server,
+        LEGACY_ACCEPT + ", " + INCREMENTAL_ACCEPT + "; q=0.5",
+        _query("{ testString ... @defer { barrierString } }"),
+    )
+    assert_true(response.is_chunked())
+
+
+comptime _CLOSED = "GQL_SERVER_TEST_CLOSED"
+
+
+struct _Endless(EventStream):
+    """A stream that waits, and tells the test about its `close()`."""
+
+    var polls: Int
+
+    def __init__(out self):
+        self.polls = 0
+
+    def poll_next(mut self, mut waker: Waker) -> Poll:
+        self.polls += 1
+        return Poll.pending()
+
+    def close(mut self):
+        _ = setenv(_CLOSED, "yes")
+
+
+def _counted(
+    mut values: Values, source: Int, args: Int, info: ResolveInfo
+) raises -> Int:
+    return values.add_stream(AnyStream(_Endless()))
+
+
+def test_rejected_streams_are_closed() raises:
+    # Upstream `closeAbandonedIncrementalResults`.
+    for batched in [False, True]:
+        var resolvers = Resolvers()
+        resolvers.field("Query", "testStrings", _counted)
+        var options = _options()
+        options.allow_batched_http_requests = True
+        var server = ApolloServer.from_type_defs(
+            INCREMENTAL_SDL, resolvers^, options^, NoPlugin()
+        )
+        server.start()
+        var body = _query("{ testStrings @stream }")
+        _ = setenv(_CLOSED, "no")
+        var response = _post(
+            server,
+            "application/json" + (", " + INCREMENTAL_ACCEPT if batched else ""),
+            "[" + body + "]" if batched else body,
+        )
+        assert_equal(response.status, 400 if batched else 406)
+        assert_equal(getenv(_CLOSED), "yes")
 
 
 def test_basic_defer_working() raises:
     var accepts: List[String] = [
-        ALPHA_9_ACCEPT,
-        ALPHA_9_ACCEPT + ", application/json",
-        "application/json, " + ALPHA_9_ACCEPT,
+        INCREMENTAL_ACCEPT,
+        INCREMENTAL_ACCEPT + ", application/json",
+        "application/json, " + INCREMENTAL_ACCEPT,
     ]
     for ref accept in accepts:
         var server = _server()
@@ -185,7 +230,7 @@ def test_basic_defer_working() raises:
 def test_basic_stream_working() raises:
     var server = _server()
     var response = _post(
-        server, ALPHA_9_ACCEPT, _query("{ testStrings @stream }")
+        server, INCREMENTAL_ACCEPT, _query("{ testStrings @stream }")
     )
     assert_equal(
         body_of(server, response),
@@ -212,7 +257,7 @@ def test_first_payload_sent_while_deferred_field_is_blocking() raises:
     var server = _server()
     var response = _post(
         server,
-        ALPHA_9_ACCEPT + ", application/json",
+        INCREMENTAL_ACCEPT + ", application/json",
         _query("{ testString ... @defer { barrierString } }"),
     )
     var initial = String(
@@ -238,7 +283,7 @@ def test_subsequent_errors_are_formatted() raises:
     var server = _server(_options(), plugin^)
     var response = _post(
         server,
-        ALPHA_9_ACCEPT,
+        INCREMENTAL_ACCEPT,
         _query("{ testString ... @defer { failing } ... @defer { nonNull } }"),
     )
     var text = body_of(server, response)
@@ -268,7 +313,7 @@ def test_will_send_subsequent_payload_can_change_it() raises:
     var server = _server(_options(), Recorder("rewrite:"))
     var response = _post(
         server,
-        ALPHA_9_ACCEPT,
+        INCREMENTAL_ACCEPT,
         _query("{ testString ... @defer { barrierString } }"),
     )
     var text = body_of(server, response)
@@ -282,7 +327,7 @@ def test_hook_that_raises_ends_the_body() raises:
     var server = _server(_options(), Recorder("", "willSendSubsequentPayload"))
     var response = _post(
         server,
-        ALPHA_9_ACCEPT,
+        INCREMENTAL_ACCEPT,
         _query("{ testString ... @defer { barrierString } }"),
     )
     assert_equal(body_of(server, response), response.body)
@@ -294,7 +339,7 @@ def test_no_inline_trace_and_no_cache_header_for_incremental() raises:
     var server = _server(options^, NoPlugin())
     var response = _post(
         server,
-        ALPHA_9_ACCEPT,
+        INCREMENTAL_ACCEPT,
         _query("{ testString ... @defer { barrierString } }"),
         "apollo-federation-include-trace",
     )
@@ -306,21 +351,26 @@ def test_batch_with_incremental_delivery() raises:
     var options = _options()
     options.allow_batched_http_requests = True
     var server = _server(options^, NoPlugin())
-    var response = _post(
-        server,
-        ALPHA_9_ACCEPT,
-        "[" + _query("{ testString ... @defer { barrierString } }") + "]",
-    )
-    # Upstream throws a plain `Error`.
-    check(
-        response,
-        500,
-        "",
-        error_body(
-            "Incremental delivery is not implemented for batch requests",
-            "INTERNAL_SERVER_ERROR",
-        ),
-    )
+    var accepts: List[String] = [
+        INCREMENTAL_ACCEPT,
+        INCREMENTAL_ACCEPT + ", application/json",
+    ]
+    for ref accept in accepts:  # pragma: no branch - the list has two items
+        check(
+            _post(
+                server,
+                accept,
+                "["
+                + _query("{ testString ... @defer { barrierString } }")
+                + "]",
+            ),
+            400,
+            "",
+            error_body(
+                "Incremental delivery is not implemented for batch requests",
+                "BAD_REQUEST",
+            ),
+        )
     # A deferred fragment that is not delivered gives a single result,
     # which needs `application/json`.
     var batch = (
@@ -330,9 +380,9 @@ def test_batch_with_incremental_delivery() raises:
         + _query("{ testString }")
         + "]"
     )
-    response = _post(server, ALPHA_9_ACCEPT, batch)
+    var response = _post(server, INCREMENTAL_ACCEPT, batch)
     check(response, 406, "", error_body(NOT_JSON, "BAD_REQUEST"))
-    response = _post(server, ALPHA_9_ACCEPT + ", application/json", batch)
+    response = _post(server, INCREMENTAL_ACCEPT + ", application/json", batch)
     check(
         response,
         0,
@@ -442,7 +492,7 @@ def test_entry_with_sub_path_labels_and_variables() raises:
     server.start()
     var response = _post(
         server,
-        ALPHA_9_ACCEPT,
+        INCREMENTAL_ACCEPT,
         (
             '{"query":"query Q($w: Boolean!) { hero { ... @defer(label:'
             ' \\"DeferID\\") { id } } ... @defer(label: \\"DeferName\\") {'
@@ -483,7 +533,7 @@ def test_nested_defers_and_errors_without_hooks() raises:
     var server = _server()
     var response = _post(
         server,
-        ALPHA_9_ACCEPT,
+        INCREMENTAL_ACCEPT,
         _query(
             "{ testString ... @defer { barrierString ... @defer(label:"
             ' \\"a\\") { failing again: failing } ... @defer(label: \\"b\\")'
@@ -517,6 +567,183 @@ def test_nested_defers_and_errors_without_hooks() raises:
             + "]}]}",
         ),
     )
+
+
+def _false(
+    mut values: Values, source: Int, args: Int, info: ResolveInfo
+) raises -> Int:
+    return values.add_bool(False)
+
+
+def test_has_next_does_not_come_from_the_data() raises:
+    # An alias `hasNext` in `data` does not end the body.
+    var resolvers = Resolvers()
+    resolvers.field("Query", "flag", _false)
+    resolvers.field("Query", "testString", test_string)
+    var server = ApolloServer.from_type_defs(
+        (
+            "directive @defer(if: Boolean! = true, label: String) on"
+            " FRAGMENT_SPREAD | INLINE_FRAGMENT type Query { flag: Boolean"
+            " testString: String }"
+        ),
+        resolvers^,
+        _options(),
+        NoPlugin(),
+    )
+    server.start()
+    var response = _post(
+        server,
+        INCREMENTAL_ACCEPT,
+        _query("{ hasNext: flag ... @defer { testString } }"),
+    )
+    var body = body_of(server, response)
+    assert_true('{"data":{"hasNext":false}' in body, body)
+    assert_equal(body.find("\r\n-----\r\n").or_else(-1), body.byte_length() - 9)
+    assert_true("it works" in body, body)
+
+
+comptime _ABORTED = (
+    '{"message":"The request was aborted before it finished.","extensions":'
+    '{"code":"REQUEST_ABORTED"}}'
+)
+
+
+struct _Aborts(ServerPlugin):
+    """Aborts the signal of the request in one hook."""
+
+    var controller: AbortController
+    var at: String
+    var log: List[String]
+
+    def __init__(out self, at: String):
+        self.controller = AbortController()
+        self.at = at
+        self.log = List[String]()
+
+    def _hook(mut self, name: String):
+        self.log.append(name)
+        if name == self.at:
+            self.controller.abort()
+
+    def did_resolve_source(mut self, mut ctx: GraphQLRequestContext) raises:
+        self._hook("didResolveSource")
+
+    def parsing_did_end(
+        mut self, mut ctx: GraphQLRequestContext, error: Optional[ServerError]
+    ) raises:
+        self._hook("parsingDidEnd")
+
+    def did_resolve_operation(
+        mut self, mut ctx: GraphQLRequestContext
+    ) raises ServerError:
+        self._hook("didResolveOperation")
+
+    def execution_did_end(
+        mut self, mut ctx: GraphQLRequestContext, error: Optional[ServerError]
+    ) raises:
+        self._hook("executionDidEnd" + ("(error)" if error else ""))
+
+    def did_encounter_subsequent_errors(
+        mut self, errors: List[ServerError]
+    ) raises:
+        self._hook("didEncounterSubsequentErrors")
+
+    def will_send_subsequent_payload(
+        mut self, mut payload: SubsequentPayload
+    ) raises:
+        self._hook("willSendSubsequentPayload")
+
+
+def _with_signal(
+    mut server: ApolloServer[_Aborts], query: String
+) raises -> HTTPGraphQLResponse:
+    var headers: List[String] = [
+        "content-type",
+        "application/json",
+        "accept",
+        INCREMENTAL_ACCEPT + ", application/json",
+    ]
+    var request = http_request("POST", "", headers, _query(query))
+    request.signal = server.plugin.controller.signal()
+    return server.execute_http_graphql_request(request^)
+
+
+def test_abort_before_the_execution() raises:
+    for at in ["didResolveSource", "parsingDidEnd", "didResolveOperation"]:
+        var server = _server(_options(), _Aborts(String(at)))
+        var response = _with_signal(server, "{ testString }")
+        assert_equal(response.status, 500)
+        assert_equal(response.body, '{"errors":[' + _ABORTED + "]}\n")
+        assert_equal(
+            server.plugin.log[len(server.plugin.log) - 1],
+            "executionDidEnd(error)" if at
+            == "didResolveOperation" else String(at),
+        )
+
+
+def test_signal_that_does_not_abort() raises:
+    var server = _server(_options(), _Aborts(""))
+    var response = _with_signal(server, "{ testString }")
+    assert_equal(response.body, '{"data":{"testString":"it works"}}\n')
+    response = _with_signal(server, "{ ... @defer { testString } }")
+    assert_true("it works" in body_of(server, response))
+
+
+def test_abort_completes_what_is_pending() raises:
+    # Upstream `completePendingOnAbort`. The deferred fragment completes,
+    # and its two streams are pending when the request aborts.
+    var server = _server(_options(), _Aborts(""))
+    var response = _with_signal(
+        server,
+        (
+            "{ testStrings @stream ... @defer { barrierString a: testStrings"
+            " @stream } }"
+        ),
+    )
+    var chunks = response.chunks.value()
+    var out = List[UInt8]()
+    _ = server.poll_chunk(chunks, out)
+    var first = String(unsafe_from_utf8=out)
+    assert_true("we waited" in first, first)
+    server.plugin.controller.abort()
+    server.plugin.log.clear()
+    out.clear()
+    _ = server.poll_chunk(chunks, out)
+    assert_equal(
+        String(unsafe_from_utf8=out),
+        PART
+        + '{"hasNext":false,"completed":[{"id":"1","errors":['
+        + _ABORTED
+        + ']},{"id":"2","errors":['
+        + _ABORTED
+        + "]}]}\r\n-----\r\n",
+    )
+    assert_equal(
+        joined(server.plugin.log),
+        joined(
+            [
+                "didEncounterSubsequentErrors",
+                "didEncounterSubsequentErrors",
+                "willSendSubsequentPayload",
+            ]
+        ),
+    )
+    out.clear()
+    assert_equal(server.poll_chunk(chunks, out), BodyPoll.DONE)
+    assert_equal(len(out), 0)
+
+
+def test_streams_that_complete_in_another_order() raises:
+    # The second stream has fewer items left, so it completes first. Some
+    # payloads complete nothing.
+    var server = _server(_options(), _Aborts(""))
+    var response = _with_signal(
+        server,
+        "{ a: testStrings @stream b: testStrings @stream(initialCount: 2) }",
+    )
+    var body = body_of(server, response)
+    var second = body.find('"completed":[{"id":"1"').value()
+    assert_true(second < body.find('"completed":[{"id":"0"').value(), body)
 
 
 def main() raises:

@@ -153,7 +153,10 @@ def _bridge(arg: Int) -> Pointer[_Bridge, MutUntrackedOrigin]:
 
 @always_inline
 def _bytes(address: Int, size: Int) -> Span[UInt8, MutUntrackedOrigin]:
-    """Return the bytes at an address."""
+    """Return the bytes at an address. With no bytes, libssl can give a NULL
+    address, and a `Pointer` cannot hold one."""
+    if size == 0:
+        return Span[UInt8, MutUntrackedOrigin]()
     return Span(
         unsafe_ptr=Pointer[UInt8, MutUntrackedOrigin](
             unsafe_from_address=address

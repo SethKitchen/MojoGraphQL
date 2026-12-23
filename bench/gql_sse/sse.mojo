@@ -15,7 +15,7 @@ events of the root field as a `next` message, then `complete`.
 `sse/parse-1000-next`: an `EventParser` reads a body of 1000 `next`
 messages and one `complete`, and checks the JSON of each.
 
-The baseline is graphql-sse 2.6.3 on graphql-js 16 (Node.js), in
+The baseline is graphql-sse 2.6.4 on graphql-js 16 (Node.js), in
 `bench/baselines/js-sse`: `createHandler` with a request object, and
 `createParser`. The method is a warm-up, then the fastest of 5 rounds of
 at least one second each.
@@ -171,7 +171,7 @@ def measure[W: Work](mut work: W, name: StaticString) raises:
             iterations = max(ROUND_NS // max(elapsed // iterations, 1), 1)
             break
         iterations *= 2
-    var best = Float64.MAX
+    var best = Float64.max
     for _ in range(ROUNDS):
         var elapsed = _round(work, iterations)
         best = min(best, Float64(elapsed) / Float64(iterations))

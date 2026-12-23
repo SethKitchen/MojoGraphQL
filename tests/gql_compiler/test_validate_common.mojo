@@ -7,11 +7,17 @@
 
 The cases follow upstream `src/validation/directive.rs`,
 `src/validation/value.rs` and `src/validation/variable.rs` of
-apollo-compiler 1.33.0 (`b7eee5c`). Each test validates a mixed document
+apollo-compiler 1.34.0 (`1cef434`). Each test validates a mixed document
 and checks the `Error:` lines.
 """
 
-from gql_compiler.validate_common import float_is_finite, int_fits_i32
+from gql_compiler.validate_common import (
+    describe_value,
+    VariablePositionKind,
+    float_is_finite,
+    int_fits_i32,
+)
+from gql_language.ast import Kind
 from gql_compiler.validation import parse_mixed_validate
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
@@ -113,11 +119,55 @@ def test_float_coercion() raises:
 def test_variables_of_output_types() raises:
     assert_equal(
         _errors("query($q: Query, $i: I, $u: U) { a(q: $q, i: $i, u: $u) }"),
+        "",
+    )
+    assert_equal(
+        _errors("query($q: Int) { a(q: $q) }"),
         (
-            "Error: expected value of type Query, found a variable\n"
-            "Error: expected value of type I, found a variable\n"
-            "Error: expected value of type U, found a variable\n"
+            "Error: variable `$q` of type `Int` cannot be used for argument"
+            " `q` of type `Query`\n"
         ),
+    )
+
+
+def test_variable_positions() raises:
+    assert_true(VariablePositionKind.VARIABLE_DEFAULT.is_valid())
+    assert_false(VariablePositionKind(4).is_valid())
+    # A custom scalar takes a list, and its items take the scalar.
+    assert_equal(_errors("query($j: JSON) { a(j: [$j, null]) }"), "")
+    assert_equal(
+        _errors("query($v: Int) { a(j: [$v]) }"),
+        (
+            "Error: variable `$v` of type `Int` cannot be used for a list item"
+            " of type `JSON`\n"
+        ),
+    )
+
+
+def test_repeated_input_object_fields() raises:
+    assert_equal(
+        _errors("{ a(j: [{b: 1, c: {d: 1, d: 2}}, {b: 1, b: 2}]) }"),
+        (
+            "Error: the input field `d` is provided multiple times\n"
+            "Error: the input field `b` is provided multiple times\n"
+        ),
+    )
+    # More than 8 fields are checked with a hash.
+    var fields = String()
+    for index in range(9):
+        fields += String("k", index, ": 1 ")
+    assert_equal(_errors(String("{ a(j: {", fields, "}) }")), "")
+    assert_equal(
+        _errors(String("{ a(j: {", fields, "k3: 2}) }")),
+        "Error: the input field `k3` is provided multiple times\n",
+    )
+    # In the schema, a directive argument is checked, but not a default.
+    assert_equal(
+        _errors(
+            "directive @d(a: JSON) on SCALAR scalar S @d(a: {b: 1, b: 2})"
+            " extend type Query { z(j: JSON = {b: 1, b: 2}): Int }"
+        ),
+        "Error: the input field `b` is provided multiple times\n",
     )
 
 
@@ -138,6 +188,11 @@ def test_object_values() raises:
         _errors("{ a(e: {b: 1}) }"),
         "Error: expected value of type E, found an input object\n",
     )
+
+
+def test_describe_a_variable() raises:
+    # The callers check a variable before they describe a value.
+    assert_equal(String(describe_value(Kind.VARIABLE)), "a variable")
 
 
 def test_number_helpers() raises:

@@ -72,7 +72,7 @@ def connect(mut sys: Sys, port: Int) raises -> Int:
     return fd
 
 
-def send_text(mut sys: Sys, fd: Int, text: StringSlice) raises:
+def send_text(mut sys: Sys, fd: Int, text: StringSpan) raises:
     """Send all of a text."""
     var bytes = text.as_bytes()
     var sent = 0

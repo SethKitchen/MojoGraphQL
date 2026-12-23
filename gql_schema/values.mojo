@@ -6,7 +6,7 @@
 """Input values as graphql-js holds them: coerced from literals, and
 printed back.
 
-Port of graphql-js 16.14.2 `utilities/valueFromAST.ts`,
+Port of graphql-js 16.15.0 `utilities/valueFromAST.ts`,
 `utilities/valueFromASTUntyped.ts`, `utilities/astFromValue.ts`,
 `jsutils/inspect.ts`, the `parseLiteral` and `serialize` functions of
 `type/scalars.ts` and of `GraphQLEnumType` in `type/definition.ts`, and the
@@ -320,7 +320,7 @@ def _is_js_space(char: Span[UInt8, _]) -> Bool:
     UTF-8 is self-synchronizing, so the bytes of a whole character occur in
     `_JS_SPACES` only where that character is.
     """
-    return StringSlice(_JS_SPACES).find(StringSlice(unsafe_from_utf8=char)) >= 0
+    return StringSpan(unsafe_from_utf8=char) in StringSpan(_JS_SPACES)
 
 
 def _radix_to_number(digits: Span[UInt8, _], shift: Int) -> Float64:
@@ -417,7 +417,7 @@ def _decimal_to_number(text: Span[UInt8, _]) -> Float64:
     return read_float64(json)
 
 
-def _string_to_number(text: StringSlice) -> Float64:
+def _string_to_number(text: StringSpan) -> Float64:
     """Return ECMAScript `Number(text)` for a string.
 
     Leading and trailing white space is ignored; the rest must be empty
@@ -456,7 +456,7 @@ def _is_integer(value: Float64) -> Bool:
     return isfinite(value) and trunc(value) == value
 
 
-def _is_integer_string(text: StringSlice) -> Bool:
+def _is_integer_string(text: StringSpan) -> Bool:
     """Return True for text that matches `/^-?(?:0|[1-9][0-9]*)$/`."""
     var bytes = text.as_bytes()
     var index = 0
@@ -510,7 +510,7 @@ def _boolean(value: Bool) -> JsNode:
     return node^
 
 
-def _parse_float(text: StringSlice) -> Float64:
+def _parse_float(text: StringSpan) -> Float64:
     """Return the number a GraphQL Int or Float literal names, as
     `parseInt` and `parseFloat` read it."""
     return _decimal_to_number(text.as_bytes())
@@ -566,7 +566,7 @@ def value_from_ast_untyped(
     return UNDEFINED
 
 
-def _key_index(keys: List[String], key: StringSlice) -> Int:
+def _key_index(keys: List[String], key: StringSpan) -> Int:
     """Return the position of a key, or -1."""
     var index = 0
     while index < len(keys):
@@ -589,6 +589,7 @@ def parse_literal(
     node: Int,
     type: Int,
     mut values: JsValues,
+    hide_suggestions: Bool = False,
 ) raises GraphQLError -> Int:
     """Coerce a literal to a scalar or an enum type, as graphql-js
     `parseLiteral` does with no variables.
@@ -599,6 +600,8 @@ def parse_literal(
         node: The literal's node.
         type: The scalar or enum type's index.
         values: Where to add the value.
+        hide_suggestions: Whether the message for an enum value leaves out
+            `Did you mean`.
 
     Returns:
         The value's index; a custom scalar gives `UNDEFINED` for a
@@ -623,7 +626,9 @@ def parse_literal(
                 + '" cannot represent non-enum value: '
                 + text
                 + "."
-                + _did_you_mean_enum_value(schema, type, text),
+                + _did_you_mean_enum_value(
+                    schema, type, text, hide_suggestions
+                ),
             )
         var name = document.text(node)
         if schema.enum_value_named(type, name) == NO_TYPE:
@@ -636,7 +641,9 @@ def parse_literal(
                 + '" does not exist in "'
                 + named.name
                 + '" enum.'
-                + _did_you_mean_enum_value(schema, type, text),
+                + _did_you_mean_enum_value(
+                    schema, type, text, hide_suggestions
+                ),
             )
         return values.add(_string(String(name)))
     if named.kind != TypeKind.SCALAR:
@@ -700,8 +707,13 @@ def parse_literal(
     )
 
 
-def _did_you_mean_enum_value(schema: Schema, type: Int, text: String) -> String:
-    """Return graphql-js `didYouMeanEnumValue` for an enum type."""
+def _did_you_mean_enum_value(
+    schema: Schema, type: Int, text: String, hide_suggestions: Bool
+) -> String:
+    """Return graphql-js `didYouMeanEnumValue` for an enum type, or no text
+    when the options hide it."""
+    if hide_suggestions:
+        return String("")
     ref named = schema.types[type]
     var names = List[String]()
     for index in range(Int(named.enum_values.start), named.enum_values.end()):

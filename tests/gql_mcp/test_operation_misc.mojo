@@ -7,7 +7,7 @@
 mutation modes, the character count, description overrides, the text sent
 without descriptions and `@private`, and annotation overrides.
 
-Ported from Apollo MCP Server 2.0.0 (04e4e6e)
+Ported from Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/operations/operation.rs` (the tests from
 `nullable_list_of_nullable_input_objects` to the end). The expected JSON is
 the upstream `serde_json` text of each insta snapshot. The tests that check
@@ -23,6 +23,7 @@ from _operation_fixtures import (
 from gql_mcp.custom_scalar_map import CustomScalarMap
 from gql_mcp.json_tree import JsonTree
 from gql_mcp.operation import Operation, RawOperation, tool_character_length
+from gql_mcp.param_headers import ParamHeaders
 from gql_mcp.tool import (
     AnnotationOverrides,
     MutationMode,
@@ -41,6 +42,7 @@ def _from_raw(
     ](),
     descriptions: Dict[String, String] = Dict[String, String](),
     output: Bool = True,
+    param_headers: Dict[String, ParamHeaders] = Dict[String, ParamHeaders](),
 ) raises -> Optional[Operation]:
     return Operation.from_raw(
         RawOperation(source, None),
@@ -52,6 +54,7 @@ def _from_raw(
         output,
         annotations,
         descriptions,
+        param_headers,
     )
 
 
@@ -76,7 +79,7 @@ def test_nullable_list_of_nullable_input_objects() raises:
         (
             '{"name":"QueryName","description":"The returned value is optional'
             " and has type"
-            ' `String`","inputSchema":{"type":"object","properties":{"objects":{"anyOf":[{"type":"array","items":{"anyOf":[{"$ref":"#/definitions/RealInputObject"},{"type":"null"}]}},{"type":"null"}]}},"definitions":{"RealInputObject":{"type":"object","properties":{"optional":{"description":"optional'
+            ' `String`","inputSchema":{"type":"object","properties":{"objects":{"anyOf":[{"type":"array","items":{"anyOf":[{"type":"object","$ref":"#/definitions/RealInputObject"},{"type":"null"}]}},{"type":"null"}]}},"definitions":{"RealInputObject":{"type":"object","properties":{"optional":{"description":"optional'
             " is a input field that is"
             ' optional","anyOf":[{"type":"string"},{"type":"null"}]},"required":{"description":"required'
             " is a input field that is"
@@ -90,7 +93,7 @@ def test_nullable_list_of_nullable_input_objects() raises:
             " is a input field that is"
             ' optional"},"required":{"description":"required is a input field'
             " that is"
-            ' required","type":"string"}},"required":["required"],"type":"object"}},"properties":{"objects":{"anyOf":[{"items":{"anyOf":[{"$ref":"#/definitions/RealInputObject"},{"type":"null"}]},"type":"array"},{"type":"null"}]}},"type":"object"}'
+            ' required","type":"string"}},"required":["required"],"type":"object"}},"properties":{"objects":{"anyOf":[{"items":{"anyOf":[{"$ref":"#/definitions/RealInputObject","type":"object"},{"type":"null"}]},"type":"array"},{"type":"null"}]}},"type":"object"}'
         ),
     )
 
@@ -103,7 +106,7 @@ def test_non_nullable_list_of_non_nullable_input_objects() raises:
         (
             '{"name":"QueryName","description":"The returned value is optional'
             " and has type"
-            ' `String`","inputSchema":{"type":"object","properties":{"objects":{"type":"array","items":{"$ref":"#/definitions/RealInputObject"}}},"required":["objects"],"definitions":{"RealInputObject":{"type":"object","properties":{"optional":{"description":"optional'
+            ' `String`","inputSchema":{"type":"object","properties":{"objects":{"type":"array","items":{"type":"object","$ref":"#/definitions/RealInputObject"}}},"required":["objects"],"definitions":{"RealInputObject":{"type":"object","properties":{"optional":{"description":"optional'
             " is a input field that is"
             ' optional","anyOf":[{"type":"string"},{"type":"null"}]},"required":{"description":"required'
             " is a input field that is"
@@ -117,7 +120,7 @@ def test_non_nullable_list_of_non_nullable_input_objects() raises:
             " is a input field that is"
             ' optional"},"required":{"description":"required is a input field'
             " that is"
-            ' required","type":"string"}},"required":["required"],"type":"object"}},"properties":{"objects":{"items":{"$ref":"#/definitions/RealInputObject"},"type":"array"}},"required":["objects"],"type":"object"}'
+            ' required","type":"string"}},"required":["required"],"type":"object"}},"properties":{"objects":{"items":{"$ref":"#/definitions/RealInputObject","type":"object"},"type":"array"}},"required":["objects"],"type":"object"}'
         ),
     )
 

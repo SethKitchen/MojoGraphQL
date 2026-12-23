@@ -5,8 +5,8 @@
 
 """Tests of the subgraph WebSocket pool.
 
-Follows Hive Router `1a29df9`
-`bin/router/src/executor/executors/websocket_pool.rs`: operations to one
+Follows Hive Router `0.6.2`
+`executor/executors/websocket_pool.rs`: operations to one
 URL share a connection when `reuse_connections` is set, an idle connection
 closes after `pool_idle_timeout`, an `error` message ends its operation,
 and a closed connection ends each of its operations with

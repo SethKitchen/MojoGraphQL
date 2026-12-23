@@ -6,7 +6,7 @@
 """The resolvable `@key`s of each subgraph, by entity type.
 
 Port of `EntityKeys`, `KeysByType`, `TypeKeys` and `KeyFields` of Hive
-Router `1a29df9` `bin/router/src/query_planner/state/entity_keys.rs`.
+Router `0.6.2` `query_planner/state/entity_keys.rs`.
 
 A key is the list of its top-level fields, without `__typename`: `id` and
 `org` for `@key(fields: "id org { id }")`. A key of `__typename` alone has
@@ -39,7 +39,7 @@ struct KeysByType(Copyable, Movable):
         self.types = List[String]()
         self.keys = List[List[List[String]]]()
 
-    def index_of(self, type_name: StringSlice) -> Int:
+    def index_of(self, type_name: StringSpan) -> Int:
         """Return the position of a type, with no copy of the name.
 
         Args:
@@ -101,7 +101,7 @@ struct EntityKeys(Copyable, Movable):
         self.subgraphs = List[KeysByType]()
         self.subgraphs.append(KeysByType())
 
-    def index_of(self, subgraph: StringSlice) -> Int:
+    def index_of(self, subgraph: StringSpan) -> Int:
         """Return the position of a subgraph.
 
         Args:

@@ -5,8 +5,8 @@
 
 """Apply `@authenticated`, `@requiresScopes` and `@policy` to a request.
 
-Port of `apply_authorization_to_operation` in Hive Router `1a29df9`
-`bin/router/src/pipeline/authorization/mod.rs`, on the normalized
+Port of `apply_authorization_to_operation` in Hive Router `0.6.2`
+`pipeline/authorization/mod.rs`, on the normalized
 operation of this router.
 
 `AuthRules.from_supergraph` reads the directives of each type and field of
@@ -15,28 +15,33 @@ fields that its `UserAuth` cannot see, with `authorization_allows`. A field
 is denied when its parent type, the field, or its output type is denied.
 
 `filter_operation` copies the normalized operation without the denied
-fields, so that no subgraph resolves them, and returns one error for each:
-`Unauthorized field or type` with the code `UNAUTHORIZED_FIELD_OR_TYPE` and
-the `affectedPath` of its response keys. A selection set that loses every
+fields and the fragments on denied types, so that no subgraph resolves them.
+It returns one `AuthorizationError` for each. `authorization_errors` gives
+the errors of one request: `Unauthorized field or type` with the code
+`UNAUTHORIZED_FIELD_OR_TYPE` and the `affectedPath` of its response keys. A
+fragment has the path of the field around it. A selection that `@skip` or
+`@include` turns off has no error. A selection set that loses every
 field keeps `__typename`, so the subgraph operation stays valid. The
 projection plan of the whole operation then writes `null` for each denied
 field, and the `null` bubbles as for any non-null field.
 
 **Differences from upstream.** This router has no JWT plugin. The caller
 gives the identity, the scopes and the policies of a request as a
-`UserAuth`, and an anonymous request is the default. `@authenticated` and
-`@requiresScopes` apply by default: a router with no identity source
-treats each request as anonymous, and does not serve those fields. Upstream
-applies them only when JWT authentication is configured. Only filter mode
-is ported: a denied field is `null` with an error, and the request is not
-rejected. An error has no `path`, only `affectedPath`.
+`UserAuth`, and an anonymous request is the default. As upstream,
+`@authenticated` and `@requiresScopes` apply by default: a router with no
+identity source treats each request as anonymous, and does not serve those
+fields. Only filter mode is ported: a denied field is `null` with an error,
+and the request is not rejected. An error has no `path`, only
+`affectedPath`. Upstream also removes a `__typename` in a fragment on a
+denied type.
 """
 
 from std.collections import Dict, Set
 
 from gql_language.ast import NO_NODE, Document, Kind, Role
-from gql_router.ast import NONE, ItemKind
+from gql_router.ast import NONE, Cond, ItemKind
 from gql_router.authorization import AuthRule, UserAuth, authorization_allows
+from gql_router.exec_variables import CoerceVariablesPayload
 from gql_router.graphql_error import GraphQLError, graphql_error
 from gql_router.operation import OperationDefinition
 from gql_router.schema_metadata import SchemaMetadata
@@ -60,23 +65,38 @@ def anonymous() -> UserAuth:
 def _groups(document: Document, value: Int) -> List[List[String]]:
     """Read a `[[String!]!]!` argument: an OR of AND groups. An outer item
     that is one string is a group of that string, as input coercion makes
-    it."""
+    it.
+
+    An empty list requires nothing, as upstream, so it gives one empty group,
+    which every request satisfies. A group with an item that is not a string
+    is left out: no request satisfies it. Upstream refuses such a supergraph.
+    """
     var out = List[List[String]]()
     if value == NO_NODE or document.kind(value) != Kind.LIST:
         return out^
-    for item in document.children(value, Role.LIST_ITEM):
+    if document.count(value, Role.LIST_ITEM) == 0:
+        out.append(List[String]())
+        return out^
+    for item in document.children(value, Role.LIST_ITEM):  # pragma: no branch
+        # The list has at least one item.
         var group = List[String]()
+        var valid = True
         if document.kind(item) == Kind.LIST:
             for name in document.children(item, Role.LIST_ITEM):
                 if document.kind(name) == Kind.STRING:
                     group.append(document.string_value(name))
+                else:
+                    valid = False
         elif document.kind(item) == Kind.STRING:
             group.append(document.string_value(item))
-        out.append(group^)
+        else:
+            valid = False
+        if valid:
+            out.append(group^)
     return out^
 
 
-def _argument(document: Document, directive: Int, name: StringSlice) -> Int:
+def _argument(document: Document, directive: Int, name: StringSpan) -> Int:
     """Return the value of a directive argument, or `NO_NODE`."""
     for argument in document.children(directive, Role.ARGUMENT):
         if document.name(argument) == name:
@@ -161,7 +181,8 @@ struct AuthRules(Copyable, Movable):
             The rules.
         """
         var out = AuthRules()
-        for definition in document.definitions():
+        for definition in document.definitions():  # pragma: no branch
+            # A document always has a definition.
             var kind = document.kind(definition)
             if not (kind.is_type_definition() or kind.is_type_extension()):
                 continue
@@ -206,7 +227,7 @@ struct DeniedElements(Copyable, Movable):
         return self.signature.byte_length() == 0
 
     def field_denied(
-        self, parent: StringSlice, field: StringSlice, output: StringSlice
+        self, parent: StringSpan, field: StringSpan, output: StringSpan
     ) -> Bool:
         """Return True when a field is denied.
 
@@ -255,12 +276,78 @@ def denied_elements(
     return out^
 
 
-def _unauthorized(path: String) -> GraphQLError:
-    """Return the error of a denied field at a path of response keys."""
-    var error = graphql_error(String(UNAUTHORIZED_MESSAGE))
-    error.code = String(UNAUTHORIZED_CODE)
-    error.affected_path = path
-    return error^
+struct AuthorizationError(Copyable, Movable):
+    """The error of a denied selection, and when a request gets it.
+
+    A plan serves requests with different variables, and upstream gives no
+    error for a selection that `@skip` or `@include` turns off. So the error
+    keeps the conditions of its selection and of each selection around it.
+    """
+
+    var path: String
+    """The response keys of the selection, joined with a dot."""
+    var conditions: List[Cond]
+    """The `@skip` and `@include` conditions around the selection."""
+
+    def __init__(out self, var path: String, conditions: List[Cond]):
+        """Hold a path and its conditions.
+
+        Args:
+            path: The response keys.
+            conditions: The conditions around the selection.
+        """
+        self.path = path^
+        self.conditions = conditions.copy()
+
+    def applies(self, store: Store, variables: CoerceVariablesPayload) -> Bool:
+        """Return True when a request selects the denied selection, as
+        upstream `is_ignored` returns False for it and its parents.
+
+        Args:
+            store: The store with the variable names.
+            variables: The coerced variables of the request.
+
+        Returns:
+            Whether the request gets the error.
+        """
+        for condition in self.conditions:
+            if condition.skip != NONE and variables.variable_equals_true(
+                store.name(condition.skip)
+            ):
+                return False
+            if (
+                condition.include != NONE
+                and not variables.variable_equals_true(
+                    store.name(condition.include)
+                )
+            ):
+                return False
+        return True
+
+
+def authorization_errors(
+    errors: List[AuthorizationError],
+    store: Store,
+    variables: CoerceVariablesPayload,
+) -> List[GraphQLError]:
+    """Return the errors that one request gets.
+
+    Args:
+        errors: The errors of `filter_operation`.
+        store: The store with the variable names.
+        variables: The coerced variables of the request.
+
+    Returns:
+        One GraphQL error for each denied selection that the request selects.
+    """
+    var out = List[GraphQLError]()
+    for ref entry in errors:
+        if entry.applies(store, variables):
+            var error = graphql_error(String(UNAUTHORIZED_MESSAGE))
+            error.code = String(UNAUTHORIZED_CODE)
+            error.affected_path = entry.path
+            out.append(error^)
+    return out^
 
 
 def _filter_set(
@@ -268,14 +355,19 @@ def _filter_set(
     metadata: SchemaMetadata,
     set: Int,
     parent_type: String,
-    prefix: String,
+    path: String,
+    conditions: List[Cond],
     denied: DeniedElements,
-    mut errors: List[GraphQLError],
+    mut errors: List[AuthorizationError],
 ):
-    """Remove the denied fields under a selection set, in place."""
+    """Remove the denied selections under a selection set, in place."""
     var kept = List[Int]()
     for child in store.children(set):
         var item = store.items[child]
+        var around = conditions.copy()
+        var condition = Cond(item.skip, item.include)
+        if condition.is_some():
+            around.append(condition)
         if item.kind == ItemKind.FIELD:
             var name = String(store.name(item.name))
             var info = metadata.field_types.get(parent_type + "." + name)
@@ -284,9 +376,9 @@ def _filter_set(
                 kept.append(child)
                 continue
             var output = info.value().output_type_name
-            var key = String(store.name(store.response_key(child)))
+            var key = path + String(store.name(store.response_key(child)))
             if denied.field_denied(parent_type, name, output):
-                errors.append(_unauthorized(prefix + key))
+                errors.append(AuthorizationError(key^, around))
                 continue
             if item.first != NONE:
                 _filter_set(
@@ -294,20 +386,34 @@ def _filter_set(
                     metadata,
                     child,
                     output,
-                    prefix + key + ".",
+                    key + ".",
+                    around,
                     denied,
                     errors,
                 )
             kept.append(child)
         else:
             # A normalized operation has only inline fragments.
-            var condition = String(store.name(item.name))
+            var type_condition = String(store.name(item.name))
+            if type_condition in denied.types:
+                # One error for the fragment, at the field around it.
+                errors.append(
+                    AuthorizationError(String(path.removesuffix(".")), around)
+                )
+                continue
             _filter_set(
-                store, metadata, child, condition, prefix, denied, errors
+                store,
+                metadata,
+                child,
+                type_condition,
+                path,
+                around,
+                denied,
+                errors,
             )
             if not store.is_empty(child):
                 kept.append(child)
-    if len(kept) == 0 and prefix.byte_length() > 0:
+    if len(kept) == 0 and path.byte_length() > 0:
         # An empty selection set under a field is not valid: ask for
         # `__typename`, which the projection of the client operation does
         # not write. An empty root set plans no fetch.
@@ -325,7 +431,7 @@ def filter_operation(
     operation: OperationDefinition,
     root_type: String,
     denied: DeniedElements,
-) -> Tuple[OperationDefinition, List[GraphQLError]]:
+) -> Tuple[OperationDefinition, List[AuthorizationError]]:
     """Copy an operation without the fields that a request cannot see.
 
     Args:
@@ -336,9 +442,9 @@ def filter_operation(
         denied: The denied elements of the request.
 
     Returns:
-        The filtered copy, and one error for each removed field.
+        The filtered copy, and one error for each removed field or fragment.
     """
-    var errors = List[GraphQLError]()
+    var errors = List[AuthorizationError]()
     var copy = operation.copy()
     copy.selection_set = store.copy_set(operation.selection_set)
     _filter_set(
@@ -347,6 +453,7 @@ def filter_operation(
         copy.selection_set,
         root_type,
         String(),
+        List[Cond](),
         denied,
         errors,
     )

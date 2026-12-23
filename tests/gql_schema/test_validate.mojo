@@ -2864,8 +2864,8 @@ def test_rejects_a_union_member_that_is_not_a_type() raises:
     var schema = constructed(
         "type Query { f: BadUnion }\ntype A { f: String }\nunion BadUnion = A"
     )
-    var union = schema.type_named("BadUnion")
-    schema.type_lists[Int(schema.types[union].members.start)] = NO_TYPE
+    var union_type = schema.type_named("BadUnion")
+    schema.type_lists[Int(schema.types[union_type].members.start)] = NO_TYPE
     expect_errors(
         schema,
         [

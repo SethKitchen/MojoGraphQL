@@ -5,12 +5,12 @@
 
 """Tests for the HTTP front of the router, `gql_router.router_server`.
 
-The request decoding cases follow the tests of Hive Router `1a29df9`
-`bin/router/src/pipeline/execution_request.rs` and the errors of
-`bin/router/src/pipeline/error.rs`. Two cases serve the router and
+The request decoding cases follow the tests of Hive Router `0.6.2`
+`pipeline/execution_request.rs` and the errors of
+`pipeline/error.rs`. Two cases serve the router and
 two subgraphs over HTTP on the loopback interface, so that a request goes
 through `RouterHandler` and `HttpTransport`. The parallel case follows
-`runs_parallel_jobs_in_parallel` of `bin/router/src/executor/execution/plan.rs`.
+`runs_parallel_jobs_in_parallel` of `executor/execution/plan.rs`.
 """
 
 from std.time import perf_counter_ns, sleep
@@ -66,7 +66,7 @@ comptime ANSWER = (
 """The client response."""
 
 
-def _bytes(text: StringSlice) -> List[UInt8]:
+def _bytes(text: StringSpan) -> List[UInt8]:
     return List[UInt8](text.as_bytes())
 
 

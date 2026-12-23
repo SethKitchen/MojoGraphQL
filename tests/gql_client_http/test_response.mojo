@@ -48,7 +48,7 @@ comptime SECOND_JSON = '{"hasNext":false,"incremental":[{"data":{"name":"stubby"
 
 
 def _part(
-    boundary: StringSlice, content_type: StringSlice, body: StringSlice
+    boundary: StringSpan, content_type: StringSpan, body: StringSpan
 ) -> String:
     """Return one part, with its delimiter line."""
     return String(
@@ -62,7 +62,7 @@ def _part(
     )
 
 
-def _body(boundary: StringSlice) -> String:
+def _body(boundary: StringSpan) -> String:
     """Return the body of upstream `bodyCustomBoundary`."""
     return String(
         _part(boundary, "application/json; charset=utf-8", FIRST),

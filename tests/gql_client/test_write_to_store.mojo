@@ -667,7 +667,7 @@ def test_normalizes_an_object_with_an_id_and_no_extension() raises:
     )
 
 
-def _store_key(mutation: StringSlice, variables: StringSlice) raises -> String:
+def _store_key(mutation: StringSpan, variables: StringSpan) raises -> String:
     """`storeKeyNameFromField` of the first field of an operation."""
     var document = gql(mutation)
     var values = Values()
@@ -914,7 +914,7 @@ def test_merges_fragment_fields_along_multiple_paths() raises:
             ' "Value"}}}}}}}'
         ),
     )
-    # The expected texts are the Node.js output of Apollo Client 4.3.3.
+    # The expected texts are the Node.js output of Apollo Client 4.3.12.
     assert_read_exact(
         cache,
         query,
@@ -926,8 +926,8 @@ def test_merges_fragment_fields_along_multiple_paths() raises:
     assert_extract_exact(
         cache,
         (
-            '{"Item:6dc3530b-6731-435e-b12a-0089d0ae05ac":{"__typename":"Item","value":{"__typename":"Container","value":{"__typename":"Value"},"text":"Hello'
-            ' World"},"id":"6dc3530b-6731-435e-b12a-0089d0ae05ac"},"Item:0f47f85d-8081-466e-9121-c94069a77c3e":{"__typename":"Item","id":"0f47f85d-8081-466e-9121-c94069a77c3e","value":{"__typename":"Container","value":{"__typename":"Value","item":{"__ref":"Item:6dc3530b-6731-435e-b12a-0089d0ae05ac"}}}},"ROOT_QUERY":{"__typename":"Query","item({\\"id\\":\\"123\\"})":{"__ref":"Item:0f47f85d-8081-466e-9121-c94069a77c3e"}}}'
+            '{"Item:6dc3530b-6731-435e-b12a-0089d0ae05ac":{"id":"6dc3530b-6731-435e-b12a-0089d0ae05ac","__typename":"Item","value":{"__typename":"Container","value":{"__typename":"Value"},"text":"Hello'
+            ' World"}},"Item:0f47f85d-8081-466e-9121-c94069a77c3e":{"id":"0f47f85d-8081-466e-9121-c94069a77c3e","__typename":"Item","value":{"__typename":"Container","value":{"__typename":"Value","item":{"__ref":"Item:6dc3530b-6731-435e-b12a-0089d0ae05ac"}}}},"ROOT_QUERY":{"__typename":"Query","item({\\"id\\":\\"123\\"})":{"__ref":"Item:0f47f85d-8081-466e-9121-c94069a77c3e"}}}'
         ),
     )
 
@@ -1025,8 +1025,8 @@ def test_respects_id_fields_added_by_fragments() raises:
     assert_extract_exact(
         cache,
         (
-            '{"BType:b-id":{"__typename":"BType","id":"b-id","c":{"__typename":"CType","title":"Your'
-            ' experience","titleSize":null}},"AType:a-id":{"__typename":"AType","id":"a-id","b":[{"__ref":"BType:b-id"}]},"ROOT_QUERY":{"__typename":"Query","a":{"__ref":"AType:a-id"}}}'
+            '{"BType:b-id":{"id":"b-id","__typename":"BType","c":{"__typename":"CType","title":"Your'
+            ' experience","titleSize":null}},"AType:a-id":{"id":"a-id","__typename":"AType","b":[{"__ref":"BType:b-id"}]},"ROOT_QUERY":{"__typename":"Query","a":{"__ref":"AType:a-id"}}}'
         ),
     )
 
@@ -1358,7 +1358,7 @@ def test_user_objects_can_have_typename_subscription() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Subscription:{\\"subId\\":1}":{"__typename":"Subscription","subscriber":{"name":"Alice"},"subId":1},"Subscription:{\\"subId\\":2}":{"__typename":"Subscription","subscriber":{"name":"Bob"},"subId":2},"Subscription:{\\"subId\\":3}":{"__typename":"Subscription","subscriber":{"name":"Clytemnestra"},"subId":3},"ROOT_QUERY":{"__typename":"Query","subscriptions":[{"__ref":"Subscription:{\\"subId\\":1}"},{"__ref":"Subscription:{\\"subId\\":2}"},{"__ref":"Subscription:{\\"subId\\":3}"}]}}',
+        '{"Subscription:{\\"subId\\":1}":{"subId":1,"__typename":"Subscription","subscriber":{"name":"Alice"}},"Subscription:{\\"subId\\":2}":{"subId":2,"__typename":"Subscription","subscriber":{"name":"Bob"}},"Subscription:{\\"subId\\":3}":{"subId":3,"__typename":"Subscription","subscriber":{"name":"Clytemnestra"}},"ROOT_QUERY":{"__typename":"Query","subscriptions":[{"__ref":"Subscription:{\\"subId\\":1}"},{"__ref":"Subscription:{\\"subId\\":2}"},{"__ref":"Subscription:{\\"subId\\":3}"}]}}',
     )
     assert_read_exact(
         cache,
@@ -1389,7 +1389,7 @@ def test_user_objects_can_have_typename_mutation() raises:
     )
     assert_extract_exact(
         cache,
-        '{"Gene:{\\"id\\":\\"SLC45A2\\"}":{"__typename":"Gene","id":"SLC45A2"},"Mutation:{\\"gene\\":{\\"id\\":\\"SLC45A2\\"},\\"name\\":\\"albinism\\"}":{"__typename":"Mutation","gene":{"__ref":"Gene:{\\"id\\":\\"SLC45A2\\"}","id":"SLC45A2"},"name":"albinism"},"Gene:{\\"id\\":\\"SNAI2\\"}":{"__typename":"Gene","id":"SNAI2"},"Mutation:{\\"gene\\":{\\"id\\":\\"SNAI2\\"},\\"name\\":\\"piebaldism\\"}":{"__typename":"Mutation","gene":{"__ref":"Gene:{\\"id\\":\\"SNAI2\\"}","id":"SNAI2"},"name":"piebaldism"},"ROOT_QUERY":{"__typename":"Query","mutations":[{"__ref":"Mutation:{\\"gene\\":{\\"id\\":\\"SLC45A2\\"},\\"name\\":\\"albinism\\"}"},{"__ref":"Mutation:{\\"gene\\":{\\"id\\":\\"SNAI2\\"},\\"name\\":\\"piebaldism\\"}"}]}}',
+        '{"Gene:{\\"id\\":\\"SLC45A2\\"}":{"id":"SLC45A2","__typename":"Gene"},"Mutation:{\\"gene\\":{\\"id\\":\\"SLC45A2\\"},\\"name\\":\\"albinism\\"}":{"gene":{"id":"SLC45A2","__ref":"Gene:{\\"id\\":\\"SLC45A2\\"}"},"name":"albinism","__typename":"Mutation"},"Gene:{\\"id\\":\\"SNAI2\\"}":{"id":"SNAI2","__typename":"Gene"},"Mutation:{\\"gene\\":{\\"id\\":\\"SNAI2\\"},\\"name\\":\\"piebaldism\\"}":{"gene":{"id":"SNAI2","__ref":"Gene:{\\"id\\":\\"SNAI2\\"}"},"name":"piebaldism","__typename":"Mutation"},"ROOT_QUERY":{"__typename":"Query","mutations":[{"__ref":"Mutation:{\\"gene\\":{\\"id\\":\\"SLC45A2\\"},\\"name\\":\\"albinism\\"}"},{"__ref":"Mutation:{\\"gene\\":{\\"id\\":\\"SNAI2\\"},\\"name\\":\\"piebaldism\\"}"}]}}',
     )
     assert_read_exact(
         cache,

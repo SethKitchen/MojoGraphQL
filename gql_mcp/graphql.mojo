@@ -5,10 +5,10 @@
 
 """Send a GraphQL operation to the endpoint, and make the tool result.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/graphql.rs`, `Executable::execute`. The
 request is a `POST` with the JSON body `{"variables", "query",
-"extensions": {"clientLibrary": {"name": "mcp", "version": "2.0.0"}},
+"extensions": {"clientLibrary": {"name": "mcp", "version": "2.4.0"}},
 "operationName"}`, in that order, and `operationName` only when the
 operation has a name. The response is any JSON document, whatever its HTTP
 status. It is an error result when it has an `errors` member that is not
@@ -44,14 +44,14 @@ from gql_mcp.schema_walker import ryu_text
 
 comptime CLIENT_NAME = "mcp"
 """The `clientLibrary.name` of each request."""
-comptime CLIENT_VERSION = "2.0.0"
+comptime CLIENT_VERSION = "2.4.0"
 """The `clientLibrary.version` of each request: the upstream version."""
 
 
 def request_body(
-    query: StringSlice,
+    query: StringSpan,
     operation_name: Optional[String],
-    variables: StringSlice,
+    variables: StringSpan,
 ) -> String:
     """Return the JSON body of a GraphQL request.
 
@@ -80,7 +80,7 @@ def request_body(
     return String(unsafe_from_utf8=out)
 
 
-def serde_number(text: StringSlice) raises -> String:
+def serde_number(text: StringSpan) raises -> String:
     """Return a JSON number as `serde_json` writes it after it reads it.
 
     Args:
@@ -131,7 +131,7 @@ def normalized_json(document: JsonDocument, node: Int) raises -> JsonTree:
 
 def _read_json(body: Span[UInt8, _]) raises -> JsonTree:
     """Parse and normalize response content."""
-    var document = parse(StringSlice(unsafe_from_utf8=body))
+    var document = parse(StringSpan(unsafe_from_utf8=body))
     return normalized_json(document, document.root)
 
 
@@ -163,9 +163,9 @@ def read_response(body: Span[UInt8, _]) -> CallToolResult:
 
 def execute_request(
     mut client: Client,
-    url: StringSlice,
+    url: StringSpan,
     headers: Headers,
-    body: StringSlice,
+    body: StringSpan,
 ) -> CallToolResult:
     """Post a GraphQL request body to the endpoint, and make the result.
 

@@ -5,7 +5,7 @@
 
 """Track the schema types at each point of a walk of a document.
 
-Port of graphql-js 16.14.2 `utilities/TypeInfo.ts` (`TypeInfo`,
+Port of graphql-js 16.15.0 `utilities/TypeInfo.ts` (`TypeInfo`,
 `getFieldDef`) and `utilities/typeFromAST.ts` (`typeFromAST`).
 
 A `TypeInfo` keeps stacks of types, as graphql-js does. Call `enter` on
@@ -293,7 +293,7 @@ struct TypeInfo(Movable):
             return schema.input_values[argument].type
         return _non_null(self._string_type)
 
-    def field_def(self, schema: Schema, parent: Int, name: StringSlice) -> Int:
+    def field_def(self, schema: Schema, parent: Int, name: StringSpan) -> Int:
         """Return the field of a parent type with a name, meta fields
         included, as graphql-js `getFieldDef`.
 
@@ -487,7 +487,7 @@ def has_default_value(schema: Schema, holder: Int) raises -> Bool:
     return default_value(schema, holder, values) != UNDEFINED
 
 
-def _named_or_none(schema: Schema, name: StringSlice) -> TypeRef:
+def _named_or_none(schema: Schema, name: StringSpan) -> TypeRef:
     """Return a reference to a named type, or `NO_TYPE_REF`."""
     var named = schema.type_named(name)
     if named == NO_TYPE:

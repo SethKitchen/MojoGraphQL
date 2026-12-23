@@ -28,10 +28,10 @@ from _helpers import assert_read, gql, json, write
 
 
 def _roundtrip(
-    query: StringSlice,
-    result: StringSlice,
-    variables: StringSlice = "{}",
-    expected: StringSlice = "",
+    query: StringSpan,
+    result: StringSpan,
+    variables: StringSpan = "{}",
+    expected: StringSpan = "",
 ) raises:
     """Write a result, read it back, write `oyez`, and read it again."""
     var config = InMemoryCacheConfig()

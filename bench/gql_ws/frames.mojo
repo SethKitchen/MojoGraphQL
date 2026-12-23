@@ -114,14 +114,14 @@ def main() raises:
     var server = WebSocket(Role.SERVER)
     var message = Message()
     var iterations = iterations_for[True](frame, text, server, message)
-    var best = Float64.MAX
+    var best = Float64.max
     for _ in range(ROUNDS):
         var elapsed = run_parse(frame, server, message, iterations)
         best = min(best, Float64(elapsed) / Float64(iterations))
     print("BENCH ws/frame-parse", Float64(Int(best * 10.0)) / 10.0)
     var writer = WebSocket(Role.SERVER)
     iterations = iterations_for[False](frame, text, writer, message)
-    best = Float64.MAX
+    best = Float64.max
     for _ in range(ROUNDS):
         var elapsed = run_write(text, writer, iterations)
         best = min(best, Float64(elapsed) / Float64(iterations))

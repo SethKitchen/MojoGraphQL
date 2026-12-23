@@ -49,7 +49,7 @@ comptime STRINGIFY = 1
 """The workload selector for a stringify."""
 
 
-def _once(work: Int, text: StringSlice, document: JsonDocument) raises -> Int:
+def _once(work: Int, text: StringSpan, document: JsonDocument) raises -> Int:
     """Run one operation.
 
     Args:
@@ -73,7 +73,7 @@ def _once(work: Int, text: StringSlice, document: JsonDocument) raises -> Int:
 
 
 def _run(
-    work: Int, text: StringSlice, document: JsonDocument, iterations: Int
+    work: Int, text: StringSpan, document: JsonDocument, iterations: Int
 ) raises -> Int:
     """Run an operation a number of times.
 
@@ -98,7 +98,7 @@ def _run(
     return elapsed
 
 
-def measure(name: StringSlice, work: Int, text: StringSlice) raises:
+def measure(name: StringSpan, work: Int, text: StringSpan) raises:
     """Time one workload and print its `BENCH` line.
 
     Args:
@@ -125,7 +125,7 @@ def measure(name: StringSlice, work: Int, text: StringSlice) raises:
             iterations = max(ROUND_NS // per_op, 1)
             break
         iterations *= 2
-    var best = Float64.MAX
+    var best = Float64.max
     for _ in range(ROUNDS):
         var elapsed = _run(work, text, document, iterations)
         best = min(best, Float64(elapsed) / Float64(iterations))

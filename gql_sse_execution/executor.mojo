@@ -10,10 +10,10 @@
 operation with `@defer` or `@stream` becomes a stream: the initial
 payload, then each subsequent payload, each one a `next` event.
 
-Ports graphql-sse 2.6.3 `src/handler.ts` `prepare`: its status codes and
+Ports graphql-sse 2.6.4 `src/handler.ts` `prepare`: its status codes and
 messages.
 
-Differences from upstream: graphql-sse 2.6.3 runs graphql-js 16, which
+Differences from upstream: graphql-sse 2.6.4 runs graphql-js 16, which
 has no incremental delivery. With `incremental` set, the operation runs
 as graphql-js 17 `experimentalExecuteIncrementally`, and the validation
 adds `incremental_rules()`.

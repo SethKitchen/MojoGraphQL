@@ -5,7 +5,7 @@
 
 """Writing a result into the store.
 
-Port of Apollo Client 4.3.3 `src/cache/inmemory/writeToStore.ts`
+Port of Apollo Client 4.3.12 `src/cache/inmemory/writeToStore.ts`
 (`StoreWriter`): `processSelectionSet`, `processFieldValue`,
 `flattenFields`, `applyMerges`, the merge trees, and
 `getTypenameFromResult`. It also holds `Policies.runMergeFunction` and
@@ -26,6 +26,12 @@ Differences from upstream:
 - The `storage` object of a merge function is not ported.
 - The `readField("__typename", child)` that finds the type of a child
   object does not run a `read` function of `__typename`.
+- A nested key field on a list, such as `["tags", ["name"]]`, keeps the
+  list. Apollo Client 4.3.12 merges the list into the key object: the
+  query `{ t { tags { name } } }` with two tags then reads
+  `"tags":{"name":["a","b"]}`, which is not a list. The read here gives
+  the list, as the GraphQL type system tells. Apollo Client 4.3.3 gives
+  the list too.
 """
 
 from std.collections import Dict
@@ -493,7 +499,7 @@ def _display_json(data: JsonDocument, node: Int) -> String:
     return String(text[byte=:cut])
 
 
-def _member(data: JsonDocument, object: Int, key: StringSlice) -> Int:
+def _member(data: JsonDocument, object: Int, key: StringSpan) -> Int:
     """Return the member of a result object with a key, or `NO_NODE`."""
     if object == NO_NODE or data.kind(object) != JsonKind.OBJECT:
         return NO_NODE
@@ -599,7 +605,7 @@ def typename_from_result(
     return ""
 
 
-def _string_member(data: JsonDocument, object: Int, key: StringSlice) -> String:
+def _string_member(data: JsonDocument, object: Int, key: StringSpan) -> String:
     """Return a string member of a result object, or empty."""
     var found = _member(data, object, key)
     if found != NO_NODE and data.kind(found) == JsonKind.STRING:
@@ -634,7 +640,7 @@ def fragment_matches(
     mut cache: InMemoryCache,
     document: Document,
     fragment: Int,
-    typename: StringSlice,
+    typename: StringSpan,
     data: JsonDocument,
     result: Int,
     variables: Int,
@@ -1033,9 +1039,8 @@ def process_selection_set(
         var path = String()
         if streaming:
             path = context.path.copy()
-            path_key_append(
-                context.path, context.field_memo[field].field_name, False
-            )
+            # The path has the result key, as the path of the handler.
+            path_key_append(context.path, context.field_memo[field].key, False)
         var stored = process_field_value(
             cache, context, document, data, value, subselection, child
         )
@@ -1070,7 +1075,7 @@ def process_selection_set(
                 )
             else:
                 context.recycle(tree, store_name)
-        _merge_member(cache, context.stack, start, store_name, stored)
+        _merge_member(cache, context.stack, store_name, stored, start)
     var id = String("")
     var key_name = -1
     var key_value = NO_VALUE
@@ -1090,23 +1095,24 @@ def process_selection_set(
                 merged, store_object, typename, True
             )
             id = identity.id
-            var size = cache.values.length(identity.key_object)
-            var index = 0
-            while index < size:
-                _merge_member(
-                    cache,
-                    context.stack,
-                    start,
-                    cache.values.member_name(identity.key_object, index),
-                    cache.values.member_value(identity.key_object, index),
-                )
-                index += 1
+            if identity.key_object != NO_VALUE:
+                # The key fields come first, and the incoming values win.
+                var members = cache.values.members(identity.key_object)
+                # `incoming` has `__typename`, which the id needs.
+                for ref member in incoming:  # pragma: no branch
+                    _merge_member(
+                        cache, members, Int(member.name), Int(member.value)
+                    )
+                context.stack.resize(start, Member(0, 0))
+                context.stack.extend(members^)
     except e:
         if data_id.byte_length() == 0:
             context.stack.resize(start, Member(0, 0))
             raise e^
     if key_name >= 0:
-        _merge_member(cache, context.stack, start, key_name, key_value)
+        _put_first(
+            context.stack, start, Member(Int32(key_name), Int32(key_value))
+        )
     var final_id = data_id if data_id.byte_length() > 0 else id
     if final_id.byte_length() == 0:
         var object = cache.values.add_members(Span(context.stack)[start:])
@@ -1137,7 +1143,6 @@ def process_selection_set(
         _merge_member(
             cache,
             merged,
-            0,
             Int(context.stack[index].name),
             Int(context.stack[index].value),
         )
@@ -1157,12 +1162,30 @@ def _slice(members: List[Member], start: Int) -> List[Member]:
     return out^
 
 
+def _put_first(mut members: List[Member], start: Int, member: Member):
+    """Put a key field first in the incoming fields: upstream
+    `context.merge(keyObject, incoming)`.
+
+    The fields are the entries of `members` from `start` on. A key field
+    that is already there has the same value, so it only moves.
+    """
+    var position = start
+    while position < len(members) and members[position].name != member.name:
+        position += 1
+    if position == len(members):
+        members.append(member)
+    while position > start:
+        members[position] = members[position - 1]
+        position -= 1
+    members[start] = member
+
+
 def _merge_member(
     mut cache: InMemoryCache,
     mut members: List[Member],
-    start: Int,
     name: Int,
     value: Int,
+    start: Int = 0,
 ):
     """Merge one field into incoming fields, as `context.merge` does.
 
@@ -1219,7 +1242,7 @@ def _object_field(
     incoming: List[Member],
     start: Int,
     name: Int,
-    key: StringSlice,
+    key: StringSpan,
 ) -> Int:
     """Return a field of `{...result, ...incoming}`, by its interned name
     and its text."""

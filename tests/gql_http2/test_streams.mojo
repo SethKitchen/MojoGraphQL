@@ -107,12 +107,64 @@ def test_too_many_empty_data_frames_sends_goaway() raises:
     config.max_empty_data_frames = 3
     var t = server(config)
     _open(t, 1)
+    # The first one is free, then each one counts.
     var index = 0
     while index < 4:
         t.peer.data(1, "")
         index += 1
     t.send()
+    assert_false(t.conn.closed)
+    t.peer.data(1, "")
+    t.send()
     _goaway(t, Reason.ENHANCE_YOUR_CALM)
+
+
+def test_empty_data_frame_after_content_is_free() raises:
+    # h2 0.4.21: the crate ships no tests of `allow_empty_data`.
+    var config = Config()
+    config.max_empty_data_frames = 0
+    var t = server(config)
+    _open(t, 1)
+    _open(t, 3)
+    t.peer.data(1, "")
+    t.peer.data(3, "")
+    var index = 0
+    while index < 5:
+        t.peer.data(1, "x")
+        t.peer.data(1, "")
+        index += 1
+    # The content of one stream is no allowance for the other.
+    t.peer.data(1, "x")
+    t.send()
+    assert_false(t.conn.closed)
+    t.peer.data(3, "")
+    t.send()
+    _goaway(t, Reason.ENHANCE_YOUR_CALM)
+
+
+def test_settings_that_shrink_the_window_leave_no_capacity_behind() raises:
+    # h2 0.4.21 sends the WINDOW_UPDATE that a smaller window makes due when
+    # the ACK arrives. Here the smaller size decides from the start.
+    var config = Config()
+    config.initial_window_size = 100
+    var conn = Connection(Role.SERVER, config)
+    conn.start()
+    var peer = Peer()
+    peer.preface()
+    peer.settings()
+    var t = Pair(conn^, peer^)
+    _open(t, 1)
+    var slot = t.conn.find(1)
+    t.peer.data(1, "0123456789" * 6)
+    t.send()
+    assert_equal(t.conn.streams[slot].recv_window, 65535)
+    assert_equal(t.conn.streams[slot].unacked, 0)
+    t.peer.settings_ack()
+    t.send()
+    assert_equal(t.conn.streams[slot].recv_window, 100)
+    t.peer.data(1, "0123456789" * 4)
+    t.send()
+    assert_equal(t.conn.streams[slot].unacked, 40)
 
 
 def test_recv_data_overflows_connection_window() raises:

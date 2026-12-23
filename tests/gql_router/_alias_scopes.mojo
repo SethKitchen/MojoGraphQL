@@ -4,8 +4,8 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """The helpers of `test_plan_requires_alias_scopes.mojo`, as the helper
-functions of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/requires_alias_scopes.rs`.
+functions of Hive Router `0.6.2`
+`query_planner/tests/requires_alias_scopes.rs`.
 
 Upstream reads the `serde_json` form of a plan. This port has no JSON form,
 so the helpers walk the plan arena and read the same fields: the service,
@@ -17,6 +17,7 @@ Upstream parses the fetch operations with `graphql_tools`; here
 from gql_language.ast import NO_NODE, Document, Kind, Role
 from gql_language.parser import parse
 from gql_router.ast import NONE, ItemKind
+from gql_router.plan_conditions import ConditionGroup
 from gql_router.plan_nodes import (
     FlattenNodePath,
     PathSegmentKind,
@@ -49,8 +50,8 @@ struct Fetch(Copyable, Movable):
     """What the representations read for `price`, as upstream
     `read_keys(&requires, "price")`."""
     var conditions: List[String]
-    """The variables of the `Condition` nodes around the fetch, `!x` for an
-    else branch."""
+    """The variables that hold whenever the fetch runs, from its `run_if`,
+    `!x` for a skip."""
     var paths: List[List[String]]
     """Where the fetched objects go, as response keys."""
     var entity_alias: String
@@ -180,17 +181,37 @@ def _price_reads(store: Store, requires: Int) -> List[Read]:
     return out^
 
 
+def _run_if_conditions(
+    store: Store, groups: List[ConditionGroup]
+) -> List[String]:
+    """Return what every group of a `run_if` asks for, so what holds
+    whenever the fetch runs, as upstream `run_if_conditions`."""
+    var out = List[String]()
+    for index in range(len(groups)):
+        var names = List[String]()
+        for name in groups[index].include_if:
+            names.append(String(store.name(name)))
+        for name in groups[index].skip_if:
+            names.append("!" + String(store.name(name)))
+        if index == 0:
+            out = names^
+            continue
+        var kept = List[String]()
+        for name in out:
+            if contains(names, name):
+                kept.append(name)
+        out = kept^
+    return out^
+
+
 def _walk(
     store: Store,
     plan: QueryPlan,
     node: Int,
-    conditions: List[String],
     path: List[String],
     mut out: List[Fetch],
 ):
     """Collect the fetches under a node, as upstream `fetches`."""
-    if node == NONE:
-        return
     ref found = plan.nodes[node]
     if found.kind == PlanNodeKind.FETCH:
         ref fetch = plan.fetches[found.fetch]
@@ -199,7 +220,7 @@ def _walk(
                 String(store.name(fetch.service_name)),
                 fetch.operation.document_str,
                 _price_reads(store, fetch.requires),
-                conditions.copy(),
+                _run_if_conditions(store, fetch.run_if),
                 [path.copy()],
                 String(),
             )
@@ -209,7 +230,6 @@ def _walk(
             store,
             plan,
             found.node,
-            conditions,
             _response_keys(store, found.path),
             out,
         )
@@ -225,24 +245,14 @@ def _walk(
                     String(store.name(batch.service_name)),
                     batch.operation.document_str,
                     _price_reads(store, alias.requires),
-                    conditions.copy(),
+                    _run_if_conditions(store, alias.run_if),
                     paths^,
                     String(store.name(alias.alias)),
                 )
             )
-    elif found.kind == PlanNodeKind.CONDITION:
-        var variable = String(store.name(found.condition))
-        if found.if_clause != NONE:
-            var inner = conditions.copy()
-            inner.append(variable)
-            _walk(store, plan, found.if_clause, inner, path, out)
-        if found.else_clause != NONE:
-            var inner = conditions.copy()
-            inner.append("!" + variable)
-            _walk(store, plan, found.else_clause, inner, path, out)
     else:
         for child in found.nodes:
-            _walk(store, plan, child, conditions, path, out)
+            _walk(store, plan, child, path, out)
 
 
 def plan_fetches(sdl: String, query: String) raises -> List[Fetch]:
@@ -263,7 +273,7 @@ def plan_fetches(sdl: String, query: String) raises -> List[Fetch]:
     var operation = planner.normalize(query)
     var plan = planner.plan(operation)
     var out = List[Fetch]()
-    _walk(planner.store, plan, plan.node, List[String](), List[String](), out)
+    _walk(planner.store, plan, plan.node, List[String](), out)
     return out^
 
 
@@ -636,7 +646,7 @@ struct _Field(Copyable, Movable):
     """Its selection set node, or `NO_NODE`."""
 
 
-def _fragment_named(document: Document, name: StringSlice) -> Int:
+def _fragment_named(document: Document, name: StringSpan) -> Int:
     """Return the fragment definition with a name, or `NO_NODE`."""
     for definition in document.definitions():
         if (

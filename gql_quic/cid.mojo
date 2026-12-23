@@ -74,7 +74,7 @@ def _write_hex(mut writer: Some[Writer], data: Span[UInt8, _]):
         p[unsafe_offset=2 * i] = _hex_digit(data[i] >> 4)
         p[unsafe_offset=2 * i + 1] = _hex_digit(data[i] & 0xF)
     writer.write(
-        StringSlice(
+        StringSpan(
             unsafe_from_utf8=Span[UInt8, origin_of(buf)](
                 unsafe_ptr=p, length=2 * n
             )

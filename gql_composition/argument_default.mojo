@@ -6,7 +6,7 @@
 """Field arguments that share a name must share a default value.
 
 Port of `FieldArgumentDefaultMismatchRule` of Hive Federation
-Composition v0.27.0
+Composition v0.30.0
 `src/supergraph/validation/rules/field-argument-default-mismatch-rule.ts`.
 
 A subgraph that omits the default does not join a group. Two different

@@ -1,4 +1,4 @@
-# The toolchain that Apollo MCP Server 2.0.0 pins.
+# The minimum toolchain of Apollo MCP Server 2.4.0.
 [toolchain]
 channel = "1.92.0"
 profile = "minimal"

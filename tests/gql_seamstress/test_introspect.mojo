@@ -72,7 +72,7 @@ def test_snapshots() raises:
         "graph:array",
     ]
     for ref item in cases:
-        var colon = item.find(":")
+        var colon = item.find(":").or_else(-1)
         var command = String(item[byte=:colon])
         var path = String(item[byte = colon + 1 :])
         var name = command + "-" + path.replace("/", "_")

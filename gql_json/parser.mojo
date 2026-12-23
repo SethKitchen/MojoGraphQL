@@ -60,7 +60,7 @@ comptime MAX_LENGTH = 2_147_483_647 - PADDING
 
 
 def parse(
-    text: StringSlice,
+    text: StringSpan,
     max_depth: Int = DEFAULT_MAX_DEPTH,
     max_length: Int = MAX_LENGTH,
 ) raises JsonError -> JsonDocument:
@@ -149,7 +149,7 @@ def _unexpected(data: Span[UInt8, _], length: Int, position: Int) -> JsonError:
 
 @inline(.never)
 def _error(
-    message: StringSlice, data: Span[UInt8, _], length: Int, position: Int
+    message: StringSpan, data: Span[UInt8, _], length: Int, position: Int
 ) -> JsonError:
     """Return an error at a position of the input."""
     return JsonError(String(message), data[0:length], position)

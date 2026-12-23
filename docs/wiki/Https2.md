@@ -112,7 +112,7 @@ The tests are in `tests/gql_https2/`. They use real sockets on the loopback addr
 
 `bench/gql_https2/roundtrip.mojo` has the workload `https2/roundtrip-small-json`. A server in a child process answers each small GraphQL `POST`. The client sends the requests one at a time, on one TLS 1.3 connection with `h2`. The handshake is outside the timer.
 
-The baseline `hyper-rustls-h2` in `bench/baselines/rust-tls` runs hyper 1.12.0 with h2 0.4.20 and rustls 0.23.45, as the client and as the server.
+The baseline `hyper-rustls-h2` in `bench/baselines/rust-tls` runs hyper 1.12.0 with h2 0.4.21 and rustls 0.23.45, as the client and as the server.
 
 | Workload | Mojo | hyper, h2 and rustls |
 | --- | --- | --- |

@@ -56,7 +56,7 @@ def _c_path(path: String) -> List[UInt8]:
     return out^
 
 
-def write_file_atomic(path: String, text: StringSlice) raises:
+def write_file_atomic(path: String, text: StringSpan) raises:
     """Write a file through a temporary file and a rename.
 
     Args:
@@ -100,7 +100,7 @@ def read_file(path: String) raises -> String:
 
 
 def read_object_string(
-    document: JsonDocument, root: Int, key: StringSlice
+    document: JsonDocument, root: Int, key: StringSpan
 ) raises -> String:
     """Read a required string member of a JSON object.
 
@@ -122,7 +122,7 @@ def read_object_string(
 
 
 def read_object_string_or(
-    document: JsonDocument, root: Int, key: StringSlice, fallback: StringSlice
+    document: JsonDocument, root: Int, key: StringSpan, fallback: StringSpan
 ) -> String:
     """Read an optional string member of a JSON object.
 
@@ -142,7 +142,7 @@ def read_object_string_or(
 
 
 def read_object_int(
-    document: JsonDocument, root: Int, key: StringSlice, fallback: Int
+    document: JsonDocument, root: Int, key: StringSpan, fallback: Int
 ) -> Int:
     """Read an optional number member of a JSON object.
 
@@ -165,7 +165,7 @@ def read_object_int(
 
 
 def read_object_bool(
-    document: JsonDocument, root: Int, key: StringSlice, fallback: Bool
+    document: JsonDocument, root: Int, key: StringSpan, fallback: Bool
 ) -> Bool:
     """Read an optional boolean member of a JSON object.
 
@@ -184,7 +184,7 @@ def read_object_bool(
     return document.bool_value(node)
 
 
-def parse_object(text: StringSlice) raises -> JsonDocument:
+def parse_object(text: StringSpan) raises -> JsonDocument:
     """Parse JSON text that must be an object.
 
     Args:
@@ -202,7 +202,7 @@ def parse_object(text: StringSlice) raises -> JsonDocument:
     return document^
 
 
-def checked_slug(kind: StringSlice, name: StringSlice) raises -> String:
+def checked_slug(kind: StringSpan, name: StringSpan) raises -> String:
     """Return a name for a path, or raise when it is not a valid slug.
 
     Each path of the store goes through this check, so a name from a
@@ -260,7 +260,7 @@ struct StoreLock(Movable):
             Error: When the directory cannot be opened.
         """
         var file = open(self.directory, "r")
-        _ = external_call["flock", Int32](Int32(file.handle), _LOCK_EX)
+        _ = external_call["flock", Int32](file._get_raw_fd()._raw(), _LOCK_EX)
         self.file = file^
 
     def __exit__(mut self):
@@ -318,7 +318,7 @@ struct Store(Copyable, Movable):
         """
         return self.directory + "/advertise_ip"
 
-    def org_path(self, slug: StringSlice) raises -> String:
+    def org_path(self, slug: StringSpan) raises -> String:
         """Return the file of an organization.
 
         Args:
@@ -337,7 +337,7 @@ struct Store(Copyable, Movable):
             + ".json"
         )
 
-    def graphs_dir(self, org: StringSlice) raises -> String:
+    def graphs_dir(self, org: StringSpan) raises -> String:
         """Return the directory of the graphs of an organization.
 
         Args:
@@ -352,7 +352,7 @@ struct Store(Copyable, Movable):
         return self.directory + "/graphs/" + checked_slug("organization", org)
 
     def graph_path(
-        self, org: StringSlice, graph_key: StringSlice
+        self, org: StringSpan, graph_key: StringSpan
     ) raises -> String:
         """Return the file of a graph.
 
@@ -373,9 +373,7 @@ struct Store(Copyable, Movable):
             + ".json"
         )
 
-    def variants_dir(
-        self, org: StringSlice, graph: StringSlice
-    ) raises -> String:
+    def variants_dir(self, org: StringSpan, graph: StringSpan) raises -> String:
         """Return the directory of the variants of a graph.
 
         Args:
@@ -397,7 +395,7 @@ struct Store(Copyable, Movable):
         )
 
     def variant_path(
-        self, org: StringSlice, graph: StringSlice, name: StringSlice
+        self, org: StringSpan, graph: StringSpan, name: StringSpan
     ) raises -> String:
         """Return the file of a variant.
 
@@ -420,7 +418,7 @@ struct Store(Copyable, Movable):
         )
 
     def _variant_part(
-        self, org: StringSlice, graph: StringSlice, variant: StringSlice
+        self, org: StringSpan, graph: StringSpan, variant: StringSpan
     ) raises -> String:
         """Return `<org>/<graph>/<variant>`, each name checked."""
         return (
@@ -432,7 +430,7 @@ struct Store(Copyable, Movable):
         )
 
     def schema_dir(
-        self, org: StringSlice, graph: StringSlice, variant: StringSlice
+        self, org: StringSpan, graph: StringSpan, variant: StringSpan
     ) raises -> String:
         """Return the directory of schema snapshots for a variant.
 
@@ -455,9 +453,9 @@ struct Store(Copyable, Movable):
 
     def schema_path(
         self,
-        org: StringSlice,
-        graph: StringSlice,
-        variant: StringSlice,
+        org: StringSpan,
+        graph: StringSpan,
+        variant: StringSpan,
         revision: Int,
     ) raises -> String:
         """Return the file of one schema snapshot.
@@ -482,7 +480,7 @@ struct Store(Copyable, Movable):
         )
 
     def current_schema_path(
-        self, org: StringSlice, graph: StringSlice, variant: StringSlice
+        self, org: StringSpan, graph: StringSpan, variant: StringSpan
     ) raises -> String:
         """Return the file that names the current schema revision.
 
@@ -500,7 +498,7 @@ struct Store(Copyable, Movable):
         return self.schema_dir(org, graph, variant) + "/current"
 
     def telemetry_path(
-        self, org: StringSlice, graph: StringSlice, variant: StringSlice
+        self, org: StringSpan, graph: StringSpan, variant: StringSpan
     ) raises -> String:
         """Return the file of rolled-up telemetry for a variant.
 
@@ -557,7 +555,7 @@ struct Store(Copyable, Movable):
         except:
             return String("")
 
-    def set_advertise_ip(self, ip: StringSlice) raises:
+    def set_advertise_ip(self, ip: StringSpan) raises:
         """Write the IP that customers must allowlist.
 
         Args:
@@ -569,7 +567,7 @@ struct Store(Copyable, Movable):
         self.open()
         write_file_atomic(self.advertise_ip_path(), String(ip) + "\n")
 
-    def write_json(self, path: String, text: StringSlice) raises:
+    def write_json(self, path: String, text: StringSpan) raises:
         """Create parent directories and write a JSON file.
 
         Args:
@@ -579,7 +577,7 @@ struct Store(Copyable, Movable):
         Raises:
             Error: When the file cannot be written.
         """
-        var slash = path.rfind("/")
+        var slash = path.rfind("/").or_else(-1)
         if slash > 0:
             makedirs(String(path[byte=:slash]), exist_ok=True)
         write_file_atomic(path, text)

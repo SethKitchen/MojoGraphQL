@@ -41,7 +41,7 @@ def server_frames(*texts: String) -> String:
 
 
 def connect_error(
-    port: Int, params: StringSlice = "", timeout: Int = 0
+    port: Int, params: StringSpan = "", timeout: Int = 0
 ) -> WsError:
     try:
         var client = TransportClient.connect(url(port), params, timeout)

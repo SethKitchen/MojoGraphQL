@@ -6,7 +6,7 @@
 """A GraphQL server: the request pipeline, the HTTP handling and a
 standalone HTTP server.
 
-Port of Apollo Server 5.5.1 `packages/server/src`: `ApolloServer.ts`,
+Port of Apollo Server 6.0.1 `packages/server/src`: `ApolloServer.ts`,
 `requestPipeline.ts`, `runHttpQuery.ts`, `httpBatching.ts`,
 `preventCsrf.ts`, `errorNormalize.ts`, `internalErrorClasses.ts`,
 `errors/`, `cachePolicy.ts`, the header part of the cache control plugin

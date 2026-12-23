@@ -72,7 +72,7 @@ def test_new_reno_initial() raises:
     var cc = NewReno()
     assert_equal(cc.window, 12000)
     assert_equal(cc.minimum_window(), 2400)
-    assert_equal(cc.ssthresh, Int.MAX)
+    assert_equal(cc.ssthresh, Int.max)
     assert_equal(NewReno(1000).window, 10000)
     assert_equal(NewReno(2000).window, 14720)
     assert_equal(NewReno(8000).window, 16000)

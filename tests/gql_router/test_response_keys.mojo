@@ -5,13 +5,14 @@
 
 """Tests for the response keys of planner fields.
 
-Port of the tests in Hive Router `1a29df9`
-`bin/router/src/query_planner/planner/fetch/response_keys.rs`.
+Port of the tests in Hive Router `0.6.2`
+`query_planner/planner/fetch/response_keys.rs`.
 """
 
+from gql_router.ast import NONE
 from gql_router.normalize import selection_set_from_text
-from gql_router.merge_path import MergePath
-from gql_router.response_keys import ResponseKeys, place_of
+from gql_router.merge_path import MergePath, Segment, Cond
+from gql_router.response_keys import ResponseKeys
 from gql_router.selection_set import set_text
 from gql_router.selection_tools import read_as_written
 from gql_router.store import Store
@@ -24,10 +25,18 @@ def _keys(mut store: Store, client: String) raises -> ResponseKeys:
     )
 
 
+def _place(mut store: Store, keys: List[String]) -> MergePath:
+    """The response path of some fields."""
+    var segments = List[Segment]()
+    for key in keys:
+        segments.append(Segment.field(store.sym(key), NONE, NONE, Cond.none()))
+    return MergePath(segments^)
+
+
 def test_same_value_keeps_the_name_another_one_gets_an_alias() raises:
     var store = Store()
     var keys = _keys(store, '{ me { price(currency: "GBP") } }')
-    var me: List[Int] = [store.sym("me")]
+    var me = _place(store, ["me"])
     var gbp = keys.output(
         store, me, selection_set_from_text(store, '{ price(currency: "GBP") }')
     )
@@ -60,7 +69,7 @@ def test_every_occupant_counts() raises:
             ' price(currency: "GBP") } ... on B { price(currency: "USD") } } }'
         ),
     )
-    var things: List[Int] = [store.sym("things")]
+    var things = _place(store, ["things"])
     var gbp = keys.output(
         store,
         things,
@@ -74,7 +83,7 @@ def test_every_occupant_counts() raises:
 def test_a_read_turns_back_into_the_write() raises:
     var store = Store()
     var keys = _keys(store, '{ me { price(currency: "GBP") } }')
-    var me: List[Int] = [store.sym("me")]
+    var me = _place(store, ["me"])
     var written = keys.output(
         store,
         me,
@@ -96,7 +105,7 @@ def test_a_read_turns_back_into_the_write() raises:
 def test_nested_places_follow_the_key() raises:
     var store = Store()
     var keys = _keys(store, '{ me { team(role: "user") { name } } }')
-    var me: List[Int] = [store.sym("me")]
+    var me = _place(store, ["me"])
     var admin = keys.output(
         store,
         me,
@@ -106,7 +115,7 @@ def test_nested_places_follow_the_key() raises:
         set_text(store, admin),
         '{_internal_qp_alias_0: team(role: "admin"){name}}',
     )
-    var nested: List[Int] = [store.sym("me"), store.sym("_internal_qp_alias_0")]
+    var nested = _place(store, ["me", "_internal_qp_alias_0"])
     assert_equal(
         set_text(
             store,
@@ -121,15 +130,11 @@ def test_nested_places_follow_the_key() raises:
 def test_fragment_spreads_are_copied_as_they_are() raises:
     var store = Store()
     var keys = _keys(store, "{ me { a } ...Client }")
-    var me: List[Int] = [store.sym("me")]
+    var me = _place(store, ["me"])
     var mapped = keys.output(
         store, me, selection_set_from_text(store, "{ a ...Rest }")
     )
     assert_equal(set_text(store, mapped), "{a ...Rest}")
-
-
-def test_place_of_an_empty_path_is_the_root() raises:
-    assert_equal(len(place_of(MergePath())), 0)
 
 
 def main() raises:

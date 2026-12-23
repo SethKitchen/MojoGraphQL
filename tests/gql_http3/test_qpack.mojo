@@ -5,7 +5,7 @@
 
 """Tests for `gql_http3.qpack`: the encoder and the decoder together.
 
-Upstream: `h3/src/qpack/tests.rs` of hyperium/h3 h3-v0.0.8
+Upstream: `h3/src/qpack/tests.rs` of hyperium/h3 h3-v0.0.9
 (`codec_basic_get`, `blocked_header`, `codec_table_size_0`,
 `codec_table_full`). The examples of RFC 9204 Appendix B (B.1 to B.5) are
 added: the decoder reads their bytes, and the encoder's own output for the

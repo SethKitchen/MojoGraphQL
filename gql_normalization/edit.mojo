@@ -336,7 +336,7 @@ def merge_fields_defer(mut document: Document, left: Int, right: Int):
 
 
 @always_inline
-def _find_directive(document: Document, node: Int, name: StringSlice) -> Int:
+def _find_directive(document: Document, node: Int, name: StringSpan) -> Int:
     """Return the first directive of a node with a name, or `NO_NODE`."""
     var directive = document.child(node, Role.DIRECTIVE)
     while directive != NO_NODE:

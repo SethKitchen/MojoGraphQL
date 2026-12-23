@@ -56,7 +56,7 @@ def lines(mappings: List[UploadPathMapping]) -> String:
 
 
 def find(
-    schema_text: StringSlice, operation: StringSlice, variables: StringSlice
+    schema_text: StringSpan, operation: StringSpan, variables: StringSpan
 ) raises -> String:
     """Find the uploads of each argument of the root fields: upstream
     `runTest` of `upload_finder_test.go`.
@@ -272,6 +272,50 @@ def test_inline_objects_with_variables_which_have_nested_file_uploads() raises:
         + "varTwo variables.varTwo.one.list.0 two.one.list.0\n"
         + "varTwo variables.varTwo.one.value two.one.value\n",
     )
+
+
+def test_file_uploads_mappings_do_not_leak_between_operations() raises:
+    var schema = schema_of(
+        """
+			scalar Upload
+			input Nested { file: Upload }
+			input Input { nested: Nested }
+			type Mutation {
+				singleUpload(file: Upload): String
+				singleUploadWithInput(arg: Input!): String
+			}"""
+    )
+    var normalizer = VariablesNormalizer()
+    var first = parse(
+        "mutation Foo($file: Upload) { singleUploadWithInput(arg: {nested:"
+        " {file: $file}}) }"
+    )
+    var first_variables = String('{"file":null}')
+    var first_mapping = normalizer.normalize_operation(
+        first, schema, first_variables
+    )
+    assert_equal(
+        print_compact(first),
+        "mutation Foo($a: Input!){singleUploadWithInput(arg: $a)}",
+    )
+    assert_equal(first_variables, '{"a":{"nested":{"file":null}}}')
+    comptime FIRST = "a variables.file variables.a.nested.file\n"
+    assert_equal(lines(first_mapping), FIRST)
+
+    var second = parse(
+        "mutation Bar($file: Upload) { singleUpload(file: $file) }"
+    )
+    var second_variables = String('{"file":null}')
+    var second_mapping = normalizer.normalize_operation(
+        second, schema, second_variables
+    )
+    assert_equal(
+        print_compact(second),
+        "mutation Bar($file: Upload){singleUpload(file: $file)}",
+    )
+    assert_equal(second_variables, '{"file":null}')
+    assert_equal(lines(second_mapping), "file variables.file \n")
+    assert_equal(lines(first_mapping), FIRST)
 
 
 def main() raises:

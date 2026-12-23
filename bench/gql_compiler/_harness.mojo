@@ -44,7 +44,7 @@ def fixture(name: String) raises -> String:
     return Path(FIXTURES + name).read_text()
 
 
-def parse_document(text: StringSlice) raises -> Document:
+def parse_document(text: StringSpan) raises -> Document:
     """Parse a document, with a plain `Error` on failure.
 
     Args:
@@ -102,7 +102,7 @@ def _round[W: Workload](mut work: W, iterations: Int) raises -> Int:
     return elapsed
 
 
-def measure[W: Workload](name: StringSlice, var work: W) raises:
+def measure[W: Workload](name: StringSpan, var work: W) raises:
     """Time one workload and print its `BENCH` line.
 
     Parameters:
@@ -126,7 +126,7 @@ def measure[W: Workload](name: StringSlice, var work: W) raises:
             iterations = max(ROUND_NS // per_op, 1)
             break
         iterations *= 2
-    var best = Float64.MAX
+    var best = Float64.max
     for _ in range(ROUNDS):
         var elapsed = _round(work, iterations)
         best = min(best, Float64(elapsed) / Float64(iterations))

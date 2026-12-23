@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Port of Hive Federation Composition v0.27.0 `__tests__/subgraph/link-directive.spec.ts`.
+"""Port of Hive Federation Composition v0.30.0 `__tests__/subgraph/link-directive.spec.ts`.
 
 Each test is one upstream test, for the Guild implementation. Each check is
 the input of one `composeServices` call in it.
@@ -89,7 +89,7 @@ def test_v2_0_invalid_link_identifier() raises:
 
 
 def test_v2_0_invalid_link_directive_usage_duplicate_inclusion_of_feature() raises:
-    # v2.0 > INVALID_LINK_DIRECTIVE_USAGE: Duplicate inclusion of feature
+    # v2.0 > INVALID_LINK_DIRECTIVE_USAGE: Cannot link feature
     check(
         [
             sg(
@@ -119,8 +119,9 @@ def test_v2_0_invalid_link_directive_usage_duplicate_inclusion_of_feature() rais
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Duplicate inclusion"
-                " of feature https://specs.apollo.dev/federation"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Cannot link feature"
+                ' "https://specs.apollo.dev/federation" since it has already'
+                " been linked in the schema."
             ),
         ],
     )
@@ -323,7 +324,7 @@ def test_v2_1_invalid_link_identifier() raises:
 
 
 def test_v2_1_invalid_link_directive_usage_duplicate_inclusion_of_feature() raises:
-    # v2.1 > INVALID_LINK_DIRECTIVE_USAGE: Duplicate inclusion of feature
+    # v2.1 > INVALID_LINK_DIRECTIVE_USAGE: Cannot link feature
     check(
         [
             sg(
@@ -353,8 +354,9 @@ def test_v2_1_invalid_link_directive_usage_duplicate_inclusion_of_feature() rais
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Duplicate inclusion"
-                " of feature https://specs.apollo.dev/federation"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Cannot link feature"
+                ' "https://specs.apollo.dev/federation" since it has already'
+                " been linked in the schema."
             ),
         ],
     )
@@ -557,7 +559,7 @@ def test_v2_2_invalid_link_identifier() raises:
 
 
 def test_v2_2_invalid_link_directive_usage_duplicate_inclusion_of_feature() raises:
-    # v2.2 > INVALID_LINK_DIRECTIVE_USAGE: Duplicate inclusion of feature
+    # v2.2 > INVALID_LINK_DIRECTIVE_USAGE: Cannot link feature
     check(
         [
             sg(
@@ -587,8 +589,9 @@ def test_v2_2_invalid_link_directive_usage_duplicate_inclusion_of_feature() rais
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Duplicate inclusion"
-                " of feature https://specs.apollo.dev/federation"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Cannot link feature"
+                ' "https://specs.apollo.dev/federation" since it has already'
+                " been linked in the schema."
             ),
         ],
     )
@@ -791,7 +794,7 @@ def test_v2_3_invalid_link_identifier() raises:
 
 
 def test_v2_3_invalid_link_directive_usage_duplicate_inclusion_of_feature() raises:
-    # v2.3 > INVALID_LINK_DIRECTIVE_USAGE: Duplicate inclusion of feature
+    # v2.3 > INVALID_LINK_DIRECTIVE_USAGE: Cannot link feature
     check(
         [
             sg(
@@ -821,8 +824,9 @@ def test_v2_3_invalid_link_directive_usage_duplicate_inclusion_of_feature() rais
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Duplicate inclusion"
-                " of feature https://specs.apollo.dev/federation"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Cannot link feature"
+                ' "https://specs.apollo.dev/federation" since it has already'
+                " been linked in the schema."
             ),
         ],
     )
@@ -1025,7 +1029,7 @@ def test_v2_4_invalid_link_identifier() raises:
 
 
 def test_v2_4_invalid_link_directive_usage_duplicate_inclusion_of_feature() raises:
-    # v2.4 > INVALID_LINK_DIRECTIVE_USAGE: Duplicate inclusion of feature
+    # v2.4 > INVALID_LINK_DIRECTIVE_USAGE: Cannot link feature
     check(
         [
             sg(
@@ -1055,8 +1059,9 @@ def test_v2_4_invalid_link_directive_usage_duplicate_inclusion_of_feature() rais
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Duplicate inclusion"
-                " of feature https://specs.apollo.dev/federation"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Cannot link feature"
+                ' "https://specs.apollo.dev/federation" since it has already'
+                " been linked in the schema."
             ),
         ],
     )
@@ -1259,7 +1264,7 @@ def test_v2_5_invalid_link_identifier() raises:
 
 
 def test_v2_5_invalid_link_directive_usage_duplicate_inclusion_of_feature() raises:
-    # v2.5 > INVALID_LINK_DIRECTIVE_USAGE: Duplicate inclusion of feature
+    # v2.5 > INVALID_LINK_DIRECTIVE_USAGE: Cannot link feature
     check(
         [
             sg(
@@ -1289,8 +1294,9 @@ def test_v2_5_invalid_link_directive_usage_duplicate_inclusion_of_feature() rais
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Duplicate inclusion"
-                " of feature https://specs.apollo.dev/federation"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Cannot link feature"
+                ' "https://specs.apollo.dev/federation" since it has already'
+                " been linked in the schema."
             ),
         ],
     )
@@ -1493,7 +1499,7 @@ def test_v2_6_invalid_link_identifier() raises:
 
 
 def test_v2_6_invalid_link_directive_usage_duplicate_inclusion_of_feature() raises:
-    # v2.6 > INVALID_LINK_DIRECTIVE_USAGE: Duplicate inclusion of feature
+    # v2.6 > INVALID_LINK_DIRECTIVE_USAGE: Cannot link feature
     check(
         [
             sg(
@@ -1523,8 +1529,9 @@ def test_v2_6_invalid_link_directive_usage_duplicate_inclusion_of_feature() rais
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Duplicate inclusion"
-                " of feature https://specs.apollo.dev/federation"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Cannot link feature"
+                ' "https://specs.apollo.dev/federation" since it has already'
+                " been linked in the schema."
             ),
         ],
     )
@@ -1727,7 +1734,7 @@ def test_v2_7_invalid_link_identifier() raises:
 
 
 def test_v2_7_invalid_link_directive_usage_duplicate_inclusion_of_feature() raises:
-    # v2.7 > INVALID_LINK_DIRECTIVE_USAGE: Duplicate inclusion of feature
+    # v2.7 > INVALID_LINK_DIRECTIVE_USAGE: Cannot link feature
     check(
         [
             sg(
@@ -1757,8 +1764,9 @@ def test_v2_7_invalid_link_directive_usage_duplicate_inclusion_of_feature() rais
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Duplicate inclusion"
-                " of feature https://specs.apollo.dev/federation"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Cannot link feature"
+                ' "https://specs.apollo.dev/federation" since it has already'
+                " been linked in the schema."
             ),
         ],
     )
@@ -1961,7 +1969,7 @@ def test_v2_8_invalid_link_identifier() raises:
 
 
 def test_v2_8_invalid_link_directive_usage_duplicate_inclusion_of_feature() raises:
-    # v2.8 > INVALID_LINK_DIRECTIVE_USAGE: Duplicate inclusion of feature
+    # v2.8 > INVALID_LINK_DIRECTIVE_USAGE: Cannot link feature
     check(
         [
             sg(
@@ -1991,8 +1999,9 @@ def test_v2_8_invalid_link_directive_usage_duplicate_inclusion_of_feature() rais
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Duplicate inclusion"
-                " of feature https://specs.apollo.dev/federation"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Cannot link feature"
+                ' "https://specs.apollo.dev/federation" since it has already'
+                " been linked in the schema."
             ),
         ],
     )
@@ -2195,7 +2204,7 @@ def test_v2_9_invalid_link_identifier() raises:
 
 
 def test_v2_9_invalid_link_directive_usage_duplicate_inclusion_of_feature() raises:
-    # v2.9 > INVALID_LINK_DIRECTIVE_USAGE: Duplicate inclusion of feature
+    # v2.9 > INVALID_LINK_DIRECTIVE_USAGE: Cannot link feature
     check(
         [
             sg(
@@ -2225,8 +2234,9 @@ def test_v2_9_invalid_link_directive_usage_duplicate_inclusion_of_feature() rais
         ],
         [
             (
-                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Duplicate inclusion"
-                " of feature https://specs.apollo.dev/federation"
+                "[INVALID_LINK_DIRECTIVE_USAGE] [billing] Cannot link feature"
+                ' "https://specs.apollo.dev/federation" since it has already'
+                " been linked in the schema."
             ),
         ],
     )

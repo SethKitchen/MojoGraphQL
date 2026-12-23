@@ -10,7 +10,7 @@ A schema looks names up all the time: a type by its name, a field of a type
 by the field's name, an argument of a field by the argument's name. graphql-js
 does it with JavaScript object properties. This table does it with one open
 addressing array: a key is an owner index (a type, a field, or -1 for the
-schema itself) and the bytes of a name, so a lookup takes a `StringSlice`
+schema itself) and the bytes of a name, so a lookup takes a `StringSpan`
 straight from a parsed document and allocates nothing.
 
 Each operation hashes the key once and probes once. The hash reads a name
@@ -184,7 +184,7 @@ struct NameTable(Copyable, Movable):
         )
         self._count += 1
 
-    def find(self, owner: Int, name: StringSlice) -> Int:
+    def find(self, owner: Int, name: StringSpan) -> Int:
         """Return the value stored for an owner and a name.
 
         Args:
@@ -202,7 +202,7 @@ struct NameTable(Copyable, Movable):
         return Int(entry.value)
 
     def find_or_insert(
-        mut self, owner: Int, name: StringSlice, value: Int
+        mut self, owner: Int, name: StringSpan, value: Int
     ) -> Int:
         """Return the value stored for a key; store `value` when there is
         none.
@@ -226,7 +226,7 @@ struct NameTable(Copyable, Movable):
         self._add(slot, hash, owner, bytes, value)
         return NOT_FOUND
 
-    def insert(mut self, owner: Int, name: StringSlice, value: Int) -> Bool:
+    def insert(mut self, owner: Int, name: StringSpan, value: Int) -> Bool:
         """Store a value for an owner and a name, unless one is there.
 
         Args:
@@ -239,7 +239,7 @@ struct NameTable(Copyable, Movable):
         """
         return self.find_or_insert(owner, name, value) == NOT_FOUND
 
-    def assign(mut self, owner: Int, name: StringSlice, value: Int):
+    def assign(mut self, owner: Int, name: StringSpan, value: Int):
         """Store a value for an owner and a name, replacing any old one.
 
         Args:

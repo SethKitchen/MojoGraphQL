@@ -38,7 +38,7 @@ connection error closes the connection with its code.
 The writer has no socket here, so `ResponseWriter.flush` keeps the bytes.
 Streamed content goes out after the handler returns.
 
-This module ports the stream rules of hyperium/h3 h3-v0.0.8
+This module ports the stream rules of hyperium/h3 h3-v0.0.9
 h3/src/connection.rs and h3/src/server/connection.rs (MIT): the first
 frame of the control stream, the unique critical streams, and the frames
 that each stream type allows.
@@ -52,10 +52,11 @@ async. This server is a poll loop over the `Quic` handles, on `gql_quic`
 or on the OpenSSL QUIC API. It sends no GOAWAY at shutdown, and it never
 pushes. h3 gives every request to the application at its head, with the
 `Protocol` extension of an extended `CONNECT`. Here only a tunnel is
-given at its head, as events; other requests stay whole. h3 h3-v0.0.8
-accepts only the `:protocol` values `webtransport` and `connect-udp`
-(`h3/src/ext.rs`), and refuses a request with another value. Here any
-value opens a tunnel, such as `websocket` of RFC 9220.
+given at its head, as events; other requests stay whole. h3 accepts only
+the `:protocol` values `webtransport`, `connect-udp`, `connect-ip` and
+`websocket` (`h3/src/ext.rs`), and refuses a request with another value.
+Here any value opens a tunnel. The WebTransport streams and the 0-RTT flag
+of h3 are not here.
 """
 
 from std.memory import ArcPointer
@@ -68,9 +69,12 @@ from gql_tls.error import TlsError, TlsErrorKind
 from gql_http3.error import H3Error, H3ErrorCode
 from gql_http3.frame import (
     FrameType,
+    IgnoredFrames,
     SettingId,
     Settings,
     StreamType,
+    check_frame_length,
+    decode_varint_payload,
     parse_frame_head,
     write_frame_header,
 )
@@ -277,6 +281,8 @@ struct ControlReader(Movable):
     var goaway: Bool
     """Whether the peer sent GOAWAY."""
     var _buffer: List[UInt8]
+    var _skip: Int
+    var _ignored: IgnoredFrames
 
     def __init__(out self):
         """Make a reader before the first frame."""
@@ -284,31 +290,79 @@ struct ControlReader(Movable):
         self.has_settings = False
         self.goaway = False
         self._buffer = List[UInt8]()
+        self._skip = 0
+        self._ignored = IgnoredFrames()
 
     def feed(mut self, data: Span[UInt8, _]) raises H3Error:
-        """Take bytes of the control stream, and read every complete frame.
+        """Take bytes of the control stream, and read every complete frame,
+        with a budget of unknown frames for this stream alone.
 
         Args:
             data: The bytes, after the stream type.
 
         Raises:
+            H3Error: The errors of the other `feed`.
+        """
+        var ignored = self._ignored
+        self.feed(data, ignored)
+        self._ignored = ignored
+
+    def feed(
+        mut self, data: Span[UInt8, _], mut ignored: IgnoredFrames
+    ) raises H3Error:
+        """Take bytes of the control stream, and read every complete frame.
+
+        Args:
+            data: The bytes, after the stream type.
+            ignored: The budget of the unknown frames of the connection.
+
+        Raises:
             H3Error: `H3_MISSING_SETTINGS` when the first frame is not
                 SETTINGS; `H3_FRAME_UNEXPECTED` for a second SETTINGS, or
-                for DATA, HEADERS, PUSH_PROMISE or an HTTP/2 frame; the
-                errors of `Settings.decode`.
+                for DATA, HEADERS, PUSH_PROMISE or an HTTP/2 frame;
+                `H3_EXCESSIVE_LOAD` for unknown frames over the budget; the
+                errors of `check_frame_length`, `Settings.decode` and
+                `decode_varint_payload`.
         """
-        self._buffer.extend(data)
+        var dropped = min(self._skip, len(data))
+        self._skip -= dropped
+        self._buffer.extend(data[dropped:])
         var start = 0
         while True:
+            if not self.has_settings:
+                # The type alone tells, before the length and the payload.
+                var first = decode_varint(self._buffer, start)
+                if (
+                    first.complete()
+                    and FrameType(first.value) != FrameType.SETTINGS
+                ):
+                    raise H3Error(
+                        H3ErrorCode.H3_MISSING_SETTINGS,
+                        "the control stream must start with SETTINGS",
+                    )
             var head = parse_frame_head(self._buffer, start)
-            if not head.complete() or head.payload_end() > len(self._buffer):
+            if not head.complete():
                 break
             var type = head.type
-            if not self.has_settings and type != FrameType.SETTINGS:
+            if (
+                type == FrameType.DATA
+                or type == FrameType.HEADERS
+                or type == FrameType.PUSH_PROMISE
+                or type.is_http2_only()
+            ):
                 raise H3Error(
-                    H3ErrorCode.H3_MISSING_SETTINGS,
-                    "the control stream must start with SETTINGS",
+                    H3ErrorCode.H3_FRAME_UNEXPECTED,
+                    "a " + String(type) + " frame on the control stream",
                 )
+            if not type.is_valid():
+                ignored.charge(head.length)
+                var there = len(self._buffer) - head.payload_start
+                self._skip = max(head.length - there, 0)
+                start = head.payload_start + head.length - self._skip
+                continue
+            check_frame_length(type, head.length)
+            if head.payload_end() > len(self._buffer):
+                break
             var payload = Span(self._buffer)[
                 head.payload_start : head.payload_end()
             ]
@@ -319,18 +373,11 @@ struct ControlReader(Movable):
                     )
                 self.settings = Settings.decode(payload)
                 self.has_settings = True
-            elif type == FrameType.GOAWAY:
-                self.goaway = True
-            elif (
-                type == FrameType.DATA
-                or type == FrameType.HEADERS
-                or type == FrameType.PUSH_PROMISE
-                or type.is_http2_only()
-            ):
-                raise H3Error(
-                    H3ErrorCode.H3_FRAME_UNEXPECTED,
-                    "a " + String(type) + " frame on the control stream",
-                )
+            else:
+                # GOAWAY, CANCEL_PUSH or MAX_PUSH_ID.
+                _ = decode_varint_payload(payload)
+                if type == FrameType.GOAWAY:
+                    self.goaway = True
             start = head.payload_end()
         var rest = List[UInt8](Span(self._buffer)[start:])
         self._buffer = rest^
@@ -379,6 +426,7 @@ struct _H3Connection(Movable):
     var has_control: Bool
     var has_encoder: Bool
     var has_decoder: Bool
+    var ignored: IgnoredFrames
 
     def __init__(out self, ssl: Int, max_field_section: Int):
         self.ssl = ssl
@@ -390,6 +438,7 @@ struct _H3Connection(Movable):
         self.has_control = False
         self.has_encoder = False
         self.has_decoder = False
+        self.ignored = IgnoredFrames()
 
 
 struct H3Server[H: Handler](Movable):
@@ -749,9 +798,12 @@ struct H3Server[H: Handler](Movable):
             self._take(index, at, rest)
         elif stream.role == StreamRole.REQUEST:
             try:
-                stream.reader.feed(data, stream.id, conn.decoder)
+                stream.reader.feed(data, stream.id, conn.decoder, conn.ignored)
             except e:
-                if e.code == H3ErrorCode.H3_FRAME_UNEXPECTED:
+                if e.code == H3ErrorCode.H3_FRAME_UNEXPECTED or (
+                    e.code == H3ErrorCode.H3_EXCESSIVE_LOAD
+                    and not stream.reader.too_large
+                ):
                     raise e^
                 self.quic.reset_stream(stream.ssl, e.code.value)
                 stream.ended = True
@@ -761,7 +813,7 @@ struct H3Server[H: Handler](Movable):
             if self.config.enable_connect:
                 self._tunnel(index, at)
         elif stream.role == StreamRole.CONTROL:
-            stream.control.feed(data)
+            stream.control.feed(data, conn.ignored)
         elif stream.role == StreamRole.ENCODER:
             conn.decoder.on_encoder_stream(data)
         elif stream.role == StreamRole.DECODER:
@@ -905,6 +957,8 @@ struct H3Server[H: Handler](Movable):
                 stream.reader.fields, stream.reader.body, self._request
             )
         except e:
+            if e.code == H3ErrorCode.H3_FRAME_ERROR:
+                raise e^
             self.quic.reset_stream(stream.ssl, e.code.value)
             return
         var id = stream.id

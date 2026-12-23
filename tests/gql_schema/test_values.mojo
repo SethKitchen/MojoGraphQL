@@ -1183,5 +1183,29 @@ def test_js_number_to_string_from_node() raises:
     check_bits(0x521D2400AF60B400, "3.6230787836717484e+87")
 
 
+def test_parse_literal_hides_suggestions() raises:
+    # graphql-js 16.15.0 `hideSuggestions`.
+    var schema = make_schema()
+    var document = parse_value("GREN")
+    for hide in [False, True]:
+        var values = JsValues()
+        var message = String("")
+        try:
+            _ = parse_literal(
+                schema,
+                document,
+                document.root,
+                schema.type_named("TestColor"),
+                values,
+                hide,
+            )
+        except error:
+            message = error.message
+        assert_true(
+            message.startswith('Value "GREN" does not exist in "TestColor"')
+        )
+        assert_equal("Did you mean" in message, not hide)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

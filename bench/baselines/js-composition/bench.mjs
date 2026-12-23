@@ -3,7 +3,7 @@
 // Noncommercial use is free; commercial use requires a paid license.
 // See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-// The Hive Federation Composition 0.27.0 baseline for gql_composition. It
+// The Hive Federation Composition 0.30.0 baseline for gql_composition. It
 // prints `BENCH <workload> <ns per op>` lines with the same method as
 // bench/baselines/js/bench.mjs: warm up, then rounds of at least ROUND_NS
 // each, and report the fastest round.

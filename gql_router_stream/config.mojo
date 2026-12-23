@@ -5,7 +5,7 @@
 
 """The `subscriptions` and `websocket` configuration of the router.
 
-Port of Hive Router `1a29df9` `bin/router/src/config/subscriptions.rs`
+Port of Hive Router `0.6.2` `config/subscriptions.rs`
 (`SubscriptionsConfig`, `CallbackConfig`, `WebSocketConfig`,
 `SupergraphSubscriptionsConfig`, `SubscriptionProtocol`) and
 `config/websocket.rs` (the WebSocket server of the router), with the
@@ -148,7 +148,7 @@ struct SubscriptionsConfig(Copyable, Movable):
         self.headers_persist = False
 
     def protocol_for_subgraph(
-        self, subgraph: StringSlice
+        self, subgraph: StringSpan
     ) -> SubscriptionProtocol:
         """Pick the protocol of a subgraph, as upstream
         `get_protocol_for_subgraph`.
@@ -167,7 +167,7 @@ struct SubscriptionsConfig(Copyable, Movable):
             return SubscriptionProtocol.WEBSOCKET
         return SubscriptionProtocol.HTTP
 
-    def websocket_path(self, subgraph: StringSlice) -> String:
+    def websocket_path(self, subgraph: StringSpan) -> String:
         """Return the WebSocket path of a subgraph, as upstream
         `get_websocket_path`.
 
@@ -205,7 +205,7 @@ struct SubscriptionsConfig(Copyable, Movable):
             or self.headers_source == HeadersSource.BOTH
         )
 
-    def _ws_index(self, subgraph: StringSlice) -> Int:
+    def _ws_index(self, subgraph: StringSpan) -> Int:
         """Return the index of a subgraph in `websocket.subgraphs`, or -1."""
         var index = 0
         while index < len(self.websocket_subgraphs):

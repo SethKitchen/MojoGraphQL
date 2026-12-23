@@ -9,7 +9,7 @@ from gql_json.value import JsonDocument, JsonKind
 from gql_json.writer import JsonWriter
 
 
-def _member(document: JsonDocument, node: Int, name: StringSlice) raises -> Int:
+def _member(document: JsonDocument, node: Int, name: StringSpan) raises -> Int:
     """Return the value of a member of an object, or -1 when it is missing."""
     if document.kind(node) != JsonKind.OBJECT:
         raise Error("expected an object with the field " + String(name))
@@ -17,7 +17,7 @@ def _member(document: JsonDocument, node: Int, name: StringSlice) raises -> Int:
 
 
 def _required(
-    document: JsonDocument, node: Int, name: StringSlice
+    document: JsonDocument, node: Int, name: StringSpan
 ) raises -> Int:
     """Return the value of a member that must be there and not be null."""
     var value = _member(document, node, name)
@@ -130,7 +130,7 @@ struct Episode(Equatable, ImplicitlyCopyable, Movable, Writable):
         raise Error("the value of Episode is not known")
 
     @staticmethod
-    def safe_value_of(raw: StringSlice) -> Episode:
+    def safe_value_of(raw: StringSpan) -> Episode:
         """Read a value; `UNKNOWN__` for another name."""
         if raw == "NEWHOPE":
             return Episode.NEWHOPE

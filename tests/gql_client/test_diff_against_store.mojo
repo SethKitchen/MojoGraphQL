@@ -46,7 +46,7 @@ from _helpers import assert_extract, assert_json, canonical, gql, json, write
 
 
 def _diff(
-    mut cache: InMemoryCache, query: StringSlice, partial: Bool = True
+    mut cache: InMemoryCache, query: StringSpan, partial: Bool = True
 ) raises -> DiffResult:
     """Diff a query against a cache."""
     return cache.diff(gql(query), json("{}"), "ROOT_QUERY", partial)
@@ -317,7 +317,7 @@ def test_will_add_a_private_id_property() raises:
         assert_equal(cache.identify(item).value(), e_ids[index])
 
 
-def _check_value_roundtrip(query: StringSlice, result: StringSlice) raises:
+def _check_value_roundtrip(query: StringSpan, result: StringSpan) raises:
     """Write a result with the default cache and diff it back."""
     var cache = InMemoryCache()
     _ = write(cache, query, result)

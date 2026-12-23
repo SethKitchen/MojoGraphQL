@@ -6,7 +6,7 @@
 """The federation rules that mark what a directive annotates.
 
 Port of `elements/inaccessible.ts` and `elements/tag.ts` of Hive Federation
-Composition v0.27.0 `src/subgraph/validation/rules/`. Each one records the
+Composition v0.30.0 `src/subgraph/validation/rules/`. Each one records the
 directive in the state of the annotated type, field, argument or enum
 value.
 """

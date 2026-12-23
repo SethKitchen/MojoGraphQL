@@ -6,8 +6,8 @@
 """The `CoerceVariableValues` algorithm itself (spec §6.1.2), independent
 of the value types.
 
-Port of Hive Router `1a29df9`
-`bin/router/src/executor/variables/tests/variable_level.rs`. Upstream
+Port of Hive Router `0.6.2`
+`executor/variables/tests/variable_level.rs`. Upstream
 marks no test `#[ignore]`.
 """
 

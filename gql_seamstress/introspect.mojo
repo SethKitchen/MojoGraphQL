@@ -75,7 +75,7 @@ struct Fetched(Movable):
 
 
 def fetch_subgraph_sdl(
-    mut client: Client, url: StringSlice, headers: List[Header]
+    mut client: Client, url: StringSpan, headers: List[Header]
 ) -> Fetched:
     """Run the `_service { sdl }` query, as the upstream subgraph
     introspection service.
@@ -97,7 +97,7 @@ def fetch_subgraph_sdl(
     )
     if response.error:
         var error = response.error.take()
-        if error.causes[0].find("Cannot query field") >= 0:
+        if "Cannot query field" in error.causes[0]:
             var refused = RoverError.of(
                 "This endpoint doesn't support subgraph introspection via the"
                 " Query._service field"
@@ -132,7 +132,7 @@ def _falls_back(response: GraphQLResponse) -> Bool:
     for ref message in response.messages:
         var index = 0
         while index < len(markers):
-            if message.find(markers[index]) >= 0:
+            if markers[index] in message:
                 return True
             index += 1
     var cause = response.error.value().causes[0]
@@ -140,7 +140,7 @@ def _falls_back(response: GraphQLResponse) -> Bool:
 
 
 def fetch_graph_sdl(
-    mut client: Client, url: StringSlice, headers: List[Header], legacy: Bool
+    mut client: Client, url: StringSpan, headers: List[Header], legacy: Bool
 ) -> Fetched:
     """Introspect a graph and encode it as SDL, as upstream
     `graph::introspect::run`.
@@ -189,7 +189,7 @@ def fetch_graph_sdl(
 
 
 def subgraph_introspect(
-    url: StringSlice, headers: List[Header], format: OutputFormat
+    url: StringSpan, headers: List[Header], format: OutputFormat
 ) -> CommandResult:
     """Run `seamstress subgraph introspect`.
 
@@ -212,7 +212,7 @@ def subgraph_introspect(
 
 
 def graph_introspect(
-    url: StringSlice, headers: List[Header], legacy: Bool, format: OutputFormat
+    url: StringSpan, headers: List[Header], legacy: Bool, format: OutputFormat
 ) -> CommandResult:
     """Run `seamstress graph introspect`.
 

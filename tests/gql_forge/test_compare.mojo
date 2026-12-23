@@ -81,28 +81,28 @@ def test_additive_edges() raises:
     var json = compare_json(
         VariantDiff(String("a"), String("b"), 1, 2, String("oops"), mixed^)
     )
-    assert_true(json.find('"breaking":1') >= 0)
-    assert_true(json.find("oops") >= 0)
+    assert_true('"breaking":1' in json)
+    assert_true("oops" in json)
 
 
 def test_compare_variants() raises:
     var catalog = seeded_catalog("cmp")
     var missing = compare_variants(catalog, "acme", "shop", "nope", "prod")
-    assert_true(missing.error.find("nope") >= 0)
+    assert_true("nope" in missing.error)
     var missing2 = compare_variants(catalog, "acme", "shop", "prod", "nope")
-    assert_true(missing2.error.find("nope") >= 0)
+    assert_true("nope" in missing2.error)
     var empty = compare_variants(catalog, "acme", "shop", "prod", "staging")
-    assert_true(empty.error.find("snapshot") >= 0)
+    assert_true("snapshot" in empty.error)
     var prod = catalog.get_variant("acme", "shop", "prod")
     _ = store_schema_sdl(catalog, prod, PRODUCTS_SDL)
     var still = compare_variants(catalog, "acme", "shop", "prod", "staging")
-    assert_true(still.error.find("staging") >= 0)
+    assert_true("staging" in still.error)
     var staging = catalog.get_variant("acme", "shop", "staging")
     _ = store_schema_sdl(catalog, staging, STAGING_SDL)
     var diff = compare_variants(catalog, "acme", "shop", "prod", "staging")
     assert_equal(diff.error, "")
     var json = compare_json(diff)
-    assert_true(json.find("additive") >= 0)
+    assert_true("additive" in json)
     assert_true(current_schema_sdl(catalog, "acme", "shop", "prod"))
     assert_false(current_schema_sdl(catalog, "acme", "shop", "none"))
     var zero_dir = catalog.store.schema_dir("acme", "shop", "prod")
@@ -111,6 +111,33 @@ def test_compare_variants() raises:
         catalog.store.current_schema_path("acme", "shop", "prod"), "0\n"
     )
     assert_false(current_schema_sdl(catalog, "acme", "shop", "prod"))
+
+
+def test_schemas_without_types_or_fields() raises:
+    var schema = build_schema(PRODUCTS_SDL)
+    var bare = build_schema(PRODUCTS_SDL)
+    bare.type_map.clear()
+    # The newer schema has no types, and then the older one has none.
+    assert_equal(len(additive_changes(schema, bare)), 0)
+    assert_equal(len(additive_changes(bare, schema)), 2)
+    # A type without fields adds none.
+    var old = build_schema("type Query { a: Ghost }\ntype Ghost\n")
+    assert_equal(len(additive_changes(old, old)), 0)
+    # The newer type map lists a name that the newer schema cannot find.
+    var lost = build_schema("type Query { a: Int }\n")
+    var ghost = old.types[old.type_named("Ghost")].copy()
+    lost.types.append(ghost^)
+    lost.type_map.append(Int32(len(lost.types) - 1))
+    assert_equal(len(additive_changes(old, lost)), 0)
+
+
+def test_a_dangerous_change() raises:
+    var changes = compare_schemas(
+        "type Query { a: Color }\nenum Color { RED }\n",
+        "type Query { a: Color }\nenum Color { RED BLUE }\n",
+    )
+    assert_equal(len(changes), 1)
+    assert_equal(changes[0].severity, "dangerous")
 
 
 def main() raises:

@@ -5,7 +5,7 @@
 
 """Tests for `ExecutableDocument` and `ExecutableDocumentBuilder`.
 
-Ports the tests of apollo-compiler 1.33.0 (`b7eee5c`)
+Ports the tests of apollo-compiler 1.34.0 (`1cef434`)
 `tests/executable.rs` that do not need validation. The other tests check
 each `BuildError` of `src/executable/from_ast.rs`, with the messages of
 `src/executable/mod.rs`.
@@ -49,13 +49,13 @@ comptime _SCHEMA = """
 """A schema with each kind of type, and a field of an undefined type."""
 
 
-def _schema(text: StringSlice = _SCHEMA) raises -> Schema:
+def _schema(text: StringSpan = _SCHEMA) raises -> Schema:
     var builder = SchemaBuilder()
     builder.parse(text)
     return builder^.build()
 
 
-def _errors(schema: Schema, text: StringSlice) raises -> List[String]:
+def _errors(schema: Schema, text: StringSpan) raises -> List[String]:
     var result = ExecutableDocument.parse(schema, text)
     var out = List[String]()
     for error in result[1]:
@@ -63,7 +63,7 @@ def _errors(schema: Schema, text: StringSlice) raises -> List[String]:
     return out^
 
 
-def _one_error(schema: Schema, text: StringSlice) raises -> String:
+def _one_error(schema: Schema, text: StringSpan) raises -> String:
     var errors = _errors(schema, text)
     assert_equal(len(errors), 1)
     return errors[0]

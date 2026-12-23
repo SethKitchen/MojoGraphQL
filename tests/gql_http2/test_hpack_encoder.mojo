@@ -6,7 +6,7 @@
 """Tests for the encoder of `gql_http2.hpack`, and for the tables of
 `gql_http2.hpack_table`.
 
-Ports the tests of `src/hpack/encoder.rs` of hyperium/h2 v0.4.20. h2's
+Ports the tests of `src/hpack/encoder.rs` of hyperium/h2 v0.4.21. h2's
 `test_nameless_header` is not ported: this encoder takes a name with each
 field. h2 reads the pending size updates of its encoder; these tests read
 the bytes that `begin_block` writes instead.
@@ -34,7 +34,7 @@ from _hpack_util import (
 )
 
 
-def _bytes(text: StringSlice) -> List[UInt8]:
+def _bytes(text: StringSpan) -> List[UInt8]:
     return List[UInt8](text.as_bytes())
 
 
@@ -114,7 +114,8 @@ def test_repeated_headers_are_indexed() raises:
 def _key(index: Int) -> String:
     var digits = String(index)
     if index < 10:
-        digits = "0" + digits
+        var next_digits = "0" + digits
+        digits = next_digits^
     return "x-hello-world-" + digits
 
 
@@ -181,7 +182,19 @@ def test_sensitive_headers_are_never_indexed() raises:
     assert_equal(encoder.table.count(), 1)
     # A sensitive field whose name and value are in the table.
     res = _field(encoder, "my-password", "not-so-secret", True)
-    assert_true(res == [0x80 | 62])
+    assert_true(_starts(res, [0b11111, 47]))
+    assert_equal(encoder.table.count(), 1)
+
+
+def test_sensitive_exact_dynamic_match_is_never_indexed() raises:
+    var encoder = Encoder()
+    var res = _field(encoder, "my-password", "same-value")
+    assert_equal(res[0], 0b0100_0000)
+    assert_equal(encoder.table.count(), 1)
+    res = _field(encoder, "my-password", "same-value", True)
+    assert_true(_starts(res, [0b0001_1111, 47]))
+    assert_true(_field(encoder, "my-password", "same-value") == [0xBE])
+    assert_equal(encoder.table.count(), 1)
 
 
 def test_content_length_value_not_indexed() raises:
@@ -292,7 +305,7 @@ def test_decreasing_table_size_without_eviction() raises:
 
 def test_large_size_update() raises:
     var encoder = Encoder()
-    encoder.set_max_allowed_size(Int.MAX)
+    encoder.set_max_allowed_size(Int.max)
     encoder.update_max_size(1912930560)
     assert_true(_updates(encoder) == [63, 225, 129, 148, 144, 7])
 
@@ -459,7 +472,8 @@ def test_name_hash() raises:
 def _name(number: Int, length: Int) -> String:
     var name = String("n", number)
     while name.byte_length() < length:
-        name = "x" + name
+        var next_name = "x" + name
+        name = next_name^
     return name^
 
 

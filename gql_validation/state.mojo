@@ -79,18 +79,40 @@ struct Walk(Movable):
     var defer_stream_labels: NameTable
     """`DeferStreamDirectiveLabelRule`: the first `@defer` or `@stream`
     with each label."""
+    var checked_root_fragments: List[Bool]
+    """`DeferStreamDirectiveOnRootFieldRule`: the fragment ids that an
+    operation with no error used."""
+    var checked_subscription_fragments: List[Bool]
+    """`DeferStreamDirectiveOnValidOperationsRule`: the fragment ids that a
+    subscription with no error used."""
     var in_variable_definition: Int
     """How many variable definitions the walk is in; usages there do not
     count."""
 
-    def __init__(out self, schema: Schema, max_errors: Int):
+    var checked_introspection: List[Int8]
+    """`MaxIntrospectionDepthRule`: for each fragment id, the greatest depth
+    at which its check ended below the limit, or -1."""
+    var exceeded_introspection: List[Int8]
+    """`MaxIntrospectionDepthRule`: for each fragment id, the smallest depth
+    at which its check reached the limit, or the limit itself."""
+    var counted_definitions: Bool
+    """`SingleFieldSubscriptionsRule`: whether the work of finding the
+    fragments is counted."""
+
+    def __init__(
+        out self,
+        schema: Schema,
+        max_errors: Int,
+        hide_suggestions: Bool = False,
+    ):
         """Start the state of a walk.
 
         Args:
             schema: The schema the document is checked against.
             max_errors: The error limit.
+            hide_suggestions: Whether the messages leave out `Did you mean`.
         """
-        self.ctx = ValidationContext(schema, max_errors)
+        self.ctx = ValidationContext(schema, max_errors, hide_suggestions)
         self.overlap = OverlapState()
         self.doc_directives = NameTable()
         self.defined_types = NameTable()
@@ -111,7 +133,12 @@ struct Walk(Movable):
         self.directive_scopes = NameTable()
         self.input_field_names = NameTable()
         self.defer_stream_labels = NameTable()
+        self.checked_root_fragments = List[Bool]()
+        self.checked_subscription_fragments = List[Bool]()
         self.in_variable_definition = 0
+        self.checked_introspection = List[Int8]()
+        self.exceeded_introspection = List[Int8]()
+        self.counted_definitions = False
 
     def find_definitions(mut self, document: Document):
         """Find the directive and type definitions of the document, which
@@ -131,7 +158,7 @@ struct Walk(Movable):
                     self.defined_type_names.append(String(name))
             current = document.next_sibling(current)
 
-    def doc_directive(self, name: StringSlice) -> Int:
+    def doc_directive(self, name: StringSpan) -> Int:
         """Return the document's definition of a directive.
 
         Args:

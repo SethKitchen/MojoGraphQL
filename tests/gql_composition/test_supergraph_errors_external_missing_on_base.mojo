@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Port of Hive Federation Composition v0.27.0 `__tests__/supergraph/errors/EXTERNAL_MISSING_ON_BASE.spec.ts`.
+"""Port of Hive Federation Composition v0.30.0 `__tests__/supergraph/errors/EXTERNAL_MISSING_ON_BASE.spec.ts`.
 
 Each test is one upstream test, for the Guild implementation. Each check is
 the input of one `composeServices` call in it.
@@ -1752,7 +1752,7 @@ def test_v2_9_external_in_types_defined_by_interfaceobject() raises:
 
 
 def test_hive_case_em1c_type_external_two() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -1796,7 +1796,7 @@ def test_hive_case_em1c_type_external_two() raises:
 
 
 def test_hive_case_em2_two() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -1843,7 +1843,7 @@ def test_hive_case_em2_two() raises:
 
 
 def test_hive_case_em2_three() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -1903,7 +1903,7 @@ def test_hive_case_em2_three() raises:
 
 
 def test_hive_case_em3_iobj_missing_field() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(
@@ -1943,7 +1943,7 @@ def test_hive_case_em3_iobj_missing_field() raises:
 
 
 def test_hive_case_em3_iobj_external_field() raises:
-    # The expected errors are Hive v0.27.0 `validate` on these subgraphs.
+    # The expected errors are Hive v0.30.0 `validate` on these subgraphs.
     check(
         [
             sg(

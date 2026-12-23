@@ -66,9 +66,9 @@ def _registry_config(name: String) -> GatewayConfig:
 def _call(
     mut gateway: Gateway,
     method: Method,
-    path: StringSlice,
-    body: StringSlice = "",
-    query: StringSlice = "",
+    path: StringSpan,
+    body: StringSpan = "",
+    query: StringSpan = "",
     accept: Optional[String] = None,
     authorization: Optional[String] = None,
 ) raises -> HttpAnswer:
@@ -84,7 +84,7 @@ def _call(
 
 
 def _text(answer: HttpAnswer) -> String:
-    return String(StringSlice(unsafe_from_utf8=Span(answer.body)))
+    return String(StringSpan(unsafe_from_utf8=Span(answer.body)))
 
 
 def _publish_json(name: String, url: String, sdl: String) -> String:
@@ -169,6 +169,8 @@ def test_an_empty_gateway() raises:
     assert_equal(_call(gateway, Method.POST, "/nothing").status, 404)
     var plan = _call(gateway, Method.POST, "/scorchql/plan", '{"query":"{a}"}')
     assert_equal(plan.status, 503)
+    var refreshed = _call(gateway, Method.POST, "/scorchql/refresh", "{}")
+    assert_true('"subgraphs":[]' in _text(refreshed))
 
 
 def test_publish_plan_and_query() raises:
@@ -338,6 +340,10 @@ def test_bad_requests() raises:
         gateway, Method.POST, "/scorchql/publish", '{"name":"a"}'
     )
     assert_true("'name' and 'url' are required." in _text(missing))
+    var nameless = _call(
+        gateway, Method.POST, "/scorchql/publish", '{"url":"http://x/"}'
+    )
+    assert_true("'name' and 'url' are required." in _text(nameless))
     var null_url = _call(
         gateway, Method.POST, "/scorchql/publish", '{"name":"a","url":null}'
     )
@@ -630,7 +636,10 @@ def test_defer_in_gateway_answer() raises:
         accept=String("multipart/mixed"),
     )
     assert_equal(multipart.status, 200)
-    assert_equal(multipart.content_type, 'multipart/mixed;boundary="-"')
+    assert_equal(
+        multipart.content_type,
+        'multipart/mixed;boundary="-";incrementalSpec=v0.2',
+    )
     assert_true(
         '"pending":[{"id":"0","path":["products",0],"label":"r"}],"hasNext":true'
         in _text(multipart)
@@ -652,6 +661,18 @@ def test_defer_in_gateway_answer() raises:
     )
     gateway.client.close_idle()
     assert_equal(subgraphs.stop(), 0)
+    # No product comes back, so no payload follows the first one.
+    var nothing = _call(
+        gateway,
+        Method.POST,
+        "/graphql",
+        '{"query":"{ products { name ... @defer { rating } } }"}',
+        accept=String("multipart/mixed"),
+    )
+    assert_equal(nothing.status, 200)
+    assert_false("pending" in _text(nothing))
+    assert_false("incremental" in _text(nothing))
+    assert_true('"errors":[' in _text(nothing))
 
 
 def _connect(mut sys: Sys, port: Int) raises -> Int:

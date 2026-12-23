@@ -51,10 +51,10 @@ def log_only() -> InlineArgumentsValidationOptions:
 
 
 def run_rule(
-    operation: StringSlice,
+    operation: StringSpan,
     options: InlineArgumentsValidationOptions,
     run_options: RunOptions = RunOptions(),
-    variables: StringSlice = "",
+    variables: StringSpan = "",
 ) raises -> NormalizationResult:
     """Normalize with `WithInlineArgumentsValidation`: upstream
     `runInlineArgumentsRuleWithRunOpts`.
@@ -85,7 +85,7 @@ def run_rule(
     return result.take()
 
 
-def found(operation: StringSlice) raises -> String:
+def found(operation: StringSpan) raises -> String:
     """Return each finding as `argument ancestor kind value`, one per line.
 
     Args:
@@ -106,7 +106,7 @@ def found(operation: StringSlice) raises -> String:
 
 
 def qualified(
-    operation: StringSlice, variables: StringSlice = ""
+    operation: StringSpan, variables: StringSpan = ""
 ) raises -> String:
     """Return the qualified names of the findings, one per line.
 

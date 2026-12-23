@@ -6,8 +6,8 @@
 """Send subgraph requests: the request body, the transport, and HTTP.
 
 Port of `build_request_body`, `is_valid_graphql_content_type` and the HTTP
-part of `HTTPSubgraphExecutor::execute` of Hive Router `1a29df9`
-`bin/router/src/executor/executors/http.rs`, and of the
+part of `HTTPSubgraphExecutor::execute` of Hive Router `0.6.2`
+`executor/executors/http.rs`, and of the
 `SubgraphExecutor` trait of `executors/common.rs`.
 
 `SubgraphTransport` is the trait that the executor sends each request
@@ -31,6 +31,12 @@ from gql_http.status import Method
 from gql_json.value import JsonDocument
 from gql_json.writer import write_string
 from gql_router.exec_value import append_span, append_text, write_value
+
+
+comptime SUBGRAPH_ACCEPT = (
+    "application/graphql-response+json, application/json;q=0.9"
+)
+"""The `Accept` header of a subgraph request, as upstream."""
 
 
 @fieldwise_init
@@ -207,7 +213,7 @@ def build_request_body(
     return body^
 
 
-def is_valid_graphql_content_type(value: StringSlice) -> Bool:
+def is_valid_graphql_content_type(value: StringSpan) -> Bool:
     """Return True if a `Content-Type` is a GraphQL response type, as
     upstream `is_valid_graphql_content_type`.
 
@@ -219,7 +225,7 @@ def is_valid_graphql_content_type(value: StringSlice) -> Bool:
         `application/graphql-response+json`, in any case.
     """
     var essence = String(value)
-    var semicolon = essence.find(";")
+    var semicolon = essence.find(";").or_else(-1)
     if semicolon >= 0:
         var head = String(essence[byte=:semicolon])
         essence = head^
@@ -283,6 +289,7 @@ struct HttpTransport(SubgraphTransport):
         self.endpoints = List[Endpoint]()
         self.headers = Headers()
         self.headers.add("content-type", "application/json; charset=utf-8")
+        self.headers.add("accept", SUBGRAPH_ACCEPT)
         self.in_flight = List[PendingRequest]()
         self.failures = List[SubgraphHttpResponse]()
         self.failed = List[Bool]()

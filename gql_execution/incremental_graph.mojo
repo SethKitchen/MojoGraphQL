@@ -6,7 +6,7 @@
 """The work of incremental delivery: delivery groups, execution groups
 and item streams, and the execution plan of a selection set.
 
-Port of graphql-js v17.0.2
+Port of graphql-js v17.1.0
 `execution/incremental/buildExecutionPlan.ts` and of the records of
 `execution/incremental/IncrementalExecutor.ts`: `DeliveryGroup`,
 `ExecutionGroup` (a task of the work queue) and `ItemStream`.

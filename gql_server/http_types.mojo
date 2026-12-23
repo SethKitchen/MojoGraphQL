@@ -6,7 +6,7 @@
 """The HTTP types of the server: header maps, heads, requests and
 responses.
 
-Port of Apollo Server 5.5.1 `utils/HeaderMap.ts`, `externalTypes/http.ts`,
+Port of Apollo Server 6.0.1 `utils/HeaderMap.ts`, `externalTypes/http.ts`,
 and `newHTTPGraphQLHead` and `mergeHTTPGraphQLHead` of `runHttpQuery.ts`.
 
 **Differences from upstream.**
@@ -21,6 +21,7 @@ and `newHTTPGraphQLHead` and `mergeHTTPGraphQLHead` of `runHttpQuery.ts`.
 
 from std.memory import ArcPointer
 
+from gql_execution.abort import AbortSignal
 from gql_json.value import JsonDocument
 from gql_server.incremental import IncrementalResults
 
@@ -29,7 +30,7 @@ def _lower(byte: UInt8) -> UInt8:
     return byte + 32 if byte >= 65 and byte <= 90 else byte
 
 
-def lower_ascii(text: StringSlice) -> String:
+def lower_ascii(text: StringSpan) -> String:
     """Return text with the ASCII capital letters in lowercase.
 
     Args:
@@ -61,7 +62,7 @@ struct HeaderMap(Copyable, Movable, Sized):
         self.names = List[String]()
         self.values = List[String]()
 
-    def find(self, name: StringSlice) -> Int:
+    def find(self, name: StringSpan) -> Int:
         """Return the position of a field.
 
         Args:
@@ -83,7 +84,7 @@ struct HeaderMap(Copyable, Movable, Sized):
             index += 1
         return -1
 
-    def set(mut self, name: StringSlice, value: StringSlice):
+    def set(mut self, name: StringSpan, value: StringSpan):
         """Set a field. A field that exists keeps its position, as a
         JavaScript `Map` does.
 
@@ -98,7 +99,7 @@ struct HeaderMap(Copyable, Movable, Sized):
         self.names.append(lower_ascii(name))
         self.values.append(String(value))
 
-    def get(self, name: StringSlice) -> Optional[String]:
+    def get(self, name: StringSpan) -> Optional[String]:
         """Return the value of a field.
 
         Args:
@@ -112,7 +113,7 @@ struct HeaderMap(Copyable, Movable, Sized):
             return None
         return self.values[index].copy()
 
-    def has(self, name: StringSlice) -> Bool:
+    def has(self, name: StringSpan) -> Bool:
         """Return True if the map has a field.
 
         Args:
@@ -123,7 +124,7 @@ struct HeaderMap(Copyable, Movable, Sized):
         """
         return self.find(name) >= 0
 
-    def delete(mut self, name: StringSlice) -> Bool:
+    def delete(mut self, name: StringSpan) -> Bool:
         """Remove a field.
 
         Args:
@@ -210,8 +211,11 @@ struct HTTPGraphQLRequest(Copyable, Movable):
     """The query string with its `?`, or empty."""
     var body: JsonDocument
     """The parsed JSON content; no root when there is none."""
+    var signal: Optional[AbortSignal]
+    """The abort signal of the integration, if it gives one. The server
+    stops the request when the signal aborts."""
 
-    def __init__(out self, method: StringSlice):
+    def __init__(out self, method: StringSpan):
         """Make a request with no fields, no query string and no content.
 
         Args:
@@ -221,6 +225,7 @@ struct HTTPGraphQLRequest(Copyable, Movable):
         self.headers = HeaderMap()
         self.search = String("")
         self.body = JsonDocument()
+        self.signal = None
 
 
 struct HTTPGraphQLResponse(Movable):

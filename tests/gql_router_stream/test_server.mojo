@@ -6,7 +6,7 @@
 """Tests of the server of a router that streams, in this process.
 
 Follows the probes, the streamed responses and the heartbeat of Hive Router
-`1a29df9` `bin/router/src/pipeline/mod.rs` and `pipeline/sse.rs`, and the
+`0.6.2` `pipeline/mod.rs` and `pipeline/sse.rs`, and the
 `subscribe` checks of `pipeline/websocket_server.rs`. The subgraphs run in
 a child process; the router and the client run here.
 """
@@ -56,7 +56,7 @@ def _hub(
     )
     return ArcPointer(
         StreamHub(
-            Router(RouterSchema(sdl(base)), transport^),
+            Router(RouterSchema(sdl(base), max_defers=4), transport^),
             subscriptions_config_from_json(config),
         )
     )
@@ -214,7 +214,7 @@ def test_a_subscription_streams_in_batches() raises:
     sys.close(fd)
     subgraphs.stop()
     assert_equal(text.count("event: next"), 11)
-    assert_true(text.find("event: complete") > 0, text)
+    assert_true(text.find("event: complete").or_else(-1) > 0, text)
     assert_equal(server.handler.streams(), 0)
 
 
@@ -258,14 +258,15 @@ def test_a_quiet_stream_gets_heartbeats_until_the_client_leaves() raises:
     var text = _receive(server, sys, fd, ":\n\n\r\n")
     assert_true(text.endswith("\r\n\r\n3\r\n:\n\n\r\n"), text)
     assert_equal(server.handler.streams(), 1)
-    # Incremental delivery has no heartbeat: a quiet stream sends nothing.
+    # Incremental delivery has no heartbeat: a quiet stream sends only its
+    # open delimiter.
     var quiet = _connect(sys, server.port)
     _send(sys, quiet, _post(SUBSCRIBE, "multipart/mixed"))
     var head = _receive(server, sys, quiet, "\r\n\r\n")
     for _ in range(50):
         _ = server.poll(2)
         _recv_some(sys, quiet, head)
-    assert_true(head.endswith("\r\n\r\n"), head)
+    assert_true(head.endswith("\r\n\r\n3\r\n---\r\n"), head)
     assert_equal(server.handler.streams(), 2)
     sys.close(quiet)
     # The client goes away: the server closes the held response.
@@ -312,6 +313,25 @@ def test_a_deferred_response_whose_client_goes_away_unpins() raises:
     handler.hold(6, finished^)
     handler.body_closed(6)
     assert_equal(handler.hub[].router.pins[slot], 0)
+
+
+def test_a_deferred_response_without_an_object_is_one_payload() raises:
+    # No object is at the path of a fragment, so nothing is pending.
+    var handler = RouterStreamHandler(_hub("http://x"))
+    var answer = StreamAnswer[CannedTransport](200, "multipart/mixed", [])
+    var deferred = DeferredResponse()
+    deferred.first = List[UInt8]('{"data":{"topProducts":null}}'.as_bytes())
+    deferred.done = False
+    answer.deferred = deferred^
+    handler.hold(0, answer^)
+    var out = List[UInt8]()
+    assert_true(handler.poll_body(0, out) == BodyPoll.DONE)
+    var text = String(unsafe_from_utf8=Span(out))
+    assert_true('{"data":{"topProducts":null}}' in text, text)
+    assert_false("pending" in text, text)
+    # The response has ended, so a close has nothing to release.
+    handler.body_closed(0)
+    assert_false(handler.held[0])
 
 
 def _operation(

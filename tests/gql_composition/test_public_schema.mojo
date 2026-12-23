@@ -5,7 +5,7 @@
 
 """Tests for the public schema of a supergraph.
 
-The expected SDL is what Hive Federation Composition v0.27.0 `publicSdl`
+The expected SDL is what Hive Federation Composition v0.30.0 `publicSdl`
 prints for the same subgraphs.
 """
 

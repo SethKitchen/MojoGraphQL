@@ -6,7 +6,7 @@
 """The `gql_mcp` package: a Model Context Protocol server that exposes GraphQL
 operations as tools.
 
-A port of Apollo MCP Server 2.0.0. JSON-RPC 2.0 messages and the MCP
+A port of Apollo MCP Server 2.4.0. JSON-RPC 2.0 messages and the MCP
 lifecycle (`gql_mcp.jsonrpc`, `gql_mcp.server`), the stdio and Streamable
 HTTP transports, operations as tools with JSON Schemas of their variables
 and their results (`gql_mcp.operation`, `gql_mcp.schema_walker`,

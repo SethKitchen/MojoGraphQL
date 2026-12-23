@@ -5,8 +5,8 @@
 
 """Tests of the subgraph stream parsers and of the client stream framing.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/executor/executors/sse.rs` and
+Ports the tests of Hive Router `0.6.2`
+`executor/executors/sse.rs` and
 `executor/executors/multipart_subscribe.rs`. The `custom_scalar_paths`
 cases are not ported, because this port has no custom scalar paths.
 """
@@ -416,6 +416,7 @@ def test_multipart_parse_to_stream() raises:
 def _framed(type: StreamContentType) -> String:
     var format = StreamFormat(type)
     var out = List[UInt8]()
+    format.begin(out)
     format.result(out, '{"data":1}'.as_bytes())
     format.heartbeat(out)
     format.end(out)
@@ -430,6 +431,15 @@ def test_stream_formats() raises:
     assert_equal(
         _framed(StreamContentType.INCREMENTAL_DELIVERY),
         '---\r\nContent-Type: application/json\r\n\r\n{"data":1}\r\n-----',
+    )
+    # A part goes out with the delimiter that closes it.
+    var part = List[UInt8]()
+    StreamFormat(StreamContentType.INCREMENTAL_DELIVERY_LEGACY).result(
+        part, "{}".as_bytes()
+    )
+    assert_equal(
+        String(unsafe_from_utf8=Span(part)),
+        "\r\nContent-Type: application/json\r\n\r\n{}\r\n---",
     )
     assert_equal(
         _framed(StreamContentType.APOLLO_MULTIPART_HTTP),

@@ -5,7 +5,7 @@
 
 """A GraphQL over Server-Sent Events server: a `gql_http` handler.
 
-`SseHandler` answers each request as graphql-sse 2.6.3 `createHandler`
+`SseHandler` answers each request as graphql-sse 2.6.4 `createHandler`
 does. In the distinct connections mode, a request that accepts
 `text/event-stream` gets its own stream of `next` events and one
 `complete`. In the single connection mode, `PUT` reserves a token, a GET
@@ -145,7 +145,7 @@ struct SseHandler[X: SseExecutor](Handler):
             i += 1
         return count
 
-    def operations(self, token: StringSlice) -> Int:
+    def operations(self, token: StringSpan) -> Int:
         """Return the count of operations of a reserved stream.
 
         Args:
@@ -159,7 +159,7 @@ struct SseHandler[X: SseExecutor](Handler):
             return -1
         return len(self._streams[slot].ops)
 
-    def _find(self, token: StringSlice) -> Int:
+    def _find(self, token: StringSpan) -> Int:
         """Return the slot of the live stream of a token, or -1."""
         return self._slots.get(String(token)).or_else(-1)
 
@@ -326,7 +326,7 @@ struct SseHandler[X: SseExecutor](Handler):
         self._streams[slot].ops.append(_Op(id, prepared^))
         response.set_status(Status.ACCEPTED)
 
-    def _op(self, slot: Int, id: StringSlice) -> Int:
+    def _op(self, slot: Int, id: StringSpan) -> Int:
         """Return the index of an operation of a stream, or -1."""
         var i = 0
         while i < len(self._streams[slot].ops):
@@ -335,7 +335,7 @@ struct SseHandler[X: SseExecutor](Handler):
             i += 1
         return -1
 
-    def _stop(mut self, slot: Int, id: StringSlice):
+    def _stop(mut self, slot: Int, id: StringSpan):
         """Stop an operation: close its stream and forget it."""
         var index = self._op(slot, id)
         if index < 0:
@@ -467,7 +467,7 @@ def _next(mut out: List[UInt8], id: String, distinct: Bool, json: String):
     data.extend(StaticString(',"payload":').as_bytes())
     data.extend(json.as_bytes())
     data.append(125)
-    print_message(out, StreamEvent.NEXT, StringSlice(unsafe_from_utf8=data))
+    print_message(out, StreamEvent.NEXT, StringSpan(unsafe_from_utf8=data))
 
 
 def _complete(mut out: List[UInt8], id: String, distinct: Bool):
@@ -480,14 +480,14 @@ def _complete(mut out: List[UInt8], id: String, distinct: Bool):
     data.extend(StaticString('{"id":').as_bytes())
     write_string(data, id.as_bytes())
     data.append(125)
-    print_message(out, StreamEvent.COMPLETE, StringSlice(unsafe_from_utf8=data))
+    print_message(out, StreamEvent.COMPLETE, StringSpan(unsafe_from_utf8=data))
 
 
 def _refuse(
     mut response: ResponseWriter,
     status: Status,
     json: String,
-    allow: StringSlice = "",
+    allow: StringSpan = "",
 ) raises:
     """Answer with a status, and a JSON body when there is one."""
     response.set_status(status)

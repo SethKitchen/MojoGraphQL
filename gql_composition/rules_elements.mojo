@@ -5,7 +5,7 @@
 
 """The federation rules of the single directives.
 
-Port of these files of Hive Federation Composition v0.27.0
+Port of these files of Hive Federation Composition v0.30.0
 `src/subgraph/validation/rules/elements/`: `cost.ts`,
 `interface-object.ts`, `extends.ts`, `shareable.ts`, `external.ts`,
 `override.ts`, `context.ts` and `compose-directive.ts`, and of
@@ -40,7 +40,7 @@ def _is_interface(kind: Kind) -> Bool:
     )
 
 
-def parse_int(text: StringSlice) -> Int:
+def parse_int(text: StringSpan) -> Int:
     """Return the value of an `IntValue`, clamped to the range of `Int`.
 
     Args:
@@ -55,8 +55,8 @@ def parse_int(text: StringSlice) -> Int:
     var index = 1 if negative else 0
     while index < len(bytes):
         var digit = Int(bytes[index]) - 48
-        if value > (Int.MAX - digit) // 10:
-            return Int.MIN if negative else Int.MAX
+        if value > (Int.max - digit) // 10:
+            return Int.min if negative else Int.max
         value = value * 10 + digit
         index += 1
     return -value if negative else value
@@ -166,7 +166,7 @@ def _fields_of(document: Document, node: Int) -> List[Int]:
 
 
 def _has_directive_named(
-    document: Document, node: Int, name: StringSlice
+    document: Document, node: Int, name: StringSpan
 ) -> Bool:
     """Return True if a node has a directive with a name."""
     var child = document.first_child(node)
@@ -248,17 +248,18 @@ def enter_shareable(mut context: SubgraphContext, node: Int) raises:
     var kind = context.document.kind(type_def)
     var name = String(context.document.name(type_def))
     var field_def = context.info.field_def
-    if _is_object(kind) and not context.state.is_interface_object(name):
+    if _is_object(kind):
         if field_def != NO_NODE:
-            var at = context.state.object_field(
+            var at = context.state.entity_field(
                 name, String(context.document.name(field_def))
             )
             context.state.types[at.type].fields[at.field].shareable = True
         else:
-            var index = context.state.object_type(name)
-            context.state.types[index].shareable = True
+            if not context.state.is_interface_object(name):
+                var index = context.state.object_type(name)
+                context.state.types[index].shareable = True
             for field in _fields_of(context.document, type_def):
-                var at = context.state.object_field(
+                var at = context.state.entity_field(
                     name, String(context.document.name(field))
                 )
                 context.state.types[at.type].fields[at.field].shareable = True
@@ -406,6 +407,21 @@ def is_valid_label(document: Document, value: Int) -> Bool:
     return True
 
 
+def _has_interface_object(context: SubgraphContext, type_def: Int) -> Bool:
+    """Return True if a type definition or extension has the federation
+    `@interfaceObject`."""
+    var child = context.document.first_child(type_def)
+    while child != NO_NODE:
+        if context.document.role(
+            child
+        ) == Role.DIRECTIVE and context.is_available_directive(
+            "interfaceObject", context.document.name(child)
+        ):
+            return True
+        child = context.document.next_sibling(child)
+    return False
+
+
 def enter_override(mut context: SubgraphContext, node: Int) raises:
     """Check and record `@override`, as upstream `OverrideRules`.
 
@@ -436,6 +452,17 @@ def enter_override(mut context: SubgraphContext, node: Int) raises:
             + subgraph
             + '": @override is not supported on interface type fields.',
             ErrorCode.OVERRIDE_ON_INTERFACE,
+        )
+        return
+    if _is_object(kind) and _has_interface_object(context, type_def):
+        context.report(
+            "@override is not yet supported on fields of @interfaceObject"
+            ' types: cannot be used on field "'
+            + coordinate
+            + '" on subgraph "'
+            + subgraph
+            + '".',
+            ErrorCode.OVERRIDE_COLLISION_WITH_ANOTHER_DIRECTIVE,
         )
         return
     var label = argument_value(context.document, node, "label")

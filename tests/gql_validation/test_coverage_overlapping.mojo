@@ -18,8 +18,12 @@ from _harness import (
     expect_valid_with_schema,
     schema_of,
 )
+from gql_language.ast import NO_NODE, Kind
+from gql_language.parser import parse
+from gql_validation.overlapping import same_arguments
 from gql_validation.rules import ValidationRule
-from std.testing import TestSuite
+from gql_validation.validate import validate
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 comptime SDL = (
     "type Query { hello(a: Int, s: String): String other: String obj: Obj"
@@ -356,6 +360,68 @@ def test_a_leaf_with_more_arguments_among_equal_leaves() raises:
             ),
         ],
     )
+
+
+def test_lists_of_two_object_types() raises:
+    var schema = schema_of(
+        "type Query { u: U n: Int } type A { l: [String] m: [String] } type B"
+        " { l: [Int] m: [String] } union U = A | B"
+    )
+    expect_errors_with_schema(
+        schema,
+        ValidationRule.OVERLAPPING_FIELDS_CAN_BE_MERGED,
+        "{ u { ... on A { l } ... on B { l } } }",
+        [
+            'Fields "l" conflict because they return conflicting types'
+            ' "[String]" and "[Int]". Use different aliases on the fields'
+            " to fetch both if this was intentional. (1:18, 1:33)"
+        ],
+    )
+    expect_valid_with_schema(
+        schema,
+        ValidationRule.OVERLAPPING_FIELDS_CAN_BE_MERGED,
+        "{ u { ... on A { m } ... on B { m } } }",
+    )
+
+
+def test_one_field_with_two_parent_types() raises:
+    # The set around a leaf gives its fields the leaf type as their parent.
+    # The walk of the inner set has no parent type.
+    expect_valid_with_schema(
+        schema_of("type Query { n: Int }"),
+        ValidationRule.OVERLAPPING_FIELDS_CAN_BE_MERGED,
+        "{ " + String("n { x x x x x x x x x } ") * 9 + "}",
+    )
+
+
+def test_an_empty_selection_set() raises:
+    # Only a program can make one; the grammar refuses it.
+    var document = parse("{ obj { x } }")
+    for node in range(len(document.nodes)):
+        if document.kind(node) == Kind.SELECTION_SET:
+            document.nodes[node].first = NO_NODE
+            document.nodes[node].last = NO_NODE
+            document.nodes[node].roles = 0
+    assert_equal(
+        len(
+            validate(
+                schema_of(SDL),
+                document,
+                [ValidationRule.OVERLAPPING_FIELDS_CAN_BE_MERGED],
+            )
+        ),
+        0,
+    )
+
+
+def test_same_arguments() raises:
+    var document = parse("{ a(x: 1, y: 2) a(y: 2, x: 1) a(x: 1) }")
+    var fields = List[Int]()
+    for node in range(len(document.nodes)):
+        if document.kind(node) == Kind.FIELD:
+            fields.append(node)
+    assert_true(same_arguments(document, fields[0], fields[1]))
+    assert_false(same_arguments(document, fields[0], fields[2]))
 
 
 def main() raises:

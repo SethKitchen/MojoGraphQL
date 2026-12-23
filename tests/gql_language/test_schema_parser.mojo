@@ -19,7 +19,7 @@ from std.testing import TestSuite, assert_equal
 
 
 def expect_syntax_error(
-    text: StringSlice, message: String, line: Int, column: Int
+    text: StringSpan, message: String, line: Int, column: Int
 ) raises:
     """Assert that parsing a text fails with a message at a location."""
     try:
@@ -32,12 +32,12 @@ def expect_syntax_error(
     raise Error("expected a syntax error for: " + String(text))
 
 
-def expect_tree(text: StringSlice, expected: String) raises:
+def expect_tree(text: StringSpan, expected: String) raises:
     """Assert the dump of a parsed document."""
     assert_equal(dump_root(parse(text)), expected)
 
 
-def description_of(text: StringSlice) raises -> String:
+def description_of(text: StringSpan) raises -> String:
     """Return the dump of the first definition's description."""
     var document = parse(text)
     var definition = document.definitions()[0]

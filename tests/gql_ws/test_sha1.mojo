@@ -21,7 +21,7 @@ def hex(digest: Array[UInt8, 20]) -> String:
     return out^
 
 
-def digest(text: StringSlice) -> String:
+def digest(text: StringSpan) -> String:
     return hex(sha1(text.as_bytes()))
 
 

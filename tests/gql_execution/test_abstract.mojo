@@ -19,7 +19,7 @@ Upstream cases that are not ported:
   resolver cannot return a `GraphQLObjectType`.
 """
 
-from std.testing import TestSuite, assert_equal
+from std.testing import TestSuite, assert_equal, assert_true
 from _helpers import json_value, run, run_query
 from gql_execution.execute import ExecutionArgs, ResolveInfo
 from gql_execution.value import UNDEFINED, Values
@@ -86,6 +86,16 @@ def rejects_async(
     mut values: Values, value: Int, info: ResolveInfo
 ) raises -> Int:
     return values.add_rejected_promise("We are testing this error")
+
+
+def one_async(mut values: Values, value: Int, info: ResolveInfo) raises -> Int:
+    return values.add_promise(values.add_number(1))
+
+
+def default_throws(
+    mut values: Values, value: Int, info: ResolveInfo, abstract_type: Int
+) raises -> Int:
+    raise Error("We are testing this error")
 
 
 def throws_async(
@@ -188,6 +198,27 @@ def test_is_type_of_can_throw() raises:
         run_query(schema, "{ pets { name } }", args_default_type),
         '{"data":{"pets":[{"name":"Odie"},{"name":"Garfield"}]}}',
     )
+
+
+def test_default_type_resolver_can_throw() raises:
+    var args = ExecutionArgs()
+    args.resolvers.field("Query", "pets", pets)
+    args.resolvers.default_type_resolver(default_throws)
+    # A resolver of a type that the schema does not have is not used.
+    args.resolvers.async_is_type_of("Missing", is_dog_async)
+    assert_equal(
+        run_query(build_schema(INTERFACE_SDL), PETS_QUERY, args), PETS_ERRORS
+    )
+
+
+def test_async_is_type_of_needs_a_boolean() raises:
+    # Only `true` is a match here: the number 1 is not.
+    var args = ExecutionArgs()
+    args.resolvers.field("Query", "pets", pets)
+    args.resolvers.async_is_type_of("Dog", one_async)
+    args.resolvers.async_is_type_of("Cat", one_async)
+    var result = run_query(build_schema(INTERFACE_SDL), PETS_QUERY, args)
+    assert_true("must resolve to an Object type at runtime" in result, result)
 
 
 def test_is_type_of_can_return_false() raises:

@@ -18,7 +18,7 @@ the held `multipart/mixed` responses of `@defer` and `@stream`.
 1001, each HTTP connection finishes its response, and then the
 `server_will_stop` hooks of the plugins run.
 
-This module ports the setup of Apollo Server 5.5.1
+This module ports the setup of Apollo Server 6.0.1
 `docs/source/data/subscriptions.mdx`: `useServer({ schema }, wsServer)` of
 graphql-ws on the `http.Server` of Apollo Server, with
 `ApolloServerPluginDrainHttpServer` (`plugin/drainHttpServer/index.ts`)
@@ -33,10 +33,9 @@ Differences from upstream:
   WebSocket operations: graphql-ws runs `execute` and `subscribe` on the
   schema. `Hooks` of gql_ws_execution take the place of the `onConnect`,
   `roots` and `onClose` options of `useServer`.
-- The `subscriptionCallback` plugin (`plugin/subscriptionCallback`), the
-  HTTP callback protocol of the Apollo Router, is not ported. It needs an
-  HTTP client that posts each event and a heartbeat timer, and it serves
-  a router, not a WebSocket client.
+- The `subscriptionCallback` plugin, the HTTP callback protocol of the
+  Apollo Router, is in `gql_server.subscription_callback`: `stop` of this
+  server closes its subscriptions.
 - Execution is synchronous, in the one loop of gql_ws: the server runs in
   the process that calls it, not in gql_http worker processes.
 """

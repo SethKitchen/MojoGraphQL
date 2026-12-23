@@ -145,6 +145,24 @@ def test_fragments_spreads_and_variable_usages() raises:
         ),
         " D@12:1",
     )
+    # New in graphql-js 16.15.0: the fragments of more than one operation.
+    assert_equal(
+        _nodes(
+            document,
+            context.get_recursively_referenced_fragments_for_operations(
+                document, [last, query]
+            ),
+        ),
+        " D@12:1 C@11:1 B@10:1 A@13:1",
+    )
+    assert_equal(
+        len(
+            context.get_recursively_referenced_fragments_for_operations(
+                document, []
+            )
+        ),
+        0,
+    )
     var fragment_c = definitions[3]
     assert_equal(
         len(

@@ -5,7 +5,7 @@
 
 """The servers of the end-to-end suites, each in a child process.
 
-The subgraphs follow Hive Router `1a29df9` `bench/subgraphs`: `reviews`
+The subgraphs follow Hive Router `0.6.2` `bench/subgraphs`: `reviews`
 has `reviewAdded` and `reviewAddedForProduct`, with the 11 reviews of
 `reviews.rs`, and `products` resolves the `Product` entities of
 `products.rs`. `reviews` is a Mojo GraphQL server: `gql_execution` runs
@@ -64,7 +64,7 @@ def upcs() -> List[String]:
     return ["1", "1", "1", "1", "2", "2", "2", "2", "3", "4", "4"]
 
 
-def product_name(upc: StringSlice) raises -> String:
+def product_name(upc: StringSpan) raises -> String:
     """Return the name of a product of upstream `products.rs`."""
     var names = ["Table", "Couch", "Glass", "Chair", "TV", "Lamp"]
     var index = Int(atol(upc)) - 1
@@ -103,7 +103,7 @@ def review_root(
     var text = String(unsafe_from_utf8=Span(document.source.bytes))
     var field = String("reviewAdded")
     var product = String()
-    if text.find("reviewAddedForProduct") >= 0:
+    if "reviewAddedForProduct" in text:
         field = "reviewAddedForProduct"
         product = "2"
     var root = values.add_object()
@@ -199,7 +199,7 @@ struct SubgraphHttp(Handler):
                 )
                 return
             var text = String(unsafe_from_utf8=request.body())
-            if text.find("topProducts") >= 0:
+            if "topProducts" in text:
                 response.write_text(
                     '{"data":{"topProducts":[{"name":"Table","upc":"1"}]}}'
                 )
@@ -323,7 +323,7 @@ def start_router(subgraphs: Int, config_json: String) raises -> Child:
         _ = sys.die_with_parent()
         try:
             var schema = RouterSchema(
-                sdl("http://127.0.0.1:" + String(subgraphs))
+                sdl("http://127.0.0.1:" + String(subgraphs)), max_defers=4
             )
             var transport = HttpTransport(
                 schema.subgraph_names, schema.subgraph_urls

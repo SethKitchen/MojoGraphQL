@@ -5,9 +5,9 @@
 
 """Limits and storage for one router operation cache.
 
-Port of `build_cache` in Hive Router `1a29df9`
-`bin/router/src/cache_state.rs`, and of `CacheLimitsConfig` in
-`bin/router/src/config/cache.rs`.
+Port of `build_cache` in Hive Router `0.6.2`
+`cache_state.rs`, and of `CacheLimitsConfig` in
+`config/cache.rs`.
 
 A limit of zero entries stores nothing. A time to live or time to idle of
 zero is unset. An entry expires on whichever of those two times comes

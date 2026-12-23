@@ -131,7 +131,7 @@ def _time(name: StaticString, fields: FieldList, decode: Bool) raises:
             iterations = max(ROUND_NS // per_op, 1)
             break
         iterations *= 2
-    var best = Float64.MAX
+    var best = Float64.max
     for _ in range(ROUNDS):
         var elapsed = _decode(block, iterations) if decode else _encode(
             fields, iterations

@@ -5,7 +5,7 @@
 
 """Tests for the federation directives that the planner reads.
 
-Upstream `bin/router/src/query_planner/federation_spec/` has no tests of its
+Upstream `query_planner/federation_spec/` has no tests of its
 own for these readers. The error texts are the upstream panic messages.
 """
 
@@ -16,6 +16,7 @@ from gql_router.federation_spec import (
     OperationKind,
     PERCENTAGE_SCALE_FACTOR,
     TypeNode,
+    parse_join_field,
     parse_join_type,
     parse_override_label,
     type_node_from_text,
@@ -80,6 +81,40 @@ def test_override_labels() raises:
         _ = parse_override_label(store, "percent(-1)")
     with assert_raises(contains="Must be between 0 and 100"):
         _ = parse_override_label(store, "percent(150)")
+
+
+def _context_arguments(value: String) raises -> List[String]:
+    """Return the names and selections of a `contextArguments`."""
+    var store = Store()
+    var document = parse(
+        "type T { a: Int @join__field(graph: A" + value + ") }"
+    )
+    var field = document.child(document.definitions()[0], Role.FIELD)
+    var parsed = parse_join_field(
+        store, document, document.child(field, Role.DIRECTIVE)
+    )
+    var out = List[String]()
+    for argument in parsed.context_arguments:
+        out.append(argument.name + argument.selection)
+    return out^
+
+
+def test_context_arguments() raises:
+    assert_equal(_context_arguments(""), List[String]())
+    assert_equal(_context_arguments(", contextArguments: 1"), List[String]())
+    assert_equal(
+        _context_arguments(
+            ', contextArguments: [{context: "a__c", name: "size", type:'
+            ' "Int", selection: " { x }"}]'
+        ),
+        ["size { x }"],
+    )
+    with assert_raises(contains="contextArguments entries must be objects"):
+        _ = _context_arguments(", contextArguments: [1]")
+    with assert_raises(contains="contextArguments.type must be a string"):
+        _ = _context_arguments(', contextArguments: [{name: "size"}]')
+    with assert_raises(contains="contextArguments.type must be a string"):
+        _ = _context_arguments(", contextArguments: [{type: 1}]")
 
 
 def test_join_type_arguments_of_other_kinds() raises:

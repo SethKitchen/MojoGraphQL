@@ -88,7 +88,7 @@ struct _Bytes(ResponseSource):
         return size
 
 
-def _named(name: StringSlice, lower_name: StaticString) -> Bool:
+def _named(name: StringSpan, lower_name: StaticString) -> Bool:
     """Return True when a field name is a lowercase name, in any case."""
     var have = name.as_bytes()
     var want = lower_name.as_bytes()
@@ -315,7 +315,7 @@ struct Https2Client(Movable):
                 return True
         return False
 
-    def endpoint(mut self, url: StringSlice) raises TlsError -> HttpsEndpoint:
+    def endpoint(mut self, url: StringSpan) raises TlsError -> HttpsEndpoint:
         """Parse an `https` URL and resolve its host.
 
         Args:
@@ -329,7 +329,7 @@ struct Https2Client(Movable):
         """
         return self.http1.endpoint(url)
 
-    def get(mut self, url: StringSlice) raises TlsError -> Response:
+    def get(mut self, url: StringSpan) raises TlsError -> Response:
         """Send a `GET` request.
 
         Args:
@@ -346,7 +346,7 @@ struct Https2Client(Movable):
         return self.send(endpoint, Method.GET, target, Headers(), List[UInt8]())
 
     def post(
-        mut self, url: StringSlice, content_type: StringSlice, body: StringSlice
+        mut self, url: StringSpan, content_type: StringSpan, body: StringSpan
     ) raises TlsError -> Response:
         """Send a `POST` request with content.
 
@@ -377,7 +377,7 @@ struct Https2Client(Movable):
         mut self,
         endpoint: HttpsEndpoint,
         method: Method,
-        target: StringSlice,
+        target: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises TlsError -> Response:
@@ -422,7 +422,7 @@ struct Https2Client(Movable):
         mut self,
         endpoint: HttpsEndpoint,
         method: Method,
-        target: StringSlice,
+        target: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises TlsError -> Response:
@@ -464,7 +464,7 @@ struct Https2Client(Movable):
         index: Int,
         endpoint: HttpsEndpoint,
         method: Method,
-        target: StringSlice,
+        target: StringSpan,
         headers: Headers,
         body: Span[UInt8, _],
     ) raises H2Error -> Response:

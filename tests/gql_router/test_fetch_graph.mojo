@@ -5,15 +5,17 @@
 
 """Tests for the fetch graph builder.
 
-Hive Router `1a29df9` has no separate tests for
+Hive Router `0.6.2` has no separate tests for
 `planner/fetch/fetch_graph.rs`; its query plan tests in
 `query_planner/tests/` cover it. Each test here takes the operation of one
 upstream test (named in the test), builds the fetch graph, and compares it
-with the upstream trace "fetch graph before optimizations".
+with the upstream fetch graph as `fetch_graph.optimize` gets it: after
+`drop_covered_requirement_steps` and `finish_batched_steps`.
 """
 
 from _fixtures import (
     abstract_types,
+    context_basic,
     mutations,
     parent_entity_call_complex,
     requires_alias_entity_interface,
@@ -25,6 +27,7 @@ from _fixtures import (
     testing,
     union_intersection,
 )
+from _fetch_steps import path
 from _fixtures import fetch_lists
 from _plan_harness import _plan
 from gql_language.parser import parse
@@ -32,8 +35,13 @@ from gql_router.ast import NONE, Cond, ItemKind
 from gql_router.best import find_best_combination
 from gql_router.federation_spec import OperationKind, TypeNode
 from gql_router.fetch_graph import (
+    Conditions,
     FetchGraphBuilder,
     TypeAwareSelection,
+    _ancestor_path,
+    _only_asked_types,
+    _planned_with,
+    _takes_another_fetch,
     add_variables_to_fetch_steps,
     build_fetch_graph,
     requirements_resolve_in_place,
@@ -53,11 +61,22 @@ from gql_router.graph import (
 from gql_router.merge_path import MergePath
 from gql_router.normalize import normalize_operation, selection_set_from_text
 from gql_router.operation import VariableDefinition
-from gql_router.query_tree import PlanSpace, TreeNode
+from gql_router.query_tree import (
+    ContextRequirement,
+    NodeContext,
+    PlanSpace,
+    TreeNode,
+)
 from gql_router.store import Store
 from gql_router.supergraph_state import new_supergraph_state
 from gql_router.walker import Walker, requirement_ids
-from std.testing import TestSuite, assert_equal, assert_false, assert_true
+from std.testing import (
+    TestSuite,
+    assert_equal,
+    assert_false,
+    assert_raises,
+    assert_true,
+)
 
 
 def _build(mut store: Store, sdl: String, query: String) raises -> FetchGraph:
@@ -70,9 +89,16 @@ def _build(mut store: Store, sdl: String, query: String) raises -> FetchGraph:
     var resolved = walker.walk_operation(
         graph, store, state, ctx, operation.kind, operation.selection_set
     )
-    var tree = find_best_combination(walker.space, graph, resolved)
+    var tree = find_best_combination(walker.space, graph, resolved^)
     var fetch_graph = build_fetch_graph(
-        store, graph, state, ctx, walker.space, tree, operation
+        store,
+        graph,
+        state,
+        ctx,
+        walker.space,
+        tree,
+        operation,
+        operation.selection_set,
     )
     return fetch_graph^
 
@@ -140,11 +166,9 @@ def test_simple_requires() raises:
             " $.products.@\n"
             "[3] [inventory]: Product/{__typename price weight upc} ->"
             " Product/{shippingEstimate} at $.products.@ [@requires]\n"
-            "[4] [inventory]: Product/{__typename upc} ->"
-            " Product/{__typename upc} at $.products.@ [@requires]\n"
-            "[5] [products]: Product/{__typename upc} ->"
+            "[4] [products]: Product/{__typename upc} ->"
             " Product/{price weight} at $.products.@ [@requires]\n"
-            "\nTree:\n[1]\n  [2]\n  [4]\n    [5]\n      [3]\n"
+            "\nTree:\n[1]\n  [2]\n  [4]\n    [3]\n"
         ),
     )
 
@@ -178,11 +202,9 @@ def test_interface() raises:
             "Nodes:\n"
             "[1] [products]: Query/ -> Query/{products{id __typename ...on"
             " Book{__typename id} ...on Magazine{__typename id}}} at $.\n"
-            "[2] [reviews]: Book/{__typename id} -> Book/{reviews{id}} at"
-            " $.products.@.|[Book]\n"
-            "[3] [reviews]: Magazine/{__typename id} -> Magazine/{reviews{id}}"
-            " at $.products.@.|[Magazine]\n"
-            "\nTree:\n[1]\n  [2]\n  [3]\n"
+            "[2] [reviews]: Book/{__typename id} Magazine/{__typename id} ->"
+            " Book/{reviews{id}} Magazine/{reviews{id}} at $.products.@\n"
+            "\nTree:\n[1]\n  [2]\n"
         ),
     )
 
@@ -226,18 +248,11 @@ def test_include() raises:
             "[3] [c]: Product/{__typename isExpensive id} ->"
             " Product/{neverCalledInclude}"
             + C
-            + "[4] [c]: Product/{__typename id} -> Product/{__typename id}"
+            + "[4] [b]: Product/{__typename id} -> Product/"
             + C
-            + "[5] [b]: Product/{__typename id} -> Product/"
+            + "[5] [b]: Product/{__typename price id} -> Product/{isExpensive}"
             + C
-            + "[6] [b]: Product/{__typename price id} -> Product/{isExpensive}"
-            + C
-            + "[7] [b]: Product/{__typename id} -> Product/{__typename id}"
-            + C
-            + "[8] [a]: Product/{__typename id} -> Product/{price}"
-            + C
-            + "\nTree:\n[1]\n  [2]\n  [4]\n    [5]\n    [7]\n      [8]\n"
-            "        [6]\n          [3]\n"
+            + "\nTree:\n[1]\n  [2]\n  [4]\n  [5]\n    [3]\n"
         ),
     )
 
@@ -261,11 +276,9 @@ def test_mutation() raises:
             " $.addProduct\n"
             "[3] [b]: Product/{__typename price id} -> Product/{isExpensive}"
             " at $.addProduct [@requires]\n"
-            "[4] [b]: Product/{__typename id} -> Product/{__typename id} at"
+            "[4] [a]: Product/{__typename id} -> Product/{price} at"
             " $.addProduct [@requires]\n"
-            "[5] [a]: Product/{__typename id} -> Product/{price} at"
-            " $.addProduct [@requires]\n"
-            "\nTree:\n[1]\n  [2]\n  [4]\n    [5]\n      [3]\n"
+            "\nTree:\n[1]\n  [2]\n  [4]\n    [3]\n"
         ),
     )
 
@@ -293,13 +306,10 @@ def test_requires_gets_a_wire_key() raises:
             ' _internal_qp_alias_1(currency: "EUR") id} -> Cat/{eur}'
             + P
             + " [@requires]\n"
-            "[4] [pricing]: Cat/{__typename id} -> Cat/{__typename id}"
-            + P
-            + " [@requires]\n"
-            "[5] [shop]: Cat/{__typename id} -> Cat/{_internal_qp_alias_1:"
+            "[4] [shop]: Cat/{__typename id} -> Cat/{_internal_qp_alias_1:"
             ' price(currency: "EUR")}'
             + P
-            + " [@requires]\n\nTree:\n[1]\n  [2]\n  [4]\n    [5]\n      [3]\n"
+            + " [@requires]\n\nTree:\n[1]\n  [2]\n  [4]\n    [3]\n"
         ),
     )
 
@@ -376,6 +386,9 @@ def test_add_variables_skips_unknown_usages() raises:
         ),
     ]
     var fetch_graph = builder^.into_fetch_graph()
+    # An operation with no definitions gives none.
+    add_variables_to_fetch_steps(fetch_graph, List[VariableDefinition](), False)
+    assert_false(fetch_graph.steps[used].has_variable_definitions)
     add_variables_to_fetch_steps(fetch_graph, variables, True)
     assert_false(fetch_graph.steps[root].has_variable_definitions)
     assert_equal(len(fetch_graph.steps[used].variable_definitions), 1)
@@ -393,7 +406,9 @@ def _tree(edge: Int, var requirements: List[Int]) -> TreeNode:
         False,
         NONE,
         NONE,
+        NONE,
         Cond.none(),
+        NONE,
         NONE,
         0,
     )
@@ -433,6 +448,189 @@ def test_requirements_resolve_in_place() raises:
     assert_false(requirements_resolve_in_place(graph, space, 2))
 
 
+def test_what_takes_another_fetch() raises:
+    var store = Store()
+    var state = new_supergraph_state(
+        store, parse(simple_interface_object.sdl())
+    )
+    var graph = build_graph(store, state)
+    for index in range(len(graph.edges)):
+        var space = PlanSpace()
+        space.trees.append(_tree(index, List[Int]()))
+        # The answer is the same for a node above it.
+        space.trees.append(_tree(NONE, List[Int]()))
+        space.trees[1].children = [0]
+        var kind = graph.edges[index].kind
+        assert_equal(
+            _takes_another_fetch(graph, space, [1]),
+            kind != EdgeKind.FIELD_MOVE
+            and kind != EdgeKind.ABSTRACT_MOVE
+            and kind != EdgeKind.SELFIE,
+        )
+        # A requirement and a context value are other fetches.
+        space.trees.append(_tree(NONE, [0]))
+        assert_true(_takes_another_fetch(graph, space, [2]))
+        space.trees[2].requirements.clear()
+        assert_false(_takes_another_fetch(graph, space, [2]))
+        space.trees[2].context = 0
+        assert_true(_takes_another_fetch(graph, space, [2]))
+    assert_true(_edge_of(graph, EdgeKind.INTERFACE_OBJECT_TYPE_MOVE) != NONE)
+
+
+def test_a_requirement_with_a_context_argument_leaves_the_fetch() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(abstract_types.sdl()))
+    var graph = build_graph(store, state)
+    var space = PlanSpace()
+    space.trees.append(_tree(NONE, List[Int]()))
+    space.trees.append(_tree(NONE, [0]))
+    space.trees[0].context = 0
+    # The node gives a value to a field below it.
+    space.node_contexts.append(NodeContext([], NONE, NONE, []))
+    assert_true(requirements_resolve_in_place(graph, space, 1))
+    # The node reads a value.
+    space.node_contexts[0].resolved = [0]
+    assert_false(requirements_resolve_in_place(graph, space, 1))
+
+
+def test_a_context_value_above_its_selection_is_not_there() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(context_basic.sdl()))
+    var graph = build_graph(store, state)
+    var edge = 0
+    while len(graph.edges[edge].context_arguments) == 0:
+        edge += 1
+    var space = PlanSpace()
+    space.trees.append(_tree(edge, List[Int]()))
+    space.trees[0].context = 0
+    space.node_contexts.append(NodeContext([], NONE, NONE, [0]))
+    space.context_requirements.append(ContextRequirement(0, 0, 4, 4, 0, NONE))
+    var builder = FetchGraphBuilder(OperationKind.QUERY)
+    # The value of an object that is four fields up, in a path of one field.
+    with assert_raises(contains="@fromContext on a field selected by"):
+        _ = builder._add_context_arguments(
+            store, graph, space, 0, edge, path(store, ["user"]), 0
+        )
+
+
+def test_the_path_of_an_ancestor() raises:
+    var store = Store()
+    var at = path(store, ["user", "|User", "cards", "@", "owner"])
+    var texts: List[String] = ["user.|[User].cards.@", "user.|[User]", ""]
+    for index in range(len(texts)):
+        assert_equal(
+            _ancestor_path(at, index + 1).value().text(store), texts[index]
+        )
+    # A selection of its own sees only the objects below its root.
+    assert_false(_ancestor_path(at, 4))
+
+
+def test_the_keys_of_the_calls_a_requirement_starts_with() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(abstract_types.sdl()))
+    var graph = build_graph(store, state)
+    var call = _edge_of(graph, EdgeKind.ENTITY_MOVE)
+    ref edge = graph.edges[call]
+    var space = PlanSpace()
+    space.trees.append(_tree(call, List[Int]()))
+    space.trees.append(_tree(NONE, List[Int]()))
+    space.trees[1].node_index = edge.head
+    space.trees[1].children = [0]
+    var builder = FetchGraphBuilder(OperationKind.QUERY)
+    var same = TypeAwareSelection(edge.requirement_type, edge.requirements)
+    assert_equal(len(builder._jump_keys_in(store, graph, space, 1, same)), 1)
+    # The key of another type, as an interface, is not in the response.
+    var other = TypeAwareSelection(store.sym("Other"), edge.requirements)
+    assert_equal(len(builder._jump_keys_in(store, graph, space, 1, other)), 0)
+    var less = TypeAwareSelection(
+        edge.requirement_type, selection_set_from_text(store, "{ gone }")
+    )
+    assert_equal(len(builder._jump_keys_in(store, graph, space, 1, less)), 0)
+
+
+def test_what_an_entity_call_is_asked_for() raises:
+    var store = Store()
+    var state = new_supergraph_state(store, parse(abstract_types.sdl()))
+    var graph = build_graph(store, state)
+    var to_type = _edge_of(graph, EdgeKind.ABSTRACT_MOVE)
+    var to_typename = NONE
+    var to_field = NONE
+    for index in range(len(graph.edges)):
+        if graph.edges[index].kind == EdgeKind.FIELD_MOVE:
+            if store.name(graph.edges[index].name) == "__typename":
+                to_typename = index
+            else:
+                to_field = index
+    var edges: List[Int] = [
+        to_type,
+        to_typename,
+        to_field,
+        _edge_of(graph, EdgeKind.SELFIE),
+    ]
+    # Every object has `__typename`, so only another field asks for all types.
+    var expected: List[Int] = [1, 1, 0, 0]
+    for index in range(len(edges)):
+        var space = PlanSpace()
+        space.trees.append(_tree(to_type, List[Int]()))
+        space.trees.append(_tree(edges[index], List[Int]()))
+        space.trees.append(_tree(NONE, List[Int]()))
+        space.trees[2].children = [0, 1]
+        var types = _only_asked_types(store, graph, space, 2)
+        assert_equal(len(types), expected[index])
+
+
+def test_types_that_are_planned_with_a_type() raises:
+    var store = Store()
+    var both = path(store, ["media", "|Book|Movie"])
+    assert_equal(len(_planned_with(store, both, store.sym("Book"))), 2)
+    assert_equal(len(_planned_with(store, both, store.sym("Media"))), 0)
+    var one = path(store, ["media", "|Book"])
+    assert_equal(len(_planned_with(store, one, store.sym("Book"))), 0)
+    var none = path(store, ["media"])
+    assert_equal(len(_planned_with(store, none, store.sym("Book"))), 0)
+
+
+def test_a_batched_call_with_another_key() raises:
+    # The first choice is a call that has the type and the key, then one that
+    # has the type and takes the key, then one without the type.
+    var store = Store()
+    var builder = FetchGraphBuilder(OperationKind.QUERY)
+    var root = builder.create_noop_fetch_step(True)
+    var service = store.sym("s")
+    var always = Conditions(NONE, Cond.none())
+    var keys: List[String] = [
+        "{ id: a }",
+        "{ id: b }",
+        "{ isbn }",
+        "{ isbn }",
+        "{ id: c }",
+    ]
+    var types: List[String] = ["Book", "Book", "Book", "Movie", "Movie"]
+    var steps = List[Int]()
+    for index in range(len(keys)):
+        var type_name = store.sym(types[index])
+        var step = builder._ensure_batched_fetch_step(
+            store,
+            root,
+            service,
+            type_name,
+            path(store, ["media", "|" + types[index]]),
+            TypeAwareSelection(
+                type_name, selection_set_from_text(store, keys[index])
+            ),
+            always,
+            False,
+        )
+        _ = builder.fetch_graph.connect(root, step)
+        steps.append(step)
+    # `id` would have two values.
+    assert_true(steps[1] != steps[0])
+    # The newest call that takes the key.
+    assert_equal(steps[2], steps[1])
+    assert_equal(steps[3], steps[1])
+    assert_equal(steps[4], steps[3])
+
+
 def test_builder_reuses_a_step_for_the_same_key() raises:
     var store = Store()
     var builder = FetchGraphBuilder(OperationKind.QUERY)
@@ -445,136 +643,71 @@ def test_builder_reuses_a_step_for_the_same_key() raises:
     var book = store.sym("Book")
     var service = store.sym("s")
     var at = MergePath()
+    var always = Conditions(NONE, Cond.none())
     var by_id = TypeAwareSelection(
         book, selection_set_from_text(store, "{ id }")
     )
     var by_isbn = TypeAwareSelection(
         book, selection_set_from_text(store, "{ isbn }")
     )
-    var by_film = TypeAwareSelection(
-        store.sym("Film"), selection_set_from_text(store, "{ id }")
-    )
-    var no_selection = TypeAwareSelection(NONE, NONE)
-    var first = builder.ensure_fetch_step_for_subgraph(
-        store,
-        root,
-        service,
-        book,
-        book,
-        at,
-        by_id,
-        no_selection,
-        Cond.none(),
-        False,
-    )
-    # The caller connects a new call to its parent.
-    _ = builder.fetch_graph.connect(root, first)
-    assert_equal(
-        builder.ensure_fetch_step_for_subgraph(
+
+    def ensure(
+        mut store: Store,
+        mut builder: FetchGraphBuilder,
+        key: TypeAwareSelection,
+        conditions: Conditions,
+        for_requires: Bool,
+    ) raises {imm} -> Int:
+        var step = builder.ensure_fetch_step_for_subgraph(
             store,
             root,
             service,
             book,
             book,
             at,
-            by_id,
-            no_selection,
-            Cond.none(),
-            False,
-        ),
-        first,
-    )
-    # Without a key any matching call does.
-    assert_equal(
-        builder.ensure_fetch_step_for_subgraph(
-            store,
-            root,
-            service,
-            book,
-            book,
-            at,
-            no_selection,
-            no_selection,
-            Cond.none(),
-            False,
-        ),
-        first,
-    )
-    # Another key, a key of another type, or a requirement: a new call.
-    var other_key = builder.ensure_fetch_step_for_subgraph(
-        store,
-        root,
-        service,
-        book,
-        book,
-        at,
-        by_isbn,
-        no_selection,
-        Cond.none(),
-        False,
-    )
+            key,
+            conditions,
+            for_requires,
+            True,
+        )
+        # The caller connects a new call to its parent.
+        _ = builder.fetch_graph.connect(root, step)
+        return step
+
+    var first = ensure(store, builder, by_id, always, False)
+    assert_equal(ensure(store, builder, by_id, always, False), first)
+    # Another key, a condition or a requirement: a new call.
+    var other_key = ensure(store, builder, by_isbn, always, False)
     assert_true(other_key != first)
-    var other_type = builder.ensure_fetch_step_for_subgraph(
-        store,
-        root,
-        service,
-        book,
-        book,
-        at,
-        by_film,
-        no_selection,
-        Cond.none(),
-        False,
-    )
-    assert_true(other_type != first and other_type != other_key)
-    var requires = builder.ensure_fetch_step_for_subgraph(
-        store,
-        root,
-        service,
-        book,
-        book,
-        at,
-        no_selection,
-        by_id,
-        Cond.none(),
-        False,
-    )
+    var under = Conditions(NONE, Cond(NONE, store.sym("x")))
+    var conditional = ensure(store, builder, by_id, under, False)
+    assert_true(conditional != first)
+    var requires = ensure(store, builder, by_id, always, True)
+    assert_true(requires != first)
     assert_true(
         builder.fetch_graph.steps[requires].flags.contains(
             FetchStepFlags.USED_FOR_REQUIRES
         )
     )
     # A requirement reuses a call whose input already has it.
-    var holder = builder.ensure_fetch_step_for_requirement(
-        store, root, service, book, at, Cond.none(), by_id
-    )
-    _ = builder.fetch_graph.connect(root, holder)
-    builder.fetch_graph.steps[holder].input.add(store, by_id.selection_set)
     assert_equal(
         builder.ensure_fetch_step_for_requirement(
-            store, root, service, book, at, Cond.none(), by_id
+            store, root, service, book, at, always, by_id
         ),
-        holder,
+        requires,
     )
 
 
-def test_no_satisfiable_key_raises() raises:
+def test_a_node_without_entity_moves_has_no_satisfiable_key() raises:
     var store = Store()
     var state = new_supergraph_state(store, parse(abstract_types.sdl()))
     var graph = build_graph(store, state)
-    var space = PlanSpace()
-    var tree = _tree(NONE, List[Int]())
-    tree.node_index = graph.query_root
-    space.trees.append(tree^)
     var builder = FetchGraphBuilder(OperationKind.QUERY)
-    var message = String()
-    try:
-        _ = builder.find_satisfiable_key(
-            store, graph, state, PlannerOverrideContext.default(), space, 0
-        )
-    except e:
-        message = String(e)
-    assert_equal(message, "Internal Error: Failed to find Satisfiable Key")
+    var root = graph.query_root
+    var key = builder.find_satisfiable_key(
+        store, graph, state, PlannerOverrideContext.default(), root, root, False
+    )
+    assert_false(key)
 
 
 def test_optimize_fetch_graph_cuts_the_subgraphs_itself() raises:

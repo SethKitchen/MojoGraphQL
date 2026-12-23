@@ -9,7 +9,7 @@ rewrites.
 The cases follow `prepare_job_future`, `prepare_root_reentry_fetch_job`,
 `process_job_result`, `partition_batch_errors_by_alias`,
 `merge_batch_alias_entities` and `prepare_batch_fetch_job_state` of Hive
-Router `1a29df9` `bin/router/src/executor/execution/plan.rs`, beside the
+Router `0.6.2` `executor/execution/plan.rs`, beside the
 ported tests in `test_exec_plan.mojo`. The subgraphs answer in the same
 process.
 """
@@ -17,9 +17,11 @@ process.
 from _exec_harness import run_router, variables_of
 from _fixtures import child_type_mismatch, root_reentry, simple_requires
 from gql_json.value import NO_NODE, JsonDocument
+from gql_router.ast import NONE
 from gql_router.exec_http import CannedTransport
 from gql_router.graphql_error import GraphQLError
 from gql_router.pipeline import Router, RouterSchema
+from gql_router.plan_conditions import ConditionGroup
 from gql_router.plan_nodes import FlattenNodePath, PlanNode, PlanNodeKind
 from std.testing import TestSuite, assert_equal, assert_true
 
@@ -185,6 +187,7 @@ def test_a_batch_applies_alias_output_rewrites() raises:
 
 
 def test_batch_errors_split_by_alias() raises:
+    # The client did not ask for `x`, so "other" loses its path.
     var out = run_router(
         child_type_mismatch.sdl(),
         _batch(
@@ -204,7 +207,7 @@ def test_batch_errors_split_by_alias() raises:
         + '"path":["u1",0,"similarAccounts"],"extensions":{"code":'
         + '"DOWNSTREAM_SERVICE_ERROR","service":"b","affectedPath":"u1.@"}},'
         + '{"message":"none","extensions":{"code":"DOWNSTREAM_SERVICE_ERROR",'
-        + '"service":"b"}},{"message":"other","path":["x"],"extensions":'
+        + '"service":"b"}},{"message":"other","extensions":'
         + '{"code":"DOWNSTREAM_SERVICE_ERROR","service":"b"}},{"message":'
         + '"index","path":[0],"extensions":{"code":"DOWNSTREAM_SERVICE_ERROR",'
         + '"service":"b"}},{"message":"empty","path":[],"extensions":{"code":'
@@ -231,6 +234,32 @@ def test_a_batch_alias_without_entities() raises:
         ),
         '200 {"data":{"u1":[{"id":"1","similarAccounts":[]}],"u2":[{"id":"2",'
         + '"name":null}]}}',
+    )
+
+
+def test_a_batch_alias_that_is_off() raises:
+    var router = Router(
+        RouterSchema(child_type_mismatch.sdl()),
+        _batch(
+            USER_1,
+            USER_2,
+            '{"data":{"_e0":[{"name":"Bo"}],"_e1":[]}}',
+        ),
+    )
+    _ = router.execute(BATCH_QUERY, None, JsonDocument(), NO_NODE, False, True)
+    ref plan = router.slots[0].plan
+    var batch = plan.nodes[plan.node].nodes[1]
+    var group = ConditionGroup()
+    _ = group.add(
+        router.schema.planner.store, NONE, router.schema.planner.store.sym("a")
+    )
+    plan.batches[plan.nodes[batch].fetch].aliases[1].run_if = [group^]
+    router.executor.transport.requests.clear()
+    # `similarAccounts` is not null.
+    assert_equal(_run_plan(router, '{"a":false}'), '{"data":null}')
+    assert_true(
+        '"__batch_reps_1":[]' in router.executor.transport.requests[1],
+        router.executor.transport.requests[1],
     )
 
 

@@ -6,7 +6,7 @@
 """An `@external` field must use the same type as its base.
 
 Port of `ExternalTypeMismatchRule` of Hive Federation Composition
-v0.27.0
+v0.30.0
 `src/supergraph/validation/rules/external-type-mismatch-rule.ts`.
 
 A key field is skipped. In Federation 1, `@external` counts only on a
@@ -281,4 +281,4 @@ def _last_bang(text: String) -> Int:
     Returns:
         The index Hive's `lastIndexOf` returns.
     """
-    return text.rfind("!")
+    return text.rfind("!").or_else(-1)

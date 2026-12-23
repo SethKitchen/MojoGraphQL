@@ -5,14 +5,15 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/requires_requires.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/requires_requires.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 
 The operation of `overlapping_requires_chains_survive_fetch_step_merges` is upstream
 `tests/fixtures/overlapping_requires_chains.graphql`.
 """
 
+from _fixtures import requires_requires
 from _fixtures import overlapping_requires_chains, requires_requires
 from _plan_harness import _plan
 from gql_router.graph import PlannerOverrideContext
@@ -369,7 +370,6 @@ def test_two_fields() raises:
             canAfford
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -382,37 +382,19 @@ def test_two_fields() raises:
         }
       }
     },
-    Parallel {
-      Flatten(path: \"product\") {
-        Fetch(service: \"c\") {
-          {
-            ... on Product {
-              __typename
-              hasDiscount
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              isExpensiveWithDiscount
-            }
+    Flatten(path: \"product\") {
+      Fetch(service: \"a\") {
+        {
+          ... on Product {
+            __typename
+            id
           }
-        },
-      },
-      Flatten(path: \"product\") {
-        Fetch(service: \"a\") {
-          {
-            ... on Product {
-              __typename
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              price
-            }
+        } =>
+        {
+          ... on Product {
+            price
           }
-        },
+        }
       },
     },
     Flatten(path: \"product\") {
@@ -420,12 +402,14 @@ def test_two_fields() raises:
         {
           ... on Product {
             __typename
-            price
+            hasDiscount
             id
+            price
           }
         } =>
         {
           ... on Product {
+            isExpensiveWithDiscount
             isExpensive
           }
         }
@@ -465,7 +449,6 @@ def test_two_fields_same_requirement_different_order() raises:
             canAffordWithAndWithoutDiscount2
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -478,37 +461,19 @@ def test_two_fields_same_requirement_different_order() raises:
         }
       }
     },
-    Parallel {
-      Flatten(path: \"product\") {
-        Fetch(service: \"c\") {
-          {
-            ... on Product {
-              __typename
-              hasDiscount
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              isExpensiveWithDiscount
-            }
+    Flatten(path: \"product\") {
+      Fetch(service: \"a\") {
+        {
+          ... on Product {
+            __typename
+            id
           }
-        },
-      },
-      Flatten(path: \"product\") {
-        Fetch(service: \"a\") {
-          {
-            ... on Product {
-              __typename
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              price
-            }
+        } =>
+        {
+          ... on Product {
+            price
           }
-        },
+        }
       },
     },
     Flatten(path: \"product\") {
@@ -516,12 +481,14 @@ def test_two_fields_same_requirement_different_order() raises:
         {
           ... on Product {
             __typename
-            price
+            hasDiscount
             id
+            price
           }
         } =>
         {
           ... on Product {
+            isExpensiveWithDiscount
             isExpensive
           }
         }
@@ -568,7 +535,6 @@ def test_many() raises:
             canAffordWithDiscount2
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -581,37 +547,19 @@ def test_many() raises:
         }
       }
     },
-    Parallel {
-      Flatten(path: \"product\") {
-        Fetch(service: \"c\") {
-          {
-            ... on Product {
-              __typename
-              hasDiscount
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              isExpensiveWithDiscount
-            }
+    Flatten(path: \"product\") {
+      Fetch(service: \"a\") {
+        {
+          ... on Product {
+            __typename
+            id
           }
-        },
-      },
-      Flatten(path: \"product\") {
-        Fetch(service: \"a\") {
-          {
-            ... on Product {
-              __typename
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              price
-            }
+        } =>
+        {
+          ... on Product {
+            price
           }
-        },
+        }
       },
     },
     Flatten(path: \"product\") {
@@ -621,11 +569,13 @@ def test_many() raises:
             __typename
             price
             id
+            hasDiscount
           }
         } =>
         {
           ... on Product {
             isExpensive
+            isExpensiveWithDiscount
           }
         }
       },
@@ -660,7 +610,7 @@ def test_overlapping_requires_chains_survive_fetch_step_merges() raises:
         _plan(requires_requires.sdl(), overlapping_requires_chains.sdl()),
         """QueryPlan {
   Sequence {
-    Fetch(service: "b") {
+    Fetch(service: \"b\") {
       {
         product {
           __typename
@@ -669,57 +619,41 @@ def test_overlapping_requires_chains_survive_fetch_step_merges() raises:
         }
       }
     },
-    Parallel {
-      Flatten(path: "product") {
-        Fetch(service: "c") {
-          {
-            ... on Product {
-              __typename
-              hasDiscount
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              isExpensiveWithDiscount
-            }
-          }
-        },
-      },
-      Flatten(path: "product") {
-        Fetch(service: "a") {
-          {
-            ... on Product {
-              __typename
-              id
-            }
-          } =>
-          {
-            ... on Product {
-              price
-            }
-          }
-        },
-      },
-    },
-    Flatten(path: "product") {
-      Fetch(service: "c") {
+    Flatten(path: \"product\") {
+      Fetch(service: \"a\") {
         {
           ... on Product {
             __typename
-            price
             id
           }
         } =>
         {
           ... on Product {
+            price
+          }
+        }
+      },
+    },
+    Flatten(path: \"product\") {
+      Fetch(service: \"c\") {
+        {
+          ... on Product {
+            __typename
+            hasDiscount
+            id
+            price
+          }
+        } =>
+        {
+          ... on Product {
+            isExpensiveWithDiscount
             isExpensive
           }
         }
       },
     },
-    Flatten(path: "product") {
-      Fetch(service: "d") {
+    Flatten(path: \"product\") {
+      Fetch(service: \"d\") {
         {
           ... on Product {
             __typename

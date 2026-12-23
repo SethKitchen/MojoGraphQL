@@ -5,7 +5,7 @@
 
 """Detect supergraph specification text in SDL.
 
-Port of Hive Federation Composition v0.27.0
+Port of Hive Federation Composition v0.30.0
 `src/graphql/contains-supergraph-spec.ts`. A spec name matches after
 whitespace or `[`. `@core`, `@join__owner`, `@join__directive`, and
 `@context` match as directives.
@@ -31,13 +31,13 @@ def contains_supergraph_spec(sdl: String) -> Bool:
         if _preceded(sdl, names[index]):
             return True
         index += 1
-    if sdl.find("@core") != -1:
+    if "@core" in sdl:
         return True
-    if sdl.find("@join__owner") != -1:
+    if "@join__owner" in sdl:
         return True
-    if sdl.find("@join__directive") != -1:
+    if "@join__directive" in sdl:
         return True
-    return sdl.find("@context") != -1
+    return "@context" in sdl
 
 
 def _spec_names() -> List[String]:
@@ -111,7 +111,7 @@ def _find_from(text: String, needle: String, start: Int) -> Int:
         The byte index, or -1.
     """
     var rest = String(text[byte=start:])
-    var at = rest.find(needle)
+    var at = rest.find(needle).or_else(-1)
     if at == -1:
         return -1
     return start + at

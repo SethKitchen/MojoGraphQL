@@ -5,7 +5,7 @@
 
 """Tests for supergraph composition of object types.
 
-The expected SDL is what Hive Federation Composition v0.27.0
+The expected SDL is what Hive Federation Composition v0.30.0
 `composeServices` prints for the same subgraphs.
 """
 
@@ -113,7 +113,7 @@ def test_enums_in_two_subgraphs() raises:
 
 def _from_graphs(sdl: String) -> String:
     """Return the supergraph from `enum join__Graph` onward."""
-    var at = sdl.find("enum join__Graph")
+    var at = sdl.find("enum join__Graph").or_else(-1)
     return String(sdl[byte=at:])
 
 
@@ -1298,7 +1298,7 @@ type Query @join__type(graph: ALPHA) @join__type(graph: ZETA) {
 
 interface Node @join__type(graph: ALPHA, key: "id") @join__type(graph: ZETA, key: "id") {
   id: ID!
-  name: String
+  name: String @join__field(graph: ALPHA, type: "String!") @join__field(graph: ZETA)
 }"""
 
 
@@ -3858,7 +3858,7 @@ def test_executable_directive_locations() raises:
         ]
     )
     assert_equal(len(dropped.errors), 0)
-    assert_equal(dropped.supergraph_sdl.find("directive @foo"), -1)
+    assert_equal(dropped.supergraph_sdl.find("directive @foo").or_else(-1), -1)
     var partial = compose_subgraphs(
         [
             _sg(
@@ -3872,7 +3872,7 @@ def test_executable_directive_locations() raises:
         ]
     )
     assert_equal(len(partial.errors), 0)
-    assert_equal(partial.supergraph_sdl.find("directive @foo"), -1)
+    assert_equal(partial.supergraph_sdl.find("directive @foo").or_else(-1), -1)
     var alone = compose_subgraphs(
         [
             _sg(
@@ -5780,16 +5780,12 @@ def test_subgraph_urls_are_escaped() raises:
     assert_equal(len(result.errors), 0)
     var sdl = result.supergraph_sdl
     assert_true(
-        String(sdl).find(
-            'REVIEWS @join__graph(name: "reviews", url: "http://reviews/a\\"b")'
-        )
-        != -1
+        'REVIEWS @join__graph(name: "reviews", url: "http://reviews/a\\"b")'
+        in String(sdl)
     )
     assert_true(
-        String(sdl).find(
-            'USERS @join__graph(name: "users", url: "http://users/graphql")'
-        )
-        != -1
+        'USERS @join__graph(name: "users", url: "http://users/graphql")'
+        in String(sdl)
     )
 
 
@@ -5902,11 +5898,8 @@ def test_custom_root_types_are_printed_as_defaults() raises:
     assert_equal(len(result.errors), 0)
     var sdl = result.supergraph_sdl
     assert_true(
-        String(sdl).find(
-            "  query: Query\n  mutation: Mutation\n  subscription:"
-            " Subscription\n"
-        )
-        != -1
+        "  query: Query\n  mutation: Mutation\n  subscription: Subscription\n"
+        in String(sdl)
     )
     assert_equal(_from_graphs(sdl), _CUSTOM_ROOTS)
 
@@ -5961,7 +5954,7 @@ def test_a_custom_query_root_merges_with_query() raises:
         ]
     )
     assert_equal(len(result.errors), 0)
-    assert_true(String(result.supergraph_sdl).find("  query: Query\n") != -1)
+    assert_true("  query: Query\n" in String(result.supergraph_sdl))
     assert_equal(_from_graphs(result.supergraph_sdl), _MERGED_QUERY_ROOT)
 
 
@@ -6035,9 +6028,7 @@ def test_a_custom_mutation_root_merges_with_mutation() raises:
         ]
     )
     assert_equal(len(result.errors), 0)
-    assert_true(
-        String(result.supergraph_sdl).find("  mutation: Mutation\n") != -1
-    )
+    assert_true("  mutation: Mutation\n" in String(result.supergraph_sdl))
     assert_equal(_from_graphs(result.supergraph_sdl), _MERGED_MUTATION)
 
 
@@ -6331,8 +6322,8 @@ def test_a_schema_description_is_omitted() raises:
         ]
     )
     assert_equal(len(result.errors), 0)
-    assert_true(String(result.supergraph_sdl).find("The API.") == -1)
-    assert_true(String(result.supergraph_sdl).find("  query: Query\n") != -1)
+    assert_true("The API." not in String(result.supergraph_sdl))
+    assert_true("  query: Query\n" in String(result.supergraph_sdl))
 
 
 def test_a_custom_subscription_root_merges_with_subscription() raises:
@@ -6363,8 +6354,7 @@ def test_a_custom_subscription_root_merges_with_subscription() raises:
     )
     assert_equal(len(result.errors), 0)
     assert_true(
-        String(result.supergraph_sdl).find("  subscription: Subscription\n")
-        != -1
+        "  subscription: Subscription\n" in String(result.supergraph_sdl)
     )
     assert_equal(_from_graphs(result.supergraph_sdl), _MERGED_SUBSCRIPTION)
 
@@ -7220,10 +7210,7 @@ def test_a_composed_directive_keeps_a_schema_location() raises:
     )
     assert_equal(len(composed.errors), 0)
     assert_true(
-        String(composed.supergraph_sdl).find(
-            "directive @foo on FIELD | OBJECT\n"
-        )
-        != -1
+        "directive @foo on FIELD | OBJECT\n" in String(composed.supergraph_sdl)
     )
     var plain = compose_subgraphs(
         [
@@ -7244,9 +7231,7 @@ def test_a_composed_directive_keeps_a_schema_location() raises:
         ]
     )
     assert_equal(len(plain.errors), 0)
-    assert_true(
-        String(plain.supergraph_sdl).find("directive @foo on FIELD\n") != -1
-    )
+    assert_true("directive @foo on FIELD\n" in String(plain.supergraph_sdl))
 
 
 def test_an_override_replaces_an_entity_field_description() raises:

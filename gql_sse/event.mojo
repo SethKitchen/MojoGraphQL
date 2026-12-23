@@ -9,7 +9,7 @@ A message is an event, `next` or `complete`, and a JSON value as its data.
 `print_message` writes one message in the `text/event-stream` format.
 `EventParser` reads messages incrementally from the bytes of a stream.
 
-Ports graphql-sse 2.6.3 `src/common.ts` (`print`, `validateStreamEvent`,
+Ports graphql-sse 2.6.4 `src/common.ts` (`print`, `validateStreamEvent`,
 `parseStreamData`) and `src/parser.ts` (`createParser`).
 """
 
@@ -63,7 +63,7 @@ struct StreamEvent(Equatable, ImplicitlyCopyable, Writable):
         writer.write(self.name())
 
 
-def validate_stream_event(name: StringSlice) raises -> StreamEvent:
+def validate_stream_event(name: StringSpan) raises -> StreamEvent:
     """Return the event of a name.
 
     Args:
@@ -82,7 +82,7 @@ def validate_stream_event(name: StringSlice) raises -> StreamEvent:
     raise Error('Invalid stream event "' + String(name) + '"')
 
 
-def print_message(mut out: List[UInt8], event: StreamEvent, data: StringSlice):
+def print_message(mut out: List[UInt8], event: StreamEvent, data: StringSpan):
     """Append one message: `event: <event>`, `data: <data>`, a blank line.
 
     Args:

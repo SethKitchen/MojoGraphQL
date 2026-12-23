@@ -31,22 +31,39 @@ type Query {
 """The schema of upstream `incremental delivery`, with `@stream`,
 `testStrings` and two fields that fail."""
 
-comptime ALPHA_9_ACCEPT = "multipart/mixed; incrementalSpec=v0.2"
+comptime INCREMENTAL_ACCEPT = "multipart/mixed; incrementalSpec=v0.2"
 """The `accept` of the current format."""
-comptime ALPHA_2_ACCEPT = "multipart/mixed; deferSpec=20220824"
+comptime LEGACY_ACCEPT = "multipart/mixed; deferSpec=20220824"
 """The `accept` of the legacy format."""
 comptime PART = "content-type: application/json; charset=utf-8\r\n\r\n"
 """The field of each part."""
+comptime _USES = (
+    "Apollo Server received an operation that uses incremental delivery"
+    " (@defer or @stream), but the client "
+)
+comptime _ENABLE = (
+    " To enable incremental delivery support, add the HTTP header 'Accept:"
+    " multipart/mixed; incrementalSpec=v0.2'."
+)
 comptime NOT_ACCEPTED = (
-    "Apollo server received an operation that uses incremental delivery"
-    " (@defer or @stream), but the client does not accept multipart/mixed"
-    " HTTP responses. To enable incremental delivery support, add the HTTP"
-    " header 'Accept: multipart/mixed; incrementalSpec=v0.2' if your client"
-    " supports the current incremental format or 'Accept: multipart/mixed;"
-    " deferSpec=20220824' if your client supports the legacy incremental"
-    " format"
+    _USES + "does not accept multipart/mixed HTTP responses." + _ENABLE
 )
 """The 406 error of upstream for a client that takes no multipart."""
+comptime OTHER_SPEC = (
+    _USES
+    + "accepts multipart/mixed HTTP responses only without the"
+    " 'incrementalSpec=v0.2' parameter or with a different 'incrementalSpec'"
+    " version, and Apollo Server only supports 'incrementalSpec=v0.2'."
+    + _ENABLE
+)
+"""The 406 error of upstream for a client that takes another multipart."""
+comptime LEGACY = (
+    _USES
+    + "asked for the legacy incremental delivery format ('multipart/mixed;"
+    " deferSpec=20220824'), which is no longer supported by Apollo Server."
+    + _ENABLE
+)
+"""The 406 error of upstream for a client that takes the legacy format."""
 
 
 struct Steps(EventStream):

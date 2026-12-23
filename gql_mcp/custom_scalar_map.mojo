@@ -5,7 +5,7 @@
 
 """The JSON Schemas of custom scalars, from a configuration file.
 
-Port of Apollo MCP Server 2.0.0 (04e4e6e)
+Port of Apollo MCP Server 2.4.0 (4f4e239)
 `crates/apollo-mcp-server/src/custom_scalar_map.rs`.
 
 The file is a JSON object. Each member names a custom scalar, and its
@@ -41,7 +41,7 @@ struct CustomScalarMap(Copyable, Movable):
         self.tree.root = self.tree.add_object()
 
     @staticmethod
-    def parse(text: StringSlice) raises -> CustomScalarMap:
+    def parse(text: StringSpan) raises -> CustomScalarMap:
         """Read a map from JSON text, as upstream `FromStr`.
 
         Args:
@@ -86,7 +86,7 @@ struct CustomScalarMap(Copyable, Movable):
         """
         return CustomScalarMap.parse(Path(path).read_text())
 
-    def get(self, name: StringSlice) -> Int:
+    def get(self, name: StringSpan) -> Int:
         """Return the schema of a custom scalar.
 
         Args:

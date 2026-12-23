@@ -24,7 +24,7 @@ from gql_ws_http2.handshake import (
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def _value(fields: HeaderList, name: StringSlice) -> String:
+def _value(fields: HeaderList, name: StringSpan) -> String:
     """The first value of a field, or `<none>`."""
     var index = 0
     while index < fields.count():

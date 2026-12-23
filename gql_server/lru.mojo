@@ -7,7 +7,7 @@
 used entry first.
 
 Port of the `InMemoryLRUCache` of `@apollo/utils.keyvaluecache` 4.0.0
-(MIT), which Apollo Server 5.5.1 uses for its document store and for
+(MIT), which Apollo Server 6.0.1 uses for its document store and for
 automatic persisted queries, with the parts of `lru-cache` 11.5.3 that it
 uses: `maxSize`, a size per entry, and a time to live per entry.
 

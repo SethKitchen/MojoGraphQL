@@ -6,7 +6,7 @@
 """Validate a schema: the "Type Validation" rules of the specification's
 "Type System" section.
 
-Port of graphql-js 16.14.2 `type/validate.ts` (`validateSchema`,
+Port of graphql-js 16.15.0 `type/validate.ts` (`validateSchema`,
 `assertValidSchema`). The rules run in the graphql-js order: the root
 types, the directives, then each type of the type map, in type map order.
 The messages and the locations are the graphql-js messages and locations.

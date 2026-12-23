@@ -5,12 +5,12 @@
 
 """Router pipeline tests: one request from the document to the response.
 
-The end-to-end case runs the Hive Router `1a29df9` benchmark operation,
+The end-to-end case runs the Hive Router `0.6.2` benchmark operation,
 `bench/operation.graphql`, against `bench/supergraph.graphql` with the
 canned subgraph responses of the `hive-router/execute` benchmark, and
 compares the response with the upstream `expected_response.json` byte for
-byte. The error cases follow `bin/router/src/pipeline/error.rs` and the
-checks of `bin/router/src/pipeline/mod.rs`.
+byte. The error cases follow `pipeline/error.rs` and the
+checks of `pipeline/mod.rs`.
 """
 
 from _exec_harness import run_router
@@ -213,7 +213,7 @@ def test_introspection_is_resolved_with_the_downstream_part() raises:
     var transport = CannedTransport()
     transport.add(
         "products",
-        "{__typename products{upc}}",
+        "{products{upc}}",
         '{"data":{"products":[{"__typename":"Product","upc":"1"}]}}',
     )
     assert_equal(

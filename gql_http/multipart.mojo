@@ -32,7 +32,7 @@ comptime JSON_PART_TYPE = "application/json; charset=utf-8"
 """The `content-type` of each part."""
 
 
-def boundary_of(content_type: StringSlice) raises HttpError -> String:
+def boundary_of(content_type: StringSpan) raises HttpError -> String:
     """Return the `boundary` parameter of a `multipart/mixed` type.
 
     The parameter can be a token or a quoted string (RFC 9110 5.6.6).
@@ -97,7 +97,7 @@ struct MultipartEncoder(Movable):
     var ended: Bool
     """Whether the close delimiter is written."""
 
-    def __init__(out self, boundary: StringSlice = "-"):
+    def __init__(out self, boundary: StringSpan = "-"):
         """Make an encoder.
 
         Args:
@@ -111,7 +111,7 @@ struct MultipartEncoder(Movable):
         mut self,
         mut out: List[UInt8],
         body: Span[UInt8, _],
-        content_type: StringSlice = JSON_PART_TYPE,
+        content_type: StringSpan = JSON_PART_TYPE,
     ) raises HttpError:
         """Append one part: the delimiter, its field and its body.
 
@@ -210,7 +210,7 @@ struct MultipartDecoder(Movable):
     var _scan: Int
     var _headers: String
 
-    def __init__(out self, boundary: StringSlice = "-"):
+    def __init__(out self, boundary: StringSpan = "-"):
         """Make a decoder for a boundary.
 
         Args:

@@ -8,7 +8,7 @@
 Each test composes the subgraphs of one case of another suite of this
 directory. The cases come from the upstream files that those suites port,
 such as `__tests__/composition.spec.ts`. The expected supergraph SDL and
-public SDL are what Hive Federation Composition v0.27.0 `composeServices`
+public SDL are what Hive Federation Composition v0.30.0 `composeServices`
 prints for the same subgraphs.
 """
 

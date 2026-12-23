@@ -24,7 +24,7 @@ from gql_ws.graphql_ws import (
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def error_of(text: StringSlice) -> String:
+def error_of(text: StringSpan) -> String:
     try:
         _ = parse_message(text)
     except e:

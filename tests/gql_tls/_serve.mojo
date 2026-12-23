@@ -167,7 +167,7 @@ def read_text[
     var got = String()
     var buffer = List[UInt8](length=65536, fill=0)
     var turns = 0
-    while got.find(until) < 0 and turns < 4000:
+    while until not in got and turns < 4000:
         _ = server.poll(1)
         var n = stream.read(buffer.unsafe_ptr(), len(buffer))
         if n == 0:

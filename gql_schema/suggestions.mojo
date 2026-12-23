@@ -5,7 +5,7 @@
 
 """Suggestions for a misspelled name: "Did you mean ...?".
 
-Port of graphql-js 16.14.2 `jsutils/suggestionList.ts` (`suggestionList` and
+Port of graphql-js 16.15.0 `jsutils/suggestionList.ts` (`suggestionList` and
 its `LexicalDistance`), `jsutils/didYouMean.ts` and
 `jsutils/naturalCompare.ts`.
 
@@ -21,7 +21,7 @@ from gql_language.names import NOT_FOUND, NameTable
 comptime _MAX_SUGGESTIONS = 5
 
 
-def _lower(text: StringSlice) -> List[UInt8]:
+def _lower(text: StringSpan) -> List[UInt8]:
     """Return the bytes of a text with ASCII letters in lower case."""
     var bytes = text.as_bytes()
     var out = List[UInt8](capacity=len(bytes))
@@ -34,7 +34,7 @@ def _lower(text: StringSlice) -> List[UInt8]:
 
 
 def lexical_distance(
-    input: StringSlice, option: StringSlice, threshold: Int
+    input: StringSpan, option: StringSpan, threshold: Int
 ) -> Int:
     """Return the edit distance between two texts, as graphql-js
     `LexicalDistance.measure`.
@@ -119,7 +119,7 @@ def _is_digit(code: Int) -> Bool:
     return code >= 48 and code <= 57
 
 
-def natural_compare(a: StringSlice, b: StringSlice) -> Int:
+def natural_compare(a: StringSpan, b: StringSpan) -> Int:
     """Compare two texts in natural sort order, as graphql-js
     `naturalCompare`: a run of digits compares as a number.
 
@@ -164,7 +164,7 @@ def natural_compare(a: StringSlice, b: StringSlice) -> Int:
     return len(a_bytes) - len(b_bytes)
 
 
-def suggestion_list(input: StringSlice, options: List[String]) -> List[String]:
+def suggestion_list(input: StringSpan, options: List[String]) -> List[String]:
     """Return the options that are close to a text, the closest first, as
     graphql-js `suggestionList`.
 

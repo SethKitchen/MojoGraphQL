@@ -186,7 +186,7 @@ def main() raises:
             iterations = _iterations(elapsed // iterations)
             break
         iterations *= 2
-    var best = Float64.MAX
+    var best = Float64.max
     for _ in range(ROUNDS):
         var elapsed = _encode(fields, out, iterations)
         best = min(best, Float64(elapsed) / Float64(iterations))
@@ -203,7 +203,7 @@ def main() raises:
             iterations = _iterations(elapsed // iterations)
             break
         iterations *= 2
-    best = Float64.MAX
+    best = Float64.max
     for _ in range(ROUNDS):
         var elapsed = _decode(block, list, iterations)
         best = min(best, Float64(elapsed) / Float64(iterations))

@@ -5,11 +5,12 @@
 
 """Query plan snapshot tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/query_planner/tests/arguments.rs`. Each test plans an
+Ports the tests of Hive Router `0.6.2`
+`query_planner/tests/arguments.rs`. Each test plans an
 operation and compares the plan with the upstream `Display` snapshot.
 """
 
+from _fixtures import requires_nested_argument_conflict
 from _fixtures import requires_with_argument_conflict
 from _fixtures import audit_requires_arguments
 from _fixtures import simple_requires_args
@@ -41,7 +42,6 @@ def test_fed_audit_requires_with_argument_conflict() raises:
             isExpensiveCategory
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -69,12 +69,12 @@ def test_fed_audit_requires_with_argument_conflict() raises:
           {
             ... on Product {
               __typename
+              price
+              weight
+              upc
               category {
                 averagePrice
               }
-              upc
-              price: _internal_qp_alias_0
-              weight
             }
           }
         }
@@ -85,7 +85,7 @@ def test_fed_audit_requires_with_argument_conflict() raises:
           {
             ... on Product {
               __typename
-              price
+              price: _internal_qp_alias_0
               weight
               upc
             }
@@ -95,13 +95,13 @@ def test_fed_audit_requires_with_argument_conflict() raises:
       {
         _e0: _entities(representations: $__batch_reps_0) {
           ... on Product {
+            shippingEstimate
             isExpensiveCategory
-            shippingEstimateEUR
           }
         }
         _e1: _entities(representations: $__batch_reps_1) {
           ... on Product {
-            shippingEstimate
+            shippingEstimateEUR
           }
         }
       }
@@ -484,7 +484,6 @@ def test_multiple_plain_field_and_requires_with_args_that_conflicts() raises:
             otherField(arg: 1)
           }
         }""",
-            PlannerOverrideContext.default(),
         ),
         """QueryPlan {
   Sequence {
@@ -506,9 +505,9 @@ def test_multiple_plain_field_and_requires_with_args_that_conflicts() raises:
         } =>
         {
           ... on Test {
+            otherField(arg: 1)
             _internal_qp_alias_0: otherField(arg: 2)
             _internal_qp_alias_1: otherField(arg: 3)
-            otherField(arg: 1)
           }
         }
       },
@@ -522,7 +521,7 @@ def test_multiple_plain_field_and_requires_with_args_that_conflicts() raises:
           {
             ... on Test {
               __typename
-              otherField: _internal_qp_alias_1
+              otherField: _internal_qp_alias_0
               id
             }
           }
@@ -534,7 +533,7 @@ def test_multiple_plain_field_and_requires_with_args_that_conflicts() raises:
           {
             ... on Test {
               __typename
-              otherField: _internal_qp_alias_0
+              otherField: _internal_qp_alias_1
               id
             }
           }
@@ -543,12 +542,12 @@ def test_multiple_plain_field_and_requires_with_args_that_conflicts() raises:
       {
         _e0: _entities(representations: $__batch_reps_0) {
           ... on Test {
-            anotherWithRequiresAndArgs
+            fieldWithRequiresAndArgs
           }
         }
         _e1: _entities(representations: $__batch_reps_1) {
           ... on Test {
-            fieldWithRequiresAndArgs
+            anotherWithRequiresAndArgs
           }
         }
       }
@@ -1107,9 +1106,7 @@ def test_requires_with_argument_conflict_after_entity_hop() raises:
               eur
             }
           }
-        }
-        """,
-            PlannerOverrideContext.default(),
+        }""",
         ),
         """QueryPlan {
   Sequence {
@@ -1150,7 +1147,7 @@ def test_requires_with_argument_conflict_after_entity_hop() raises:
           {
             ... on Order {
               __typename
-              price: _internal_qp_alias_0
+              price
               id
             }
           }
@@ -1162,7 +1159,7 @@ def test_requires_with_argument_conflict_after_entity_hop() raises:
           {
             ... on Order {
               __typename
-              price
+              price: _internal_qp_alias_0
               id
             }
           }
@@ -1171,15 +1168,144 @@ def test_requires_with_argument_conflict_after_entity_hop() raises:
       {
         _e0: _entities(representations: $__batch_reps_0) {
           ... on Order {
-            eur
+            usd
           }
         }
         _e1: _entities(representations: $__batch_reps_1) {
           ... on Order {
-            usd
+            eur
           }
         }
       }
+    },
+  },
+},""",
+    )
+
+
+def test_requires_with_nested_argument_conflict() raises:
+    assert_equal(
+        _plan(
+            requires_nested_argument_conflict.sdl(),
+            """
+        query {
+          products {
+            upc
+            usdAverage: category { averagePrice(currency: \"USD\") }
+            expensiveUsdCategory
+            expensiveEurCategory
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"b\") {
+      {
+        products {
+          __typename
+          upc
+          usdAverage: category {
+            averagePrice(currency: \"USD\")
+          }
+          category {
+            averagePrice(currency: \"USD\")
+            _internal_qp_alias_0: averagePrice(currency: \"EUR\")
+          }
+        }
+      }
+    },
+    BatchFetch(service: \"a\") {
+      {
+        _e0 {
+          paths: [
+            \"products.@\"
+          ]
+          {
+            ... on Product {
+              __typename
+              category {
+                averagePrice
+              }
+              upc
+            }
+          }
+        }
+        _e1 {
+          paths: [
+            \"products.@\"
+          ]
+          {
+            ... on Product {
+              __typename
+              category {
+                averagePrice: _internal_qp_alias_0
+              }
+              upc
+            }
+          }
+        }
+      }
+      {
+        _e0: _entities(representations: $__batch_reps_0) {
+          ... on Product {
+            expensiveUsdCategory
+          }
+        }
+        _e1: _entities(representations: $__batch_reps_1) {
+          ... on Product {
+            expensiveEurCategory
+          }
+        }
+      }
+    },
+  },
+},""",
+    )
+
+
+def test_requires_with_same_nested_arguments_share_a_call() raises:
+    assert_equal(
+        _plan(
+            requires_nested_argument_conflict.sdl(),
+            """
+        query {
+          products {
+            expensiveUsdCategory
+            cheapUsdCategory
+          }
+        }""",
+        ),
+        """QueryPlan {
+  Sequence {
+    Fetch(service: \"b\") {
+      {
+        products {
+          __typename
+          upc
+          category {
+            averagePrice(currency: \"USD\")
+          }
+        }
+      }
+    },
+    Flatten(path: \"products.@\") {
+      Fetch(service: \"a\") {
+        {
+          ... on Product {
+            __typename
+            category {
+              averagePrice
+            }
+            upc
+          }
+        } =>
+        {
+          ... on Product {
+            expensiveUsdCategory
+            cheapUsdCategory
+          }
+        }
+      },
     },
   },
 },""",

@@ -131,8 +131,9 @@ def test_recv_faults() raises:
     peer.pump(server, 3)
     assert_equal(server.handler.opened, 1)
     var data = peer.text()
-    var end = data.find("\r\n\r\n")
-    peer.data = List[UInt8](Span(peer.data)[end + 4 :])
+    var end = data.find("\r\n\r\n").or_else(-1)
+    var next_data = List[UInt8](Span(peer.data)[end + 4 :])
+    peer.data = next_data^
     # A frame read that would block, then a reset.
     server.sys.faults = Faults(SysCall.RECV, EAGAIN, 0, 1)
     peer.send_ws_text("a")

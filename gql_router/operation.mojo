@@ -5,16 +5,16 @@
 
 """The operation that the query planner plans.
 
-Port of Hive Router `1a29df9` `bin/router/src/query_planner/ast/`
+Port of Hive Router `0.6.2` `query_planner/ast/`
 `operation.rs` and `value.rs`: `OperationDefinition`,
 `VariableDefinition`, and the conversion of a parsed value into a planner
 `Value`.
 """
 
 from gql_language.ast import NO_NODE, Document, Kind, Role
-from gql_router.ast import NONE, ValueKind
+from gql_router.ast import NONE, ItemKind, ValueKind
 from gql_router.federation_spec import OperationKind, TypeNode
-from gql_router.selection_set import write_set
+from gql_router.selection_set import write_item
 from gql_router.store import Store
 
 
@@ -82,6 +82,39 @@ def values_equal(store: Store, a: Int, b: Int) -> Bool:
     return left == right
 
 
+def _write_root_set(store: Store, mut out: String, set: Int):
+    """Write a set at the root of an operation, as upstream
+    `fmt_root_selection_set`.
+
+    A fragment there can only be on the root type, so it has no type
+    condition. A subgraph can give its root type another name than `Query`, and
+    the supergraph does not say which."""
+    if store.is_empty(set):
+        return
+    out += "{"
+    var is_first = True
+    for item in store.children(set):  # pragma: no branch
+        # The set is not empty.
+        if not is_first:
+            out += " "
+        is_first = False
+        ref found = store.items[item]
+        if found.kind != ItemKind.FRAGMENT:
+            write_item(store, out, item)
+            continue
+        out += "..."
+        if found.skip != NONE:
+            out += " @skip(if: $"
+            out += store.name(found.skip)
+            out += ")"
+        if found.include != NONE:
+            out += " @include(if: $"
+            out += store.name(found.include)
+            out += ")"
+        _write_root_set(store, out, item)
+    out += "}"
+
+
 struct OperationDefinition(Copyable, Movable):
     """A normalized operation, as upstream `OperationDefinition`."""
 
@@ -126,7 +159,7 @@ struct OperationDefinition(Copyable, Movable):
             and anonymous
             and len(self.variables) == 0
         ):
-            write_set(store, out, self.selection_set)
+            _write_root_set(store, out, self.selection_set)
             return out^
         out += self.kind.as_str()
         if self.name != NONE:
@@ -142,7 +175,7 @@ struct OperationDefinition(Copyable, Movable):
                 self.variables[index].write(store, out)
                 index += 1
             out += ")"
-        write_set(store, out, self.selection_set)
+        _write_root_set(store, out, self.selection_set)
         return out^
 
 

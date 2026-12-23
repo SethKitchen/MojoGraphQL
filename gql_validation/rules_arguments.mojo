@@ -5,7 +5,7 @@
 
 """The rules about directives, arguments and values.
 
-Port of graphql-js 16.14.2 `validation/rules/KnownDirectivesRule.ts`,
+Port of graphql-js 16.15.0 `validation/rules/KnownDirectivesRule.ts`,
 `UniqueDirectivesPerLocationRule.ts`, `KnownArgumentNamesRule.ts`,
 `UniqueArgumentNamesRule.ts`, `ValuesOfCorrectTypeRule.ts`,
 `ProvidedRequiredArgumentsRule.ts` and `UniqueInputFieldNamesRule.ts`.
@@ -37,6 +37,14 @@ from gql_validation.type_info import (
     has_default_value,
     is_defined,
 )
+
+
+def _suggestions(walk: Walk, name: StringSpan, names: List[String]) -> String:
+    """Return the `Did you mean` text for a name, or no text when the
+    options hide it."""
+    if walk.ctx.hide_suggestions:
+        return String("")
+    return did_you_mean(suggestion_list(name, names))
 
 
 def field_name(schema: Schema, field: Int) -> String:
@@ -165,7 +173,7 @@ def known_directives(
 
 
 def _is_unique_directive(
-    walk: Walk, schema: Schema, document: Document, name: StringSlice
+    walk: Walk, schema: Schema, document: Document, name: StringSpan
 ) -> Bool:
     """Return True for a known directive that is not repeatable."""
     var definition = walk.doc_directive(name)
@@ -217,7 +225,7 @@ def unique_directives_per_location(
         directive = document.next_with_role(directive)
 
 
-def _scope(mut walk: Walk, kind: Int, name: StringSlice) -> Int:
+def _scope(mut walk: Walk, kind: Int, name: StringSpan) -> Int:
     """Return the id of a type or directive name's directive scope."""
     var id = walk.directive_scopes.__len__()
     var found = walk.directive_scopes.find_or_insert(kind, name, id)
@@ -227,7 +235,7 @@ def _scope(mut walk: Walk, kind: Int, name: StringSlice) -> Int:
 
 
 def _doc_has_argument(
-    document: Document, definition: Int, name: StringSlice
+    document: Document, definition: Int, name: StringSpan
 ) -> Bool:
     """Return True if a directive definition of the document has an
     argument."""
@@ -288,7 +296,7 @@ def known_directive_arguments(
                 + '" on directive "@'
                 + String(name)
                 + '".'
-                + did_you_mean(suggestion_list(argument_name, names)),
+                + _suggestions(walk, argument_name, names),
                 argument,
             )
         argument = document.next_with_role(argument)
@@ -338,9 +346,7 @@ def known_argument_names(
         + "."
         + field_name(schema, field)
         + '".'
-        + did_you_mean(
-            suggestion_list(name, _field_argument_names(schema, field))
-        ),
+        + _suggestions(walk, name, _field_argument_names(schema, field)),
         node,
     )
 
@@ -417,7 +423,7 @@ def unique_argument_names(mut walk: Walk, document: Document, node: Int):
         at += 1
 
 
-def _is_provided(document: Document, node: Int, name: StringSlice) -> Bool:
+def _is_provided(document: Document, node: Int, name: StringSpan) -> Bool:
     """Return True if a field or directive node has an argument."""
     var argument = document.child(node, Role.ARGUMENT)
     while argument != NO_NODE:
@@ -608,7 +614,7 @@ def _plainly_valid(
     return kind == Kind.INT and _fits_int32(document.text(node))
 
 
-def _fits_int32(text: StringSlice) -> Bool:
+def _fits_int32(text: StringSpan) -> Bool:
     """Return True if the text of an `IntValue` is in the 32-bit range, as
     graphql-js `parseInt` and its range check decide."""
     var bytes = text.as_bytes()
@@ -664,7 +670,9 @@ def is_valid_value_node(
         return
     var values = JsValues()
     try:
-        _ = parse_literal(schema, document, node, type, values)
+        _ = parse_literal(
+            schema, document, node, type, values, walk.ctx.hide_suggestions
+        )
     except error:
         walk.ctx.keep_error(error^)
 
@@ -739,7 +747,7 @@ def object_value(
     return False
 
 
-def _object_field(document: Document, node: Int, name: StringSlice) -> Int:
+def _object_field(document: Document, node: Int, name: StringSpan) -> Int:
     """Return the last field of an object value with a name, as graphql-js
     `keyMap` keeps it, or `NO_NODE`."""
     var found = NO_NODE
@@ -807,7 +815,7 @@ def object_field(mut walk: Walk, schema: Schema, document: Document, node: Int):
         + '" is not defined by type "'
         + named.name
         + '".'
-        + did_you_mean(suggestion_list(name, names)),
+        + _suggestions(walk, name, names),
         node,
     )
 

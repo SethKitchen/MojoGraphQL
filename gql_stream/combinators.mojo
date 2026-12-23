@@ -5,13 +5,13 @@
 
 """Stream combinators: `map_stream` and `with_filter`.
 
-`MapStream` ports graphql-js 16.14.2 `src/execution/mapAsyncIterator.ts`.
+`MapStream` ports graphql-js 16.15.0 `src/execution/mapAsyncIterator.ts`.
 It maps each value of a source stream with a `Mapper`. When the mapper
 raises, the stream closes the source and fails with the message, as
 `mapAsyncIterator` calls `return()` and rethrows. An error of the source
 passes through. `close()` closes the source.
 
-`FilterStream` ports graphql-subscriptions 3.0.0 `src/with-filter.ts`. It
+`FilterStream` ports graphql-subscriptions 3.1.0 `src/with-filter.ts`. It
 yields the values of a source stream that a `Predicate` accepts, and skips
 the others. A predicate that raises skips the value, as upstream ignores
 errors of the filter. The end and the errors of the source pass through.

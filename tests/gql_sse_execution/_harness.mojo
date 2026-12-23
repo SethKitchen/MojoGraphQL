@@ -83,7 +83,7 @@ def sse_server(
     return listen(SseHandler(execution(incremental, streams)), config())
 
 
-def encode(text: StringSlice) -> String:
+def encode(text: StringSpan) -> String:
     """Percent-encode a query string value."""
     var out = String()
     var bytes = text.as_bytes()
@@ -110,7 +110,7 @@ def encode(text: StringSlice) -> String:
 
 def exchange[
     H: Handler
-](mut server: Server[H], request: StringSlice) raises -> String:
+](mut server: Server[H], request: StringSpan) raises -> String:
     """Send one request on a new connection; return what comes back."""
     var sys = Sys()
     var fd = sys.socket()
@@ -147,11 +147,11 @@ def exchange[
 
 
 def request(
-    method: StringSlice,
-    target: StringSlice,
-    accept: StringSlice = "",
-    token: StringSlice = "",
-    body: StringSlice = "",
+    method: StringSpan,
+    target: StringSpan,
+    accept: StringSpan = "",
+    token: StringSpan = "",
+    body: StringSpan = "",
 ) -> String:
     """Write a request; a body is JSON."""
     var text = (

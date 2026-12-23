@@ -62,9 +62,7 @@ def test_deprecated_reason_with_quotes_is_escaped() raises:
         '"use \\"valueV2.data\\""}],"interfaces":[]}],"directives":[]}}'
     )
     var sdl = encode_schema(document, document.root)
-    assert_true(
-        sdl.find('@deprecated(reason: "use \\"valueV2.data\\"")') >= 0, sdl
-    )
+    assert_true('@deprecated(reason: "use \\"valueV2.data\\"")' in sdl, sdl)
 
 
 def _validated_sdl(document: JsonDocument) raises -> String:
@@ -219,12 +217,12 @@ def test_swapi_structural_parity_with_legacy_introspection_from_schema() raises:
 
 
 def test_swapi_introspection_json_round_trips_through_sdl_to_valid_schema() raises:
-    assert_true(_validated_sdl(_swapi()).find("type Root {") >= 0)
+    assert_true("type Root {" in _validated_sdl(_swapi()))
 
 
 def test_swapi_reference_introspection_json_round_trips_through_sdl_to_valid_schema() raises:
     var reference = parse_json(fixture_text("swapi-introspection.json"))
-    assert_true(_validated_sdl(reference).find("type Root {") >= 0)
+    assert_true("type Root {" in _validated_sdl(reference))
 
 
 def test_format_json_returns_introspection_object() raises:

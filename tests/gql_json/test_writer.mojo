@@ -17,7 +17,7 @@ from gql_json.value import JsonDocument
 from gql_json.writer import JsonWriter, stringify, stringify_bytes, write_string
 
 
-def _escaped(text: StringSlice) -> String:
+def _escaped(text: StringSpan) -> String:
     var out = List[UInt8]()
     write_string(out, text.as_bytes())
     return String(unsafe_from_utf8=out)

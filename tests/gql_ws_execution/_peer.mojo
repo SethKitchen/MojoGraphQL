@@ -87,14 +87,14 @@ struct Peer(Movable):
         )
         var head = self.pump(server)
         var text = String(unsafe_from_utf8=Span(head))
-        var end = text.find("\r\n\r\n")
+        var end = text.find("\r\n\r\n").or_else(-1)
         if end < 0:
             raise Error("no handshake")
         self.ws.receive(Span(head)[end + 4 :])
 
     def send[
         W: WsHandler, H: Handler
-    ](mut self, mut server: Server[W, H], text: StringSlice) raises -> List[
+    ](mut self, mut server: Server[W, H], text: StringSpan) raises -> List[
         String
     ]:
         """Send a message and return the messages that come back; a close

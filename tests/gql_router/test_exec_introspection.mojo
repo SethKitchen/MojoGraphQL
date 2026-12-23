@@ -5,8 +5,8 @@
 
 """Tests for the router's introspection resolver.
 
-Upstream Hive Router `1a29df9`
-`bin/router/src/executor/introspection/resolve.rs` has no unit tests. These
+Upstream Hive Router `0.6.2`
+`executor/introspection/resolve.rs` has no unit tests. These
 tests check the rules of upstream `resolve_introspection` on the consumer
 schema of a small supergraph: the operation is normalized against the
 supergraph, partitioned, and resolved.
@@ -567,7 +567,7 @@ def test_aliases_fragments_and_unknown_root_fields() raises:
     )
 
 
-def _string_args(mut store: Store, name: StringSlice, text: StringSlice) -> Int:
+def _string_args(mut store: Store, name: StringSpan, text: StringSpan) -> Int:
     """Intern the argument map `{name: "text"}`."""
     var value = store.add_value(ValueKind.STRING)
     store.values[value].text = store.sym(text)
@@ -575,7 +575,7 @@ def _string_args(mut store: Store, name: StringSlice, text: StringSlice) -> Int:
 
 
 def _field(
-    mut store: Store, parent: Int, name: StringSlice, alias: StringSlice = ""
+    mut store: Store, parent: Int, name: StringSpan, alias: StringSpan = ""
 ) -> Int:
     """Add a field as the last child of a set."""
     var field = store.add_item(ItemKind.FIELD, store.sym(name))
@@ -664,6 +664,19 @@ def test_hand_built_operations() raises:
     assert_equal(
         _resolve(store, schema, OperationKind.SUBSCRIPTION, typename_only),
         '{"__typename":"S"}',
+    )
+
+
+def test_an_interface_that_is_not_there_is_left_out() raises:
+    var schema = parse("type Query implements Gone { x: Int }")
+    var store = Store()
+    var root = store.new_set()
+    var schema_field = _field(store, root, "__schema")
+    var query_type = _field(store, schema_field, "queryType")
+    _ = _field(store, _field(store, query_type, "interfaces"), "name")
+    assert_equal(
+        _resolve(store, schema, OperationKind.QUERY, root),
+        '{"__schema":{"queryType":{"interfaces":[]}}}',
     )
 
 

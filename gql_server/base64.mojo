@@ -5,7 +5,7 @@
 
 """Base64, for the `ftv1` extension of the inline trace plugin.
 
-Apollo Server 5.5.1 `plugin/inlineTrace/index.ts` writes the trace as
+Apollo Server 6.0.1 `plugin/inlineTrace/index.ts` writes the trace as
 `Buffer.from(bytes).toString('base64')`. This module implements the
 base64 alphabet with padding of RFC 4648 section 4, and ports no code.
 
@@ -70,7 +70,7 @@ def _value(byte: UInt8) raises -> UInt32:
     raise Error("Invalid base64 character: " + String(Int(byte)))
 
 
-def base64_decode(text: StringSlice) raises -> List[UInt8]:
+def base64_decode(text: StringSpan) raises -> List[UInt8]:
     """Return the bytes of base64 text with `=` padding.
 
     Args:

@@ -5,7 +5,7 @@
 
 """Helpers of the subgraph rules: field sets and directive definitions.
 
-Port of Hive Federation Composition v0.27.0 `src/subgraph/helpers.ts`:
+Port of Hive Federation Composition v0.30.0 `src/subgraph/helpers.ts`:
 `visitFields`, `parseFields`, `getFieldsArgument`, `printOutputType`,
 `namedTypeFromTypeNode` and `validateDirectiveAgainstOriginal`.
 
@@ -294,9 +294,9 @@ def visit_fields[
                 mask,
             )
         else:
-            var union = context.union_type(output)
-            if union != -1:
-                var members = context.union_members[union].items.copy()
+            var union_type = context.union_type(output)
+            if union_type != -1:
+                var members = context.union_members[union_type].items.copy()
                 for member in members:
                     var member_type = context.merged_type(member)
                     if member_type != -1:
@@ -497,9 +497,7 @@ def validate_directive_against_original(
         index += 1
 
 
-def argument_value(
-    document: Document, directive: Int, name: StringSlice
-) -> Int:
+def argument_value(document: Document, directive: Int, name: StringSpan) -> Int:
     """Return the value of the first argument with a name, as upstream
     `node.arguments?.find((arg) => arg.name.value === name)?.value`.
 

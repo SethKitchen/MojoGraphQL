@@ -16,7 +16,7 @@ ALPN chose `h2`. `serve_transport` serves one connection over any
 transport until it ends. An event loop can drive a `ServerSession` with
 `receive` and `out` instead.
 
-This module ports the request and response parts of h2 v0.4.20
+This module ports the request and response parts of h2 v0.4.21
 `src/server.rs` (`Connection`, `SendResponse`, the preface handshake) and
 the h2c upgrade of RFC 7540 section 3.2.
 
@@ -160,7 +160,7 @@ struct SocketTransport(Transport):
         return self.socket
 
 
-def decode_base64url(text: StringSlice) -> Optional[List[UInt8]]:
+def decode_base64url(text: StringSpan) -> Optional[List[UInt8]]:
     """Decode the `token68` of `HTTP2-Settings`: base64url without padding
     (RFC 4648 section 5). A trailing `=` is allowed.
 
@@ -212,7 +212,7 @@ comptime _SWITCHING = (
 """The response that accepts an h2c upgrade."""
 
 
-def _has_token(value: StringSlice, token: StaticString) -> Bool:
+def _has_token(value: StringSpan, token: StaticString) -> Bool:
     """Return True when a comma-separated list holds a token, in any case."""
     var bytes = value.as_bytes()
     var word = token.as_bytes()
@@ -280,7 +280,7 @@ def _view(data: List[UInt8]) -> Span[UInt8, ImmUntrackedOrigin]:
 
 def _is_connection_field(name: Span[UInt8, _]) -> Bool:
     """Return True for a field that HTTP/2 does not allow in a response."""
-    var text = StringSlice(unsafe_from_utf8=name)
+    var text = StringSpan(unsafe_from_utf8=name)
     return (
         text == "connection"
         or text == "keep-alive"
@@ -514,7 +514,7 @@ struct ServerSession(Movable):
         var authority = -1
         var index = 0
         while index < fields.count():
-            var name = StringSlice(unsafe_from_utf8=fields.name(index))
+            var name = StringSpan(unsafe_from_utf8=fields.name(index))
             if name == ":method":
                 method = index
             elif name == ":path":
@@ -539,7 +539,7 @@ struct ServerSession(Movable):
         index = 0
         while index < fields.count():
             var name = fields.name(index)
-            var text = StringSlice(unsafe_from_utf8=name)
+            var text = StringSpan(unsafe_from_utf8=name)
             if name[0] == 58:
                 pass
             elif text == "cookie":
@@ -557,7 +557,7 @@ struct ServerSession(Movable):
             var first = True
             index = 0
             while index < fields.count():
-                if StringSlice(unsafe_from_utf8=fields.name(index)) == "cookie":
+                if StringSpan(unsafe_from_utf8=fields.name(index)) == "cookie":
                     if not first:
                         self._request.extend(StaticString("; ").as_bytes())
                     first = False

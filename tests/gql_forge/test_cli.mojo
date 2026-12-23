@@ -40,18 +40,13 @@ def test_parse_cli() raises:
     assert_true("--advertise-ip" in USAGE)
     assert_true("starts no graph" in USAGE)
     assert_true("-V" in USAGE)
-    assert_true(parse_cli(_list("serve")).error.find("Unknown argument") >= 0)
-    assert_true(parse_cli(_list("--port")).error.find("Missing value") >= 0)
-    assert_true(parse_cli(_list("--nope", "1")).error.find("Unknown flag") >= 0)
-    assert_true(parse_cli(_list("--port", "x")).error.find("Invalid port") >= 0)
+    assert_true("Unknown argument" in parse_cli(_list("serve")).error)
+    assert_true("Missing value" in parse_cli(_list("--port")).error)
+    assert_true("Unknown flag" in parse_cli(_list("--nope", "1")).error)
+    assert_true("Invalid port" in parse_cli(_list("--port", "x")).error)
+    assert_true("Invalid workers" in parse_cli(_list("--workers", "x")).error)
     assert_true(
-        parse_cli(_list("--workers", "x")).error.find("Invalid workers") >= 0
-    )
-    assert_true(
-        parse_cli(_list("--pull-timeout", "x")).error.find(
-            "Invalid pull timeout"
-        )
-        >= 0
+        "Invalid pull timeout" in parse_cli(_list("--pull-timeout", "x")).error
     )
     var args = List[String]()
     args.append("--data=.cache/f")

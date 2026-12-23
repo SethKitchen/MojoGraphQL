@@ -24,7 +24,7 @@ def _has_curl() -> Bool:
         return False
 
 
-def _curl(flags: StringSlice) raises -> String:
+def _curl(flags: StringSpan) raises -> String:
     var child = start_h2()
     var url = child.url("/graphql?x=1")
     var out = run(

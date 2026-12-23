@@ -5,7 +5,7 @@
 
 """Tests for schema contracts.
 
-The expected SDL is what Hive Federation Composition v0.27.0
+The expected SDL is what Hive Federation Composition v0.30.0
 `composeSchemaContract` prints for the same subgraphs.
 """
 
@@ -23,7 +23,7 @@ def _sg(name: String, sdl: String) raises -> Subgraph:
 
 def _from_graphs(sdl: String) -> String:
     """Return the supergraph from `enum join__Graph` onward."""
-    var at = sdl.find("enum join__Graph")
+    var at = sdl.find("enum join__Graph").or_else(-1)
     return String(sdl[byte=at:])
 
 

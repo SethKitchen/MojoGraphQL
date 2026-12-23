@@ -5,11 +5,11 @@
 
 """The error codes and the error classes of the server.
 
-Port of Apollo Server 5.5.1 `errors/index.ts` (`ApolloServerErrorCode`,
+Port of Apollo Server 6.0.1 `errors/index.ts` (`ApolloServerErrorCode`,
 `ApolloServerValidationErrorCode`) and `internalErrorClasses.ts`
 (`SyntaxError`, `ValidationError`, `PersistedQueryNotFoundError`,
 `PersistedQueryNotSupportedError`, `UserInputError`,
-`OperationResolutionError` and `BadRequestError`).
+`OperationResolutionError`, `RequestAbortedError` and `BadRequestError`).
 
 A `ServerError` is a GraphQL error with its extensions as a list of
 members. The `http` extension of upstream is the `http` field, so it is
@@ -19,6 +19,10 @@ never part of the response.
 - Mojo has no stack traces. `ServerError.stack` holds only the first line
   of the JavaScript stack: the class name and the message, such as
   `BadRequestError: No operations found in request.`.
+- `ServerError.cause` holds that line for the upstream `cause`, not an
+  error object. The cause of a coercion error is the graphql-js 16 error,
+  with the name of the variable in its message; graphql-js 17 gives the
+  error of the value.
 - `unwrapResolverError` is not ported: a Mojo resolver raises an `Error`
   with a message only, so there is nothing to unwrap.
 """
@@ -55,14 +59,16 @@ struct ApolloServerErrorCode(Equatable, ImplicitlyCopyable, Writable):
     """`OPERATION_RESOLUTION_FAILURE`: no operation to run."""
     comptime BAD_REQUEST = ApolloServerErrorCode(7)
     """`BAD_REQUEST`: the HTTP request is not valid."""
+    comptime REQUEST_ABORTED = ApolloServerErrorCode(8)
+    """`REQUEST_ABORTED`: the signal of the HTTP request aborted."""
 
     def is_valid(self) -> Bool:
-        """Return True if the value names one of the eight codes.
+        """Return True if the value names one of the nine codes.
 
         Returns:
             Whether the value is in range.
         """
-        return self.value <= 7
+        return self.value <= 8
 
     def text(self) -> StaticString:
         """Return the code, such as `BAD_REQUEST`.
@@ -70,7 +76,7 @@ struct ApolloServerErrorCode(Equatable, ImplicitlyCopyable, Writable):
         Returns:
             The code, or `<invalid>`.
         """
-        comptime names: Array[StaticString, 8] = [
+        comptime names: Array[StaticString, 9] = [
             "INTERNAL_SERVER_ERROR",
             "GRAPHQL_PARSE_FAILED",
             "GRAPHQL_VALIDATION_FAILED",
@@ -79,6 +85,7 @@ struct ApolloServerErrorCode(Equatable, ImplicitlyCopyable, Writable):
             "BAD_USER_INPUT",
             "OPERATION_RESOLUTION_FAILURE",
             "BAD_REQUEST",
+            "REQUEST_ABORTED",
         ]
         if self.is_valid():
             return materialize[names]()[Int(self.value)]
@@ -150,7 +157,7 @@ struct Extension(Copyable, Movable):
 
 
 def set_extension(
-    mut extensions: List[Extension], key: StringSlice, json: StringSlice
+    mut extensions: List[Extension], key: StringSpan, json: StringSpan
 ):
     """Set a member: a key that exists keeps its position, as in a
     JavaScript object.
@@ -169,7 +176,7 @@ def set_extension(
     extensions.append(Extension(String(key), String(json)))
 
 
-def find_extension(extensions: List[Extension], key: StringSlice) -> Int:
+def find_extension(extensions: List[Extension], key: StringSpan) -> Int:
     """Return the position of a member.
 
     Args:
@@ -216,8 +223,11 @@ struct ServerError(Copyable, Movable, Writable):
     the error adds to the response."""
     var stack: String
     """The first line of the upstream stack, such as `Error: boom`."""
+    var cause: String
+    """The first line of the stack of the upstream `cause`, or empty when
+    the error has no cause of its own."""
 
-    def __init__(out self, message: String, stack_name: StringSlice = "Error"):
+    def __init__(out self, message: String, stack_name: StringSpan = "Error"):
         """Make an error with only a message.
 
         Args:
@@ -230,10 +240,11 @@ struct ServerError(Copyable, Movable, Writable):
         self.extensions = List[Extension]()
         self.http = HTTPGraphQLHead()
         self.stack = String(stack_name) + ": " + message
+        self.cause = String("")
 
     @staticmethod
     def from_graphql_error(
-        error: GraphQLError, stack_name: StringSlice = "GraphQLError"
+        error: GraphQLError, stack_name: StringSpan = "GraphQLError"
     ) raises -> ServerError:
         """Make an error from a GraphQL error of the other packages.
 
@@ -279,6 +290,15 @@ def _with_code(
     return error^
 
 
+def _wrap(
+    var error: ServerError, stack_name: StringSpan, code: ApolloServerErrorCode
+) -> ServerError:
+    """Make an error of another class with `error` as its `cause`."""
+    swap(error.cause, error.stack)
+    error.stack = String(stack_name) + ": " + error.message
+    return _with_code(error^, code)
+
+
 def bad_request_error(
     message: String, var http: HTTPGraphQLHead = HTTPGraphQLHead(400)
 ) -> ServerError:
@@ -309,7 +329,9 @@ def syntax_error(var error: ServerError) -> ServerError:
     """
     var out = error^
     out.http = HTTPGraphQLHead(400)
-    return _with_code(out^, ApolloServerErrorCode.GRAPHQL_PARSE_FAILED)
+    return _wrap(
+        out^, "SyntaxError", ApolloServerErrorCode.GRAPHQL_PARSE_FAILED
+    )
 
 
 def validation_error(var error: ServerError) -> ServerError:
@@ -324,7 +346,9 @@ def validation_error(var error: ServerError) -> ServerError:
     """
     var out = error^
     out.http = HTTPGraphQLHead(400)
-    return _with_code(out^, ApolloServerErrorCode.GRAPHQL_VALIDATION_FAILED)
+    return _wrap(
+        out^, "ValidationError", ApolloServerErrorCode.GRAPHQL_VALIDATION_FAILED
+    )
 
 
 def user_input_error(var error: ServerError) -> ServerError:
@@ -337,7 +361,23 @@ def user_input_error(var error: ServerError) -> ServerError:
     Returns:
         The error.
     """
-    return _with_code(error^, ApolloServerErrorCode.BAD_USER_INPUT)
+    return _wrap(error^, "UserInputError", ApolloServerErrorCode.BAD_USER_INPUT)
+
+
+def request_aborted_error(reason: String) -> ServerError:
+    """Make a `RequestAbortedError`: the code `REQUEST_ABORTED`.
+
+    Args:
+        reason: The message of the reason of the abort signal.
+
+    Returns:
+        The error.
+    """
+    var error = ServerError(
+        "The request was aborted before it finished.", "RequestAbortedError"
+    )
+    error.cause = "AbortError: " + reason
+    return _with_code(error^, ApolloServerErrorCode.REQUEST_ABORTED)
 
 
 def operation_resolution_error(var error: ServerError) -> ServerError:
@@ -351,13 +391,15 @@ def operation_resolution_error(var error: ServerError) -> ServerError:
         The error.
     """
     error.http = HTTPGraphQLHead(400)
-    return _with_code(
-        error^, ApolloServerErrorCode.OPERATION_RESOLUTION_FAILURE
+    return _wrap(
+        error^,
+        "OperationResolutionError",
+        ApolloServerErrorCode.OPERATION_RESOLUTION_FAILURE,
     )
 
 
 def _persisted_query_error(
-    message: String, stack_name: StringSlice, code: ApolloServerErrorCode
+    message: String, stack_name: StringSpan, code: ApolloServerErrorCode
 ) -> ServerError:
     var error = ServerError(message, stack_name)
     error.http = HTTPGraphQLHead(200)
@@ -395,7 +437,7 @@ def persisted_query_not_supported_error() -> ServerError:
     )
 
 
-def ensure_graphql_error(error: Error, prefix: StringSlice = "") -> ServerError:
+def ensure_graphql_error(error: Error, prefix: StringSpan = "") -> ServerError:
     """Make a GraphQL error from a Mojo `Error`: upstream
     `ensureGraphQLError` of a JavaScript `Error`.
 
@@ -405,11 +447,11 @@ def ensure_graphql_error(error: Error, prefix: StringSlice = "") -> ServerError:
             failed: `.
 
     Returns:
-        The error. Its `stack` is the stack of the original `Error`.
+        The error. Its `cause` is the original `Error`.
     """
     var message = String(error)
-    var out = ServerError(String(prefix) + message)
-    out.stack = "Error: " + message
+    var out = ServerError(String(prefix) + message, "GraphQLError")
+    out.cause = "Error: " + message
     return out^
 
 

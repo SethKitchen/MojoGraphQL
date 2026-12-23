@@ -101,7 +101,7 @@ struct WsAnyClient(MessageSocket):
             return self.h2[0].read(message, timeout_ms)
         return self.h1[0].read(message, timeout_ms)
 
-    def send_text(mut self, text: StringSlice) raises WsError:
+    def send_text(mut self, text: StringSpan) raises WsError:
         """Send a text message.
 
         Args:
@@ -116,7 +116,7 @@ struct WsAnyClient(MessageSocket):
             self.h1[0].send_text(text)
 
     def close(
-        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSlice = ""
+        mut self, code: CloseCode = CloseCode.NORMAL, reason: StringSpan = ""
     ) raises WsError:
         """Start the closing handshake.
 
@@ -142,7 +142,7 @@ def _falls_back(error: WsError) -> Bool:
 
 
 def connect_ws(
-    url: StringSlice,
+    url: StringSpan,
     protocols: List[String] = [],
     config: ClientConfig = ClientConfig(),
 ) raises WsError -> WsAnyClient:
@@ -170,8 +170,8 @@ def connect_ws(
 
 
 def connect_transport(
-    url: StringSlice,
-    connection_params: StringSlice = "",
+    url: StringSpan,
+    connection_params: StringSpan = "",
     ack_timeout_ms: Int = 0,
     config: ClientConfig = ClientConfig(),
 ) raises WsError -> TransportClientOf[WsAnyClient]:

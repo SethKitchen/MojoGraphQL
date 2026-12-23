@@ -171,7 +171,7 @@ struct FakeSubgraphs(Handler):
         if path == "/health":
             return
         var body = List[UInt8](request.body())
-        var is_service = String(StringSlice(unsafe_from_utf8=Span(body))) == (
+        var is_service = String(StringSpan(unsafe_from_utf8=Span(body))) == (
             SERVICE_QUERY
         )
         var document = parse_bytes(body^)

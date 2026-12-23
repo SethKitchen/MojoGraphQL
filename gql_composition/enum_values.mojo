@@ -5,7 +5,7 @@
 
 """Enum values must merge to a usable type.
 
-Port of `EnumValuesRule` of Hive Federation Composition v0.27.0
+Port of `EnumValuesRule` of Hive Federation Composition v0.30.0
 `src/supergraph/validation/rules/enum-values-rule.ts`.
 
 An enum used as both an input and an output must define each value in

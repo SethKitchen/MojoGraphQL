@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Server
 
-`gql_server` is a GraphQL server. It is a port of Apollo Server 5.5.1 (`0c22029`): the request pipeline, the HTTP handling and the standalone server. It needs `gql_language`, `gql_json`, `gql_schema`, `gql_validation`, `gql_execution`, `gql_http` and `gql_stream`. The package `gql_server_ws` adds subscriptions over WebSocket.
+`gql_server` is a GraphQL server. It is a port of Apollo Server 6.0.1 (`e0f069f`): the request pipeline, the HTTP handling and the standalone server. It needs `gql_language`, `gql_json`, `gql_schema`, `gql_validation`, `gql_execution`, `gql_http` and `gql_stream`. The package `gql_server_ws` adds subscriptions over WebSocket.
 
 | Module | Contents | Apollo Server source |
 | --- | --- | --- |
@@ -13,7 +13,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 | `gql_server.request_pipeline` | `process_graphql_request`, the persisted queries and the document store | `requestPipeline.ts` |
 | `gql_server.run_http_query` | The HTTP request: GET and POST, batches, CSRF prevention, `search_params` | `runHttpQuery.ts`, `httpBatching.ts`, `preventCsrf.ts` |
 | `gql_server.standalone` | `start_standalone_server`, `StandaloneHandler`, `request_headers` | `standalone/index.ts`, `cors`, `body-parser` |
-| `gql_server.incremental` | `IncrementalResults`, `SubsequentPayload`, the `multipart/mixed` parts | `incrementalDeliveryPolyfill.ts`, `writeMultipartBody` of `runHttpQuery.ts` |
+| `gql_server.incremental` | `IncrementalResults`, `SubsequentPayload`, the `multipart/mixed` parts | `requestPipeline.ts`, `utils/completePendingOnAbort.ts`, `writeMultipartBody` of `runHttpQuery.ts` |
 | `gql_server.plugin` | `ServerPlugin`, `NoPlugin`, `PluginPair` | The plugin types |
 | `gql_server_ws.server` | `start_server_ws`, `ApolloWsServer` | `docs/source/data/subscriptions.mdx`, `plugin/drainHttpServer` |
 | `gql_server.errors`, `error_normalize` | `ServerError`, the error codes, `formatError` | `errors/index.ts`, `errorNormalize.ts` |
@@ -58,7 +58,20 @@ def main() raises:
 | `execute_operation(request)` | `executeOperation` |
 | `execute_http_graphql_request(request, context)` | `executeHTTPGraphQLRequest` |
 
-`ApolloServerOptions` has the upstream options with snake case names, such as `introspection`, `persisted_queries`, `csrf_prevention`, `allow_batched_http_requests` and `status400_for_variable_coercion_errors`. `node_env` takes the place of `NODE_ENV`.
+`ApolloServerOptions` has the upstream options with snake case names, such as `introspection`, `persisted_queries`, `csrf_prevention` and `allow_batched_http_requests`. `node_env` takes the place of `NODE_ENV`.
+
+`validation_options.hide_suggestions` is upstream `validationOptions.hideSuggestions`. It removes the `Did you mean` suggestions from validation errors and from variable coercion errors.
+
+An operation with a variable that is not valid always gets status 400 and the code `BAD_USER_INPUT`.
+
+`start` refuses a schema whose `@cacheControl` directive is not the one that Apollo Server documents. The `scope` argument must be a non-null enum with the values `PUBLIC` and `PRIVATE`. To skip this check, set `validate_directive_definition` to False.
+
+### Abort a request
+
+`HTTPGraphQLRequest.signal` is an optional `AbortSignal` of `gql_execution.abort`. An HTTP integration can set it.
+
+- When the signal aborts before the execution, the response is an error with the code `REQUEST_ABORTED` and status 500.
+- When it aborts between two parts of an incremental response, the next part is the last one. It completes each pending `@defer` and `@stream` with a `REQUEST_ABORTED` error.
 
 ## Standalone server
 
@@ -71,9 +84,10 @@ An operation with `@defer` or `@stream` gets its results in parts. The schema mu
 | Request | Response |
 | --- | --- |
 | `accept` has `incrementalSpec=v0.2` | Status 200, `content-type: multipart/mixed; boundary="-"; incrementalSpec=v0.2`, and one part for each payload |
-| `accept` prefers `deferSpec=20220824` | 406: the legacy format is not supported |
-| `accept` has no `multipart/mixed` with a spec | 406: the client does not accept `multipart/mixed` |
-| A batch with an operation that defers | 500: `Incremental delivery is not implemented for batch requests` |
+| `accept` has `deferSpec=20220824` and not `incrementalSpec=v0.2` | 406: the legacy format is no longer supported |
+| `accept` has `multipart/mixed` with no spec, or with another one | 406: the server supports only `incrementalSpec=v0.2` |
+| `accept` has no `multipart/mixed` | 406: the client does not accept `multipart/mixed` |
+| A batch with an operation that defers | 400: `Incremental delivery is not implemented for batch requests` |
 
 The first part goes out at once. The standalone server holds the response, and its loop polls the later parts each `ServerConfig.stream_poll_ms`. A client that goes away closes the results.
 
@@ -126,26 +140,29 @@ Execution records the times of the resolvers only for a request that asks for a 
 ## Differences from Apollo Server
 
 - **Execution.** Execution is synchronous. The gateway is not ported. A `ServerPlugin` has no `willResolveField` hook. The inline trace plugin gets the field timings of execution after execution.
-- **Incremental delivery.** An operation runs incrementally only when its document has `@defer` or `@stream`. Upstream runs each operation with `experimentalExecuteIncrementally` when graphql-js 17 is installed; the other results are the same. The keys of a deferred entry are in the graphql-js 17.0.0-alpha.14 order, `{"id":...,"data":...}`. The legacy format, `deferSpec=20220824`, is not ported: such a request gets the upstream 406 error for a server without `legacyExperimentalExecuteIncrementally`. A `SubsequentPayload` is JSON text, not an object.
+- **Incremental delivery.** An operation runs incrementally only when its document has `@defer` or `@stream`. Upstream runs each operation with `experimentalExecuteRootSelectionSet`; the other results are the same. A `SubsequentPayload` is JSON text, not an object.
+- **Abort.** Execution does not wait, so a signal that aborts in a resolver does not stop the execution. The standalone server does not set a signal.
 - **Subscriptions.** `gql_server_ws` drains in `ApolloWsServer.stop`, not in two plugins with `drainServer`: `ServerPlugin` has no `drainServer`. The order is that of upstream: the drain, then `serverWillStop`. `SubscriptionCallbackPlugin` in `gql_server.subscription_callback` implements the HTTP callback protocol of the Apollo Router.
 - **Inline traces.** The inline trace plugin is an option, not a plugin of the type parameter `P`. The server runs its hooks after the hooks of `P`. The trace has no query plan.
 - **Plugins.** The plugins are one struct of a type parameter, so `addPlugin` is not ported. The end hooks are methods, not functions that a start hook returns.
 - **Cache control.** The `cache-control` field comes from the overall cache policy. No hints come from `@cacheControl` or from resolvers.
-- **Errors.** Mojo has no stack traces. `extensions.stacktrace` holds only the first line of the upstream stack.
+- **Errors.** Mojo has no stack traces. `extensions.stacktrace` holds the first line of the upstream stack, and the first line of the stack of the cause after `Caused by: `.
 - **Validation.** `MaxRecursiveSelections` and custom validation rules are not ported. The `NoIntrospection` errors come after the errors of the specified rules.
 - **Batches.** The operations of a batch run one after the other.
-- **Standalone server.** The server runs in `gql_http` worker processes, and each worker has its own caches. The body must be UTF-8.
+- **Standalone server.** The server runs in `gql_http` worker processes, and each worker has its own caches. The body must be UTF-8. A `content-encoding` is not decoded.
 - **Not ported.** The landing page, the logger, usage and schema reporting, `stringifyResult`, and custom caches and document stores.
 
 Each module docstring lists its differences in full.
 
 ## Tests
 
-The tests are in `tests/gql_server/`. They port `ApolloServer.test.ts`, `runQuery.test.ts`, `documentStore.test.ts`, `standaloneSpecific.test.ts`, `inlineTracePlugin.test.ts`, and the HTTP and federated tracing cases of `packages/integration-testsuite`. `test_incremental_delivery.mojo` and `test_incremental_execution.mojo` port `describe('tests that require graphql@17')` of `httpServerTests.ts`. The tests of `gql_server_ws` are in `tests/gql_server_ws/`. The other cases compare each path with Apollo Server 5.5.1 in Node.js. The expected trace encodings come from `@apollo/usage-reporting-protobuf` in Node.js.
+The tests are in `tests/gql_server/`. They port `ApolloServer.test.ts`, `runQuery.test.ts`, `documentStore.test.ts`, `standaloneSpecific.test.ts`, `inlineTracePlugin.test.ts`, and the HTTP and federated tracing cases of `packages/integration-testsuite`. `test_incremental_execution.mojo` ports the incremental delivery cases of `httpServerTests.ts`.
+
+These suites are those of Apollo Server 5.5.1, because the npm package of 6.0.1 has no tests. The cases that 6.0.1 changed have the responses of 6.0.1. The tests of `gql_server_ws` are in `tests/gql_server_ws/`. The other cases compare each path with Apollo Server in Node.js. The expected trace encodings come from `@apollo/usage-reporting-protobuf` in Node.js.
 
 ## Benchmarks
 
-`bench/gql_server/` runs against Apollo Server 5.5.1 in `bench/baselines/js-server/`. Both use `nodeEnv: 'production'`.
+`bench/gql_server/` runs against Apollo Server 6.0.1 in `bench/baselines/js-server/`. Both use `nodeEnv: 'production'`.
 
 | Workload | What it times |
 | --- | --- |
@@ -155,4 +172,4 @@ The tests are in `tests/gql_server/`. They port `ApolloServer.test.ts`, `runQuer
 | `server/http-post-small` | The standalone server under the `gql_http` load generator |
 | `server/defer-multipart` | `execute_http_graphql_request` of `{ books { title ... @defer { author } } }` with 10 books and `accept: multipart/mixed; incrementalSpec=v0.2`, then each part of the body |
 
-Apollo Server runs `@defer` only with graphql-js 17.0.0-alpha.9, so `server/defer-multipart` runs against `bench/baselines/js-server/incremental/`, which has its own `node_modules`.
+The baseline of `server/defer-multipart` is `bench/baselines/js-server/incremental/bench.mjs`.

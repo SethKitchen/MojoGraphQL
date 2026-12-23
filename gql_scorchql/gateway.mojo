@@ -64,11 +64,13 @@ from gql_http.socket import EPOLL_CTL_ADD, EPOLL_CTL_DEL, EPOLLIN, Sys
 from gql_http.status import Method, Status
 from gql_http.url import parse_query, query_value
 from gql_json.parser import parse_bytes
-from gql_json.value import NO_NODE as NO_JSON, JsonDocument, JsonKind
+from gql_json.value import JsonDocument, JsonKind
 from gql_json.writer import JsonWriter
 from gql_router.exec_http import HttpTransport
+from gql_router.exec_variables import CoerceVariablesPayload
 from gql_router.pipeline import Router, RouterSchema
 from gql_router.router_server import HttpAnswer
+from gql_router.validation_defer import DEFAULT_MAX_DEFERS
 from gql_router_stream.config import SubscriptionsConfig
 from gql_router_stream.defer import has_defer, plan_defer
 from gql_router_stream.http import StreamAnswer, answer_request
@@ -230,7 +232,8 @@ def _error_answer(status: Int, errors: List[String]) -> HttpAnswer:
     writer.bool(False)
     writer.key("errors")
     writer.begin_array()
-    for ref error in errors:
+    # Each caller has one error or more.
+    for ref error in errors:  # pragma: no branch
         writer.string(error)
     writer.end_array()
     writer.end_object()
@@ -315,7 +318,7 @@ def _publish_answer(result: PublishResult) -> HttpAnswer:
 
 
 def wants_explorer(
-    method: Method, query_string: StringSlice, accept: Optional[String]
+    method: Method, query_string: StringSpan, accept: Optional[String]
 ) -> Bool:
     """Return True for a browser that opens the GraphQL path.
 
@@ -357,7 +360,7 @@ struct _Body(Movable):
         if self.document.kind(self.document.root) != JsonKind.OBJECT:
             raise Error("The request body must be a JSON object.")
 
-    def string(self, key: StringSlice) raises -> Optional[String]:
+    def string(self, key: StringSpan) raises -> Optional[String]:
         """Return a member that is a string, or None for a missing or
         `null` member.
 
@@ -457,7 +460,7 @@ struct Gateway(Handler):
         """Make a router and stream hub for a supergraph; keep the old one
         on failure."""
         try:
-            var schema = RouterSchema(sdl)
+            var schema = RouterSchema(sdl, max_defers=DEFAULT_MAX_DEFERS)
             var transport = HttpTransport(
                 schema.subgraph_names, schema.subgraph_urls
             )
@@ -581,7 +584,8 @@ struct Gateway(Handler):
             subgraphs = self.registry.value().subgraphs()
         elif len(self.streams) > 0:
             ref schema = self.streams[0].hub[].router.schema
-            for index in range(len(schema.subgraph_names)):
+            # A supergraph has one subgraph or more.
+            for index in range(len(schema.subgraph_names)):  # pragma: no branch
                 subgraphs.append(
                     PublishedSubgraph(
                         schema.subgraph_names[index],
@@ -630,7 +634,7 @@ struct Gateway(Handler):
         try:
             var source = query.value()
             if has_defer(source):
-                source = plan_defer(source, name, JsonDocument(), NO_JSON).full
+                source = plan_defer(source, name, CoerceVariablesPayload()).full
             var text = (
                 self.streams[0]
                 .hub[]
@@ -728,8 +732,8 @@ struct Gateway(Handler):
     def answer_stream(
         mut self,
         method: Method,
-        path: StringSlice,
-        query_string: StringSlice,
+        path: StringSpan,
+        query_string: StringSpan,
         content_type: Optional[String],
         accept: Optional[String],
         authorization: Optional[String],
@@ -772,7 +776,7 @@ struct Gateway(Handler):
     def _answer_other(
         mut self,
         method: Method,
-        path: StringSlice,
+        path: StringSpan,
         authorization: Optional[String],
         var body: List[UInt8],
     ) raises -> HttpAnswer:
@@ -821,8 +825,8 @@ struct Gateway(Handler):
     def answer(
         mut self,
         method: Method,
-        path: StringSlice,
-        query_string: StringSlice,
+        path: StringSpan,
+        query_string: StringSpan,
         content_type: Optional[String],
         accept: Optional[String],
         authorization: Optional[String],
@@ -1182,7 +1186,7 @@ def serve_gateway(
     return listen(GatewayWsHandler(shared), SharedGateway(shared), config)
 
 
-def _header(request: Request, name: StringSlice) -> Optional[String]:
+def _header(request: Request, name: StringSpan) -> Optional[String]:
     """Return a copy of the first value of a header field, or None."""
     var found = request.header(name)
     if not found:

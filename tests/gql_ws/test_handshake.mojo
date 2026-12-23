@@ -40,13 +40,13 @@ comptime ACCEPT = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
 
 
 def request_text(
-    key: StringSlice = KEY,
-    extra: StringSlice = "",
-    method: StringSlice = "GET",
-    version: StringSlice = "HTTP/1.1",
-    connection: StringSlice = "Connection: upgrade\r\n",
-    upgrade: StringSlice = "Upgrade: websocket\r\n",
-    ws_version: StringSlice = "Sec-WebSocket-Version: 13\r\n",
+    key: StringSpan = KEY,
+    extra: StringSpan = "",
+    method: StringSpan = "GET",
+    version: StringSpan = "HTTP/1.1",
+    connection: StringSpan = "Connection: upgrade\r\n",
+    upgrade: StringSpan = "Upgrade: websocket\r\n",
+    ws_version: StringSpan = "Sec-WebSocket-Version: 13\r\n",
 ) -> String:
     var text = String(method) + " /script.ws " + String(version)
     text += "\r\nHost: foo.com\r\n" + String(connection) + String(upgrade)
@@ -246,7 +246,7 @@ def verify(text: String, protocols: List[String] = []) -> String:
         return "unparsed"
 
 
-def good(extra: StringSlice = "") -> String:
+def good(extra: StringSpan = "") -> String:
     return (
         "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade:"
         " websocket\r\nSec-WebSocket-Accept: "

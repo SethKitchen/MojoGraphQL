@@ -82,7 +82,7 @@ def parse_or_message(var bytes: List[UInt8]) -> Tuple[Bool, String]:
         return (False, String(e))
 
 
-def must_parse(text: StringSlice) raises -> JsonDocument:
+def must_parse(text: StringSpan) raises -> JsonDocument:
     """Parse text that must be valid JSON.
 
     Args:
@@ -100,7 +100,7 @@ def must_parse(text: StringSlice) raises -> JsonDocument:
         raise Error(String(e))
 
 
-def parse_error(text: StringSlice, max_depth: Int = 1000) raises -> JsonError:
+def parse_error(text: StringSpan, max_depth: Int = 1000) raises -> JsonError:
     """Return the error that parsing invalid JSON raises.
 
     Args:

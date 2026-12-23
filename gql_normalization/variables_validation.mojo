@@ -7,7 +7,7 @@
 `pkg/variablesvalidation`.
 
 Ported from `v2/pkg/variablesvalidation/variablesvalidation.go` of
-wundergraph/graphql-go-tools (MIT), revision 9ef6e24.
+wundergraph/graphql-go-tools (MIT), revision 82a7f59.
 
 A `VariablesValidator` checks the JSON variables of a request against the
 variable definitions of an operation and the input types of a schema. It
@@ -31,6 +31,7 @@ Differences from upstream:
 """
 
 from std.collections import Dict, Optional
+from std.math import trunc
 
 from gql_json.error import JsonError
 from gql_json.parser import parse
@@ -89,6 +90,9 @@ struct VariablesValidatorOptions(Copyable, ImplicitlyCopyable, Movable):
     """The Apollo Router compatibility switches."""
     var disable_exposing_variables_content: Bool
     """Leave the variable values out of the messages."""
+    var allow_int64_values: Bool
+    """Accept an `Int` value in the range of a signed 64-bit integer, not
+    only of a signed 32-bit integer."""
 
     def __init__(out self):
         """Make the options with every switch off."""
@@ -97,6 +101,7 @@ struct VariablesValidatorOptions(Copyable, ImplicitlyCopyable, Movable):
             ApolloRouterCompatibilityFlags()
         )
         self.disable_exposing_variables_content = False
+        self.allow_int64_values = False
 
 
 @fieldwise_init
@@ -176,11 +181,14 @@ struct _PathItem(Copyable, Movable):
     """The item index, for an array step."""
 
 
+comptime _INT64_LIMIT: Float64 = 9223372036854775808.0
+"""2 to the power 63: the first `Float64` over the range of `Int64`."""
+
 comptime _NONE = -1
 """The index of a missing JSON value, as a nil upstream `*astjson.Value`."""
 
 
-def _member(json: JsonDocument, node: Int, key: StringSlice) -> Int:
+def _member(json: JsonDocument, node: Int, key: StringSpan) -> Int:
     """Return the first member of an object with a key, as `astjson` `Get`.
 
     Args:
@@ -267,7 +275,7 @@ struct VariablesValidator(Movable):
         mut self,
         operation: Document,
         schema: Schema,
-        variables: StringSlice,
+        variables: StringSpan,
         variables_map: Dict[String, String],
     ) raises JsonError -> Optional[InvalidVariableError]:
         """Validate with renamed variables, as upstream `ValidateWithRemap`.
@@ -289,7 +297,7 @@ struct VariablesValidator(Movable):
         return self.validate(operation, schema, variables)
 
     def validate(
-        mut self, operation: Document, schema: Schema, variables: StringSlice
+        mut self, operation: Document, schema: Schema, variables: StringSpan
     ) raises JsonError -> Optional[InvalidVariableError]:
         """Validate the variables of each operation, as upstream `Validate`.
 
@@ -574,7 +582,12 @@ struct VariablesValidator(Movable):
                 value`.
             end: The text after the value, `.` for an enum.
         """
-        var content = stringify(json, value)
+        var content: String
+        if json.kind(value) == JsonKind.NUMBER:
+            # `JSON.stringify` rounds an integer over 2 to the power 53.
+            content = String(json.text(value))
+        else:
+            content = stringify(json, value)
         self._set_error(
             self._invalid_value_message(content)
             + self._at_path()
@@ -892,9 +905,18 @@ struct VariablesValidator(Movable):
                 return
             phrase = "String cannot represent a non string value"
         elif type_name == "Int":
-            if json_kind == JsonKind.NUMBER:
-                return
-            phrase = "Int cannot represent non-integer value"
+            # A value that is not a number is a NaN, which equals nothing.
+            var number = json.as_float64(value)
+            if trunc(number) != number:
+                phrase = "Int cannot represent non-integer value"
+            elif self.options.allow_int64_values:
+                if number >= -_INT64_LIMIT and number < _INT64_LIMIT:
+                    return
+                phrase = "Int cannot represent non 64-bit signed integer value"
+            else:
+                if number >= -2147483648.0 and number <= 2147483647.0:
+                    return
+                phrase = "Int cannot represent non 32-bit signed integer value"
         elif type_name == "Float":
             if json_kind == JsonKind.NUMBER:
                 return

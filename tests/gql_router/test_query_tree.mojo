@@ -26,7 +26,18 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 def _segment(prev: Int, edge: Int, tail: Int, cost: Int) -> PathSegment:
     return PathSegment(
-        prev, edge, tail, cost, NONE, False, NONE, NONE, Cond.none()
+        prev,
+        0,
+        edge,
+        tail,
+        cost,
+        NONE,
+        NONE,
+        False,
+        NONE,
+        NONE,
+        NONE,
+        Cond.none(),
     )
 
 
@@ -39,24 +50,28 @@ def _leaf(node: Int, edge: Int) -> TreeNode:
         False,
         NONE,
         NONE,
+        NONE,
         Cond.none(),
+        NONE,
         NONE,
         0,
     )
 
 
 def test_union_context_resolves_only_its_members() raises:
-    var context = UnionContext(0, 0, 0, 0, [1, 2])
+    var context = UnionContext(0, 0, 0, 0, [1, 2], NONE)
     assert_true(context.can_resolve_member(2))
     assert_false(context.can_resolve_member(3))
-    assert_false(UnionContext(0, 0, 0, 0, List[Int]()).can_resolve_member(1))
+    assert_false(
+        UnionContext(0, 0, 0, 0, List[Int](), NONE).can_resolve_member(1)
+    )
     var space = PlanSpace()
     space.unions.append(context^)
     assert_true(
-        space.can_resolve_union_member(OperationPath(0, NONE, 0, NONE), 9)
+        space.can_resolve_union_member(OperationPath(0, NONE, 0, NONE, NONE), 9)
     )
     assert_false(
-        space.can_resolve_union_member(OperationPath(0, NONE, 0, 0), 9)
+        space.can_resolve_union_member(OperationPath(0, NONE, 0, 0, NONE), 9)
     )
 
 
@@ -82,7 +97,7 @@ def test_path_text_of_an_empty_and_a_longer_path() raises:
         index += 1
     var space = PlanSpace()
     var root = planner.graph.edges[entry].head
-    var empty = OperationPath(root, NONE, 0, NONE)
+    var empty = OperationPath(root, NONE, 0, NONE, NONE)
     assert_equal(
         space.path_text(planner.graph, planner.store, empty),
         planner.graph.node_name(planner.store, root),
@@ -90,7 +105,7 @@ def test_path_text_of_an_empty_and_a_longer_path() raises:
     var path = space.new_entrypoint(planner.graph, planner.store, entry)
     var one = space.path_text(planner.graph, planner.store, path)
     var longer = space.advance(
-        planner.graph, planner.store, path, field, NONE, NONE, Cond.none()
+        planner.graph, planner.store, path, field, NONE, NONE, NONE, Cond.none()
     )
     var two = space.path_text(planner.graph, planner.store, longer)
     assert_true(two.startswith(one + " "))
@@ -101,9 +116,9 @@ def test_requirement_continuation_of_an_empty_source() raises:
     var space = PlanSpace()
     space.segments.append(_segment(NONE, 5, 50, 3))
     space.segments.append(_segment(0, 6, 60, 4))
-    var target = OperationPath(1, 1, 4, NONE)
+    var target = OperationPath(1, 1, 4, NONE, NONE)
     var result = space.requirement_continuation(
-        OperationPath(1, NONE, 0, NONE), target
+        OperationPath(1, NONE, 0, NONE, NONE), target
     )
     assert_equal(result.root_node, 1)
     assert_equal(result.cost, 4)
@@ -115,8 +130,8 @@ def test_requirement_continuation_after_a_divergence() raises:
     space.segments.append(_segment(NONE, 5, 50, 3))
     space.segments.append(_segment(0, 6, 60, 4))
     space.segments.append(_segment(0, 7, 70, 10))
-    var source = OperationPath(1, 1, 4, NONE)
-    var target = OperationPath(1, 2, 10, 3)
+    var source = OperationPath(1, 1, 4, NONE, NONE)
+    var target = OperationPath(1, 2, 10, 3, NONE)
     var result = space.requirement_continuation(source, target)
     assert_equal(result.root_node, 50)
     assert_equal(result.cost, 7)
@@ -130,8 +145,8 @@ def test_requirement_continuation_of_a_prefix() raises:
     var space = PlanSpace()
     space.segments.append(_segment(NONE, 5, 50, 3))
     space.segments.append(_segment(0, 6, 60, 4))
-    var source = OperationPath(1, 1, 4, NONE)
-    var target = OperationPath(1, 0, 3, NONE)
+    var source = OperationPath(1, 1, 4, NONE, NONE)
+    var target = OperationPath(1, 0, 3, NONE, NONE)
     var result = space.requirement_continuation(source, target)
     assert_equal(result.root_node, 50)
     assert_equal(result.last_segment, NONE)
@@ -146,7 +161,7 @@ def test_trees_without_children_and_merges() raises:
     )
     # An empty path makes a root with no children.
     var root = space.tree_from_path(
-        planner.graph, OperationPath(0, NONE, 0, NONE), NONE
+        planner.graph, OperationPath(0, NONE, 0, NONE, NONE), NONE
     )
     assert_equal(len(space.trees[root].children), 0)
     assert_equal(space.trees[root].cost, 1)
@@ -169,6 +184,30 @@ def test_trees_without_children_and_merges() raises:
     # Equal children merge into one.
     var again = space.merge(planner.graph, with_child, with_child)
     assert_equal(len(space.trees[again].children), 1)
+
+
+def test_a_path_before_its_first_segment_is_empty() raises:
+    var planner = Planner(shared_root.sdl())
+    var space = PlanSpace()
+    space.segments.append(_segment(NONE, 0, 1, 7))
+    space.segments.append(_segment(0, 1, 2, 9))
+    var path = OperationPath(4, 1, 9, NONE, NONE)
+    var before = space.before_segment(planner.graph, path, 0)
+    assert_equal(before.root_node, 4)
+    assert_equal(before.last_segment, NONE)
+    assert_equal(before.cost, 0)
+    before = space.before_segment(planner.graph, path, 1)
+    assert_equal(before.last_segment, 0)
+    assert_equal(before.cost, 7)
+
+
+def test_a_trip_without_a_key_needs_nothing() raises:
+    # A move to the interface of an object type can have no key.
+    var planner = Planner(shared_root.sdl())
+    var space = PlanSpace()
+    var trip = space.add_tree(planner.graph, _leaf(0, NONE))
+    assert_true(space._any_has_key(planner.graph, [0], trip))
+    assert_false(space._any_has_key(planner.graph, List[Int](), trip))
 
 
 def main() raises:

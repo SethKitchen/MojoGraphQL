@@ -5,8 +5,8 @@
 
 """Entity representation tests.
 
-Ports the tests of Hive Router `1a29df9`
-`bin/router/src/executor/projection/request.rs`. Upstream compares pretty
+Ports the tests of Hive Router `0.6.2`
+`executor/projection/request.rs`. Upstream compares pretty
 `insta` snapshots; these tests compare the same JSON on one line.
 """
 
@@ -63,7 +63,7 @@ def test_project_requires_preserves_aliases_at_each_depth() raises:
         _project(
             "key: id nested { renamed: value } ... on Product { code: upc }",
             '{"__typename":"Product","id":"original","key":"fallback",'
-            + '"nested":{"renamed":2},"upc":"123"}',
+            + '"nested":{"value":2,"renamed":3},"upc":"123"}',
         ),
         '{"__typename":"Product","key":"original","nested":{"renamed":2},'
         + '"code":"123"}',
@@ -153,7 +153,7 @@ def test_project_requires_object_of_none_of_the_fragment_types() raises:
             '{"__typename":"Listing","id":"l1","pet":{"__typename":"Cat",'
             + '"id":"c1"}}',
         ),
-        '{"__typename":"Listing","id":"l1"}',
+        '{"__typename":"Listing","pet":null,"id":"l1"}',
     )
     assert_equal(
         _project(
@@ -325,10 +325,10 @@ def test_requires_hash_ignores_fields_outside_the_selection() raises:
 
 
 def test_project_requires_edge_values() raises:
-    # A null item of a list is left out of the list.
+    # A null item of a list keeps its place.
     assert_equal(
         _project("items { id }", '{"items":[{"id":1},null,{"id":2}]}'),
-        '{"items":[{"id":1},{"id":2}]}',
+        '{"items":[{"id":1},null,{"id":2}]}',
     )
     # A leaf with an object value is written whole.
     assert_equal(_project("meta", '{"meta":{"a":[1]}}'), '{"meta":{"a":[1]}}')
@@ -358,6 +358,104 @@ def test_project_requires_edge_values() raises:
     assert_equal(
         _project("upc nested { id }", '{"upc":"1","nested":{}}'),
         '{"upc":"1"}',
+    )
+
+
+def test_project_requires_list_items_keep_their_place() raises:
+    assert_equal(
+        _project(
+            "id items { value } grid { value }",
+            '{"__typename":"Product","id":"1","items":[null,{"value":"v1"},'
+            + 'null,{"value":"v2"},{}],"grid":[[null,{"value":"v3"}],null,[]]}',
+        ),
+        '{"__typename":"Product","id":"1","items":[null,{"value":"v1"},null,'
+        + '{"value":"v2"},null],"grid":[[null,{"value":"v3"}],null,[]]}',
+    )
+    # A list of entities still leaves out the ones that cannot go.
+    assert_equal(
+        _project("value", '[{},{"value":"v1"},null]'), '[{"value":"v1"}]'
+    )
+
+
+def test_list_items_in_different_places_hash_differently() raises:
+    var requires = String("id items { value }")
+    assert_true(
+        _hash(requires, '{"id":"1","items":[{},{"value":"v1"}]}')
+        != _hash(requires, '{"id":"1","items":[{"value":"v1"},{}]}')
+    )
+    assert_true(
+        _hash(requires, '{"id":"1","items":[{}]}')
+        != _hash(requires, '{"id":"1","items":[]}')
+    )
+    assert_equal(
+        _hash(requires, '{"id":"1","items":[{},{"value":"v1"}]}'),
+        _hash(requires, '{"id":"1","items":[{},{"value":"v1"}]}'),
+    )
+
+
+def test_project_requires_nested_object_missing_a_field_is_null() raises:
+    assert_equal(
+        _project(
+            "... on Result { __typename searchCriteria { partialCriteria"
+            + " fullCriteria } }",
+            '{"__typename":"Result","searchCriteria":{"partialCriteria":"p1"}}',
+            _keys("Result", ["searchCriteria"]),
+            True,
+        ),
+        '{"__typename":"Result","searchCriteria":null}',
+    )
+    assert_equal(
+        _project(
+            "... on Result { __typename id criteria { partialCriteria"
+            + " fullCriteria } }",
+            '{"__typename":"Result","id":"r1","criteria":['
+            + '{"partialCriteria":"p1","fullCriteria":"f1"},'
+            + '{"partialCriteria":"p2"}]}',
+        ),
+        '{"__typename":"Result","id":"r1","criteria":['
+        + '{"partialCriteria":"p1","fullCriteria":"f1"},null]}',
+    )
+
+
+def test_project_requires_entity_of_none_of_the_asked_types() raises:
+    var requires = String("__typename ... on Dog { id } ... on Cat { id }")
+    var keys = _keys("Dog", ["id"])
+    keys.add("Bird", ["id"])
+    assert_equal(
+        _project(requires, '{"__typename":"Bird","id":"b1"}', keys, True),
+        NONE_TEXT,
+    )
+    assert_equal(
+        _project(requires, '{"__typename":"Dog","id":"d1"}', keys, True),
+        '{"__typename":"Dog","id":"d1"}',
+    )
+    # The key of a Bird is `__typename` alone, so the subgraph finds it.
+    assert_equal(
+        _project(
+            requires,
+            '{"__typename":"Bird","id":"b1"}',
+            _keys("Bird", List[String]()),
+            True,
+        ),
+        '{"__typename":"Bird"}',
+    )
+
+
+def test_project_requires_aliased_key_ignores_what_sits_under_its_name() raises:
+    var requires = String("... on T { __typename id: _internal_qp_alias_0 }")
+    var keys = _keys("T", ["id"])
+    for entity in [
+        '{"__typename":"T","x":"1","_internal_qp_alias_0":"1"}',
+        '{"__typename":"T","x":"1","_internal_qp_alias_0":"1","id":null}',
+    ]:
+        assert_equal(
+            _project(requires, entity, keys, True),
+            '{"__typename":"T","id":"1"}',
+        )
+    # Without the alias there is no key, and the `id` of the client is not one.
+    assert_equal(
+        _project(requires, '{"__typename":"T","x":"1","id":7}', keys, True),
+        NONE_TEXT,
     )
 
 

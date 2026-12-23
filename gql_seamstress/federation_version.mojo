@@ -65,7 +65,7 @@ struct FederationVersionKind(Equatable, ImplicitlyCopyable, Writable):
         writer.write(names[Int(self.value)] if self.is_valid() else "<invalid>")
 
 
-def _numeric(text: StringSlice) -> Bool:
+def _numeric(text: StringSpan) -> Bool:
     """Return True for a run of ASCII digits."""
     var bytes = text.as_bytes()
     if len(bytes) == 0:
@@ -79,7 +79,7 @@ def _numeric(text: StringSlice) -> Bool:
     return True
 
 
-def _identifier(text: StringSlice) -> Bool:
+def _identifier(text: StringSpan) -> Bool:
     """Return True for a non-empty run of ASCII letters, digits and `-`."""
     var bytes = text.as_bytes()
     if len(bytes) == 0:
@@ -95,7 +95,7 @@ def _identifier(text: StringSlice) -> Bool:
     return True
 
 
-def _number(text: StringSlice) -> Int:
+def _number(text: StringSpan) -> Int:
     """Return the value of a semantic version number, or -1."""
     if not _numeric(text) or text.byte_length() > 18:
         return -1
@@ -126,7 +126,7 @@ struct SemanticVersion(Copyable, Writable):
     """The version as written, such as `2.0.0-preview.9`."""
 
     @staticmethod
-    def parse(text: StringSlice) -> Optional[SemanticVersion]:
+    def parse(text: StringSpan) -> Optional[SemanticVersion]:
         """Read a semantic version, as the `semver` crate does.
 
         Args:
@@ -136,7 +136,7 @@ struct SemanticVersion(Copyable, Writable):
             The version, or None when the text is not one.
         """
         var core = String(text)
-        var build = core.find("+")
+        var build = core.find("+").or_else(-1)
         if build >= 0:
             var builds = String(core[byte = build + 1 :]).split(".")
             var index = 0
@@ -147,7 +147,7 @@ struct SemanticVersion(Copyable, Writable):
             var head = String(core[byte=:build])
             core = head^
         var pre = List[String]()
-        var dash = core.find("-")
+        var dash = core.find("-").or_else(-1)
         if dash >= 0:
             var parts = String(core[byte = dash + 1 :]).split(".")
             var index = 0
@@ -217,7 +217,7 @@ struct SemanticVersion(Copyable, Writable):
         writer.write(self.text)
 
 
-def _unsupported(input: StringSlice, detail: String) -> Error:
+def _unsupported(input: StringSpan, detail: String) -> Error:
     """Return the `InvalidConfiguration` message of a version."""
     return Error(
         "Specified version `" + String(input) + "` is not supported. " + detail
@@ -241,7 +241,7 @@ struct FederationVersion(Copyable, Writable):
     """The exact version, such as `2.3.0`; empty for a latest release."""
 
     @staticmethod
-    def parse(input: StringSlice) raises -> FederationVersion:
+    def parse(input: StringSpan) raises -> FederationVersion:
         """Read a version, as upstream `FederationVersion::from_str`.
 
         Args:
@@ -371,7 +371,7 @@ struct FederationVersion(Copyable, Writable):
             writer.write("3")
 
 
-def is_federation_one_exact_pin(input: StringSlice) -> Bool:
+def is_federation_one_exact_pin(input: StringSpan) -> Bool:
     """Return True for an exact pin of a version below 2, as Rover
     `is_federation_one_exact_pin`.
 
@@ -399,7 +399,7 @@ comptime FEDERATION_ONE_UNSUPPORTED = (
 """The message of Rover `FederationOneUnsupported`."""
 
 
-def parse_federation_version(input: StringSlice) raises -> FederationVersion:
+def parse_federation_version(input: StringSpan) raises -> FederationVersion:
     """Read a `--federation-version` value, as Rover
     `parse_federation_version`.
 

@@ -99,9 +99,9 @@ def test_apply_and_insights() raises:
     assert_equal(len(back.operations), 2)
     assert_equal(len(back.recent), 4)
     var insights = insights_json(log)
-    assert_true(insights.find('"requests":4') >= 0)
+    assert_true('"requests":4' in insights)
     var empty = insights_json(empty_log())
-    assert_true(empty.find('"requests":0') >= 0)
+    assert_true('"requests":0' in empty)
     var parsed_empty = parse_telemetry_log("{}")
     assert_equal(len(parsed_empty.operations), 0)
     var messy = parse_telemetry_log(
@@ -117,12 +117,12 @@ def test_ingest() raises:
         catalog,
         TelemetryEvent("acme", "shop", "nope", "Q", "", 1, True, 0, "", 1),
     )
-    assert_true(missing.find("not in Forge") >= 0)
+    assert_true("not in Forge" in missing)
     var ok = ingest_event(
         catalog,
         TelemetryEvent("acme", "shop", "prod", "Q", "s", 5, True, 0, "", 0),
     )
-    assert_true(ok.find("accepted") >= 0)
+    assert_true("accepted" in ok)
     var log = load_log(catalog, "acme", "shop", "prod")
     assert_equal(len(log.operations), 1)
     var none = load_log(catalog, "acme", "shop", "missing")
@@ -217,6 +217,32 @@ def test_operation_names_are_capped() raises:
     assert_equal(log.operations[MAX_OPERATIONS].count, 2)
     # The recent log keeps the names that the events sent.
     assert_equal(log.recent[len(log.recent) - 1].name, "New2")
+
+
+def test_a_later_event_adds_what_is_missing() raises:
+    var log = empty_log()
+    var event = TelemetryEvent("a", "b", "c", "Q", "", 10, True, 0, "", 0)
+    apply_event(log, event, 60)
+    assert_equal(log.operations[0].signature, "")
+    event.duration_ms = 4
+    event.signature = "sig"
+    apply_event(log, event, 60)
+    assert_equal(log.operations[0].min_ms, 4)
+    assert_equal(log.operations[0].signature, "sig")
+
+
+def test_logs_with_members_of_another_kind() raises:
+    var none = parse_telemetry_log('{"operations":{},"recent":{},"windows":{}}')
+    assert_equal(len(none.operations), 0)
+    assert_equal(len(none.recent), 0)
+    assert_equal(len(none.windows), 0)
+    var log = parse_telemetry_log(
+        '{"operations":[{"name":"A"},{"name":"B","samples":{}}]}'
+    )
+    assert_equal(len(log.operations), 2)
+    assert_equal(len(log.operations[1].samples), 0)
+    assert_true('"samples":[]' in telemetry_json(log))
+    assert_true('"p50":0' in insights_json(log))
 
 
 def main() raises:

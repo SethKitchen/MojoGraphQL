@@ -79,7 +79,7 @@ def _stop(pid: Int):
     _ = sys.wait(pid, True)
 
 
-def _url(port: Int, path: StringSlice = "/graphql") -> String:
+def _url(port: Int, path: StringSpan = "/graphql") -> String:
     return "ws://127.0.0.1:" + String(port) + path
 
 

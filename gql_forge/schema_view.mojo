@@ -272,7 +272,7 @@ def write_user_types(mut writer: JsonWriter, schema: Schema):
     writer.end_array()
 
 
-def schema_index_from_sdl(sdl: StringSlice) raises -> String:
+def schema_index_from_sdl(sdl: StringSpan) raises -> String:
     """Build a schema from SDL and write its explorer index.
 
     Args:

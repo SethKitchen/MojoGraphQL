@@ -5,7 +5,7 @@
 
 """A subgraph id must not start with `__`.
 
-Port of `SubgraphNameRule` of Hive Federation Composition v0.27.0
+Port of `SubgraphNameRule` of Hive Federation Composition v0.30.0
 `src/supergraph/validation/rules/subgraph-name-rule.ts`.
 
 The id is the constant-case form of the subgraph name. `__` is reserved

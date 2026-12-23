@@ -67,7 +67,7 @@ struct AnyStream(EventStream):
         Args:
             stream: The stream; the box owns it.
         """
-        var pointer = alloc(Layout[S](count=1)).unsafe_leak()
+        var pointer = alloc(Layout[S](length=1)).unsafe_leak()
         pointer.unsafe_write(stream^)
         self._address = Int(pointer)
         self._poll = _poll_box[S]
