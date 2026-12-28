@@ -59,8 +59,11 @@ def normalize_selection_set(
     Raises:
         Error: When a field is not in its type, or on a fragment spread.
     """
-    var normalized = List[Int]()
-    for item in store.children(set):
+    var normalized = List[Int](capacity=store.count(set))
+    var next = store.items[set].first
+    while next != NONE:
+        var item = next
+        next = store.items[item].next
         var found = store.items[item]
         if found.kind == ItemKind.FIELD:
             var child_type = supergraph.field_return_type_name(

@@ -175,7 +175,10 @@ struct StepConverter:
             Error: When a field is not in its type, or on a fragment spread.
         """
         var changed = False
-        for item in store.children(set):
+        var next = store.items[set].first
+        while next != NONE:
+            var item = next
+            next = store.items[item].next
             var found = store.items[item]
             if found.kind == ItemKind.FIELD:
                 var child_type = supergraph.field_return_type_name(
@@ -231,25 +234,29 @@ struct StepConverter:
             Error: When a fold check meets a fragment spread, or on a
                 response key conflict.
         """
-        var children = store.children(set)
         var branches = List[ObjectTypeBranch]()
-        for index in range(len(children)):
-            var found = store.items[children[index]]
+        var position = 0
+        var child = store.items[set].first
+        while child != NONE:
+            var found = store.items[child]
             if found.kind == ItemKind.FRAGMENT:
                 branches.append(
                     ObjectTypeBranch(
                         found.name,
-                        children[index],
+                        child,
                         Cond(found.skip, found.include),
-                        index,
+                        position,
                     )
                 )
+            position += 1
+            child = found.next
         var candidate = self.try_fold(
             store, supergraph, subgraph, current_type_name, branches
         )
         if not candidate.found:
             return False
         # A found candidate folded at least two fragments of the set.
+        var children = store.children(set)
         var kept = List[Int]()
         var index = 0
         while index < len(children):

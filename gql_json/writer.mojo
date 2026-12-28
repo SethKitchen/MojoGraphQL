@@ -105,6 +105,11 @@ def _escape(mut out: List[UInt8], byte: UInt8):
         out.append(hex[Int(byte & 15)])
 
 
+comptime _SPARE = 128
+"""The room for the text around the values of a small document, so that its
+buffer does not grow."""
+
+
 struct JsonWriter(Movable):
     """Append JSON text, one token at a time, with `JSON.stringify`
     output."""
@@ -429,11 +434,10 @@ def _reserve(
 ) -> Pointer[UInt8, origin_of(out[0])]:
     """Make the buffer hold `need` more bytes after `size`; return it."""
     if size + need > len(out):
-        out.resize(
-            unsafe_uninit_length=max(
-                out.capacity(), len(out) * 2, size + need + 256
-            )
-        )
+        var length = out.capacity()
+        if size + need > length:
+            length = max(length, len(out) * 2, size + need + 256)
+        out.resize(unsafe_uninit_length=length)
     return out.unsafe_ptr()
 
 
@@ -543,7 +547,7 @@ def stringify(document: JsonDocument, node: Int, indent: Int = 0) -> String:
     Returns:
         The JSON text.
     """
-    var writer = JsonWriter(indent, len(document.bytes) + 16)
+    var writer = JsonWriter(indent, len(document.bytes) + _SPARE)
     writer.value(document, node)
     return writer^.take_string()
 
@@ -636,6 +640,6 @@ def stringify_bytes(
     Returns:
         The JSON text.
     """
-    var writer = JsonWriter(indent, len(document.bytes) + 16)
+    var writer = JsonWriter(indent, len(document.bytes) + _SPARE)
     writer.value(document, node)
     return writer^.take_bytes()

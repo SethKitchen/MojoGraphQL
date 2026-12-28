@@ -145,5 +145,20 @@ def test_floats_are_tagged_in_keys() raises:
     assert_true(store.values[read[1][0]].kind == ValueKind.FLOAT)
 
 
+def test_prepend() raises:
+    var store = Store()
+    var set = store.new_set()
+    var second = store.new_set()
+    var first = store.new_set()
+    store.prepend(set, second)
+    assert_equal(store.items[set].last, second)
+    store.prepend(set, first)
+    assert_equal(store.items[set].last, second)
+    var children = store.children(set)
+    assert_equal(len(children), 2)
+    assert_equal(children[0], first)
+    assert_equal(children[1], second)
+
+
 def main() raises:
     TestSuite.discover_tests[__functions_in_module()]().run()

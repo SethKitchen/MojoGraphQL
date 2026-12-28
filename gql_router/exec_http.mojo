@@ -179,7 +179,10 @@ def build_request_body(
         `{"query":...,"variables":{...}}`; `variables` is left out when
         there are none.
     """
-    var body = List[UInt8](capacity=query.byte_length() + 64)
+    var capacity = query.byte_length() + 64
+    for value in raw_values:
+        capacity += len(value)
+    var body = List[UInt8](capacity=capacity)
     append_text(body, '{"query":')
     write_string(body, query.as_bytes())
     var first = True
@@ -224,6 +227,9 @@ def is_valid_graphql_content_type(value: StringSpan) -> Bool:
         Whether its essence is `application/json` or
         `application/graphql-response+json`, in any case.
     """
+    if value == "application/json":
+        # The usual value needs no copy.
+        return True
     var essence = String(value)
     var semicolon = essence.find(";").or_else(-1)
     if semicolon >= 0:

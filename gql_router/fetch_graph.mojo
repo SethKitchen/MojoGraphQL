@@ -1205,11 +1205,24 @@ struct FetchGraphBuilder(Movable):
         Raises:
             Error: When a step cannot be built.
         """
-        var children = space.trees[query_node].children.copy()
+        ref children = space.trees[query_node].children
         if len(children) == 0:
             return [parent_fetch_step_index]
-        var leaves = List[Int]()
-        var index = 0
+        var leaves = self.process_query_node(
+            store,
+            graph,
+            state,
+            ctx,
+            space,
+            children[0],
+            parent_fetch_step_index,
+            response_path,
+            fetch_path,
+            requiring_fetch_step_index,
+            conditions,
+            created_from_requires,
+        )
+        var index = 1
         while index < len(children):
             leaves.extend(
                 self.process_query_node(
@@ -2053,6 +2066,9 @@ struct FetchGraphBuilder(Movable):
         self.fetch_graph.step(parent_fetch_step_index).add_output_at(
             store, response_path, fetch_path, set
         )
+        if len(space.trees[query_node].children) == 0:
+            # A leaf needs no path to its children.
+            return [parent_fetch_step_index]
         var segment = Segment.field(
             field_name, field_alias, args, segment_condition
         )

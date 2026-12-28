@@ -184,7 +184,8 @@ struct MergePath(Copyable, Equatable, Movable, Sized):
         Returns:
             A new path.
         """
-        var out = self.segments.copy()
+        var out = List[Segment](capacity=len(self.segments) + 1)
+        out.extend(Span(self.segments))
         out.append(segment)
         return MergePath(out^)
 

@@ -1600,12 +1600,11 @@ struct _Executor[
             known = len(self.inc.plans) - 1
             if len(parent_set) == 0:
                 self.inc.initial_plans[plan] = known
-        var fields = self.inc.plans[known].fields.copy()
         var saved = self.inc.current_map
         self.inc.current_map = map
         var data: Int
         try:
-            data = self._execute_list(parent, source, fields)
+            data = self._execute_list(parent, source, known, -1)
         except e:
             self.inc.current_map = saved
             raise e^
@@ -1626,7 +1625,8 @@ struct _Executor[
             task.source_id = source.id
             task.source_first = source.first
             task.source_second = source.second
-            task.fields = self.inc.plans[known].set_fields[at].copy()
+            task.plan = known
+            task.set = at
             task.defer_set = usages^
             task.delivery_map = map
             self.inc.tasks.append(task^)
@@ -1635,13 +1635,16 @@ struct _Executor[
         return data
 
     def _execute_list(
-        mut self, parent: Int, source: _Source, groups: List[Int32]
+        mut self, parent: Int, source: _Source, plan: Int, set: Int
     ) raises GraphQLError -> Int:
-        """Return graphql-js `executeFields` for some groups of a plan."""
+        """Return graphql-js `executeFields` for one set of an execution
+        plan, or for its current fields when the set is -1."""
         var object = self.data.add_object()
         var index = 0
-        while index < len(groups):
-            var group = Int(groups[index])
+        while True:
+            var group = self.inc.plan_field(plan, set, index)
+            if group < 0:
+                break
             self.path.append(Int32(group))
             var result = self._execute_field(parent, source, group)
             _ = self.path.pop()
@@ -1665,8 +1668,10 @@ struct _Executor[
                 execution group.
         """
         ref record = self.inc.tasks[task]
-        self.path = record.path.copy()
-        var fields = record.fields.copy()
+        self.path.clear()
+        self.path.extend(Span(record.path))
+        var plan = record.plan
+        var set = record.set
         var source = _Source(
             record.source_tag,
             record.source_id,
@@ -1675,9 +1680,11 @@ struct _Executor[
         )
         var parent = record.parent_type
         var map = record.delivery_map
-        var defer_set = record.defer_set.copy()
+        # An execution group runs one time, so the run takes its usages.
+        var defer_set = List[Int32]()
+        swap(defer_set, record.defer_set)
         self.inc.begin_run(map, defer_set^)
-        var data = self._execute_list(parent, source, fields)
+        var data = self._execute_list(parent, source, plan, set)
         self.path.clear()
         return data
 

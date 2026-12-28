@@ -325,7 +325,7 @@ def _parse(
 ) raises JsonError:
     """Parse the padded input into nodes, in preorder."""
     var bytes = data.unsafe_ptr()
-    var stack = List[Int]()
+    var stack = List[Int](capacity=16)
     var parent = NO_NODE
     var in_object = False
     var key_start = 0

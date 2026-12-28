@@ -457,7 +457,10 @@ def merge_selection_set(
             different field or other arguments in `target`: upstream
             `ResponseKeyConflict`.
     """
-    var pending = List[Int]()
+    # The new items, linked, and not yet in `target`: a later item of `source`
+    # must not match an earlier one.
+    var new_first = NONE
+    var new_last = NONE
     var item = store.items[source].first
     while item != NONE:
         var found = False
@@ -504,16 +507,23 @@ def merge_selection_set(
                 break
             existing = store.items[existing].next
         if not found:
-            pending.append(store.copy_item(item))
+            var copy = store.copy_item(item)
+            if new_first == NONE:
+                new_first = copy
+            else:
+                store.items[new_last].next = copy
+            new_last = copy
         item = store.items[item].next
+    if new_first == NONE:
+        return
     if as_first:
-        var index = len(pending) - 1
-        while index >= 0:
-            store.prepend(target, pending[index])
-            index -= 1
+        store.items[new_last].next = store.items[target].first
+        store.items[target].first = new_first
+        if store.items[target].last == NONE:
+            store.items[target].last = new_last
     else:
-        for copy in pending:
-            store.append(target, copy)
+        store.append(target, new_first)
+        store.items[target].last = new_last
 
 
 def segment_selects(store: Store, segment: Segment, item: Int) -> Bool:

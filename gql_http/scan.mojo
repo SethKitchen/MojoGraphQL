@@ -17,10 +17,14 @@ Differences from upstream: none; there is no upstream.
 """
 
 from std.bit import count_trailing_zeros
-from std.memory import pack_bits
+from std.memory import bitcast, pack_bits
+from std.sys import CompilationTarget
 
 comptime WIDTH = 32
 """How many bytes one SIMD comparison looks at."""
+comptime _STEP = 16 if CompilationTarget.is_macos() else WIDTH
+"""How many bytes one comparison of the start line or a field looks at: one
+vector register."""
 
 comptime CR: UInt8 = 13
 """Carriage return."""
@@ -112,6 +116,22 @@ def lower(byte: UInt8) -> UInt8:
     return byte | 32 if upper else byte
 
 
+@always_inline
+def _first_true(found: SIMD[DType.bool, _STEP]) -> Int:
+    """Return the index of the first true lane, or `_STEP` without one."""
+    comptime if CompilationTarget.is_macos():
+        # Arm has no instruction that packs a mask into bits. A shift that
+        # narrows keeps 4 bits of each lane, and costs one instruction.
+        var lanes = found.select(
+            SIMD[DType.uint8, _STEP](255), SIMD[DType.uint8, _STEP](0)
+        )
+        var pairs = bitcast[DType.uint16, _STEP // 2](lanes) >> 4
+        var bits = bitcast[DType.uint64, _STEP // 16](pairs.cast[DType.uint8]())
+        return Int(count_trailing_zeros(bits[0])) >> 2
+    else:
+        return Int(count_trailing_zeros(pack_bits[DType.uint32](found)))
+
+
 def find_field_end(data: Pointer[UInt8, _], start: Int, end: Int) -> Int:
     """Return the offset of the first byte that is not a field-value byte.
 
@@ -127,13 +147,13 @@ def find_field_end(data: Pointer[UInt8, _], start: Int, end: Int) -> Int:
         The offset, or `end` when every byte is a field-value byte.
     """
     var index = start
-    while index + WIDTH <= end:
-        var chunk = data.unsafe_offset(index).unsafe_load[width=WIDTH]()
+    while index + _STEP <= end:
+        var chunk = data.unsafe_offset(index).unsafe_load[width=_STEP]()
         var bad = (chunk.lt(SP) & chunk.ne(HTAB)) | chunk.eq(127)
-        var bits = pack_bits[DType.uint32](bad)
-        if bits != 0:
-            return index + Int(count_trailing_zeros(bits))
-        index += WIDTH
+        var at = _first_true(bad)
+        if at < _STEP:
+            return index + at
+        index += _STEP
     while index < end:
         if not is_field_byte(data[unsafe_offset=index]):
             return index
@@ -156,13 +176,13 @@ def find_target_end(data: Pointer[UInt8, _], start: Int, end: Int) -> Int:
         The offset, or `end` when every byte is visible ASCII.
     """
     var index = start
-    while index + WIDTH <= end:
-        var chunk = data.unsafe_offset(index).unsafe_load[width=WIDTH]()
+    while index + _STEP <= end:
+        var chunk = data.unsafe_offset(index).unsafe_load[width=_STEP]()
         var bad = chunk.le(SP) | chunk.ge(127)
-        var bits = pack_bits[DType.uint32](bad)
-        if bits != 0:
-            return index + Int(count_trailing_zeros(bits))
-        index += WIDTH
+        var at = _first_true(bad)
+        if at < _STEP:
+            return index + at
+        index += _STEP
     while index < end:
         var byte = data[unsafe_offset=index]
         if byte <= SP or byte >= 127:

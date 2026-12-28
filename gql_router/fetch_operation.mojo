@@ -310,8 +310,11 @@ def _inline_into(
     mut visiting: List[Int],
 ) raises:
     """Append the expanded children of `set` to `target`."""
-    for child in store.children(set):
+    var next = store.items[set].first
+    while next != NONE:
+        var child = next
         var found = store.items[child]
+        next = found.next
         if found.kind == ItemKind.SPREAD:
             for name in visiting:
                 if name == found.name:
