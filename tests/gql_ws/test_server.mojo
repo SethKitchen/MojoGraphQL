@@ -280,15 +280,19 @@ def test_back_pressure() raises:
     assert_true(server.sockets.pending(server.handler.last) > 0)
     # Now the client reads it all.
     var total = 0
+    var expected = (64 - server.handler.full) << 20
     turn = 0
-    while turn < 400 and server.sockets.pending(server.handler.last) > 0:
+    # The last bytes can still be on their way when the server has sent all.
+    while turn < 400 and (
+        server.sockets.pending(server.handler.last) > 0 or total < expected
+    ):
         _ = server.poll(1)
         _ = drain(peer.sys, peer.fd, peer.data)
         total += len(peer.data)
         peer.data.clear()
         turn += 1
     assert_equal(server.sockets.pending(server.handler.last), 0)
-    assert_true(total >= (64 - server.handler.full) << 20)
+    assert_true(total >= expected)
     peer.close()
 
 

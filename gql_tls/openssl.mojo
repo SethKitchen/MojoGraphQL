@@ -6,8 +6,9 @@
 """The system OpenSSL 3, loaded at run time with `dlopen`.
 
 `load_openssl` opens `libssl.so.3` and `libcrypto.so.3` and looks up each
-function once. A program that does not call it does not need OpenSSL: no
-symbol of OpenSSL is linked. When the library is missing, `load_openssl`
+function once. macOS has no OpenSSL of its own: see `library_path`. A
+program that does not call it does not need OpenSSL: no symbol of OpenSSL is
+linked. When the library is missing, `load_openssl`
 raises a `LIBRARY` error that says what to install.
 
 `OpenSsl` is a table of the functions, and a reference to the open
@@ -40,6 +41,9 @@ Differences from upstream: none; there is no upstream.
 
 from std.ffi import OwnedDLHandle, RTLD, _DLCallable, external_call
 from std.memory import ArcPointer, stack_allocation
+from std.os import getenv
+from std.os.path import exists
+from std.sys import CompilationTarget
 from std.sys._libc_errno import ErrNo, set_errno
 
 from gql_tls.error import TlsError, TlsErrorKind
@@ -300,6 +304,50 @@ def _alpn_select(
     return SSL_TLSEXT_ERR_OK
 
 
+def find_library(name: StringSpan, directories: List[String]) -> String:
+    """Return the first path of a library that exists, or its name.
+
+    Args:
+        name: The file name, such as `libssl.3.dylib`.
+        directories: The directories, in the order to look.
+
+    Returns:
+        The path. Without one it is the name, which `dlopen` looks up.
+    """
+    for directory in directories:
+        var path = directory + "/" + name
+        if exists(path):
+            return path
+    return String(name)
+
+
+def library_path(name: StringSpan) -> String:
+    """Return the file name or the path of a library of OpenSSL 3.
+
+    Linux finds `lib<name>.so.3` by its name. On macOS the function looks
+    for `lib<name>.3.dylib` in `$OPENSSL_DIR/lib`, and then in the
+    directories of Homebrew and MacPorts.
+
+    Args:
+        name: `ssl` or `crypto`.
+
+    Returns:
+        What to give to `dlopen`.
+    """
+    comptime if CompilationTarget.is_macos():
+        return find_library(
+            "lib" + String(name) + ".3.dylib",
+            [
+                getenv("OPENSSL_DIR") + "/lib",
+                "/opt/homebrew/opt/openssl@3/lib",
+                "/usr/local/opt/openssl@3/lib",
+                "/opt/local/libexec/openssl3/lib",
+            ],
+        )
+    else:
+        return "lib" + String(name) + ".so.3"
+
+
 def _open(path: String) raises TlsError -> ArcPointer[OwnedDLHandle]:
     """Open a library, or raise the `LIBRARY` error that says what to do."""
     try:
@@ -312,7 +360,8 @@ def _open(path: String) raises TlsError -> ArcPointer[OwnedDLHandle]:
             + " did not load ("
             + String(e)
             + "). Install the OpenSSL 3 library, such as the libssl3"
-            " package, or pick a package without TLS.",
+            " package or openssl@3 of Homebrew, or pick a package without"
+            " TLS.",
             0,
         )
 
@@ -343,9 +392,9 @@ struct OpenSsl(Copyable, Movable):
     """
 
     var ssl_library: ArcPointer[OwnedDLHandle]
-    """`libssl.so.3`."""
+    """The library libssl."""
     var crypto_library: ArcPointer[OwnedDLHandle]
-    """`libcrypto.so.3`."""
+    """The library libcrypto."""
     var faults: TlsFaults
     """The plan of calls that fail; empty by default."""
     var version: UInt64
@@ -388,23 +437,24 @@ struct OpenSsl(Copyable, Movable):
 
     def __init__(
         out self,
-        ssl_path: String = "libssl.so.3",
-        crypto_path: String = "libcrypto.so.3",
+        ssl_path: Optional[String] = None,
+        crypto_path: Optional[String] = None,
         min_version: UInt64 = OPENSSL_3,
     ) raises TlsError:
         """Load OpenSSL and look up its functions.
 
         Args:
-            ssl_path: The file name or path of libssl.
-            crypto_path: The file name or path of libcrypto.
+            ssl_path: The file name or path of libssl; `library_path` gives
+                it when it is None.
+            crypto_path: The file name or path of libcrypto, in the same way.
             min_version: The oldest `OpenSSL_version_num()` to accept.
 
         Raises:
             TlsError: `LIBRARY` when a library does not load, lacks a
                 function, or is older than `min_version`.
         """
-        var crypto = _open(crypto_path)
-        var ssl = _open(ssl_path)
+        var crypto = _open(crypto_path.or_else(library_path("crypto")))
+        var ssl = _open(ssl_path.or_else(library_path("ssl")))
         var version = _find[UInt64](crypto, "OpenSSL_version_num")()
         if version < min_version:
             raise TlsError(

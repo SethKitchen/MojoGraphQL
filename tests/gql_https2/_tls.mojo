@@ -7,7 +7,7 @@
 handshake that runs both ends in one thread."""
 
 from _certs import Certs, test_certs
-from gql_http.socket import IPv4Address, POLLIN, POLLOUT, Sys
+from gql_http.socket import EINPROGRESS, IPv4Address, POLLIN, POLLOUT, Sys
 from gql_tls.context import TlsContext
 from gql_tls.openssl import OpenSsl
 from gql_tls.stream import IoWant, TlsStream
@@ -32,8 +32,9 @@ def connect(mut sys: Sys, port: Int) raises -> Int:
     """Start a non-blocking connection to a loopback port."""
     var fd = sys.socket()
     var rc = sys.connect(fd, IPv4Address.LOOPBACK, port)
-    if rc < 0 and rc != -115:
+    if rc < 0 and rc != -EINPROGRESS:
         raise Error("connect failed: " + String(rc))
+    _ = sys.poll(fd, 4, 2000)
     return fd
 
 

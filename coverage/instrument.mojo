@@ -5,6 +5,8 @@
 
 """Write the instrumented copy of a module, and list what it measures."""
 
+from std.sys import CompilationTarget
+
 from coverage.runtime import MAX_OPERANDS
 from coverage.scanner import (
     Statement,
@@ -331,13 +333,90 @@ def _after_docstring(source: String, items: List[Statement], at: Int) -> Int:
     return at
 
 
-def instrument(path: String, source: String, mut plan: Plan) raises -> String:
+def _system(source: String, item: Statement, word: String) -> Int:
+    """Return the system that a `comptime if` or `comptime assert` selects.
+
+    Args:
+        source: The text of the module.
+        item: The statement.
+        word: `if` or `assert`.
+
+    Returns:
+        1 for macOS, 0 for the other systems, and -1 for another statement.
+    """
+    var text = String()
+    for token in item.tokens:
+        var part = text_of(source, token)
+        if part != ":":
+            text += part + " "
+    var start = "comptime " + word + " "
+    for name in ["_MACOS ", "CompilationTarget . is_macos ( ) "]:
+        if text == start + name:
+            return 1
+        if text == start + "not " + name:
+            return 0
+    return -1
+
+
+def _not_compiled(
+    source: String, items: List[Statement], parents: List[Int], macos: Bool
+) -> List[Bool]:
+    """Find the statements that are for another system.
+
+    They are the block of a `comptime if` for that system, the `else` block
+    of one for this system, and a function that starts with a `comptime
+    assert` for that system. The compiler leaves them out, so no test can
+    run them here.
+
+    Args:
+        source: The text of the module.
+        items: Its statements.
+        parents: The header that each statement is under, or -1.
+        macos: Whether this system is macOS.
+
+    Returns:
+        For each statement, whether the compiler leaves it out.
+    """
+    var out = List[Bool](length=len(items), fill=False)
+    # For each header, whether its block is left out.
+    var blocks = List[Bool](length=len(items), fill=False)
+    for index in range(len(items)):
+        var parent = parents[index]
+        if parent >= 0 and blocks[parent]:
+            out[index] = True
+            blocks[index] = True
+            continue
+        var word = text_of(source, items[index].tokens[0])
+        if word == "def" and is_block(source, items[index]):
+            var first = _after_docstring(source, items, index + 1)
+            if first < len(items) and parents[first] == index:
+                var system = _system(source, items[first], "assert")
+                blocks[index] = system >= 0 and system != Int(macos)
+        elif word == "comptime":
+            var system = _system(source, items[index], "if")
+            blocks[index] = system >= 0 and system != Int(macos)
+        elif word == "else":
+            var header = index - 1
+            while items[header].indent > items[index].indent:
+                header -= 1
+            blocks[index] = _system(source, items[header], "if") == Int(macos)
+    return out^
+
+
+def instrument(
+    path: String,
+    source: String,
+    mut plan: Plan,
+    macos: Bool = CompilationTarget.is_macos(),
+) raises -> String:
     """Add the probes to a module, and its items to the manifest.
 
     Args:
         path: Its path, for the report.
         source: Its text.
         plan: The places and the manifest of the run.
+        macos: Whether to measure the code for macOS, and not the code for
+            the other systems.
 
     Returns:
         The instrumented text.
@@ -355,6 +434,7 @@ def instrument(path: String, source: String, mut plan: Plan) raises -> String:
         if is_block(source, items[index]):
             open.append(index)
 
+    var left_out = _not_compiled(source, items, parents, macos)
     var copy = _Copy()
     var needs_vector = List[Bool](length=len(items), fill=False)
     var loops = List[_Loop]()
@@ -363,7 +443,7 @@ def instrument(path: String, source: String, mut plan: Plan) raises -> String:
         ref item = items[index]
         _close_loops(source, items, index, loops, copy)
         var owner = _owner(source, items, parents, index)
-        if owner < 0:
+        if owner < 0 or left_out[index]:
             continue
         var pad = String(" ") * item.indent
         var word = text_of(source, item.tokens[0])

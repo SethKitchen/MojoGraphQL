@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Stream
 
-`gql_stream` is the streaming core of subscriptions. It has pull-based event streams, wakers, an epoll event loop, an in-process `PubSub`, and the stream combinators. It needs only `gql_json`.
+`gql_stream` is the streaming core of subscriptions. It has pull-based event streams, wakers, an epoll event loop, an in-process `PubSub`, and the stream combinators. It needs only `gql_json`, and `gql_kqueue` for macOS. On macOS, a `kqueue` stands for epoll, and a socket pair stands for the `eventfd`.
 
 The streams follow the Rust `Stream` and `Waker` model. There is no thread for each stream. An owner polls a stream. A stream that has no value yet keeps the waker, and it wakes the owner later.
 

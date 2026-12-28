@@ -24,9 +24,14 @@ summary = "JSON values, a fast parser and a serializer, for variables and respon
 depends = []
 upstream = ["RFC 8259; serialization as ECMAScript JSON.stringify, which graphql-js responses use"]
 
+[packages.gql_kqueue]
+summary = "The epoll, signalfd and eventfd calls of the network packages on macOS, through kqueue; Linux builds do not use it"
+depends = []
+upstream = ["None: original work. The epoll(7), signalfd(2), eventfd(2) and prctl(2) manual pages of Linux give the behavior, and kqueue(2) of macOS gives the calls"]
+
 [packages.gql_http]
 summary = "HTTP/1.1 server and client over POSIX sockets"
-depends = []
+depends = ["gql_kqueue"]
 test_depends = ["gql_json"]
 upstream = ["RFC 9110 and RFC 9112; the GraphQL over HTTP specification"]
 
@@ -48,12 +53,12 @@ upstream = ["RFC 9113 section 3.2 and RFC 7301; no code is ported: the package j
 
 [packages.gql_quic]
 summary = "QUIC transport (RFC 9000, 9001, 9002): packets, frames, streams, flow control, loss recovery and NewReno, with the TLS handshake and the AEAD of the system OpenSSL 3.5"
-depends = ["gql_tls"]
+depends = ["gql_kqueue", "gql_tls"]
 upstream = ["quinn-proto 0.11.19 (8192ed3) quinn-proto/src: packet.rs, frame.rs, varint.rs, transport_parameters.rs, transport_error.rs, range_set, connection (mod.rs, spaces.rs, assembler.rs, send_buffer.rs, streams, paths.rs RttEstimator), congestion/new_reno.rs, endpoint.rs, and the tests of src/tests; quinn 0.11.12 at the same revision, the drivers of quinn/src/endpoint.rs and quinn/src/connection.rs and the tests of quinn/src/tests.rs; quinn-udp 0.5.16 at the same revision, quinn-udp/src/unix.rs and quinn-udp/tests/tests.rs (all MIT OR Apache-2.0, used under MIT); RFC 9000, RFC 9001 and RFC 9002; the TLS and libcrypto API of OpenSSL 3.5 (Apache-2.0) is loaded with dlopen at run time, and no OpenSSL code is ported"]
 
 [packages.gql_http3]
 summary = "HTTP/3 and QPACK over QUIC: gql_quic by default, or the QUIC stack of the system OpenSSL; Alt-Svc and the client fallback chain"
-depends = ["gql_http", "gql_tls", "gql_quic", "gql_http2", "gql_https2"]
+depends = ["gql_http", "gql_kqueue", "gql_tls", "gql_quic", "gql_http2", "gql_https2"]
 upstream = ["hyperium/h3 h3-v0.0.9 (e67c880) h3/src/qpack and h3/src/proto (MIT); RFC 9114, RFC 9204, RFC 9000 section 16 and RFC 7838; the QUIC API of OpenSSL 3.5 (Apache-2.0) is loaded with dlopen at run time, and no OpenSSL code is ported"]
 
 [packages.gql_schema]
@@ -73,7 +78,7 @@ upstream = ["graphql-go-tools v2.38.0 (82a7f59) v2/pkg/astnormalization (the ope
 
 [packages.gql_stream]
 summary = "Pull-based event streams for subscriptions: Poll, EventStream, Waker, an epoll EventLoop, PubSub, map and withFilter"
-depends = ["gql_json"]
+depends = ["gql_json", "gql_kqueue"]
 upstream = ["graphql-subscriptions 3.1.0 (b6153ab) src/pubsub.ts, src/pubsub-engine.ts, src/pubsub-async-iterable-iterator.ts, src/with-filter.ts and src/test (MIT); graphql-js 16.15.0 src/execution/mapAsyncIterator.ts (MIT)"]
 
 [packages.gql_execution]

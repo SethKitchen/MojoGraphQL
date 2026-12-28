@@ -9,11 +9,12 @@ real `eventfd` and epoll descriptors and many streams.
 There is no upstream test file. The error paths use real failures: a low
 `RLIMIT_NOFILE`, a descriptor that is not watched, a closed epoll
 descriptor, and `SIGSTOP` then `SIGCONT` from a child process, which
-interrupts `epoll_wait` with `EINTR`.
+interrupts `epoll_wait` with `EINTR`. On macOS a signal with a handler does.
 """
 
 from std.ffi import external_call
 from std.memory import ArcPointer, stack_allocation
+from std.sys import CompilationTarget
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from std.time import perf_counter_ns
 
@@ -24,7 +25,10 @@ from gql_stream.pubsub import PubSub
 from gql_stream.stream import AnyStream, ListStream
 from gql_stream.waker import WakeSet, Waker
 
-comptime _RLIMIT_NOFILE: Int32 = 7
+comptime _MACOS = CompilationTarget.is_macos()
+comptime _SIGUSR1: Int32 = 30
+"""The number on macOS."""
+comptime _RLIMIT_NOFILE: Int32 = 8 if _MACOS else 7
 
 
 def _texts(count: Int) -> List[String]:
@@ -139,6 +143,8 @@ def test_descriptors_and_an_embedded_loop() raises:
     assert_equal(outer.poll(1000), 2)
     assert_equal(len(outer.fd_events), 2)
     assert_equal(inner.poll(0), 2)
+    # A `kqueue` sees that a descriptor is quiet only in its next turn.
+    assert_equal(inner.poll(0), 0)
     outer.modify(signal.fd, EPOLLOUT)
     assert_equal(outer.poll(0), 1)
     assert_equal(outer.fd_events[0].fd, signal.fd)
@@ -179,9 +185,10 @@ def test_open_errors_under_a_low_descriptor_limit() raises:
     try:
         _ = WakeSet(True)
     except error:
-        assert_true(String(error).startswith("eventfd failed: errno 24"))
+        assert_true(String(error).endswith(" failed: errno 24"))
         raised += 1
-    _set_nofile(UInt64(lowest + 1), saved[1])
+    # An `eventfd` is one descriptor, and the pair of macOS two.
+    _set_nofile(UInt64(lowest + (2 if _MACOS else 1)), saved[1])
     try:
         _ = EventLoop()
     except error:
@@ -191,15 +198,25 @@ def test_open_errors_under_a_low_descriptor_limit() raises:
     assert_equal(raised, 2)
 
 
+def _on_signal(signal: Int32) abi("C"):
+    """A handler that does nothing: `kevent` still ends with `EINTR`."""
+    pass
+
+
 def test_epoll_wait_error_and_eintr() raises:
     var loop = EventLoop()
+    comptime if _MACOS:
+        _ = external_call["signal", Int](_SIGUSR1, _on_signal)
     var parent = external_call["getpid", Int32]()
     var child = external_call["fork", Int32]()
     if child == 0:
         _ = external_call["usleep", Int32](UInt32(100_000))
-        _ = external_call["kill", Int32](parent, Int32(19))
-        _ = external_call["usleep", Int32](UInt32(50_000))
-        _ = external_call["kill", Int32](parent, Int32(18))
+        comptime if _MACOS:
+            _ = external_call["kill", Int32](parent, _SIGUSR1)
+        else:
+            _ = external_call["kill", Int32](parent, Int32(19))
+            _ = external_call["usleep", Int32](UInt32(50_000))
+            _ = external_call["kill", Int32](parent, Int32(18))
         external_call["_exit", NoneType](Int32(0))
     var start = perf_counter_ns()
     assert_equal(loop.poll(3000), 0)

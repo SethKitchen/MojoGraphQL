@@ -31,6 +31,7 @@ from std.sys import argv
 from std.time import perf_counter_ns
 
 from gql_http.socket import (
+    EINPROGRESS,
     EAGAIN,
     EPOLL_CTL_ADD,
     EPOLL_EVENT_SIZE,
@@ -159,7 +160,7 @@ def _connect(mut sys: Sys, port: Int) raises -> Int:
         raise Error("socket failed")
     _ = sys.set_no_delay(fd)
     var rc = sys.connect(fd, IPv4Address.LOOPBACK, port)
-    if rc != 0 and rc != -115:
+    if rc != 0 and rc != -EINPROGRESS:
         raise Error("connect failed: " + String(rc))
     _ = sys.poll(fd, POLLOUT, 5000)
     if sys.socket_error(fd) != 0:

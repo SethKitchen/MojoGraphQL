@@ -16,6 +16,7 @@ from std.testing import TestSuite, assert_equal, assert_false, assert_true
 from _certs import test_certs
 from _net import (
     LOOPBACK,
+    await_refusal,
     bound,
     close_fd,
     closed_port,
@@ -443,8 +444,7 @@ def test_listener_refused() raises:
     var fd = bound()
     connect_to(fd, closed_port())
     var listener = driver.listener(sctx.ctx, fd)
-    var byte = List[UInt8](length=1, fill=1)
-    assert_equal(send_raw(fd, byte), 1)
+    await_refusal(fd)
     driver.handle_events(listener)
     assert_equal(driver._sockets[0].value().error, ECONNREFUSED)
     assert_equal(driver.event_timeout_ms(listener), -1)
@@ -458,7 +458,7 @@ def test_listener_refused() raises:
     loop.client.free(loop.conn)
     close_fd(loop.cfd)
     loop.cfd = -1
-    assert_equal(send_raw(loop.sfd, byte), 1)
+    await_refusal(loop.sfd)
     loop.server.handle_events(loop.listener)
     assert_equal(loop.server._sockets[0].value().error, ECONNREFUSED)
     loop.close()

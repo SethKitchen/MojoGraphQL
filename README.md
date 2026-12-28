@@ -35,7 +35,7 @@ You need Linux on x86-64 or aarch64, macOS on Apple Silicon, or Windows with WSL
 ```bash
 git clone https://github.com/SethKitchen/MojoGraphQL.git
 cd MojoGraphQL
-uv venv && uv pip install "mojo==1.3.0"
+uv venv --python 3.13 && uv pip install "mojo==1.3.0"
 make check
 ```
 
@@ -123,6 +123,7 @@ Port of graphql-js 16.15.0 `src/type` and the schema utilities of `src/utilities
 - [x] [`gql_validation`](https://github.com/SethKitchen/MojoGraphQL/wiki/Validation): the validation rules of the GraphQL specification.
 - [x] [`gql_execution`](https://github.com/SethKitchen/MojoGraphQL/wiki/Execution): execution of operations against a schema, with introspection, subscriptions, and [incremental delivery](https://github.com/SethKitchen/MojoGraphQL/wiki/Execution#incremental-delivery) of `@defer` and `@stream` from graphql-js 17.0.2.
 - [x] [`gql_http`](https://github.com/SethKitchen/MojoGraphQL/wiki/Http): an HTTP/1.1 server, client and parser, for GraphQL over HTTP. It streams response bodies, chunked or held, and reads and writes `multipart/mixed`.
+- [x] [`gql_kqueue`](https://github.com/SethKitchen/MojoGraphQL/wiki/Kqueue): the Linux calls that macOS does not have, through `kqueue`. Only the network packages use it.
 - [x] [`gql_sse`](https://github.com/SethKitchen/MojoGraphQL/wiki/Sse): a port of graphql-sse, GraphQL over Server-Sent Events, in the single and distinct connection modes. `gql_sse_execution` runs its operations, subscriptions and `@defer`.
 - [x] [`gql_http2`](https://github.com/SethKitchen/MojoGraphQL/wiki/Http2): HTTP/2 and HPACK in Mojo. The server detects the HTTP/2 preface and falls back to HTTP/1.1.
 - [x] [`gql_tls`](https://github.com/SethKitchen/MojoGraphQL/wiki/Tls): TLS 1.3 and ALPN through the system OpenSSL, loaded at run time. Only users who pick it need OpenSSL.
@@ -170,6 +171,7 @@ The command writes one precompiled `dist/<package>.mojoc` file for the package a
 | `gql_http` | Done | nothing | RFC 9110, RFC 9112; GraphQL over HTTP |
 | `gql_sse` | Done | `gql_http`, `gql_json`, `gql_stream` | graphql-sse 2.6.4 |
 | `gql_sse_execution` | Done | `gql_sse`, `gql_execution`, `gql_validation` | graphql-sse 2.6.4 `handler.ts` |
+| `gql_kqueue` | Done | none | none; macOS only |
 | `gql_stream` | Done | `gql_json` | graphql-subscriptions PubSub and `withFilter` |
 | `gql_ws` | Done | `gql_http`, `gql_stream` | RFC 6455; graphql-ws `graphql-transport-ws`; tungstenite |
 | `gql_ws_execution` | Done | `gql_ws`, `gql_execution`, `gql_validation` | graphql-ws `useServer` |
@@ -200,9 +202,11 @@ The dependencies of a planned package can change before it is written. `packages
 
 ## Benchmarks
 
-Mojo is faster than every baseline on 127 of the 128 workloads. Each package with a hot path has a benchmark against its upstream library, on the same fixtures. Mojo must be faster than every baseline.
+On Linux, Mojo is faster than every baseline on 127 of the 128 workloads. On an Apple M2 Pro, it is faster on 118 of the 128. Each package with a hot path has a benchmark against its upstream library, on the same fixtures. Mojo must be faster than every baseline.
 
-The exception is `subgraph introspect` in `gql_seamstress`, at 0.85x of the speed of Rover on this machine. The command does almost no work, so its time is the start of the Mojo runtime. [Benchmarks](https://github.com/SethKitchen/MojoGraphQL/wiki/Benchmarks#a-program-that-only-starts) gives the measurements.
+The exception on Linux is `subgraph introspect` in `gql_seamstress`, at 0.85x of the speed of Rover. The command does almost no work, so its time is the start of the Mojo runtime. [Benchmarks](https://github.com/SethKitchen/MojoGraphQL/wiki/Benchmarks#a-program-that-only-starts) gives the measurements. [Results on macOS](https://github.com/SethKitchen/MojoGraphQL/wiki/Benchmarks#results-on-macos) lists the exceptions on the Mac.
+
+The table has the Linux results.
 
 | Package | Workload | Mojo 1.3 | Mojo 1.2 | Fastest other library | Mojo speedup |
 | --- | --- | ---: | ---: | --- | ---: |
@@ -283,14 +287,14 @@ The exception is `subgraph introspect` in `gql_seamstress`, at 0.85x of the spee
 | `gql_seamstress` | `graph introspect` of the GitHub schema | 18.2 ms | 18.0 ms | Rover, 18.6 ms | 1.02x |
 | `gql_seamstress` | `subgraph introspect` of the catalog subgraph | 9.82 ms | 9.23 ms | Rover, 8.32 ms | 0.85x |
 
-Each time is one operation: the fastest of 5 rounds of at least one second, after a warm-up. Every program ran three times, and the fastest time counts. The numbers are from one full run on 2026-12-22, on a Linux cloud machine with an Intel Xeon at 2.10 GHz and 4 logical cores. Mojo 1.3.0 runs this version, and Mojo 1.2.0 runs the version before the upgrade, on the same machine. Other machines give other times, but the ratios stay close. Each workload compares libraries that do the same work: [Benchmarks](https://github.com/SethKitchen/MojoGraphQL/wiki/Benchmarks#like-for-like) explains the schema builds.
+Each time is one operation: the fastest of 5 rounds of at least one second, after a warm-up. Every program ran three times, and the fastest time counts. The numbers are from one full run on 2026-12-22, on a Linux cloud machine with an Intel Xeon at 2.10 GHz and 4 logical cores. Mojo 1.3.0 runs this version, and Mojo 1.2.0 runs the version before the upgrade, on the same machine. Other machines give other times and other ratios. Each workload compares libraries that do the same work: [Benchmarks](https://github.com/SethKitchen/MojoGraphQL/wiki/Benchmarks#like-for-like) explains the schema builds.
 
 ```bash
-make bench         # run the benchmarks and write bench/RESULTS.md
+make bench         # run the benchmarks and write the report
 make bench-check   # fail when a baseline is faster than Mojo
 ```
 
-[bench/RESULTS.md](bench/RESULTS.md) holds the latest results. [Benchmarks](https://github.com/SethKitchen/MojoGraphQL/wiki/Benchmarks) explains the method.
+[bench/RESULTS.md](bench/RESULTS.md) holds the latest results of Linux, and [bench/RESULTS-macos.md](bench/RESULTS-macos.md) those of macOS. [Benchmarks](https://github.com/SethKitchen/MojoGraphQL/wiki/Benchmarks) explains the method.
 
 ## Development
 

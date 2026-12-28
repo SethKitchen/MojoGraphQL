@@ -8,11 +8,12 @@ and clients that drive an in-process `TlsServer` turn by turn."""
 
 from std.ffi import external_call
 from std.memory import stack_allocation
+from std.sys import CompilationTarget
 
 from _tls import client_context, server_context
 from gql_http.parser import Request
 from gql_http.server import Handler, ResponseWriter, ServerConfig
-from gql_http.socket import IPv4Address, Sys
+from gql_http.socket import EINPROGRESS, IPv4Address, Sys
 from gql_http.status import Status
 from gql_tls.server import TlsProtocol, TlsServer, listen_https
 from gql_tls.stream import IoWant, TlsStream
@@ -113,13 +114,20 @@ def dial(mut sys: Sys, port: Int, small: Bool = False) raises -> Int:
     if small:
         var value = stack_allocation[1, Int32]()
         value[unsafe_offset=0] = 8192
-        # SOL_SOCKET, SO_RCVBUF
+        comptime MACOS = CompilationTarget.is_macos()
+        comptime SOL_SOCKET: Int32 = 0xFFFF if MACOS else 1
+        comptime SO_RCVBUF: Int32 = 0x1002 if MACOS else 8
         _ = external_call["setsockopt", Int32](
-            Int32(fd), Int32(1), Int32(8), value.unsafe_bitcast[NoneType](), 4
+            Int32(fd),
+            SOL_SOCKET,
+            SO_RCVBUF,
+            value.unsafe_bitcast[NoneType](),
+            4,
         )
     var rc = sys.connect(fd, IPv4Address.LOOPBACK, port)
-    if rc < 0 and rc != -115:
+    if rc < 0 and rc != -EINPROGRESS:
         raise Error("connect failed: " + String(rc))
+    _ = sys.poll(fd, 4, 2000)
     return fd
 
 

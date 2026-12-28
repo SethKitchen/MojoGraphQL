@@ -9,7 +9,14 @@ server that runs in the same process for a bounded number of turns."""
 from gql_http.error import HttpError
 from gql_http.parser import Request
 from gql_http.server import Handler, ResponseWriter, Server, ServerConfig
-from gql_http.socket import EAGAIN, IPv4Address, POLLIN, SIGTERM, Sys
+from gql_http.socket import (
+    EINPROGRESS,
+    EAGAIN,
+    IPv4Address,
+    POLLIN,
+    SIGTERM,
+    Sys,
+)
 from gql_http.status import Status
 
 comptime BIG = 8 * 1024 * 1024
@@ -67,8 +74,9 @@ def connect(mut sys: Sys, port: Int) raises -> Int:
     if fd < 0:
         raise Error("socket failed")
     var rc = sys.connect(fd, IPv4Address.LOOPBACK, port)
-    if rc < 0 and rc != -115:
+    if rc < 0 and rc != -EINPROGRESS:
         raise Error("connect failed: " + String(rc))
+    _ = sys.poll(fd, 4, 2000)
     return fd
 
 
@@ -148,7 +156,9 @@ def loopback_pair(mut sys: Sys) raises -> Pair:
 
 
 def drain(mut sys: Sys, fd: Int) -> Int:
-    """Read and drop what a socket holds now; return the count."""
+    """Read and drop what a socket holds; return the count. The first bytes
+    can still be on their way."""
+    _ = sys.poll(fd, POLLIN, 1000)
     var buffer = List[UInt8](length=65536, fill=0)
     var total = 0
     while True:

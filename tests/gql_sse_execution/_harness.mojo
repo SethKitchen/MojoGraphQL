@@ -9,7 +9,7 @@
 from gql_execution.execute import Resolvers
 from gql_execution.value import Values
 from gql_http.server import Handler, Server, ServerConfig, listen
-from gql_http.socket import EAGAIN, IPv4Address, Sys
+from gql_http.socket import EINPROGRESS, EAGAIN, IPv4Address, Sys
 from gql_json.parser import parse as parse_json
 from gql_language.ast import Document, OperationType
 from gql_schema.build import build_schema
@@ -115,8 +115,9 @@ def exchange[
     var sys = Sys()
     var fd = sys.socket()
     var rc = sys.connect(fd, IPv4Address.LOOPBACK, server.port)
-    if rc < 0 and rc != -115:
+    if rc < 0 and rc != -EINPROGRESS:
         raise Error("connect failed: " + String(rc))
+    _ = sys.poll(fd, 4, 2000)
     var bytes = request.as_bytes()
     var sent = 0
     while sent < len(bytes):

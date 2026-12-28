@@ -14,7 +14,7 @@ from _serve import BIG, start_server
 from _tls import client_context
 from gql_http.client import ClientConfig
 from gql_http.headers import Headers
-from gql_http.socket import Faults, SysCall
+from gql_http.socket import ECONNREFUSED, ECONNRESET, Faults, SysCall
 from gql_http.status import Method
 from gql_tls.client import HttpsClient, open_tls
 from gql_tls.error import TlsErrorKind
@@ -83,14 +83,17 @@ def test_connect_errors() raises:
     var c = client()
     c.sys.faults = Faults(SysCall.SOCKET, 24, 0, 1)
     assert_equal(get_kind(c, "https://localhost:1/"), TlsErrorKind.OS)
-    c.sys.faults = Faults(SysCall.CONNECT, 111, 0, 1)
+    c.sys.faults = Faults(SysCall.CONNECT, ECONNREFUSED, 0, 1)
     assert_equal(get_kind(c, "https://localhost:1/"), TlsErrorKind.CONNECT)
     var text = String()
     try:
         _ = c.get("https://localhost:1/")
     except e:
         text = e.message
-    assert_equal(text, "cannot connect to https://localhost:1: errno 111")
+    assert_equal(
+        text,
+        "cannot connect to https://localhost:1: errno " + String(ECONNREFUSED),
+    )
     var child = start_server()
     var base = "https://localhost:" + String(child.port)
     var late = client(timeout_ms=-1)
@@ -115,7 +118,7 @@ def test_pool() raises:
     var c = client()
     assert_equal(c.get(base + "/a").text(), "/a:")
     # Another address and another port do not take the pooled connection.
-    var other = "https://127.0.0.2:" + String(child.port) + "/"
+    var other = "https://255.255.255.255:" + String(child.port) + "/"
     assert_equal(get_kind(c, other), TlsErrorKind.CONNECT)
     assert_equal(get_kind(c, "https://localhost:1/"), TlsErrorKind.CONNECT)
     assert_equal(c.idle_connections(), 1)
@@ -128,7 +131,7 @@ def test_pool() raises:
     # A big response grows the buffer.
     assert_equal(c.get(base + "/big").text().byte_length(), BIG)
     # A pooled connection whose check fails is closed.
-    c.sys.faults = Faults(SysCall.RECV, 104, 0, 1)
+    c.sys.faults = Faults(SysCall.RECV, ECONNRESET, 0, 1)
     c._idle[0].stream.openssl.faults = TlsFaults(TlsCall.READ, 0, 1)
     assert_equal(c.get(base + "/b").text(), "/b:")
     assert_equal(c.idle_connections(), 1)

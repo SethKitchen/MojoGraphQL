@@ -36,7 +36,7 @@ EOF
   cp -R "$SOURCE" "upstream/$CRATE"
 fi
 FILE=upstream/$CRATE/src/operations.rs
-sed -i 's/^pub(crate) use operation::{Operation, client_operation_defs, operation_name};/pub use operation::Operation;\
+sed -i.orig 's/^pub(crate) use operation::{Operation, client_operation_defs, operation_name};/pub use operation::Operation;\
 pub(crate) use operation::{client_operation_defs, operation_name};/; s/^pub(crate) use raw_operation::RawOperation;/pub use raw_operation::RawOperation;/' "$FILE"
 grep -q '^pub use operation::Operation;' "$FILE"
 grep -q '^pub use raw_operation::RawOperation;' "$FILE"

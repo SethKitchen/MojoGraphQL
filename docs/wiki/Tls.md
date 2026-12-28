@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Tls
 
-`gql_tls` is TLS 1.3 and ALPN for the other packages, through the OpenSSL 3 library of the system. It loads `libssl.so.3` and `libcrypto.so.3` at run time with `dlopen`. A program that does not use `gql_tls` does not need OpenSSL. The package depends only on `gql_http`, and it runs on Linux only.
+`gql_tls` is TLS 1.3 and ALPN for the other packages, through the OpenSSL 3 library of the system. It loads `libssl.so.3` and `libcrypto.so.3` at run time with `dlopen`. A program that does not use `gql_tls` does not need OpenSSL. The package depends only on `gql_http`, and it runs on Linux and macOS.
 
 | Module | Contents |
 | --- | --- |
@@ -39,10 +39,11 @@ def main() raises:
 
 | Argument | Default | Contents |
 | --- | --- | --- |
-| `ssl_path` | `libssl.so.3` | The file name or the path of libssl |
-| `crypto_path` | `libcrypto.so.3` | The file name or the path of libcrypto |
+| `ssl_path` | `libssl.so.3`; on macOS, see below | The file name or the path of libssl |
+| `crypto_path` | `libcrypto.so.3`; on macOS, see below | The file name or the path of libcrypto |
 | `min_version` | `0x30000000` | The oldest `OpenSSL_version_num()` that the package accepts |
 
+- **macOS:** the system has no OpenSSL 3. `OpenSsl()` looks for `libssl.3.dylib` and `libcrypto.3.dylib` in `$OPENSSL_DIR/lib`, then in the folders of Homebrew and MacPorts.
 - **Missing library:** when a library does not load, `OpenSsl()` raises a `LIBRARY` error. The message names the file and tells what to install.
 - **Old library:** a library that is older than `min_version`, or that lacks a function, also gives a `LIBRARY` error.
 - **Other functions:** `function[R](name)` looks up another function of libssl, such as the QUIC API of `gql_http3`. `has_function(name)` tells if libssl has it.

@@ -10,6 +10,7 @@ cases follow RFC 9220 sections 3 and 4 (SETTINGS_ENABLE_CONNECT_PROTOCOL,
 a tunnel that ends with FIN or a reset)."""
 
 from std.testing import TestSuite, assert_equal, assert_true
+from std.time import perf_counter_ns
 
 from _certs import test_certs
 from _h3 import (
@@ -63,13 +64,13 @@ def data(text: String) -> List[UInt8]:
 def read_until(
     mut c: H3Client, stream: H3Stream, mut got: List[UInt8], want: Int
 ) raises -> ReadState:
-    """Read until `want` bytes, the end, or a reset."""
-    var turns = 0
-    while len(got) < want and turns < 400:
+    """Read until `want` bytes, the end, or a reset, for 4 seconds at most.
+    One read gives as many bytes as arrived, which can be few."""
+    var start = perf_counter_ns()
+    while len(got) < want and perf_counter_ns() - start < 4_000_000_000:
         var state = c.read_stream(stream, got, 20)
         if state == ReadState.END or state == ReadState.RESET:
             return state
-        turns += 1
     return ReadState.DATA if len(got) >= want else ReadState.WAIT
 
 

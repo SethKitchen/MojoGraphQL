@@ -16,7 +16,7 @@ When a baseline is faster, make the Mojo code faster. Do not make the workload s
 ## Run the benchmarks
 
 ```bash
-make bench                         # run all, write bench/RESULTS.md
+make bench                         # run all, write the report
 make bench-check                   # also fail when a baseline is faster
 make bench PKG=gql_language        # one package and its dependents
 ```
@@ -53,9 +53,35 @@ The tool does all of this three times, and keeps the fastest time of each progra
 
 ## A program that only starts
 
-On the machine of the latest run, Rover is faster than Mojo on one workload: `seamstress/subgraph-introspect-catalog`. Rover takes 8.3 ms, and `seamstress` takes 9.8 ms. So `make bench-check` fails there.
+On the Linux machine of the latest run, Rover is faster than Mojo on one workload: `seamstress/subgraph-introspect-catalog`. Rover takes 8.3 ms, and `seamstress` takes 9.8 ms. So `make bench-check` fails there.
 
 The workload times a whole process, from its start to its exit. A Mojo program that only prints two letters takes 9.7 ms to 10.8 ms on the same machine. The Mojo runtime reads the devices of the machine, starts its threads and measures the clock before `main` runs. This project cannot change that code. On the Intel N150 of the run of 2026-10-23, `seamstress` took 12.3 ms and Rover took 23.1 ms.
+
+## Results on macOS
+
+On an Apple M2 Pro with macOS 27.3, Mojo is faster than every baseline on 118 of the 128 workloads. The run is from 2026-12-28. `make bench-check` fails there, because a baseline is faster on these 10 workloads:
+
+| Workload | Mojo | Fastest baseline | Mojo speedup |
+| --- | ---: | --- | ---: |
+| `seamstress/graph-introspect-github` | 26.9 ms | Rover, 18.1 ms | 0.67x |
+| `hive-router/query_plan` | 678 µs | Hive Router, 467 µs | 0.69x |
+| `incremental/defer-100` | 202 µs | graphql-js, 143 µs | 0.71x |
+| `seamstress/subgraph-introspect-catalog` | 17.6 ms | Rover, 12.9 ms | 0.74x |
+| `quic/echo-roundtrip-32b` | 119 µs | quinn, 97.2 µs | 0.81x |
+| `h3/roundtrip-small-json` | 126 µs | h3 and quinn, 103 µs | 0.82x |
+| `hive-router/subscription-event` | 3.13 µs | Hive Router, 2.69 µs | 0.86x |
+| `http/parse-request` | 226 ns | hyper and httparse, 216 ns | 0.96x |
+| `hive-router/execute` | 139 µs | Hive Router, 138 µs | 0.99x |
+| `sse/subscribe-1000-next` | 1.18 ms | graphql-sse, 1.16 ms | 0.99x |
+
+Two causes are known:
+
+- The Mojo runtime allocates memory slowly on macOS. One allocation and its release take about 57 ns, and the `malloc` and `free` of the system take about 13 ns. One operation of `query_plan` makes about 8,300 allocations. In an experiment with the `malloc` of the system, `query_plan` took 374 µs, `defer-100` 103 µs, `subscription-event` 1.95 µs and `subscribe-1000-next` 820 µs. Each of these is faster than its baseline.
+- The Mojo runtime starts slowly. A Mojo program that only prints two letters takes 11.8 ms on this Mac. An empty C program takes 5.6 ms, and `rover --version` takes 8.1 ms. Both `seamstress` workloads time a whole process.
+
+This project cannot change the runtime. Code that allocates less memory is faster on both systems.
+
+The causes for the other workloads are not measured. Security software of the machine used one of its 10 cores during the run. The three passes make this effect smaller.
 
 ## Fixtures
 
@@ -85,7 +111,7 @@ Until `gql_compiler` existed, the apollo-compiler build was a baseline of `graph
 
 `make bench` writes `bench/RESULTS.md`. It has one table for each workload, with the time of each implementation and its speedup. It also names the machine and the toolchains. The speedup is the baseline time divided by the Mojo time, so a speedup above 1.00 means that Mojo is faster.
 
-Do not edit `bench/RESULTS.md` by hand. Numbers from different machines are not comparable. `bench/results/` keeps the report of each earlier Mojo version.
+Do not edit `bench/RESULTS.md` by hand. On macOS, the tool writes `bench/RESULTS-macos.md`, so a run on a Mac keeps the report of Linux. Numbers from different machines are not comparable. `bench/results/` keeps the report of each earlier Mojo version.
 
 ## The check
 

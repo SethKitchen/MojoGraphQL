@@ -6,17 +6,16 @@
 """POSIX sockets, epoll, processes and signals, through the C library.
 
 This is the only module of `gql_http` that calls the operating system, and
-the only one that imports `std.sys._libc_errno`. A port to macOS replaces
-this module: `kqueue` for epoll, `EVFILT_SIGNAL` for `signalfd`, and the
-macOS layouts of `sockaddr_in` and `addrinfo`.
+the only one that imports `std.sys._libc_errno`.
 
 Every call goes through `Sys`. A call returns its result, or the negated
 error number: `-EAGAIN`, not -1. `Sys.faults` can make one kind of call
 fail, so that tests can reach the error paths of the server and the client.
 
-Linux only: `epoll`, `accept4`, `signalfd`, `prctl(PR_SET_PDEATHSIG)`, the
-`SOCK_NONBLOCK` and `SOCK_CLOEXEC` flags, and the constants below. The
-layouts are those of glibc and musl on x86-64 and AArch64.
+On Linux the module calls `epoll`, `accept4`, `signalfd`, `pipe2` and
+`prctl(PR_SET_PDEATHSIG)`. On macOS `gql_kqueue` stands for them. The
+constants are those of the system that the program is built for. The layouts
+are those of glibc and musl on x86-64 and AArch64, and those of macOS.
 
 This module ports no code.
 
@@ -29,26 +28,29 @@ from std.sys import CompilationTarget
 from std.sys._libc_errno import get_errno
 
 from gql_http.error import ErrorKind, HttpError
+from gql_kqueue import system as macos
+
+comptime _MACOS = CompilationTarget.is_macos()
 
 comptime EINTR = 4
 """Interrupted system call."""
 comptime EBADF = 9
 """Bad file descriptor."""
-comptime EAGAIN = 11
+comptime EAGAIN = 35 if _MACOS else 11
 """Resource temporarily unavailable: the call would block."""
 comptime EMFILE = 24
 """Too many open files."""
 comptime EPIPE = 32
 """Broken pipe: the peer closed the connection."""
-comptime EADDRINUSE = 98
+comptime EADDRINUSE = 48 if _MACOS else 98
 """Address already in use."""
-comptime ECONNRESET = 104
+comptime ECONNRESET = 54 if _MACOS else 104
 """Connection reset by peer."""
-comptime ETIMEDOUT = 110
+comptime ETIMEDOUT = 60 if _MACOS else 110
 """Connection timed out."""
-comptime ECONNREFUSED = 111
+comptime ECONNREFUSED = 61 if _MACOS else 111
 """Connection refused."""
-comptime EINPROGRESS = 115
+comptime EINPROGRESS = 36 if _MACOS else 115
 """A non-blocking connect has started."""
 
 comptime EPOLLIN: UInt32 = 0x001
@@ -91,20 +93,21 @@ comptime _AF_INET: Int32 = 2
 comptime _SOCK_STREAM: Int32 = 1
 comptime _SOCK_NONBLOCK: Int32 = 0o4000
 comptime _SOCK_CLOEXEC: Int32 = 0o2000000
-comptime _SOL_SOCKET: Int32 = 1
-comptime _SO_REUSEADDR: Int32 = 2
-comptime _SO_ERROR: Int32 = 4
-comptime _SO_REUSEPORT: Int32 = 15
+comptime _SOL_SOCKET: Int32 = 0xFFFF if _MACOS else 1
+comptime _SO_REUSEADDR: Int32 = 4 if _MACOS else 2
+comptime _SO_ERROR: Int32 = 0x1007 if _MACOS else 4
+comptime _SO_REUSEPORT: Int32 = 0x200 if _MACOS else 15
 comptime _IPPROTO_TCP: Int32 = 6
 comptime _TCP_NODELAY: Int32 = 1
-comptime _MSG_NOSIGNAL: Int32 = 0x4000
+comptime _MSG_NOSIGNAL: Int32 = 0x80000 if _MACOS else 0x4000
 comptime _MSG_PEEK: Int32 = 0x2
-comptime _MSG_DONTWAIT: Int32 = 0x40
+comptime _MSG_DONTWAIT: Int32 = 0x80 if _MACOS else 0x40
 comptime _SIG_BLOCK: Int32 = 0
 comptime _WNOHANG: Int32 = 1
 comptime _PR_SET_PDEATHSIG: Int32 = 1
 comptime _SIGSET_BYTES = 128
-comptime _AI_ADDR_OFFSET = 24
+comptime _AI_ADDR_OFFSET = 32 if _MACOS else 24
+"""The offset of `addrinfo.ai_addr`; macOS has `ai_canonname` first."""
 
 
 @fieldwise_init
@@ -295,12 +298,17 @@ struct IPv4Address(Equatable, ImplicitlyCopyable, Writable):
 def _fill_sockaddr(
     p: Pointer[UInt8, MutUntrackedOrigin], address: IPv4Address, port: Int
 ):
-    """Write a Linux `sockaddr_in` of 16 bytes at `p`."""
+    """Write a `sockaddr_in` of 16 bytes at `p`."""
     var index = 0
     while index < 16:
         p[unsafe_offset=index] = 0
         index += 1
-    p[unsafe_offset=0] = UInt8(_AF_INET)
+    comptime if _MACOS:
+        # `sin_len`, and `sin_family` in one byte.
+        p[unsafe_offset=0] = 16
+        p[unsafe_offset=1] = UInt8(_AF_INET)
+    else:
+        p[unsafe_offset=0] = UInt8(_AF_INET)
     p[unsafe_offset=2] = UInt8((port >> 8) & 255)
     p[unsafe_offset=3] = UInt8(port & 255)
     p[unsafe_offset=4] = UInt8((address.value >> 24) & 255)
@@ -336,13 +344,18 @@ struct Sys(Copyable, Movable):
         var fault = self._fault(SysCall.SOCKET)
         if fault != 0:
             return fault
-        return _result(
-            Int(
-                external_call["socket", Int32](
-                    _AF_INET, _SOCK_STREAM | _SOCK_NONBLOCK | _SOCK_CLOEXEC, 0
+        comptime if _MACOS:
+            return macos.socket(_AF_INET, _SOCK_STREAM)
+        else:
+            return _result(
+                Int(
+                    external_call["socket", Int32](
+                        _AF_INET,
+                        _SOCK_STREAM | _SOCK_NONBLOCK | _SOCK_CLOEXEC,
+                        0,
+                    )
                 )
             )
-        )
 
     def _setsockopt(
         mut self, fd: Int, level: Int32, name: Int32, value: Int32
@@ -475,13 +488,19 @@ struct Sys(Copyable, Movable):
         var fault = self._fault(SysCall.ACCEPT)
         if fault != 0:
             return fault
-        return _result(
-            Int(
-                external_call["accept4", Int32](
-                    Int32(fd), Int(0), Int(0), _SOCK_NONBLOCK | _SOCK_CLOEXEC
+        comptime if _MACOS:
+            return macos.accept(fd)
+        else:
+            return _result(
+                Int(
+                    external_call["accept4", Int32](
+                        Int32(fd),
+                        Int(0),
+                        Int(0),
+                        _SOCK_NONBLOCK | _SOCK_CLOEXEC,
+                    )
                 )
             )
-        )
 
     def connect(mut self, fd: Int, address: IPv4Address, port: Int) -> Int:
         """Start to connect a non-blocking socket.
@@ -624,12 +643,15 @@ struct Sys(Copyable, Movable):
         )
 
     def close(mut self, fd: Int):
-        """Close a descriptor. A failed close cannot be retried on Linux.
+        """Close a descriptor. A failed close cannot be retried.
 
         Args:
             fd: The descriptor.
         """
-        _ = external_call["close", Int32](Int32(fd))
+        comptime if _MACOS:
+            macos.close(fd)
+        else:
+            _ = external_call["close", Int32](Int32(fd))
 
     def epoll_create(mut self) -> Int:
         """Open an epoll instance, closed on exec.
@@ -640,9 +662,12 @@ struct Sys(Copyable, Movable):
         var fault = self._fault(SysCall.EPOLL_CREATE)
         if fault != 0:
             return fault
-        return _result(
-            Int(external_call["epoll_create1", Int32](_SOCK_CLOEXEC))
-        )
+        comptime if _MACOS:
+            return macos.epoll_create()
+        else:
+            return _result(
+                Int(external_call["epoll_create1", Int32](_SOCK_CLOEXEC))
+            )
 
     def epoll_ctl(
         mut self, epoll: Int, op: Int, fd: Int, events: UInt32
@@ -663,26 +688,29 @@ struct Sys(Copyable, Movable):
         var fault = self._fault(SysCall.EPOLL_CTL)
         if fault != 0:
             return fault
-        var event = stack_allocation[16, UInt8]()
-        event.unsafe_bitcast[UInt32]().unsafe_store(events)
-        event.unsafe_offset(_EPOLL_DATA_OFFSET).unsafe_bitcast[
-            UInt64
-        ]().unsafe_store(UInt64(fd))
-        return _result(
-            Int(
-                external_call["epoll_ctl", Int32](
-                    Int32(epoll),
-                    Int32(op),
-                    Int32(fd),
-                    event.unsafe_bitcast[NoneType](),
+        comptime if _MACOS:
+            return macos.epoll_ctl(epoll, op, fd, events)
+        else:
+            var event = stack_allocation[16, UInt8]()
+            event.unsafe_bitcast[UInt32]().unsafe_store(events)
+            event.unsafe_offset(_EPOLL_DATA_OFFSET).unsafe_bitcast[
+                UInt64
+            ]().unsafe_store(UInt64(fd))
+            return _result(
+                Int(
+                    external_call["epoll_ctl", Int32](
+                        Int32(epoll),
+                        Int32(op),
+                        Int32(fd),
+                        event.unsafe_bitcast[NoneType](),
+                    )
                 )
             )
-        )
 
     def epoll_wait(
         mut self,
         epoll: Int,
-        events: Pointer[UInt8, _],
+        events: Pointer[mut=True, UInt8, _],
         capacity: Int,
         timeout_ms: Int,
     ) -> Int:
@@ -700,16 +728,19 @@ struct Sys(Copyable, Movable):
         var fault = self._fault(SysCall.EPOLL_WAIT)
         if fault != 0:
             return fault
-        return _result(
-            Int(
-                external_call["epoll_wait", Int32](
-                    Int32(epoll),
-                    events.unsafe_bitcast[NoneType](),
-                    Int32(capacity),
-                    Int32(timeout_ms),
+        comptime if _MACOS:
+            return macos.epoll_wait(epoll, events, capacity, timeout_ms)
+        else:
+            return _result(
+                Int(
+                    external_call["epoll_wait", Int32](
+                        Int32(epoll),
+                        events.unsafe_bitcast[NoneType](),
+                        Int32(capacity),
+                        Int32(timeout_ms),
+                    )
                 )
             )
-        )
 
     def poll(mut self, fd: Int, events: Int, timeout_ms: Int) -> Int:
         """Wait until one descriptor is ready.
@@ -750,7 +781,10 @@ struct Sys(Copyable, Movable):
         var fault = self._fault(SysCall.FORK)
         if fault != 0:
             return fault
-        return _result(Int(external_call["fork", Int32]()))
+        comptime if _MACOS:
+            return macos.fork()
+        else:
+            return _result(Int(external_call["fork", Int32]()))
 
     def kill(mut self, pid: Int, signal: Int) -> Int:
         """Send a signal to a process.
@@ -803,18 +837,23 @@ struct Sys(Copyable, Movable):
         external_call["_exit", NoneType](Int32(code))
 
     def die_with_parent(mut self) -> Int:
-        """Ask for `SIGTERM` when the parent process ends (Linux `prctl`).
+        """Ask for `SIGTERM` when the parent process ends.
+
+        Linux has `prctl` for it. On macOS a thread waits for the parent.
 
         Returns:
             0, or the negated error number.
         """
-        return _result(
-            Int(
-                external_call["prctl", Int32](
-                    _PR_SET_PDEATHSIG, Int(SIGTERM), Int(0), Int(0), Int(0)
+        comptime if _MACOS:
+            return macos.die_with(self.parent_pid())
+        else:
+            return _result(
+                Int(
+                    external_call["prctl", Int32](
+                        _PR_SET_PDEATHSIG, Int(SIGTERM), Int(0), Int(0), Int(0)
+                    )
                 )
             )
-        )
 
     def parent_pid(mut self) -> Int:
         """Return the id of the parent process.
@@ -841,19 +880,22 @@ struct Sys(Copyable, Movable):
         var fault = self._fault(SysCall.SIGNALFD)
         if fault != 0:
             return fault
-        var set = stack_allocation[_SIGSET_BYTES, UInt8]()
-        var raw = set.unsafe_bitcast[NoneType]()
-        _ = external_call["sigemptyset", Int32](raw)
-        _ = external_call["sigaddset", Int32](raw, Int32(SIGTERM))
-        _ = external_call["sigaddset", Int32](raw, Int32(SIGINT))
-        _ = external_call["sigprocmask", Int32](_SIG_BLOCK, raw, Int(0))
-        return _result(
-            Int(
-                external_call["signalfd", Int32](
-                    Int32(-1), raw, _SOCK_NONBLOCK | _SOCK_CLOEXEC
+        comptime if _MACOS:
+            return macos.signal_fd()
+        else:
+            var set = stack_allocation[_SIGSET_BYTES, UInt8]()
+            var raw = set.unsafe_bitcast[NoneType]()
+            _ = external_call["sigemptyset", Int32](raw)
+            _ = external_call["sigaddset", Int32](raw, Int32(SIGTERM))
+            _ = external_call["sigaddset", Int32](raw, Int32(SIGINT))
+            _ = external_call["sigprocmask", Int32](_SIG_BLOCK, raw, Int(0))
+            return _result(
+                Int(
+                    external_call["signalfd", Int32](
+                        Int32(-1), raw, _SOCK_NONBLOCK | _SOCK_CLOEXEC
+                    )
                 )
             )
-        )
 
     def read_signal(mut self, fd: Int) -> Int:
         """Read one signal from a `signalfd` descriptor.
@@ -864,15 +906,18 @@ struct Sys(Copyable, Movable):
         Returns:
             The signal number, or the negated error number.
         """
-        var info = stack_allocation[128, UInt8]()
-        var rc = _result(
-            external_call["read", Int](
-                Int32(fd), info.unsafe_bitcast[NoneType](), 128
+        comptime if _MACOS:
+            return macos.read_signal(fd)
+        else:
+            var info = stack_allocation[128, UInt8]()
+            var rc = _result(
+                external_call["read", Int](
+                    Int32(fd), info.unsafe_bitcast[NoneType](), 128
+                )
             )
-        )
-        if rc < 0:
-            return rc
-        return Int(info.unsafe_bitcast[UInt32]().unsafe_load())
+            if rc < 0:
+                return rc
+            return Int(info.unsafe_bitcast[UInt32]().unsafe_load())
 
     def wall_seconds(mut self) -> Int:
         """Return the wall-clock time: `time(NULL)`.
@@ -896,19 +941,24 @@ struct Sys(Copyable, Movable):
         Returns:
             The read end and the write end, or two negated error numbers.
         """
-        var fds = stack_allocation[2, Int32]()
-        var rc = self._fault(SysCall.PIPE)
-        if rc == 0:
-            rc = _result(
+        var fault = self._fault(SysCall.PIPE)
+        if fault != 0:
+            return (fault, fault)
+        comptime if _MACOS:
+            return macos.pipe()
+        else:
+            var fds = stack_allocation[2, Int32]()
+            var rc = _result(
                 Int(
                     external_call["pipe2", Int32](
                         fds.unsafe_bitcast[NoneType](), _SOCK_CLOEXEC
                     )
                 )
             )
-        if rc < 0:
-            return (rc, rc)
-        return (Int(fds[unsafe_offset=0]), Int(fds[unsafe_offset=1]))
+            return (rc, rc) if rc < 0 else (
+                Int(fds[unsafe_offset=0]),
+                Int(fds[unsafe_offset=1]),
+            )
 
     def read(mut self, fd: Int, data: Pointer[UInt8, _], size: Int) -> Int:
         """Read from a descriptor, such as a pipe.

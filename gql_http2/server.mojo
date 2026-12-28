@@ -37,6 +37,7 @@ from gql_http.server import (
     Listener,
     WorkerPool,
     detached,
+    listener_count,
     open_listener,
 )
 from gql_http.server import Server as HttpServer
@@ -553,7 +554,7 @@ def start_workers[
     """Fork `config.http.workers` processes that serve a handler on one
     port, with HTTP/2 and HTTP/1.1.
 
-    The parent opens one listening socket per worker with `SO_REUSEPORT`,
+    The parent opens `listener_count` listening sockets with `SO_REUSEPORT`,
     and then forks, as gql_http does. The call returns at once.
 
     Args:
@@ -574,7 +575,7 @@ def start_workers[
     var count = max(config.http.workers, 1)
     var listeners = List[Int]()
     var port = config.http.port
-    while len(listeners) < count:
+    while len(listeners) < listener_count(count):
         try:
             var listener = open_listener(
                 sys, config.http.host, port, config.http.backlog, True
@@ -599,6 +600,7 @@ def start_workers[
             raise HttpError.os("fork", -pid)
         pids.append(pid)
     if child >= 0:
+        child %= len(listeners)
         run_worker(handler^, config, listeners, child, port, parent, sys.copy())
     _close_all(sys, listeners)
     return WorkerPool(pids^, port)

@@ -9,7 +9,7 @@ the same process."""
 
 from gql_http.parser import Request
 from gql_http.server import Handler, Server, ServerConfig, listen
-from gql_http.socket import EAGAIN, IPv4Address, Sys
+from gql_http.socket import EINPROGRESS, EAGAIN, IPv4Address, Sys
 from gql_http.status import Method, Status
 from gql_sse.handler import Prepared, RequestParams, SseExecutor, error_json
 from gql_sse.server import SseHandler
@@ -100,8 +100,9 @@ def connect(mut sys: Sys, port: Int) raises -> Int:
     """Connect a non-blocking socket to the loopback port."""
     var fd = sys.socket()
     var rc = sys.connect(fd, IPv4Address.LOOPBACK, port)
-    if rc < 0 and rc != -115:
+    if rc < 0 and rc != -EINPROGRESS:
         raise Error("connect failed: " + String(rc))
+    _ = sys.poll(fd, 4, 2000)
     return fd
 
 

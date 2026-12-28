@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Sse
 
-`gql_sse` is the GraphQL over Server-Sent Events protocol of graphql-sse 2.6.4. It is a `gql_http` handler that streams results as `text/event-stream`. `gql_sse_execution` connects the protocol to `gql_execution`. Both run on Linux only, and they have no client.
+`gql_sse` is the GraphQL over Server-Sent Events protocol of graphql-sse 2.6.4. It is a `gql_http` handler that streams results as `text/event-stream`. `gql_sse_execution` connects the protocol to `gql_execution`. Both run on Linux and macOS, and they have no client.
 
 | Module | Contents |
 | --- | --- |

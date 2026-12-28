@@ -54,7 +54,7 @@ def test_fall_back_to_https1() raises:
     var other = endpoint.copy()
     other.port = 1
     assert_false(c.speaks_http1(other))
-    var far = c.endpoint("https://127.0.0.2:" + String(child.port) + "/")
+    var far = c.endpoint("https://255.255.255.255:" + String(child.port) + "/")
     assert_false(c.speaks_http1(far))
     assert_equal(c.get(child.url("/b")).text(), "/b:")
     assert_equal(c.http1.idle_connections(), 1)
@@ -69,7 +69,7 @@ def test_peers_by_address_and_port() raises:
     var c = client()
     assert_equal(c.get(child.url("/a")).protocol, Protocol.HTTP_2)
     # The same port on another address is another peer.
-    var other = "https://127.0.0.2:" + String(child.port) + "/b"
+    var other = "https://255.255.255.255:" + String(child.port) + "/b"
     assert_equal(get_kind(c, other), TlsErrorKind.CONNECT)
     # Another port on the same address is another peer.
     assert_equal(c.get(second.url("/c", "127.0.0.1")).text(), "/c:")

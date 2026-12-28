@@ -17,7 +17,9 @@ from _server_util import Echo, config
 from _wsutil import raw
 from gql_http.server import open_listener
 from gql_http.socket import (
+    EAGAIN,
     ECONNREFUSED,
+    ECONNRESET,
     EINTR,
     Faults,
     IPv4Address,
@@ -162,6 +164,12 @@ def test_connect_timeout() raises:
     c.connect_timeout_ms = 100
     var error = failure(url(listener.port), c)
     assert_true(error.kind == WsErrorKind.TIMEOUT, String(error))
+    # macOS accepts a connection past the queue, so there the error above is
+    # from the handshake. Signals that end each `poll` give this one.
+    var interrupted = Sys()
+    interrupted.faults = Faults(SysCall.POLL, EINTR, 0, -1)
+    error = failure(url(listener.port), c, interrupted^)
+    assert_equal(error.message, "connect timed out")
     for fd in held:
         sys.close(fd)
     sys.close(listener.fd)
@@ -244,7 +252,7 @@ def test_io_faults() raises:
     client.sys.faults = Faults(SysCall.SEND, EINTR, 0, 1)
     client.send_text("a")
     # A read without a timeout waits.
-    client.sys.faults = Faults(SysCall.RECV, 11, 0, 1)
+    client.sys.faults = Faults(SysCall.RECV, EAGAIN, 0, 1)
     assert_true(client.read(m))
     client.send_text("a")
     client.sys.faults = Faults(SysCall.RECV, EINTR, 0, 1)
@@ -253,11 +261,11 @@ def test_io_faults() raises:
     client.send_text("b")
     assert_true(client.read(m, 2000))
     # A send that would block waits; one that never can times out.
-    client.sys.faults = Faults(SysCall.SEND, 11, 0, 1)
+    client.sys.faults = Faults(SysCall.SEND, EAGAIN, 0, 1)
     client.send_text("c")
     assert_true(client.read(m, 2000))
     client.config.write_timeout_ms = 0
-    client.sys.faults = Faults(SysCall.SEND, 11, 0, 1)
+    client.sys.faults = Faults(SysCall.SEND, EAGAIN, 0, 1)
     var kinds = List[WsErrorKind]()
     try:
         client.send_text("d")
@@ -274,7 +282,7 @@ def test_io_faults() raises:
         _ = client.read(m, 50)
     except e:
         kinds.append(e.kind)
-    client.sys.faults = Faults(SysCall.RECV, 104, 0, 1)
+    client.sys.faults = Faults(SysCall.RECV, ECONNRESET, 0, 1)
     try:
         _ = client.read(m, 50)
     except e:
@@ -296,7 +304,7 @@ def test_handshake_faults() raises:
     var m = Message()
     assert_true(client.read(m, 2000))
     var b = Sys()
-    b.faults = Faults(SysCall.SEND, 11, 0, 1)
+    b.faults = Faults(SysCall.SEND, EAGAIN, 0, 1)
     var other = WsClient.connect(url(child.port), [], ClientConfig(), b^)
     other.send_text("ok")
     assert_true(other.read(m, 2000))

@@ -22,7 +22,7 @@ fi
 # runs for each subscription event. Upstream keeps it private; this makes it
 # public, and changes nothing else.
 if grep -q '^async fn execute_query_plan_with_data<' upstream/src/executor/execution/plan.rs; then
-  sed -i 's/^async fn execute_query_plan_with_data</pub async fn execute_query_plan_with_data</' \
+  sed -i.orig 's/^async fn execute_query_plan_with_data</pub async fn execute_query_plan_with_data</' \
     upstream/src/executor/execution/plan.rs
 fi
 export CARGO_TARGET_DIR="$PWD/target"

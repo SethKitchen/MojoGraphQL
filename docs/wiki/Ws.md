@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Ws
 
-`gql_ws` is WebSocket (RFC 6455) and the GraphQL over WebSocket protocol `graphql-transport-ws`. It has a server and a client of each. One socket carries many operations in both directions. It runs on `gql_http` and `gql_stream`, on Linux only, and it has no TLS. `gql_ws_execution` connects the protocol to `gql_execution`.
+`gql_ws` is WebSocket (RFC 6455) and the GraphQL over WebSocket protocol `graphql-transport-ws`. It has a server and a client of each. One socket carries many operations in both directions. It runs on `gql_http` and `gql_stream`, on Linux and macOS, and it has no TLS. `gql_ws_execution` connects the protocol to `gql_execution`.
 
 | Module | Contents |
 | --- | --- |

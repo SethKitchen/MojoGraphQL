@@ -16,6 +16,7 @@ from _net import send_all
 from gql_http.parser import Request
 from gql_http.server import Handler, ResponseWriter
 from gql_http.socket import (
+    EINPROGRESS,
     EAGAIN,
     ECONNRESET,
     EINTR,
@@ -67,7 +68,7 @@ def config() -> ServerConfig:
 def connect(mut sys: Sys, port: Int) raises -> Int:
     var fd = sys.socket()
     var rc = sys.connect(fd, IPv4Address.LOOPBACK, port)
-    if rc < 0 and rc != -115:
+    if rc < 0 and rc != -EINPROGRESS:
         raise Error("connect failed")
     _ = sys.poll(fd, POLLOUT, 2000)
     return fd

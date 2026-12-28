@@ -10,7 +10,7 @@ These follow the gql_http worker suite; h2 v0.4.20 has no workers.
 """
 
 from gql_http.parser import Request
-from gql_http.server import Handler, ResponseWriter
+from gql_http.server import Handler, ResponseWriter, listener_count
 from gql_http.socket import Faults, IPv4Address, SIGTERM, Sys, SysCall
 from gql_http2.client import Client, Protocol
 from gql_http2.server import ServerConfig, run_worker, serve, start_workers
@@ -68,7 +68,12 @@ def _start_error(call: SysCall, skip: Int) raises -> String:
 
 
 def test_start_errors() raises:
-    assert_equal(_start_error(SysCall.BIND, 1), "bind failed: errno 13")
+    assert_equal(_start_error(SysCall.BIND, 0), "bind failed: errno 13")
+    # The workers of macOS share the first socket.
+    assert_equal(
+        _start_error(SysCall.BIND, 1),
+        "no error" if listener_count(2) == 1 else "bind failed: errno 13",
+    )
     assert_equal(_start_error(SysCall.FORK, 1), "fork failed: errno 13")
 
 

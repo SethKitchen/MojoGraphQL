@@ -6,7 +6,7 @@
 """Socket helpers of the gql_http2 suites: a connected loopback pair, and
 reads and writes that wait."""
 
-from gql_http.socket import EAGAIN, IPv4Address, POLLIN, Sys
+from gql_http.socket import EINPROGRESS, EAGAIN, IPv4Address, POLLIN, Sys
 
 
 @fieldwise_init
@@ -32,7 +32,7 @@ def loopback_pair(mut sys: Sys) raises -> Pair:
     _ = sys.listen(listener, 16)
     var client = sys.socket()
     var rc = sys.connect(client, IPv4Address.LOOPBACK, sys.local_port(listener))
-    if rc < 0 and rc != -115:
+    if rc < 0 and rc != -EINPROGRESS:
         raise Error("connect failed: " + String(rc))
     _ = sys.poll(listener, POLLIN, 2000)
     var server = sys.accept(listener)

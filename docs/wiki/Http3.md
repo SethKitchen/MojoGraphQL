@@ -7,7 +7,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 `gql_http3` is HTTP/3 (RFC 9114) and QPACK (RFC 9204) in Mojo. The default QUIC transport is `gql_quic`. OpenSSL 3.5 runs the TLS handshake. The same library can run the OpenSSL QUIC stack instead. The server serves the `Handler` of `gql_http` on UDP. It has a client, `Alt-Svc` (RFC 7838) and a TCP fallback.
 
-It depends on `gql_http`, `gql_tls`, `gql_quic`, `gql_http2` and `gql_https2`. It runs on Linux only. The fallback chain needs the HTTP/2 packages.
+It depends on `gql_http`, `gql_tls`, `gql_quic`, `gql_http2` and `gql_https2`. It runs on Linux and macOS. The fallback chain needs the HTTP/2 packages.
 
 | Module | Contents |
 | --- | --- |

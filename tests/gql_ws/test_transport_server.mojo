@@ -294,6 +294,8 @@ def test_id_used_again_after_complete() raises:
     server.handler.executor.pubsub.publish("T", Event.parse('{"data":{"v":1}}'))
     peer.send_ws_text('{"id":"x","type":"complete"}')
     peer.send_ws_text(subscribe("x", "list:2"))
+    # Both messages must be at the server before its next turn.
+    _ = peer.sys.poll(-1, 0, 50)
     peer.pump(server)
     assert_equal(
         joined(texts(peer)),
