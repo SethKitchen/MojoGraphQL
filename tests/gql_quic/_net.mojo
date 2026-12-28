@@ -7,16 +7,19 @@
 UDP-Lite and Unix datagram pairs, and raw sends, through libc."""
 
 from std.ffi import external_call
+from std.sys import CompilationTarget
 
 from gql_http.socket import IPv4Address, Sys
 
 comptime AF_INET: Int32 = 2
 comptime AF_UNIX: Int32 = 1
 comptime SOCK_DGRAM: Int32 = 2
-comptime SOCK_FLAGS: Int32 = 0x800 | 0x80000
+comptime MACOS = CompilationTarget.is_macos()
+comptime SOCK_FLAGS: Int32 = 0 if MACOS else 0x800 | 0x80000
+"""macOS has no flags; `MSG_DONTWAIT` keeps each call from waiting."""
 comptime IPPROTO_UDPLITE: Int32 = 136
-comptime SOL_SOCKET: Int32 = 1
-comptime SO_SNDBUF: Int32 = 7
+comptime SOL_SOCKET: Int32 = 0xFFFF if MACOS else 1
+comptime SO_SNDBUF: Int32 = 0x1001 if MACOS else 7
 comptime SO_NO_CHECK: Int32 = 11
 comptime LOOPBACK: UInt32 = 0x7F000001
 
@@ -80,7 +83,10 @@ def unix_pair() -> Tuple[Int, Int]:
     """Open a pair of connected non-blocking Unix datagram sockets."""
     var fds = List[Int32](length=2, fill=-1)
     _ = external_call["socketpair", Int32](
-        AF_UNIX, SOCK_DGRAM | SOCK_FLAGS, Int32(0), Int(fds.unsafe_ptr())
+        AF_UNIX,
+        SOCK_DGRAM | SOCK_FLAGS,
+        Int32(0),
+        fds.unsafe_ptr().unsafe_bitcast[NoneType](),
     )
     return (Int(fds[0]), Int(fds[1]))
 
@@ -89,7 +95,10 @@ def send_raw(fd: Int, data: List[UInt8]) -> Int:
     """Send one datagram on a connected socket; return the result."""
     var rc = Int(
         external_call["send", Int](
-            Int32(fd), data.unsafe_ptr(), len(data), Int32(0x40)
+            Int32(fd),
+            data.unsafe_ptr(),
+            len(data),
+            Int32(0x80 if MACOS else 0x40),
         )
     )
     _ = data
@@ -100,3 +109,18 @@ def wait_readable(fd: Int, timeout_ms: Int):
     """Wait until a socket has a datagram, or a timeout."""
     var sys = Sys()
     _ = sys.poll(fd, 1, timeout_ms)
+
+
+def await_refusal(fd: Int):
+    """Send datagrams to a closed port until the socket has the error.
+
+    macOS limits the rate of the ICMP answers, so one datagram can get
+    none. The error waits in the socket for the next call.
+    """
+    var sys = Sys()
+    var turns = 0
+    while turns < 50:
+        _ = send_raw(fd, List[UInt8](length=1, fill=1))
+        if sys.poll(fd, 1, 50) > 0:
+            return
+        turns += 1

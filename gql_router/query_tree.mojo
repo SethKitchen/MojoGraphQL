@@ -696,7 +696,7 @@ struct PlanSpace(Movable):
         Returns:
             The segment indices.
         """
-        var out = List[Int]()
+        var out = List[Int](capacity=self.depth(path))
         var current = path.last_segment
         while current != NONE:
             out.append(current)
@@ -759,28 +759,41 @@ struct PlanSpace(Movable):
             The divergent suffix of `target`, with costs relative to the
             divergence point and the union context of `target`.
         """
-        var source_segments = self.segments_of(source)
-        var target_segments = self.segments_of(target)
-        var common = NONE
-        var length = min(len(source_segments), len(target_segments))
-        for index in range(length):
-            if (
-                self.segments[source_segments[index]].edge
-                == self.segments[target_segments[index]].edge
-            ):
-                common = index
-            else:
-                break
+        # Go up both paths from the same depth. The first segment that
+        # differs is the last one that this finds.
+        var depth = self.depth(target)
+        var length = min(self.depth(source), depth)
+        var left = source.last_segment
+        for _ in range(self.depth(source) - length):
+            left = self.segments[left].prev
+        var right = target.last_segment
+        for _ in range(depth - length):
+            right = self.segments[right].prev
+        var common = length - 1
+        var shared = right
+        for index in range(length - 1, -1, -1):
+            var above = self.segments[right].prev
+            if self.segments[left].edge != self.segments[right].edge:
+                common = index - 1
+                shared = above
+            left = self.segments[left].prev
+            right = above
         var root = source.root_node
         var offset = 0
         if common != NONE:
-            root = self.segments[target_segments[common]].tail
-            offset = self.segments[target_segments[common]].cumulative_cost
+            root = self.segments[shared].tail
+            offset = self.segments[shared].cumulative_cost
+        # The segments after the shared part, last to first.
+        var rest = List[Int](capacity=depth - common - 1)
+        var current = target.last_segment
+        for _ in range(depth - common - 1):
+            rest.append(current)
+            current = self.segments[current].prev
         var previous = NONE
-        for index in range(common + 1, len(target_segments)):
-            var copy = self.segments[target_segments[index]].copy()
+        while len(rest) > 0:
+            var copy = self.segments[rest.pop()].copy()
             copy.prev = previous
-            copy.depth = index - common
+            copy.depth = depth - common - 1 - len(rest)
             copy.cumulative_cost -= offset
             self.segments.append(copy^)
             previous = len(self.segments) - 1
@@ -912,10 +925,16 @@ struct PlanSpace(Movable):
         ):
             return target
         var node = self.trees[target].copy()
-        var children = self.trees[source].children.copy()
-        var requirements = self.trees[source].requirements.copy()
-        self._merge_list(graph, node.children, children)
-        self._merge_list(graph, node.requirements, requirements)
+        # A merge adds trees and changes none, so the lists of the source can
+        # be read in place. It can move `trees`, so each read starts there.
+        for index in range(len(self.trees[source].children)):
+            self._merge_node(
+                graph, node.children, self.trees[source].children[index]
+            )
+        for index in range(len(self.trees[source].requirements)):
+            self._merge_node(
+                graph, node.requirements, self.trees[source].requirements[index]
+            )
         if self.trees[source].context != NONE:
             var other = self.context_of(self.trees[source])
             var context = self.context_of(node)
@@ -969,16 +988,17 @@ struct PlanSpace(Movable):
         """Merge each source node into the first matching target node, or
         add it, as upstream `merge_query_tree_node_list`."""
         for source_node in source:
-            var matched = False
-            for index in range(len(target)):
-                if self.trees_equal(target[index], source_node):
-                    target[index] = self.merge(
-                        graph, target[index], source_node
-                    )
-                    matched = True
-                    break
-            if not matched:
-                target.append(source_node)
+            self._merge_node(graph, target, source_node)
+
+    def _merge_node(
+        mut self, graph: Graph, mut target: List[Int], source_node: Int
+    ):
+        """Merge a node into the first matching target node, or add it."""
+        for index in range(len(target)):
+            if self.trees_equal(target[index], source_node):
+                target[index] = self.merge(graph, target[index], source_node)
+                return
+        target.append(source_node)
 
     def tree_from_path(
         mut self,
@@ -998,12 +1018,15 @@ struct PlanSpace(Movable):
         Returns:
             The root tree node.
         """
-        var segments = self.segments_of(path)
         var child = NONE
         var has_context = len(self.context_lists) > 0
-        var index = len(segments) - 1
-        while index >= 0:
-            var segment = self.segments[segments[index]].copy()
+        # Only a context needs the segments first to last.
+        var segments = self.segments_of(path) if has_context else List[Int]()
+        var index = self.depth(path) - 1
+        var current = path.last_segment
+        while current != NONE:
+            var segment = self.segments[current].copy()
+            current = segment.prev
             var requirements = List[Int]()
             if segment.requirement_tree != NONE:
                 requirements.append(segment.requirement_tree)

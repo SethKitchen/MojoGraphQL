@@ -446,11 +446,13 @@ def test_client_edges() raises:
     _ = client.get(_url(h1, "/1"))
     _ = client.get(_url(h1b, "/2"))
     _ = client.get(_url(h1, "/3"))
-    var elsewhere = client.endpoint("http://127.0.0.2:" + String(h1) + "/")
+    var elsewhere = client.endpoint(
+        "http://255.255.255.255:" + String(h1) + "/"
+    )
     assert_false(client.speaks_http1(elsewhere))
     var failed = False
     try:
-        _ = client.get("http://127.0.0.2:" + String(port) + "/")
+        _ = client.get("http://255.255.255.255:" + String(port) + "/")
     except e:
         failed = e.kind == ErrorKind.CONNECT
     assert_true(failed)

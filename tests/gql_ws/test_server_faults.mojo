@@ -208,6 +208,8 @@ def test_closed_in_the_same_turn() raises:
     b.upgrade(server)
     a.send_ws_text("all")
     b.send_ws_text("x")
+    # Both messages must be at the server before its turn.
+    _ = b.sys.poll(-1, 0, 50)
     server.sys.faults = Faults(SysCall.SEND, EPIPE, 0, 1)
     _ = server.poll(100)
     var turn = 0

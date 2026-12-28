@@ -161,6 +161,43 @@ def test_loops() raises:
     )
 
 
+def _lines(source: String, macos: Bool) raises -> String:
+    """Return the measured lines of a module on one system."""
+    var plan = Plan()
+    _ = instrument("m.mojo", source, plan, macos)
+    var out = String()
+    for record in plan.manifest.split("\n"):
+        if record.startswith("L ") or record.startswith("B "):
+            var fields = record.split(" ")
+            out += String(fields[2]) + " "
+    return out
+
+
+def test_code_for_another_system() raises:
+    var branches = String(
+        "def f():\n    comptime if _MACOS:\n        if a:\n"
+        "            g()\n    else:\n        h()\n    i()\n"
+    )
+    assert_equal(_lines(branches, True), "3 3 4 7 ")
+    assert_equal(_lines(branches, False), "6 7 ")
+    var negated = branches.replace("_MACOS", "not CompilationTarget.is_macos()")
+    assert_equal(_lines(negated, True), "6 7 ")
+    assert_equal(_lines(negated, False), "3 3 4 7 ")
+    var function = String(
+        'def f():\n    """Doc."""\n    comptime assert _MACOS\n    g()\n\n'
+        "def h():\n    i()\n"
+    )
+    assert_equal(_lines(function, True), "4 7 ")
+    assert_equal(_lines(function, False), "7 ")
+    # Another condition, and an `else` of a normal `if`, are measured.
+    var other = String(
+        "def f():\n    comptime if typed:\n        g()\n    else:\n"
+        "        h()\n    if a:\n        g()\n    else:\n        h()\n"
+    )
+    assert_equal(_lines(other, True), "3 5 6 6 7 9 ")
+    assert_equal(_lines(other, False), "3 5 6 6 7 9 ")
+
+
 def test_forms_that_the_tool_refuses() raises:
     var plan = Plan()
     with assert_raises(contains="m.mojo:2: put the block on new lines"):

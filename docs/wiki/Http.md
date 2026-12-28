@@ -5,11 +5,11 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # Http
 
-`gql_http` is the HTTP/1.1 transport of the other packages: a server for GraphQL endpoints and a client for subgraph calls. It uses POSIX sockets and epoll through the C library, and it needs only the Mojo standard library. It runs on Linux only, and it has no TLS and no IPv6.
+`gql_http` is the HTTP/1.1 transport of the other packages: a server for GraphQL endpoints and a client for subgraph calls. It uses POSIX sockets and epoll through the C library. It runs on Linux and macOS, and it has no TLS and no IPv6. On macOS, [Kqueue](Kqueue) stands for epoll.
 
 | Module | Contents |
 | --- | --- |
-| `gql_http.server` | `Handler`, `ResponseWriter`, `Router`, `ServerConfig`, `Server`, `listen`, `serve`, `start_workers`, `WorkerPool`, `format_http_date` |
+| `gql_http.server` | `Handler`, `ResponseWriter`, `Router`, `ServerConfig`, `Server`, `listen`, `serve`, `start_workers`, `listener_count`, `WorkerPool`, `format_http_date` |
 | `gql_http.client` | `Client`, `ClientConfig`, `Endpoint`, `Response`, `ResponseStream`, `BodyStream` |
 | `gql_http.body` | `BodyPoll`, `BodySource`, `BodyPump`, `append_chunk`, `append_last_chunk`, `append_hex` |
 | `gql_http.multipart` | `MultipartEncoder`, `MultipartDecoder`, `MultipartPart`, `boundary_of`, `INCREMENTAL_CONTENT_TYPE`, `INCREMENTAL_ACCEPT` |
@@ -18,7 +18,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 | `gql_http.url` | `Url`, `percent_decode`, `parse_query`, `query_value` |
 | `gql_http.status` | `Status`, `Method`, `Version` |
 | `gql_http.error` | `HttpError`, `ErrorKind` |
-| `gql_http.socket` | `Sys`, `IPv4Address`, `Faults`, `SysCall`, and the Linux constants |
+| `gql_http.socket` | `Sys`, `IPv4Address`, `Faults`, `SysCall`, and the constants of the system |
 | `gql_http.scan` | The SIMD finders for field ends, targets and bytes |
 | `gql_http.random` | `random_bytes`, `random_u64` |
 | `gql_http.auth` | `bearer_token`, `bearer_matches`, `tokens_equal` |
@@ -63,7 +63,7 @@ A `Handler` gets each `Request` and fills a `ResponseWriter`. The request and it
 
 A `Server` has `poll(timeout_ms)`, which runs one turn of the loop, and `run()`, which runs until a graceful shutdown ends. `begin_shutdown()` starts a graceful shutdown. `listen_signals()` starts one on `SIGTERM` or `SIGINT`.
 
-Each worker has its own listening socket with `SO_REUSEPORT`, so the kernel spreads the connections over the workers. The project uses no threads. A worker gets `SIGTERM` when its parent process ends.
+Each worker has its own listening socket with `SO_REUSEPORT`, so the kernel spreads the connections over the workers. macOS gives every connection of such a port to one socket. So the workers there share one listening socket, and `listener_count(workers)` returns 1. The project uses no threads. A worker gets `SIGTERM` when its parent process ends.
 
 - **Event loop:** the loop is level-triggered epoll. Each readable connection costs one `recv`, and each response costs one `send`.
 - **Pipelining:** the pipelined requests of one read get their responses in one `send`, in order.
@@ -262,7 +262,7 @@ Do not compare a token from a client with `==`. `==` stops at the first byte tha
 
 ## System calls
 
-`gql_http.socket` is the only module that does I/O through the operating system. Each call goes through `Sys`, and returns its result or the negated error number, such as `-EAGAIN`. A port to macOS replaces only this module.
+`gql_http.socket` is the only module that does I/O through the operating system. Each call goes through `Sys`, and returns its result or the negated error number, such as `-EAGAIN`. On macOS it calls [Kqueue](Kqueue) for the calls that only Linux has. The constants have the values of the system, so compare with `EAGAIN` and not with a number.
 
 `Sys.faults` holds a `Faults` plan, which makes one kind of call fail. The plan lets the first `skip` calls of a `SysCall` kind run, and then fails `count` calls with an error number. The tests use it to reach the error paths of the server and the client. `Sys.peek` counts as a `RECV` call.
 

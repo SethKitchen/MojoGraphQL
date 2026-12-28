@@ -144,7 +144,6 @@ struct _TaskNode(Movable):
     var root: Int
     var errors: List[GraphQLError]
     var failure: Optional[GraphQLError]
-    var path: List[PathSegment]
     var child_streams: List[Int32]
 
     def __init__(out self):
@@ -154,7 +153,6 @@ struct _TaskNode(Movable):
         self.root = 0
         self.errors = List[GraphQLError]()
         self.failure = None
-        self.path = List[PathSegment]()
         self.child_streams = List[Int32]()
 
 
@@ -204,7 +202,10 @@ def _incremental_work(mut engine: _Engine) -> _Work:
         else:
             streams.append(Int32(stream))
         index += 1
-    return _Work(engine.inc.work_groups.copy(), tasks^, streams^)
+    # The next run starts with no groups, so this takes the ones there are.
+    var groups = List[Int32]()
+    swap(groups, engine.inc.work_groups)
+    return _Work(groups^, tasks^, streams^)
 
 
 def _close_source(mut engine: _Engine, stream: Int):
@@ -362,10 +363,9 @@ struct SubsequentResultStream(EventStream):
 
     def _add_task(mut self, task: Int):
         """Run graphql-js 17 `addTask`."""
-        var groups = self.engine.inc.tasks[task].groups.copy()
         var index = 0
-        while index < len(groups):
-            var group = Int(groups[index])
+        while index < len(self.engine.inc.tasks[task].groups):
+            var group = Int(self.engine.inc.tasks[task].groups[index])
             index += 1
             if not self._group_nodes[group].present:
                 continue
@@ -417,10 +417,9 @@ struct SubsequentResultStream(EventStream):
 
     def _start_group(mut self, group: Int):
         """Run graphql-js 17 `startGroup`."""
-        var tasks = self._group_nodes[group].tasks.copy()
         var index = 0
-        while index < len(tasks):
-            self._start_task(Int(tasks[index]))
+        while index < len(self._group_nodes[group].tasks):
+            self._start_task(Int(self._group_nodes[group].tasks[index]))
             index += 1
 
     def _start_task(mut self, task: Int):
@@ -436,7 +435,10 @@ struct SubsequentResultStream(EventStream):
                 self._events.append(again^)
             return
         self._task_nodes[task].present = True
+        # Room for a small group, so that it grows no list.
         var fresh = JsonDocument()
+        fresh.nodes.reserve(8)
+        fresh.bytes.reserve(64)
         self.engine.swap_data(fresh)
         var errors = List[GraphQLError]()
         swap(errors, self.engine.errors)
@@ -446,7 +448,9 @@ struct SubsequentResultStream(EventStream):
             event.root = root
             swap(event.data, self.engine.data)
             swap(event.errors, self.engine.errors)
-            event.works.append(_incremental_work(self.engine))
+            var work = _incremental_work(self.engine)
+            if len(work.groups) + len(work.tasks) + len(work.streams) > 0:
+                event.works.append(work^)
             self._events.append(event^)
         except e:
             self.engine.path.clear()
@@ -583,15 +587,14 @@ struct SubsequentResultStream(EventStream):
         swap(node.data, event.data)
         node.root = event.root
         swap(node.errors, event.errors)
-        node.path = self.engine.path_segments(self.engine.inc.tasks[task].path)
         var unused = List[Int32]()
-        _ = self.integrate(event.works[0], task, unused)
+        if event.works:
+            _ = self.integrate(event.works[0], task, unused)
         var new_groups = List[Int32]()
         var new_streams = List[Int32]()
-        var groups = self.engine.inc.tasks[task].groups.copy()
         var index = 0
-        while index < len(groups):
-            var group = Int(groups[index])
+        while index < len(self.engine.inc.tasks[task].groups):
+            var group = Int(self.engine.inc.tasks[task].groups[index])
             if self._group_nodes[group].present:
                 self._group_nodes[group].pending -= 1
                 if (
@@ -658,7 +661,8 @@ struct SubsequentResultStream(EventStream):
         """Run graphql-js 17 `finishGroupSuccess`, and publish
         `GROUP_VALUES` and `GROUP_SUCCESS`."""
         self._group_nodes[group].present = False
-        var tasks = self._group_nodes[group].tasks.copy()
+        var tasks = List[Int32]()
+        swap(tasks, self._group_nodes[group].tasks)
         var id = self._ensure_id(2 * group)
         var streams = List[Int32]()
         var index = 0
@@ -710,7 +714,7 @@ struct SubsequentResultStream(EventStream):
 
     def _remove_task(mut self, task: Int):
         """Run graphql-js 17 `removeTask`."""
-        var groups = self.engine.inc.tasks[task].groups.copy()
+        ref groups = self.engine.inc.tasks[task].groups
         var index = 0
         while index < len(groups):
             ref tasks = self._group_nodes[Int(groups[index])].tasks
@@ -812,7 +816,7 @@ struct SubsequentResultStream(EventStream):
         `_getBestIdAndSubPath`."""
         var length = len(self.engine.inc.groups[group].path)
         var best = id
-        var groups = self.engine.inc.tasks[task].groups.copy()
+        ref groups = self.engine.inc.tasks[task].groups
         var index = 0
         while index < len(groups):
             var other = Int(groups[index])
@@ -823,12 +827,14 @@ struct SubsequentResultStream(EventStream):
                     length = other_length
                     best = found.value()
             index += 1
-        ref node = self._task_nodes[task]
-        var sub_path = List[PathSegment]()
+        ref path = self.engine.inc.tasks[task].path
+        var rest = List[Int32]()
         index = length
-        while index < len(node.path):
-            sub_path.append(node.path[index].copy())
+        while index < len(path):
+            rest.append(path[index])
             index += 1
+        var sub_path = self.engine.path_segments(rest)
+        ref node = self._task_nodes[task]
         var data = JsonDocument()
         swap(data, node.data)
         var errors = List[GraphQLError]()

@@ -49,6 +49,8 @@ Mojo 1.3 finds a module beside the file that it compiles before it searches any 
 - **Conditions.** When a decision has `and` or `or` operands, it wraps each operand too. It looks inside `not` and parentheses, so each operand is one condition. It keeps the operator precedence and the short-circuit evaluation.
 - **MC/DC.** It records the complete vector of operand values for each evaluation of a compound decision.
 
+It does not measure code for another system, because the compiler leaves that code out. That is the block of a `comptime if` on `_MACOS` or `CompilationTarget.is_macos()`, and a function that starts with such a `comptime assert`. To measure all the code, run `make coverage` on Linux and on macOS.
+
 It does not measure `while True`, which has one outcome only. It does not measure the operands of a `return`, an assignment or a conditional expression.
 
 ## What the report counts

@@ -1421,7 +1421,7 @@ struct FetchGraph(Movable):
         Returns:
             The indices.
         """
-        var out = List[Int]()
+        var out = List[Int](capacity=self.step_count)
         var index = 0
         while index < len(self.alive):
             if self.alive[index]:
@@ -1538,12 +1538,35 @@ struct FetchGraph(Movable):
         Returns:
             The edges.
         """
-        var out = List[Int]()
+        var count = 0
+        var each = self.first_in[index]
+        while each != NONE:
+            count += 1
+            each = self.edges[each].next_in
+        var out = List[Int](capacity=count)
         var edge = self.first_in[index]
         while edge != NONE:
             out.append(edge)
             edge = self.edges[edge].next_in
         return out^
+
+    def is_only_parent(self, parent: Int, child: Int) -> Bool:
+        """Return True if a step has one parent, and it is the given one.
+
+        Args:
+            parent: The step that can be the parent.
+            child: The step.
+
+        Returns:
+            Whether `parent` is the only parent of `child`.
+        """
+        var edge = self.first_in[child]
+        if edge == NONE:
+            return False
+        return (
+            self.edges[edge].parent == parent
+            and self.edges[edge].next_in == NONE
+        )
 
     def child_steps(self, index: Int) -> List[Int]:
         """Return the children of a step, newest edge first.
@@ -1554,7 +1577,12 @@ struct FetchGraph(Movable):
         Returns:
             The child steps.
         """
-        var out = List[Int]()
+        var count = 0
+        var each = self.first_out[index]
+        while each != NONE:
+            count += 1
+            each = self.edges[each].next_out
+        var out = List[Int](capacity=count)
         var edge = self.first_out[index]
         while edge != NONE:
             out.append(self.edges[edge].child)
@@ -1570,7 +1598,12 @@ struct FetchGraph(Movable):
         Returns:
             The parent steps.
         """
-        var out = List[Int]()
+        var count = 0
+        var each = self.first_in[index]
+        while each != NONE:
+            count += 1
+            each = self.edges[each].next_in
+        var out = List[Int](capacity=count)
         var edge = self.first_in[index]
         while edge != NONE:
             out.append(self.edges[edge].parent)

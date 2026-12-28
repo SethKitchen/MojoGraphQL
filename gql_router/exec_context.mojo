@@ -65,7 +65,8 @@ struct Representations(Copyable, Movable):
 
     def __init__(out self):
         """Start an empty array."""
-        self.buffer = List[UInt8]()
+        # Room for a few representations, so that a small array does not grow.
+        self.buffer = List[UInt8](capacity=256)
         self.buffer.append(UInt8(ord("[")))
         self.hashes = List[UInt64]()
         self.index = None

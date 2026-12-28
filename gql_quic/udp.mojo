@@ -3,7 +3,7 @@
 # Noncommercial use is free; commercial use requires a paid license.
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
-"""Batched UDP I/O on Linux: `recvmmsg`, `sendmmsg` and GSO.
+"""Batched UDP I/O: `recvmmsg`, `sendmmsg` and GSO on Linux.
 
 `UdpIo` reads and writes the datagrams of one non-blocking UDP socket of
 IPv4. `recv` takes up to `BATCH` datagrams with one `recvmmsg` call.
@@ -14,6 +14,9 @@ offload), and the messages go out with one `sendmmsg` call. A kernel
 without GSO fails the first such send; `UdpIo` then turns GSO off and
 sends the datagrams one by one.
 
+macOS has no public call for a batch, and no GSO. There `recv` calls
+`recvfrom`, and `send` calls `sendto`, one time for each datagram.
+
 A connected socket sends without addresses; that is the client of
 `gql_http3`. An unconnected socket gives the address of each datagram that
 arrives, and takes one for each that goes out; that is the server.
@@ -22,13 +25,16 @@ This module ports the role of quinn-udp 0.5.16 (quinn-udp/src/unix.rs,
 MIT OR Apache-2.0, used under MIT): batched receive and GSO send.
 
 Differences from upstream: IPv4 only; no ECN, no GRO, no `IP_PKTINFO`.
-The layouts are those of glibc and musl on x86-64 and AArch64.
+The layouts of the messages are those of glibc and musl on x86-64 and
+AArch64.
 """
 
 from std.ffi import external_call
 from std.memory import stack_allocation
+from std.sys import CompilationTarget
 from std.sys._libc_errno import get_errno
 
+comptime _MACOS = CompilationTarget.is_macos()
 comptime BATCH = 32
 """The most datagrams of one `recvmmsg` or `sendmmsg` call."""
 comptime SLOT = 2048
@@ -41,11 +47,17 @@ comptime _SOCKADDR = 16
 comptime _CMSG = 24
 comptime _SOL_UDP: Int32 = 17
 comptime _UDP_SEGMENT: Int32 = 103
-comptime _MSG_DONTWAIT: Int32 = 0x40
-comptime EAGAIN = 11
+comptime _MSG_DONTWAIT: Int32 = 0x80 if _MACOS else 0x40
+comptime EAGAIN = 35 if _MACOS else 11
 """The error number of a socket with nothing to read or no room."""
-comptime ECONNREFUSED = 111
+comptime ECONNREFUSED = 61 if _MACOS else 111
 """The error number after an ICMP port unreachable on a connected socket."""
+comptime _ENOBUFS = 55
+"""The error number of macOS for a socket or an interface with no room."""
+comptime _EISCONN = 56
+"""The error number of macOS for an address on a connected socket."""
+comptime _FAMILY: UInt16 = 0x0210 if _MACOS else 2
+"""`AF_INET`, after the size of the address in the first byte on macOS."""
 comptime _EIO = 5
 comptime _EINVAL = 22
 
@@ -107,6 +119,21 @@ def _swap32(value: UInt32) -> UInt32:
     )
 
 
+@always_inline
+def _peer_at(at: Int) -> Peer:
+    """Read a `sockaddr_in`."""
+    return Peer(_swap32(_load[UInt32](at, 4)), _swap16(_load[UInt16](at, 2)))
+
+
+@always_inline
+def _store_peer(at: Int, peer: Peer):
+    """Write a `sockaddr_in`."""
+    _store[UInt16](at, 0, _FAMILY)
+    _store[UInt16](at, 2, _swap16(peer.port))
+    _store[UInt32](at, 4, _swap32(peer.address))
+    _store[Int](at, 8, 0)
+
+
 struct UdpIo(Movable):
     """Batched I/O on one non-blocking UDP socket."""
 
@@ -115,7 +142,8 @@ struct UdpIo(Movable):
     var connected: Bool
     """Whether the socket is connected, so datagrams carry no address."""
     var gso: Bool
-    """Whether to send with GSO; off after the kernel refuses it."""
+    """Whether to send with GSO; off on macOS, and after the kernel refuses
+    it."""
     var data: List[UInt8]
     """The receive buffers, `SLOT` bytes for each datagram."""
     var sizes: List[Int]
@@ -140,7 +168,7 @@ struct UdpIo(Movable):
         """
         self.fd = fd
         self.connected = connected
-        self.gso = gso
+        self.gso = gso and not _MACOS
         self.data = List[UInt8](length=BATCH * SLOT, fill=0)
         self.sizes = List[Int](length=BATCH, fill=0)
         self.peers = List[Peer](length=BATCH, fill=Peer(0, 0))
@@ -182,6 +210,40 @@ struct UdpIo(Movable):
             The count of datagrams, 0 when none waits, or the negated error
             number, such as `-ECONNREFUSED`.
         """
+        comptime if _MACOS:
+            return self._recv_each()
+        else:
+            return self._recv_batch()
+
+    def _recv_each(mut self) -> Int:
+        """Take the datagrams that wait, one with each call."""
+        comptime assert _MACOS
+        var base = Int(self.data.unsafe_ptr())
+        var at = Int(self._recv_addrs.unsafe_ptr())
+        var room = stack_allocation[1, UInt32]()
+        var count = 0
+        while count < BATCH:
+            room[unsafe_offset=0] = _SOCKADDR
+            var rc = external_call["recvfrom", Int](
+                Int32(self.fd),
+                base + count * SLOT,
+                SLOT,
+                _MSG_DONTWAIT,
+                0 if self.connected else at,
+                0 if self.connected else Int(room),
+            )
+            if rc < 0:
+                var errno = Int(get_errno().value)
+                return count if count > 0 or errno == EAGAIN else -errno
+            self.sizes[count] = rc
+            if not self.connected:
+                self.peers[count] = _peer_at(at)
+            count += 1
+        return count
+
+    def _recv_batch(mut self) -> Int:
+        """Take the datagrams that wait with one `recvmmsg`."""
+        comptime assert not _MACOS
         var hdrs = Int(self._recv_hdrs.unsafe_ptr())
         var addrs = Int(self._recv_addrs.unsafe_ptr())
         var index = 0
@@ -213,11 +275,7 @@ struct UdpIo(Movable):
                 Int(_load[UInt32](hdrs + index * _MSGHDR, 56)), SLOT
             )
             if not self.connected:
-                var at = addrs + index * _SOCKADDR
-                self.peers[index] = Peer(
-                    _swap32(_load[UInt32](at, 4)),
-                    _swap16(_load[UInt16](at, 2)),
-                )
+                self.peers[index] = _peer_at(addrs + index * _SOCKADDR)
             index += 1
         return rc
 
@@ -231,6 +289,7 @@ struct UdpIo(Movable):
     ):
         """Fill message `count` with `size` bytes at `start`, and GSO when
         `segment` is below the size."""
+        comptime assert not _MACOS
         var hdr = Int(self._send_hdrs.unsafe_ptr()) + count * _MSGHDR
         var iov = Int(self._send_iovs.unsafe_ptr()) + count * _IOVEC
         _store[Int](iov, 0, start)
@@ -240,10 +299,7 @@ struct UdpIo(Movable):
             _store[UInt32](hdr, 8, 0)
         else:
             var addr = Int(self._send_addrs.unsafe_ptr()) + count * _SOCKADDR
-            _store[UInt16](addr, 0, 2)
-            _store[UInt16](addr, 2, _swap16(peer.port))
-            _store[UInt32](addr, 4, _swap32(peer.address))
-            _store[Int](addr, 8, 0)
+            _store_peer(addr, peer)
             _store[Int](hdr, 0, addr)
             _store[UInt32](hdr, 8, _SOCKADDR)
         _store[Int](hdr, 16, iov)
@@ -281,6 +337,57 @@ struct UdpIo(Movable):
             The count of datagrams sent, or the negated error number of a
             failure other than `EAGAIN`.
         """
+        comptime if _MACOS:
+            return self._send_each(data, sizes, peers)
+        else:
+            return self._send_batch(data, sizes, peers)
+
+    def _send_each(
+        mut self,
+        data: List[UInt8],
+        sizes: List[Int],
+        peers: List[Peer],
+    ) -> Int:
+        """Send the datagrams, one with each call."""
+        comptime assert _MACOS
+        var at = Int(self._send_addrs.unsafe_ptr())
+        var start = Int(data.unsafe_ptr())
+        var index = 0
+        var addressed = not self.connected
+        while index < len(sizes):
+            if addressed:
+                _store_peer(at, peers[index])
+            var rc = external_call["sendto", Int](
+                Int32(self.fd),
+                start,
+                sizes[index],
+                _MSG_DONTWAIT,
+                at if addressed else 0,
+                UInt32(_SOCKADDR if addressed else 0),
+            )
+            if rc < 0:
+                var errno = Int(get_errno().value)
+                if errno == EAGAIN or errno == _ENOBUFS:
+                    break
+                if errno == _EISCONN:
+                    # The caller connected the socket of a listener. Linux
+                    # takes an address there, and macOS does not.
+                    addressed = False
+                    continue
+                return -errno
+            start += sizes[index]
+            index += 1
+        _ = data
+        return index
+
+    def _send_batch(
+        mut self,
+        data: List[UInt8],
+        sizes: List[Int],
+        peers: List[Peer],
+    ) -> Int:
+        """Send the datagrams with `sendmmsg`, and with GSO if it is on."""
+        comptime assert not _MACOS
         var base = Int(data.unsafe_ptr())
         var index = 0
         var offset = 0

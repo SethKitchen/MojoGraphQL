@@ -77,10 +77,7 @@ def can_merge_passthrough_child(
         return False
     if other.flags.contains(FetchStepFlags.USED_FOR_TYPE_CONDITION):
         return False
-    var parents = fetch_graph.parent_steps(other_index)
-    if len(parents) != 1:
-        return False
-    if parents[0] != self_index:
+    if not fetch_graph.is_only_parent(self_index, other_index):
         return False
     # With several types, the path has to say which one the child is under.
     if (

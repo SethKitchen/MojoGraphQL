@@ -229,7 +229,8 @@ def test_big_responses() raises:
     )
     for _ in range(10):
         _ = server.poll(2)
-    text = _read_until(server, sys, fd, BIG, "x")
+    # The server closes the connection, so read to the end.
+    text = _read_until(server, sys, fd, 2 * BIG, "x")
     assert_true(text.byte_length() > BIG)
     assert_true(_closed(server, sys, fd))
     sys.close(fd)
@@ -352,7 +353,7 @@ def test_watch_and_end_faults() raises:
     )
     _ = d.poll(50)
     d.sys.faults = Faults(SysCall.EPOLL_CTL, EBADF, 0, 1)
-    var text = _read_until(d, sys, fd, BIG, "x")
+    var text = _read_until(d, sys, fd, 2 * BIG, "x")
     assert_true(text.byte_length() > BIG)
     assert_equal(d.open_connections, 0)
     sys.close(fd)

@@ -23,13 +23,6 @@ JOBS ?= $(shell nproc 2> /dev/null || sysctl -n hw.logicalcpu 2> /dev/null || ec
 TEST_TIMEOUT := 5
 BIN := .cache/bin
 
-# A space and a newline, for $(subst).
-space := $(subst ,, )
-define newline
-
-
-endef
-
 # Build a tool from tools/<name>.mojo when it is missing or older than its
 # source. Used inside $(shell), so it runs while the Makefile is read.
 tool = $(shell [ $(BIN)/$(1) -nt tools/$(1).mojo ] || { mkdir -p $(BIN) && \
@@ -63,16 +56,15 @@ TESTS += $(wildcard tests/coverage/test_*.mojo)
 endif
 BENCHES := $(shell $(PACKAGES) benches $(SELECTED))
 ALL_FILES := $(shell $(PACKAGES) files)
-TOOL_SOURCES := $(wildcard coverage/*.mojo) $(wildcard tools/*.mojo)
-FORMATTED := $(ALL_FILES) $(TOOL_SOURCES) \
-             $(shell find tests bench bin -name '*.mojo' 2> /dev/null)
 DOCS := README.md CONTRIBUTING.md $(wildcard docs/wiki/*.md)
 COV_DIR := coverage/build/$(or $(PKG),all)
 
-# Every Mojo invocation prints a harmless Crashpad warning. Capture the
-# output, keep the exit status in $$rc, and drop that line.
+# Every Mojo invocation prints a harmless Crashpad warning, and the linker of
+# macOS warns about its own version. Capture the output, keep the exit status
+# in $$rc, and drop those lines. This has no single quotes, because some
+# recipes put it inside them.
 define run
-out=$$($(1) 2>&1); rc=$$?; printf '%s\n' "$$out" | sed '/Crashpad/d'
+out=$$($(1) 2>&1); rc=$$?; printf "%s\n" "$$out" | sed "/Crashpad/d; /was built for newer/d"
 endef
 
 .PHONY: help check test lint fmt fmt-check packages-check docs-check \
@@ -125,14 +117,19 @@ lint:
 
 # The list of formatted files is longer than one shell argument can be
 # (128 KiB on Linux), so the recipes read it from a file, one path a line.
+# The Make 3.81 of macOS has no $(file), so shell commands write the file.
 FMT_LIST := .cache/formatted.txt
+write_fmt_list = mkdir -p $(dir $(FMT_LIST)) && \
+  { $(PACKAGES) files | tr -s ' ' '\n'; \
+    find coverage tools -maxdepth 1 -name '*.mojo'; \
+    find tests bench bin -name '*.mojo'; } > $(FMT_LIST)
 
 fmt:
-	$(file >$(FMT_LIST),$(subst $(space),$(newline),$(strip $(FORMATTED))))
+	@$(write_fmt_list)
 	@$(call run,xargs $(MOJO) format -q < $(FMT_LIST)); exit $$rc
 
 fmt-check:
-	$(file >$(FMT_LIST),$(subst $(space),$(newline),$(strip $(FORMATTED))))
+	@$(write_fmt_list)
 	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' 0; \
 	while read -r f; do mkdir -p "$$tmp/$$(dirname $$f)"; cp "$$f" "$$tmp/$$f"; done \
 	  < $(FMT_LIST); \
@@ -143,7 +140,7 @@ fmt-check:
 	  cmp -s "$$f" "$$tmp/$$f" || { echo "needs formatting: $$f"; fail=1; }; \
 	done < $(FMT_LIST); \
 	if [ $$fail -ne 0 ]; then echo "Run 'make fmt'."; exit 1; fi; \
-	echo "All $(words $(FORMATTED)) files formatted."
+	echo "All $$(wc -l < $(FMT_LIST) | tr -d ' ') files formatted."
 
 docs-check:
 	@$(call run,$(MOJO) run $(MOJOFLAGS) tools/doc_lint.mojo $(DOCS)); exit $$rc

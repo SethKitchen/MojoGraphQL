@@ -59,7 +59,7 @@ from gql_http.auth import bearer_matches
 from gql_http.body import BodyPoll
 from gql_http.client import Client, ClientConfig
 from gql_http.parser import Request
-from gql_http.server import Handler, ResponseWriter
+from gql_http.server import Handler, Listener, ResponseWriter, open_listener
 from gql_http.socket import EPOLL_CTL_ADD, EPOLL_CTL_DEL, EPOLLIN, Sys
 from gql_http.status import Method, Status
 from gql_http.url import parse_query, query_value
@@ -90,7 +90,7 @@ from gql_scorchql.registry import (
 )
 from gql_ws.graphql_ws import ProtocolMessage
 from gql_ws.protocol import Message
-from gql_ws.server import Server, ServerConfig, Sockets, WsHandler, listen
+from gql_ws.server import Server, ServerConfig, Sockets, WsHandler
 from gql_ws.transport_server import (
     Acknowledgement,
     GraphQLExecutor,
@@ -1179,11 +1179,42 @@ def serve_gateway(
     Raises:
         Error: When the listening socket or epoll cannot open.
     """
+    var sys = Sys()
+    var listener = open_listener(
+        sys,
+        config.http.host,
+        config.http.port,
+        config.http.backlog,
+        config.http.reuse_port,
+    )
+    return serve_gateway(gateway^, config^, listener)
+
+
+def serve_gateway(
+    var gateway: Gateway, var config: ServerConfig, listener: Listener
+) raises -> Server[GatewayWsHandler, SharedGateway]:
+    """Make the server of a gateway on a socket that listens already, such
+    as the socket of a worker process.
+
+    Args:
+        gateway: The gateway.
+        config: The `gql_ws` configuration; its WebSocket path and
+            subprotocol are set from `gateway.config`.
+        listener: The socket; the server closes it.
+
+    Returns:
+        The server; call `run` or `poll`.
+
+    Raises:
+        Error: When epoll cannot open.
+    """
     config = router_server_config(
         gateway.config.subscriptions, config^, gateway.config.graphql_path
     )
     var shared = ArcPointer(gateway^)
-    return listen(GatewayWsHandler(shared), SharedGateway(shared), config)
+    return Server(
+        GatewayWsHandler(shared), SharedGateway(shared), config, listener, Sys()
+    )
 
 
 def _header(request: Request, name: StringSpan) -> Optional[String]:

@@ -214,10 +214,9 @@ def test_recv_stopped() raises:
     assert_equal(client.data_recvd, 48)
     assert_false(client.is_open(id))
     assert_equal(client.max_remote[1], 129)
-    # The STOP_SENDING of a freed stream does not go out.
-    var sent = control(client, 1200)
-    assert_equal(len(sent), 1)
-    assert_equal(sent[0].kind, FrameType.MAX_STREAMS_UNI.value)
+    # The STOP_SENDING of a freed stream does not go out, and one stream is
+    # too few for a MAX_STREAMS frame.
+    assert_equal(len(control(client, 1200)), 0)
     assert_equal(len(client.stop_queue), 0)
 
 
@@ -313,9 +312,12 @@ def test_stream_limit_fixed() raises:
 
 def test_stream_limit_grows() raises:
     var client = make(Side.CLIENT)
-    assert_equal(recv(client, sid(Side.SERVER, Dir.UNI, 127), 0, 0, True), "ok")
-    assert_false(client.has_control())
-    client.release(sid(Side.SERVER, Dir.UNI, 127))
+    # The window is 128 streams: a frame waits for more than 16 of them.
+    for index in range(17):
+        assert_false(client.has_control())
+        var id = sid(Side.SERVER, Dir.UNI, UInt64(index))
+        assert_equal(recv(client, id, 0, 0, True), "ok")
+        client.release(id)
     assert_true(client.has_control())
     assert_true(client.has_pending())
     var out = List[UInt8]()
@@ -323,7 +325,7 @@ def test_stream_limit_grows() raises:
     client.write_control(out, 1200, sent)
     assert_equal(len(sent), 1)
     assert_equal(sent[0].kind, FrameType.MAX_STREAMS_UNI.value)
-    # The type byte, then 129 as a two byte varint.
+    # The type byte, then 145 as a two byte varint.
     assert_equal(len(out), 3)
     assert_equal(out[0], 0x13)
     assert_false(client.has_control())
@@ -702,14 +704,13 @@ def test_write_control_skips() raises:
     assert_equal(read(client, b, 60).count, 60)
     assert_equal(len(client.max_stream_data_pending), 2)
     # Stream a is reset, and stream b is reset and freed: their
-    # MAX_STREAM_DATA frames do not go out.
+    # MAX_STREAM_DATA frames do not go out. One stream is too few for a
+    # MAX_STREAMS frame.
     assert_equal(reset(client, a, 0, 60), "ok")
     client.release(b)
     assert_equal(reset(client, b, 0, 60), "ok")
     assert_false(client.is_open(b))
-    var sent = control(client, 1200)
-    assert_equal(len(sent), 1)
-    assert_equal(sent[0].kind, FrameType.MAX_STREAMS_UNI.value)
+    assert_equal(len(control(client, 1200)), 0)
     assert_equal(len(client.max_stream_data_pending), 0)
 
 
@@ -756,9 +757,8 @@ def test_frame_acked() raises:
     assert_true(server.is_open(id))
     server.release(id)
     assert_false(server.is_open(id))
-    var control_sent = control(server, 1200)
-    assert_equal(len(control_sent), 1)
-    assert_equal(control_sent[0].kind, FrameType.MAX_STREAMS_BIDI.value)
+    # The limit grows, but one stream is too few for a MAX_STREAMS frame.
+    assert_equal(len(control(server, 1200)), 0)
     assert_equal(server.max_remote[0], 129)
 
 

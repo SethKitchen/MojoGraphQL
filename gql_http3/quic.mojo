@@ -41,7 +41,9 @@ Differences from upstream: none; there is no upstream.
 
 from std.ffi import external_call
 from std.memory import ArcPointer, stack_allocation
+from std.sys import CompilationTarget
 
+from gql_kqueue import system as macos
 from gql_tls.context import alpn_wire
 from gql_tls.error import TlsError, TlsErrorKind
 from gql_tls.openssl import (
@@ -384,11 +386,14 @@ struct Quic(Copyable, Movable):
         """
         if self._fail(QuicCall.SOCKET):
             return -1
-        return Int(
-            external_call["socket", Int32](
-                _AF_INET, _SOCK_DGRAM | _SOCK_NONBLOCK | _SOCK_CLOEXEC, 0
+        comptime if CompilationTarget.is_macos():
+            return max(macos.socket(_AF_INET, _SOCK_DGRAM), -1)
+        else:
+            return Int(
+                external_call["socket", Int32](
+                    _AF_INET, _SOCK_DGRAM | _SOCK_NONBLOCK | _SOCK_CLOEXEC, 0
+                )
             )
-        )
 
     def ctx_new(mut self, server: Bool) -> Int:
         """Make an `SSL_CTX` for servers or clients of the stack.

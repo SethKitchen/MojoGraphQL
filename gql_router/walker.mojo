@@ -96,17 +96,15 @@ struct BestPathTracker(Movable):
     """The cheapest paths per subgraph, as upstream `BestPathTracker`."""
 
     var subgraphs: List[Int]
-    """The subgraph names, as symbols, sorted by name."""
-    var paths: List[List[OperationPath]]
-    """The cheapest paths of each subgraph."""
-    var costs: List[Int]
-    """The cost of those paths."""
+    """The subgraph name of each path, as a symbol, sorted by name."""
+    var paths: List[OperationPath]
+    """The cheapest paths of the subgraphs. The paths of one subgraph are
+    together and have the same cost."""
 
     def __init__(out self):
         """Start with no paths."""
         self.subgraphs = List[Int]()
-        self.paths = List[List[OperationPath]]()
-        self.costs = List[Int]()
+        self.paths = List[OperationPath]()
 
     def add(
         mut self,
@@ -127,33 +125,29 @@ struct BestPathTracker(Movable):
         var at = 0
         while at < len(self.subgraphs):
             if self.subgraphs[at] == subgraph:
-                if path.cost < self.costs[at]:
-                    self.costs[at] = path.cost
-                    self.paths[at] = [path]
-                elif path.cost == self.costs[at]:
-                    self.paths[at].append(path)
-                return
+                if path.cost > self.paths[at].cost:
+                    return
+                if path.cost == self.paths[at].cost:
+                    # It goes after the other paths of the subgraph.
+                    at += 1
+                    continue
+                # A cheaper path takes the place of the others.
+                _ = self.subgraphs.pop(at)
+                _ = self.paths.pop(at)
+                continue
             if store.less(subgraph, self.subgraphs[at]):
                 break
             at += 1
         self.subgraphs.insert(at, subgraph)
-        self.paths.insert(at, [path])
-        self.costs.insert(at, path.cost)
+        self.paths.insert(at, path)
 
-    def best_paths(self) -> List[OperationPath]:
-        """Return the kept paths, by subgraph name.
+    def best_paths(deinit self) -> List[OperationPath]:
+        """Return the kept paths, by subgraph name, and end the tracker.
 
         Returns:
             The paths.
         """
-        var out = List[OperationPath]()
-        for ref paths in self.paths:
-            # Each subgraph keeps at least one path.
-            var at = 0
-            while at < len(paths):
-                out.append(paths[at])
-                at += 1
-        return out^
+        return self.paths^
 
 
 comptime LEAF_PATH_WINDOW = 2000
@@ -162,7 +156,7 @@ that are not field moves. The plan can take such a path when it makes its trips
 anyway."""
 
 
-def find_leaf_paths(paths: List[OperationPath]) -> List[OperationPath]:
+def find_leaf_paths(var paths: List[OperationPath]) -> List[OperationPath]:
     """Return the paths to a leaf that the plan chooses from, as upstream
     `find_leaf_paths`.
 
@@ -172,13 +166,15 @@ def find_leaf_paths(paths: List[OperationPath]) -> List[OperationPath]:
     Returns:
         The paths within `LEAF_PATH_WINDOW` of the cheapest one.
     """
+    if len(paths) == 1:
+        return paths^
     var cheapest = Int.max
     for path in paths:  # pragma: no branch
-        # A leaf has at least one path.
+        # There are at least two paths.
         cheapest = min(cheapest, path.cost)
     var out = List[OperationPath]()
     for path in paths:  # pragma: no branch
-        # A leaf has at least one path.
+        # There are at least two paths.
         if path.cost < cheapest + LEAF_PATH_WINDOW:
             out.append(path)
     return out^
@@ -351,7 +347,7 @@ struct Walker(Movable):
     """The paths and trees of the plan."""
     var requirement_ids: List[Int]
     """The interned requirements of each edge."""
-    var active_edge_checks: Dict[Int, Bool]
+    var active_edge_checks: List[Int]
     """The `(tail, edge)` pairs whose requirements are being checked."""
     var typename_field: Int
     """A `__typename` field item, the upstream `FieldSelection::new_typename`.
@@ -374,7 +370,7 @@ struct Walker(Movable):
         """
         self.space = PlanSpace()
         self.requirement_ids = requirement_ids^
-        self.active_edge_checks = Dict[Int, Bool]()
+        self.active_edge_checks = List[Int]()
         self.typename_field = typename_field
         self.stuck_type = NONE
         self.stuck_field = NONE
@@ -721,7 +717,7 @@ struct Walker(Movable):
                 queue_requirements.append(next_requirements^)
                 queue_paths.append(next_path)
                 edge = next_edge
-        return tracker.best_paths()
+        return tracker^.best_paths()
 
     # --- requirements ---------------------------------------------------
 
@@ -762,9 +758,9 @@ struct Walker(Movable):
         var key = (self.space.tail(path) << 32) | edge
         if key in self.active_edge_checks:
             return None
-        self.active_edge_checks[key] = True
+        self.active_edge_checks.append(key)
         # Nothing below raises for a path that leaves a subgraph type, so
-        # the check is always removed again. `walk_operation` also starts
+        # the check is always removed again, and it is the last one. `walk_operation` also starts
         # from an empty set.
         var result = self._check_edge_requirements(
             graph,
@@ -777,7 +773,7 @@ struct Walker(Movable):
             excluded_requirements,
             use_only_direct_edges,
         )
-        _ = self.active_edge_checks.pop(key)
+        _ = self.active_edge_checks.pop()
         return result^
 
     def _check_edge_requirements(
@@ -1028,10 +1024,9 @@ struct Walker(Movable):
         var entered = List[Int]()
         var head = 0
         while head < len(queue):
-            var requirement = queue[head].copy()
+            var selection = queue[head].selection
+            ref paths = path_lists[queue[head].paths]
             head += 1
-            var selection = requirement.selection
-            var paths = path_lists[requirement.paths].copy()
             var next_paths: List[OperationPath]
             if store.items[selection].kind == ItemKind.FIELD:
                 next_paths = self._field_requirement_paths(
@@ -1048,6 +1043,12 @@ struct Walker(Movable):
                 if len(next_paths) == 0:
                     return None
                 if store.items[selection].first == NONE:
+                    if len(queue) == 1 and len(next_paths) == 1:
+                        # One leaf with one path leaves nothing to choose.
+                        next_paths[0] = self.space.requirement_continuation(
+                            path, next_paths[0]
+                        )
+                        return next_paths^
                     if len(next_paths) > 1 and len(entered) == 0:
                         var came_from = List[Int]()
                         entered = self.space.object_sources(
@@ -1133,9 +1134,8 @@ struct Walker(Movable):
     ) raises -> List[OperationPath]:
         """Return the paths to a required field, as upstream
         `validate_field_requirement`."""
-        var target_ids = self.field_target_subgraph_ids(
-            graph, store, state, field, paths
-        )
+        var target = Target.for_field(field)
+        var has_target_ids = False
         var is_leaf = store.items[field].first == NONE
         var direct_results = List[OperationPath]()
         var indirect_results = List[OperationPath]()
@@ -1150,10 +1150,14 @@ struct Walker(Movable):
             for item in direct:
                 direct_results.append(item)
             if not use_only_direct_edges and not found_leaf:
-                var target = Target.for_field(field)
-                if target_ids:
-                    target.subgraph_ids = target_ids.value().copy()
-                    target.has_subgraph_ids = True
+                if not has_target_ids:
+                    has_target_ids = True
+                    var ids = self.field_target_subgraph_ids(
+                        graph, store, state, field, paths
+                    )
+                    if ids:
+                        target.subgraph_ids = ids.take()
+                        target.has_subgraph_ids = True
                 for item in self.find_indirect_paths(
                     graph,
                     store,
@@ -1524,7 +1528,7 @@ struct Walker(Movable):
             var index = len(next_items) - 1
             while index >= 0:
                 stack_items.append(next_items[index])
-                stack_paths.append(next_paths[index].copy())
+                stack_paths.append(next_paths.pop())
                 index -= 1
         return per_leaf^
 
@@ -1976,7 +1980,7 @@ struct Walker(Movable):
             for found in direct:  # pragma: no branch
                 # There is at least one path.
                 tracker.add(graph, store, self.space, found)
-        return find_leaf_paths(tracker.best_paths())
+        return find_leaf_paths(tracker^.best_paths())
 
     def _hold_narrowed_types(
         mut self, graph: Graph, mut paths: List[OperationPath]
@@ -2112,7 +2116,7 @@ struct Walker(Movable):
         var name = store.items[field].name
         var is_leaf = store.items[field].first == NONE
         # A field always comes with paths to its parent.
-        var target_ids = Optional[List[Int]](None)
+        var target = Target.for_field(field)
         var has_target_ids = False
         for path in paths:  # pragma: no branch
             # A field always comes with paths to its parent.
@@ -2135,13 +2139,12 @@ struct Walker(Movable):
             if not found_leaf and self._can_leave(graph, path):
                 if not has_target_ids:
                     has_target_ids = True
-                    target_ids = self.field_target_subgraph_ids(
+                    var ids = self.field_target_subgraph_ids(
                         graph, store, state, field, paths
                     )
-                var target = Target.for_field(field)
-                if target_ids:
-                    target.subgraph_ids = target_ids.value().copy()
-                    target.has_subgraph_ids = True
+                    if ids:
+                        target.subgraph_ids = ids.take()
+                        target.has_subgraph_ids = True
                 for indirect in self.find_indirect_paths(
                     graph,
                     store,
@@ -2153,12 +2156,12 @@ struct Walker(Movable):
                     List[Int](),
                 ):
                     tracker.add(graph, store, self.space, indirect)
-        var found = tracker.best_paths()
+        var found = tracker^.best_paths()
         self._narrow_partial_union_paths(found)
         if len(found) == 0:
             raise self._unreachable_field(graph, store, paths, name)
         if is_leaf:
-            per_leaf.append(find_leaf_paths(found))
+            per_leaf.append(find_leaf_paths(found^))
             return
         self._hold_narrowed_types(graph, found)
         if self._resolves_locally(graph, state, store, field, found):
@@ -2188,10 +2191,10 @@ struct Walker(Movable):
                 self._typename_leaf(graph, store, state, ctx, found)
             )
             return
-        for child in children:  # pragma: no branch
-            # The field has selections.
-            next_items.append(child)
+        for _ in range(len(children) - 1):
             next_paths.append(found.copy())
+        next_paths.append(found^)
+        next_items.extend(children^)
 
     def _resolves_children(
         mut self,

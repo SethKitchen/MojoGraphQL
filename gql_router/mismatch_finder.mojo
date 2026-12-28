@@ -156,7 +156,8 @@ def _handle_selection_set(
     var head = 0
     while head < len(queue_defs):
         var type_def = queue_defs[head]
-        var path = queue_paths[head].copy()
+        var path = MergePath(List[Segment]())
+        swap(path, queue_paths[head])
         var group = queue_sets[head]
         head += 1
         var item = store.items[group].first
@@ -166,13 +167,11 @@ def _handle_selection_set(
                 if store.name(found.name).startswith("__"):
                     item = found.next
                     continue
-                var next_path = path.push(
-                    Segment.field(
-                        found.name,
-                        found.alias,
-                        found.args,
-                        Cond(found.skip, found.include),
-                    )
+                var segment = Segment.field(
+                    found.name,
+                    found.alias,
+                    found.args,
+                    Cond(found.skip, found.include),
                 )
                 var next_type = _handle_field(
                     store,
@@ -181,7 +180,8 @@ def _handle_selection_set(
                     subgraph,
                     type_def,
                     item,
-                    next_path,
+                    path,
+                    segment,
                     level,
                     out,
                 )
@@ -195,7 +195,7 @@ def _handle_selection_set(
                             subgraph,
                             next_def,
                             item,
-                            next_path^,
+                            path.push(segment),
                             out,
                         )
             elif found.kind == ItemKind.SPREAD:
@@ -227,7 +227,8 @@ def _handle_field(
     subgraph: SubgraphState,
     parent_def: Int,
     field: Int,
-    field_path: MergePath,
+    path: MergePath,
+    segment: Segment,
     mut level: List[_Seen],
     mut out: List[Mismatch],
 ) raises -> Int:
@@ -293,7 +294,7 @@ def _handle_field(
             group = len(out)
             this.group = group
             level.append(this^)
-        out.append(Mismatch(root_type, field_path.copy(), group))
+        out.append(Mismatch(root_type, path.push(segment), group))
     if store.items[field].first == NONE:
         return NONE
     return field_type.inner_type()

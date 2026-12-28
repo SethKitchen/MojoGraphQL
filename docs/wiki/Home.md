@@ -22,6 +22,7 @@ MojoGraphQL is a GraphQL library in Mojo. It ports MIT licensed GraphQL projects
 - [Json](Json): the `gql_json` package, which is the JSON parser, document and writer.
 - [Execution](Execution): the `gql_execution` package: execute operations, subscriptions, introspection and `buildClientSchema`.
 - [Stream](Stream): the `gql_stream` package, which is the streaming core of subscriptions: event streams, wakers, an epoll event loop, `PubSub` and `withFilter`.
+- [Kqueue](Kqueue): the `gql_kqueue` package, which gives the network packages the Linux calls that macOS does not have.
 - [Http](Http): the `gql_http` package, which is the HTTP/1.1 server, client and parser.
 - [Http2](Http2): the `gql_http2` package, which is HTTP/2 and HPACK: h2c, the h2c upgrade, the HTTP/1.1 fallback, and a `Transport` for TLS.
 - [Ws](Ws): the `gql_ws` and `gql_ws_execution` packages: WebSocket servers and clients, and the GraphQL over WebSocket protocol `graphql-transport-ws` for subscriptions.

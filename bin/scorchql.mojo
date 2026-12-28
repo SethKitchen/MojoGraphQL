@@ -32,8 +32,10 @@ from std.time import sleep
 
 from gql_http.client import Client, ClientConfig
 from gql_http.server import (
+    Listener,
     ServerConfig,
     WorkerPool,
+    listener_count,
     open_listener,
 )
 from gql_http.socket import Sys
@@ -376,7 +378,9 @@ def _run_ws_worker(
 ):
     """Run one HTTP/1.1 and WebSocket worker process."""
     var sys = Sys()
-    _close_all(sys, listeners)
+    for position in range(len(listeners)):
+        if position != index:
+            sys.close(listeners[position])
     _ = sys.die_with_parent()
     var code = 0
     if sys.parent_pid() != parent:
@@ -386,8 +390,9 @@ def _run_ws_worker(
             var gateway = Gateway(config.copy())
             var ws = WsServerConfig()
             ws.http = http_config.copy()
-            ws.http.port = port
-            var server = serve_gateway(gateway^, ws^)
+            var server = serve_gateway(
+                gateway^, ws^, Listener(listeners[index], port)
+            )
             server.listen_signals()
             server.run()
         except:
@@ -404,7 +409,7 @@ def _start_gateway_workers(
     var count = max(server.workers, 1)
     var listeners = List[Int]()
     var port = server.port
-    while len(listeners) < count:
+    while len(listeners) < listener_count(count):
         try:
             var listener = open_listener(
                 sys, server.host, port, server.backlog, True
@@ -430,6 +435,7 @@ def _start_gateway_workers(
             raise Error("fork failed")
         pids.append(pid)
     if child >= 0:
+        child %= len(listeners)
         _run_ws_worker(config, server, listeners, child, port, parent)
     _close_all(sys, listeners)
     return WorkerPool(pids^, port)

@@ -148,6 +148,13 @@ def test_fetch_graph_reuses_the_last_freed_slot() raises:
     assert_equal(c, a)
     assert_equal(graph.bfs_order(root)[0], root)
     assert_equal(len(graph.roots()), 2)
+    # `c` has no parent, then one, then two.
+    assert_false(graph.is_only_parent(root, c))
+    _ = graph.connect(root, c)
+    assert_true(graph.is_only_parent(root, c))
+    assert_false(graph.is_only_parent(b, c))
+    _ = graph.connect(b, c)
+    assert_false(graph.is_only_parent(b, c))
 
 
 def test_kinds_and_flags_are_valid() raises:

@@ -30,6 +30,17 @@ MojoGraphQL ports MIT licensed GraphQL libraries to Mojo. Read the [README](READ
 - A user builds one package and its closure with `make package PKG=<name>`. Do not add an import that pulls in a package the user did not ask for.
 - A package with a hot path has a benchmark in `bench/<package>/` against its upstream. `make bench-check` must pass: Mojo must be faster than every baseline.
 
+## Linux and macOS
+
+- The project runs on Linux and macOS. Put code for one system in a
+  `comptime if` on `CompilationTarget.is_macos()`, or in a function that starts
+  with that `comptime assert`. The coverage tool then measures it on its own
+  system only.
+- Linux-only calls have a macOS version in `gql_kqueue`. Do not write an error
+  number or a socket constant as a number: import it from `gql_http.socket`.
+- In a test, wait for a socket before you use it. A loopback connection or
+  message on macOS can arrive after the call returns.
+
 ## Licensing
 
 - Port only MIT code, or the MIT arm of a dual license. Never port code that is only Apache-2.0, and never port Elastic License 2.0 code.
@@ -44,7 +55,7 @@ MojoGraphQL ports MIT licensed GraphQL libraries to Mojo. Read the [README](READ
 ## Toolchain
 
 The pin is exact: Mojo `1.3.0` (`421b1046`), installed with
-`uv venv && uv pip install "mojo==1.3.0"`. It is a pin and not a floor,
+`uv venv --python 3.13 && uv pip install "mojo==1.3.0"`. It is a pin and not a floor,
 because one source cannot serve two minor versions. These things moved in
 1.1, 1.2 and 1.3, and they are easy to write back the old way by habit:
 
@@ -80,8 +91,12 @@ because one source cannot serve two minor versions. These things moved in
 - `TaskGroup` is `from std.runtime._asyncrt import TaskGroup`. The public
   `std.runtime` keeps only `parallelism_level` and `initialize_runtime`, and
   nothing public in `std` runs work on a thread pool. No package uses it now.
-- The project reaches past a leading underscore in `std` in two places only:
-  the registry locks, and `_DLCallable` in `gql_tls/openssl.mojo`.
+- The project reaches past a leading underscore in `std` in three places only:
+  the registry locks, `_DLCallable` in `gql_tls/openssl.mojo`, and `_Global`
+  in `gql_kqueue/system.mojo`.
+- A C function with variable arguments, such as `fcntl`, needs
+  `external_call[..., num_fixed_args=2]`. Without it the call compiles, and
+  macOS on Apple Silicon passes a random value.
 - `Hasher` is `from std.hash import Hasher`. In 1.1 it was in `std.hashlib`.
 - A transfer sigil (`^`) on a value passed to a borrowed (`imm`) argument is a
   warning in 1.3, so it fails `make lint` and `make test`. That includes

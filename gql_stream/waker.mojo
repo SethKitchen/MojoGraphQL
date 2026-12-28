@@ -6,7 +6,8 @@
 """Wakers: how a stream tells its event loop that it can make progress.
 
 A `WakeSet` is the ready set of one event loop. It holds the ids of the
-streams that are ready, each id at most once, and a Linux `eventfd`. The
+streams that are ready, each id at most once, and a Linux `eventfd`. On
+macOS a pair of connected sockets stands for the `eventfd`. The
 first wake after the loop took the ready ids writes the `eventfd` once, so
 that an `epoll_wait` on it returns. Thousands of streams share the one
 descriptor; the id tells them apart.
@@ -28,8 +29,12 @@ Differences from upstream: none; there is no upstream.
 
 from std.ffi import external_call
 from std.memory import ArcPointer, stack_allocation
+from std.sys import CompilationTarget
 from std.sys._libc_errno import get_errno
 
+from gql_kqueue import system as macos
+
+comptime _MACOS = CompilationTarget.is_macos()
 comptime _EFD_NONBLOCK: Int32 = 0o4000
 comptime _EFD_CLOEXEC: Int32 = 0o2000000
 
@@ -45,6 +50,7 @@ struct WakeSet(Movable):
     """The ids of the ready streams, in the order of their first wake."""
     var queued: List[Bool]
     """For each id, whether it is in `ready`."""
+    var _writer: Int
 
     def __init__(out self, with_fd: Bool) raises:
         """Make an empty ready set.
@@ -61,21 +67,33 @@ struct WakeSet(Movable):
         self.signaled = False
         self.ready = List[Int]()
         self.queued = List[Bool]()
+        self._writer = -1
         if not with_fd:
             return
-        var fd = Int(
-            external_call["eventfd", Int32](
-                Int32(0), _EFD_NONBLOCK | _EFD_CLOEXEC
+        comptime if _MACOS:
+            var pair = macos.event_pair()
+            if pair[0] < 0:
+                raise Error("socketpair failed: errno ", -pair[0])
+            self.fd = pair[0]
+            self._writer = pair[1]
+        else:
+            var fd = Int(
+                external_call["eventfd", Int32](
+                    Int32(0), _EFD_NONBLOCK | _EFD_CLOEXEC
+                )
             )
-        )
-        if fd < 0:
-            raise Error("eventfd failed: errno ", get_errno().value)
-        self.fd = fd
+            if fd < 0:
+                raise Error("eventfd failed: errno ", get_errno().value)
+            self.fd = fd
 
     def __deinit__(deinit self):
         """Close the `eventfd`."""
         if self.fd >= 0:
-            _ = external_call["close", Int32](Int32(self.fd))
+            comptime if _MACOS:
+                macos.close(self.fd)
+                macos.close(self._writer)
+            else:
+                _ = external_call["close", Int32](Int32(self.fd))
 
     def wake(mut self, id: Int):
         """Mark a stream as ready.
@@ -95,7 +113,14 @@ struct WakeSet(Movable):
         if self.signaled or self.fd < 0:
             return
         self.signaled = True
-        _ = external_call["eventfd_write", Int32](Int32(self.fd), UInt64(1))
+        comptime if _MACOS:
+            var byte = stack_allocation[1, UInt8]()
+            byte[unsafe_offset=0] = 1
+            _ = external_call["write", Int](
+                Int32(self._writer), byte.unsafe_bitcast[NoneType](), 1
+            )
+        else:
+            _ = external_call["eventfd_write", Int32](Int32(self.fd), UInt64(1))
 
     def take(mut self, mut into: List[Int]):
         """Move the ready ids out, in order, and clear the signal.
@@ -114,9 +139,14 @@ struct WakeSet(Movable):
             return
         self.signaled = False
         var count = stack_allocation[1, UInt64]()
-        _ = external_call["eventfd_read", Int32](
-            Int32(self.fd), count.unsafe_bitcast[NoneType]()
-        )
+        comptime if _MACOS:
+            _ = external_call["read", Int](
+                Int32(self.fd), count.unsafe_bitcast[NoneType](), 8
+            )
+        else:
+            _ = external_call["eventfd_read", Int32](
+                Int32(self.fd), count.unsafe_bitcast[NoneType]()
+            )
 
     def pending(self) -> Int:
         """Return the count of ready ids.

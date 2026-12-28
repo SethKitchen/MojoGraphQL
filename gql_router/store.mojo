@@ -556,7 +556,7 @@ struct Store(Movable):
         Returns:
             The child items.
         """
-        var out = List[Int]()
+        var out = List[Int](capacity=self.count(parent))
         var child = self.items[parent].first
         while child != NONE:
             out.append(child)
@@ -600,8 +600,12 @@ struct Store(Movable):
             The copy, with no parent.
         """
         var copy = self.copy_one(item)
+        if self.items[item].first == NONE:
+            return copy
         # Pairs of (original, copy) whose children are still to copy.
-        var stack: List[Int] = [item, copy]
+        var stack = List[Int](capacity=8)
+        stack.append(item)
+        stack.append(copy)
         while len(stack) > 0:
             var target = stack.pop()
             var original = stack.pop()

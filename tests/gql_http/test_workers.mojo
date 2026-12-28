@@ -8,7 +8,13 @@
 reaps; a worker also ends when its parent ends."""
 
 from _harness import Echo, config, send_text
-from gql_http.server import WorkerPool, run_worker, serve, start_workers
+from gql_http.server import (
+    WorkerPool,
+    listener_count,
+    run_worker,
+    serve,
+    start_workers,
+)
 from gql_http.socket import (
     Faults,
     IPv4Address,
@@ -118,7 +124,11 @@ def _start_error(call: SysCall, skip: Int) raises -> String:
 
 def test_start_errors() raises:
     assert_equal(_start_error(SysCall.BIND, 0), "bind failed: errno 13")
-    assert_equal(_start_error(SysCall.BIND, 1), "bind failed: errno 13")
+    # The workers of macOS share the first socket.
+    assert_equal(
+        _start_error(SysCall.BIND, 1),
+        "no error" if listener_count(2) == 1 else "bind failed: errno 13",
+    )
     assert_equal(_start_error(SysCall.FORK, 0), "fork failed: errno 13")
     assert_equal(_start_error(SysCall.FORK, 1), "fork failed: errno 13")
 

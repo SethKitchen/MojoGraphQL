@@ -561,7 +561,7 @@ def strip_exhaustive_type_conditions(
     for index in fetch_graph.step_indices():  # pragma: no branch
         # The graph has at least its root step.
         ref path = fetch_graph.steps[index].response_path
-        var kept = List[Segment]()
+        var kept = List[Segment](capacity=len(path))
         var position = 0
         for segment in path.segments:
             if segment.kind != SegmentKind.TYPE_CONDITION:

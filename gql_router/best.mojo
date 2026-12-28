@@ -99,8 +99,12 @@ struct _FetchWalk(Movable):
 
     def __init__(out self):
         """Start with no fetch."""
-        self.fetches = List[FetchKey]()
+        self.fetches = List[FetchKey](capacity=4)
         self.crossings = 0
+
+    def candidate(deinit self, tree: Int, cost: Int) -> _Candidate:
+        """Return the candidate of a tree that this walked."""
+        return _Candidate(tree, cost, self.fetches^, self.crossings)
 
     def _insert(mut self, key: FetchKey):
         """Add a fetch once."""
@@ -229,9 +233,7 @@ def _candidate(
     var tree = space.tree_from_path(graph, path, position)
     var walk = _FetchWalk()
     _ = walk.node(graph, space, tree, 0, 0, NONE)
-    return _Candidate(
-        tree, space.trees[tree].cost, walk.fetches.copy(), walk.crossings
-    )
+    return walk^.candidate(tree, space.trees[tree].cost)
 
 
 struct _Fetches(Movable):

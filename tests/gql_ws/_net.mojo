@@ -6,7 +6,14 @@
 """Socket helpers of the gql_ws suites: connect, send, and read while a
 server loop runs in this process."""
 
-from gql_http.socket import ECONNRESET, IPv4Address, POLLOUT, Sys
+from gql_http.socket import (
+    EAGAIN,
+    EINPROGRESS,
+    ECONNRESET,
+    IPv4Address,
+    POLLOUT,
+    Sys,
+)
 
 
 def connect(mut sys: Sys, port: Int) raises -> Int:
@@ -14,7 +21,7 @@ def connect(mut sys: Sys, port: Int) raises -> Int:
     var fd = sys.socket()
     _ = sys.set_no_delay(fd)
     var rc = sys.connect(fd, IPv4Address.LOOPBACK, port)
-    if rc < 0 and rc != -115:
+    if rc < 0 and rc != -EINPROGRESS:
         raise Error("connect failed")
     _ = sys.poll(fd, POLLOUT, 2000)
     return fd
@@ -27,7 +34,7 @@ def send_all(mut sys: Sys, fd: Int, data: Span[UInt8, _]) raises:
         var n = sys.send(
             fd, data.unsafe_ptr().unsafe_offset(sent), len(data) - sent
         )
-        if n == -11:
+        if n == -EAGAIN:
             _ = sys.poll(fd, 4, 100)
             continue
         if n < 0:

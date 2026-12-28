@@ -640,16 +640,18 @@ def is_reachable_via_alternative_upstream_path(
         Whether another path leads up to the ancestor.
     """
     var queue = List[Int]()
-    var visited = List[Bool](length=len(graph.alive), fill=False)
-    var direct = graph.parent_steps(child_index)
-    var at = 0
-    while at < len(direct):
-        if direct[at] != target_ancestor_index:
-            queue.append(direct[at])
-            visited[direct[at]] = True
-        at += 1
+    var edge = graph.first_in[child_index]
+    while edge != NONE:
+        var parent = graph.edges[edge].parent
+        if parent != target_ancestor_index:
+            queue.append(parent)
+        edge = graph.edges[edge].next_in
     if len(queue) == 0:
         return False
+    var visited = List[Bool](length=len(graph.alive), fill=False)
+    for step in queue:  # pragma: no branch
+        # The queue has at least one step.
+        visited[step] = True
     var head = 0
     while head < len(queue):
         var current = queue[head]
@@ -657,7 +659,7 @@ def is_reachable_via_alternative_upstream_path(
         if current == target_ancestor_index:
             return True
         var parents = graph.parent_steps(current)
-        at = 0
+        var at = 0
         while at < len(parents):
             if not visited[parents[at]]:
                 visited[parents[at]] = True

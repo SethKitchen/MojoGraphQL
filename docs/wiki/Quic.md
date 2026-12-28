@@ -7,7 +7,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 `gql_quic` is a QUIC transport in Mojo: RFC 9000, its TLS handshake (RFC 9001) and its loss recovery (RFC 9002). It ports quinn-proto 0.11.19 under the MIT arm of its dual license. libssl of OpenSSL 3.5 runs the TLS handshake, and libcrypto protects the packets. `gql_http3` uses this transport by default.
 
-The package depends only on `gql_tls`. It runs on Linux only. The state machines do no I/O and read no clock. The caller gives them datagrams and the time, and takes datagrams and the next deadline.
+The package depends on `gql_tls`, and on `gql_kqueue` for macOS. It runs on Linux and macOS. macOS has no batched UDP calls and no segmentation offload, so each datagram there is one system call. The state machines do no I/O and read no clock. The caller gives them datagrams and the time, and takes datagrams and the next deadline.
 
 | Module | Contents |
 | --- | --- |
@@ -105,7 +105,7 @@ The server discards the Initial keys when the first Handshake packet opens. The 
 
 `RttEstimator` keeps the latest, the smallest and the smoothed RTT, and its variation (RFC 9002 section 5). `NewReno` is the congestion controller of RFC 9002 section 7. A congestion event halves the window.
 
-`StreamsState` holds the open streams, the stream limits of both ends, and the flow control of the connection. `write` takes the bytes that the credit allows, and keeps them in a `SendBuffer` until they are acknowledged. A received STREAM frame goes into an `Assembler`, and `read` gives the bytes in order. The limits grow with MAX_STREAM_DATA, MAX_DATA and MAX_STREAMS frames.
+`StreamsState` holds the open streams, the stream limits of both ends, and the flow control of the connection. `write` takes the bytes that the credit allows, and keeps them in a `SendBuffer` until they are acknowledged. A received STREAM frame goes into an `Assembler`, and `read` gives the bytes in order. The limits grow with MAX_STREAM_DATA, MAX_DATA and MAX_STREAMS frames. To reduce traffic, a MAX_STREAMS frame goes out only after the peer used more than 1/8 of the stream limit.
 
 ## UDP
 

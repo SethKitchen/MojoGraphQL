@@ -34,13 +34,21 @@ struct Signature(Equatable, ImplicitlyCopyable, Movable):
 
 
 @fieldwise_init
+struct _Writer(ImplicitlyCopyable, Movable):
+    """A field that writes a key."""
+
+    var key: Int
+    """The key, as a symbol."""
+    var signature: Signature
+    """The field."""
+
+
+@fieldwise_init
 struct _Place(Copyable, Movable):
     """The keys at one place, as upstream `Place`."""
 
-    var occupant_keys: List[Int]
-    """Each key something writes here, as a symbol."""
-    var occupants: List[List[Signature]]
-    """Who writes each key in `occupant_keys`."""
+    var writers: List[_Writer]
+    """Each field that writes here, with its key."""
     var picked_signatures: List[Signature]
     """The planner fields that got a key so far."""
     var picked_keys: List[Int]
@@ -52,28 +60,29 @@ struct _Place(Copyable, Movable):
     def empty() -> _Place:
         """Return a place that nothing writes to."""
         return _Place(
-            List[Int](),
-            List[List[Signature]](),
+            List[_Writer](),
             List[Signature](),
             List[Int](),
             Dict[Int, Int](),
         )
 
-    def occupant_index(self, key: Int) -> Int:
-        """Return the position of a key in `occupant_keys`."""
-        for index in range(len(self.occupant_keys)):
-            if self.occupant_keys[index] == key:
-                return index
-        return NONE
+    def is_occupied(self, key: Int) -> Bool:
+        """Return True if a field writes a key."""
+        for writer in self.writers:
+            if writer.key == key:
+                return True
+        return False
+
+    def is_free(self, key: Int, signature: Signature) -> Bool:
+        """Return True if no other field writes a key."""
+        for writer in self.writers:
+            if writer.key == key and writer.signature != signature:
+                return False
+        return True
 
     def occupy(mut self, key: Int, signature: Signature):
         """Record one more writer of a key."""
-        var index = self.occupant_index(key)
-        if index == NONE:
-            self.occupant_keys.append(key)
-            self.occupants.append([signature])
-        else:
-            self.occupants[index].append(signature)
+        self.writers.append(_Writer(key, signature))
 
 
 struct ResponseKeys(Copyable, Movable):
@@ -168,23 +177,12 @@ struct ResponseKeys(Copyable, Movable):
         for at in range(len(found.picked_signatures)):
             if found.picked_signatures[at] == signature:
                 return found.picked_keys[at]
-        var name_is_free = True
-        var occupant = found.occupant_index(name)
-        if occupant != NONE:
-            # An occupant has at least one writer.
-            ref writers = found.occupants[occupant]
-            var writer = 0
-            while writer < len(writers):
-                if writers[writer] != signature:
-                    name_is_free = False
-                    break
-                writer += 1
         var key = name
-        if not name_is_free:
+        if not found.is_free(name, signature):
             var counter = 0
             while True:
                 var alias = store.sym("_internal_qp_alias_" + String(counter))
-                if self.places[index].occupant_index(alias) == NONE:
+                if not self.places[index].is_occupied(alias):
                     key = alias
                     break
                 counter += 1

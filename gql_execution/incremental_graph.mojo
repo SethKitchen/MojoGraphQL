@@ -57,8 +57,10 @@ struct ExecutionGroup(Copyable, Movable):
     """The first extra number of an introspection source."""
     var source_second: Int32
     """The second extra number of an introspection source."""
-    var fields: List[Int32]
-    """The field groups to execute, in response order."""
+    var plan: Int
+    """The execution plan with the fields, in `IncrementalState.plans`."""
+    var set: Int
+    """The set of the plan whose fields the group executes."""
     var defer_set: List[Int32]
     """The defer usages of the fields: the `deferUsageSet` of the
     executor that runs them."""
@@ -74,7 +76,8 @@ struct ExecutionGroup(Copyable, Movable):
         self.source_id = UNDEFINED
         self.source_first = 0
         self.source_second = 0
-        self.fields = List[Int32]()
+        self.plan = 0
+        self.set = 0
         self.defer_set = List[Int32]()
         self.delivery_map = -1
 
@@ -250,6 +253,13 @@ def is_prefix(prefix: List[Int32], path: List[Int32]) -> Bool:
     return True
 
 
+def _field_at(fields: List[Int32], index: Int) -> Int:
+    """Return a field group of a list, or -1 after the last one."""
+    if index >= len(fields):
+        return -1
+    return Int(fields[index])
+
+
 struct IncrementalState(Movable):
     """What an executor keeps for incremental delivery: the records, the
     delivery group maps, and the work of the current run."""
@@ -303,6 +313,21 @@ struct IncrementalState(Movable):
         self.initial_plans = Dict[Int, Int]()
         self.nulled = List[List[Int32]]()
         self.waker = None
+
+    def plan_field(self, plan: Int, set: Int, index: Int) -> Int:
+        """Return a field group of an execution plan.
+
+        Args:
+            plan: The execution plan.
+            set: The set of defer usages, or -1 for the current fields.
+            index: The position in the fields of the set.
+
+        Returns:
+            The field group, or -1 after the last one.
+        """
+        if set < 0:
+            return _field_at(self.plans[plan].fields, index)
+        return _field_at(self.plans[plan].set_fields[set], index)
 
     def begin_run(mut self, map: Int, var defer_set: List[Int32]):
         """Start a run: graphql-js 17 `createSubExecutor`.

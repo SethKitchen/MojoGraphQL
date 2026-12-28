@@ -18,8 +18,9 @@ of both ends, and the flow control of the connection.
   when half of a window is used.
 - **Limits:** a stream of the peer above `MAX_STREAMS` is
   `STREAM_LIMIT_ERROR`. When a stream of the peer is done in both
-  directions and the application has released it, the limit grows by one
-  and a MAX_STREAMS frame goes out.
+  directions and the application has released it, the limit grows by one.
+  A MAX_STREAMS frame goes out when the limit has grown by more than 1/8 of
+  the window.
 - **Recovery:** `on_frame_acked` and `on_frame_lost` take the records of
   the frames of a packet.
 
@@ -251,6 +252,8 @@ struct StreamsState(Movable):
     """The count of streams that the peer opened, by `Dir`."""
     var max_remote: List[UInt64]
     """The stream limit of this end, by `Dir`."""
+    var _sent_max_remote: List[UInt64]
+    var _max_concurrent: List[UInt64]
     var max_streams_pending: List[Bool]
     """Whether a MAX_STREAMS frame must go out, by `Dir`."""
     var accept_queue: List[UInt64]
@@ -311,6 +314,8 @@ struct StreamsState(Movable):
         self.max_remote = List[UInt64]()
         self.max_remote.append(max_bidi)
         self.max_remote.append(max_uni)
+        self._sent_max_remote = self.max_remote.copy()
+        self._max_concurrent = self.max_remote.copy()
         self.max_streams_pending = List[Bool](length=2, fill=False)
         self.accept_queue = List[UInt64]()
         self.send_queue = List[UInt64]()
@@ -776,7 +781,12 @@ struct StreamsState(Movable):
         if id.initiator() != self.side:
             var d = Int(id.dir().value)
             self.max_remote[d] += 1
-            self.max_streams_pending[d] = True
+            # To reduce traffic, a frame announces the limit only after the
+            # peer used more than 1/8 of the window.
+            if self.max_remote[d] - self._sent_max_remote[d] > (
+                self._max_concurrent[d] // 8
+            ):
+                self.max_streams_pending[d] = True
 
     def is_open(self, id: UInt64) -> Bool:
         """Return True while a stream is in the state.
@@ -832,6 +842,7 @@ struct StreamsState(Movable):
         while d < 2:
             if self.max_streams_pending[d] and len(out) + 9 <= limit:
                 self.max_streams_pending[d] = False
+                self._sent_max_remote[d] = self.max_remote[d]
                 write_max_streams(out, Dir(UInt8(d)), self.max_remote[d])
                 frames.append(
                     SentFrame(

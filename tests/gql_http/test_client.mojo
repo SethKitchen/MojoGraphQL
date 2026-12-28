@@ -15,6 +15,7 @@ from gql_http.server import start_workers
 from gql_http.socket import (
     EAGAIN,
     EBADF,
+    ECONNREFUSED,
     ECONNRESET,
     EINTR,
     EPIPE,
@@ -251,11 +252,12 @@ def test_keep_alive_rules() raises:
 
 def test_pool_matching() raises:
     var a = _peer([Step(OK, KEEP), Step(OK, KEEP)])
-    var b = start_peer([Step(OK, KEEP)], IPv4Address(0x7F000002))
+    var b = start_peer([Step(OK, KEEP)], IPv4Address.ANY)
     var c = _one(OK)
     var client = Client()
     _ = client.get(_url(a))
-    _ = client.get("http://127.0.0.2:" + String(b.port) + "/")
+    # macOS has one loopback address; 0.0.0.0 connects to it too.
+    _ = client.get("http://0.0.0.0:" + String(b.port) + "/")
     _ = client.get(_url(c))
     assert_equal(client.idle_connections(), 3)
     _ = client.get(_url(a))
@@ -353,7 +355,10 @@ def test_recv_faults() raises:
     # the fault hits the first recv of the new connection.
     client.close_idle()
     client.sys.faults = Faults(SysCall.RECV, ECONNRESET, 0, 1)
-    assert_equal(_error(client, _url(peer)), "closed: recv failed: errno 104")
+    assert_equal(
+        _error(client, _url(peer)),
+        "closed: recv failed: errno " + String(ECONNRESET),
+    )
     _ = peer.finish()
 
 
@@ -403,7 +408,7 @@ def test_connect_errors() raises:
     var client = Client()
     assert_equal(
         _error(client, url),
-        "connect: cannot connect to " + url + ": errno 111",
+        "connect: cannot connect to " + url + ": errno " + String(ECONNREFUSED),
     )
     client.sys.faults = Faults(SysCall.SOCKET, 24, 0, 1)
     assert_equal(_error(client, url), "os: socket failed: errno 24")

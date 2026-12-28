@@ -28,6 +28,7 @@ builds. `ResetToken.random` stands for the HMAC of upstream's
 from std.ffi import external_call
 from std.hash import Hasher
 from std.memory import unsafe_memcpy
+from std.sys import CompilationTarget
 
 comptime MAX_CID_SIZE = 20
 """The largest connection ID, in bytes (RFC 9000 section 17.2)."""
@@ -45,18 +46,22 @@ def fill_random(ptr: Pointer[mut=True, UInt8, _], n: Int):
     """Fill bytes with random bytes from the kernel's `getrandom`.
 
     It calls `getrandom` again until all the bytes are set. A call that
-    fails, such as one that a signal stops, sets no bytes.
+    fails, such as one that a signal stops, sets no bytes. macOS has
+    `arc4random_buf`, which cannot fail.
 
     Args:
         ptr: The first byte.
         n: The number of bytes.
     """
-    var filled = 0
-    while filled < n:
-        var got = external_call["getrandom", Int](
-            ptr.unsafe_offset(filled), n - filled, UInt32(0)
-        )
-        filled += max(got, 0)
+    comptime if CompilationTarget.is_macos():
+        external_call["arc4random_buf", NoneType](ptr, n)
+    else:
+        var filled = 0
+        while filled < n:
+            var got = external_call["getrandom", Int](
+                ptr.unsafe_offset(filled), n - filled, UInt32(0)
+            )
+            filled += max(got, 0)
 
 
 @always_inline

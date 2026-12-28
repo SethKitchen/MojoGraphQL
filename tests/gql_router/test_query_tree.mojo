@@ -24,10 +24,12 @@ from gql_router.query_tree import (
 from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
-def _segment(prev: Int, edge: Int, tail: Int, cost: Int) -> PathSegment:
+def _segment(
+    prev: Int, depth: Int, edge: Int, tail: Int, cost: Int
+) -> PathSegment:
     return PathSegment(
         prev,
-        0,
+        depth,
         edge,
         tail,
         cost,
@@ -114,8 +116,8 @@ def test_path_text_of_an_empty_and_a_longer_path() raises:
 
 def test_requirement_continuation_of_an_empty_source() raises:
     var space = PlanSpace()
-    space.segments.append(_segment(NONE, 5, 50, 3))
-    space.segments.append(_segment(0, 6, 60, 4))
+    space.segments.append(_segment(NONE, 1, 5, 50, 3))
+    space.segments.append(_segment(0, 2, 6, 60, 4))
     var target = OperationPath(1, 1, 4, NONE, NONE)
     var result = space.requirement_continuation(
         OperationPath(1, NONE, 0, NONE, NONE), target
@@ -127,9 +129,9 @@ def test_requirement_continuation_of_an_empty_source() raises:
 
 def test_requirement_continuation_after_a_divergence() raises:
     var space = PlanSpace()
-    space.segments.append(_segment(NONE, 5, 50, 3))
-    space.segments.append(_segment(0, 6, 60, 4))
-    space.segments.append(_segment(0, 7, 70, 10))
+    space.segments.append(_segment(NONE, 1, 5, 50, 3))
+    space.segments.append(_segment(0, 2, 6, 60, 4))
+    space.segments.append(_segment(0, 2, 7, 70, 10))
     var source = OperationPath(1, 1, 4, NONE, NONE)
     var target = OperationPath(1, 2, 10, 3, NONE)
     var result = space.requirement_continuation(source, target)
@@ -143,8 +145,8 @@ def test_requirement_continuation_after_a_divergence() raises:
 
 def test_requirement_continuation_of_a_prefix() raises:
     var space = PlanSpace()
-    space.segments.append(_segment(NONE, 5, 50, 3))
-    space.segments.append(_segment(0, 6, 60, 4))
+    space.segments.append(_segment(NONE, 1, 5, 50, 3))
+    space.segments.append(_segment(0, 2, 6, 60, 4))
     var source = OperationPath(1, 1, 4, NONE, NONE)
     var target = OperationPath(1, 0, 3, NONE, NONE)
     var result = space.requirement_continuation(source, target)
@@ -189,8 +191,8 @@ def test_trees_without_children_and_merges() raises:
 def test_a_path_before_its_first_segment_is_empty() raises:
     var planner = Planner(shared_root.sdl())
     var space = PlanSpace()
-    space.segments.append(_segment(NONE, 0, 1, 7))
-    space.segments.append(_segment(0, 1, 2, 9))
+    space.segments.append(_segment(NONE, 1, 0, 1, 7))
+    space.segments.append(_segment(0, 2, 1, 2, 9))
     var path = OperationPath(4, 1, 9, NONE, NONE)
     var before = space.before_segment(planner.graph, path, 0)
     assert_equal(before.root_node, 4)

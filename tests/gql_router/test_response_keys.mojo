@@ -12,11 +12,11 @@ Port of the tests in Hive Router `0.6.2`
 from gql_router.ast import NONE
 from gql_router.normalize import selection_set_from_text
 from gql_router.merge_path import MergePath, Segment, Cond
-from gql_router.response_keys import ResponseKeys
+from gql_router.response_keys import ResponseKeys, Signature, _Place
 from gql_router.selection_set import set_text
 from gql_router.selection_tools import read_as_written
 from gql_router.store import Store
-from std.testing import TestSuite, assert_equal
+from std.testing import TestSuite, assert_equal, assert_false, assert_true
 
 
 def _keys(mut store: Store, client: String) raises -> ResponseKeys:
@@ -135,6 +135,18 @@ def test_fragment_spreads_are_copied_as_they_are() raises:
         store, me, selection_set_from_text(store, "{ a ...Rest }")
     )
     assert_equal(set_text(store, mapped), "{a ...Rest}")
+
+
+def test_the_writers_of_a_place() raises:
+    var place = _Place.empty()
+    var one = Signature(1, NONE)
+    assert_false(place.is_occupied(1))
+    assert_true(place.is_free(1, one))
+    place.occupy(1, one)
+    assert_true(place.is_occupied(1))
+    assert_false(place.is_occupied(2))
+    assert_true(place.is_free(1, one))
+    assert_false(place.is_free(1, Signature(2, NONE)))
 
 
 def main() raises:

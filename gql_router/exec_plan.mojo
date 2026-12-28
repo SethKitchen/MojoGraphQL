@@ -1432,15 +1432,19 @@ def _count_uses(path_entities: List[List[Int]], count: Int) -> List[Int]:
     var uses = List[Int](length=count, fill=0)
     var path = 0
     while path < len(path_entities):
-        ref entities = path_entities[path]
-        var index = 0
-        while index < len(entities):
-            var entity = entities[index]
-            if entity >= 0 and entity < count:
-                uses[entity] += 1
-            index += 1
+        _add_uses(path_entities[path], uses)
         path += 1
     return uses^
+
+
+def _add_uses(entities: List[Int], mut uses: List[Int]):
+    """Count the values that each entity merges into at one path."""
+    var index = 0
+    while index < len(entities):
+        var entity = entities[index]
+        if entity >= 0 and entity < len(uses):
+            uses[entity] += 1
+        index += 1
 
 
 def _entity_nodes(arena: JsonDocument, array: Int) -> List[Int]:
@@ -1494,9 +1498,8 @@ def _merge_flatten(
             apply_rewrite(
                 store, metadata.possible_types, rewrite, ctx.arena, source
             )
-    var all = List[List[Int]]()
-    all.append(job.entities.copy())
-    var uses = _count_uses(all, len(sources))
+    var uses = List[Int](length=len(sources), fill=0)
+    _add_uses(job.entities, uses)
     var indexes = List[Int]()
     var paths = List[ErrorPath]()
     _merge_entities(

@@ -25,6 +25,8 @@ from gql_router.operation import OperationDefinition
 from gql_router.store import Store
 from gql_router.supergraph_state import SupergraphState
 
+comptime _KEY_BYTES = 512
+"""The first size of the text of a key."""
 comptime ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
 """The letters of fragment names, as upstream `ALPHABET`."""
 
@@ -63,55 +65,89 @@ def selection_id(store: Store, type_name: Int, set: Int) -> String:
     Returns:
         A key that does not depend on the order of the items.
     """
-    var out = String(type_name)
-    out += ":"
-    out += _set_key(store, set)
-    return out^
+    var writer = _KeyWriter()
+    writer.text.write(type_name, ":")
+    writer.write_set(store, set)
+    return writer^.finish()
 
 
-def _set_key(store: Store, set: Int) -> String:
-    """Return the order-independent key of a set's items."""
-    var keys = List[String]()
-    var child = store.items[set].first
-    while child != NONE:
-        keys.append(_item_key(store, child))
-        child = store.items[child].next
-    sort(keys)
-    var out = String(len(keys))
-    out += "["
-    for key in keys:
-        out += key
-        out += ";"
-    out += "]"
-    return out^
+struct _KeyWriter(Movable):
+    """The text of a key, and the space to put the keys of items in order. One
+    writer makes a whole key, so a set takes no memory of its own."""
 
+    var text: String
+    """The key so far."""
+    var spare: String
+    """The items of one set, while they are put in order."""
+    var ends: List[Tuple[Int, Int]]
+    """Where the key of each item of the open sets starts and ends."""
 
-def _item_key(store: Store, item: Int) -> String:
-    """Return the key of one item: kind, names, conditions and children."""
-    ref found = store.items[item]
-    var out = String()
-    if found.kind == ItemKind.SPREAD:
-        out += "S"
-        out += String(found.name)
-        return out^
-    if found.kind == ItemKind.FIELD:
-        out += "F"
-        out += String(found.name)
-        out += ","
-        out += String(found.alias)
-        out += ","
-        out += String(found.args)
-        out += ","
-        out += "1" if found.omit else "0"
-    else:
-        out += "I"
-        out += String(found.name)
-    out += ","
-    out += String(found.include)
-    out += ","
-    out += String(found.skip)
-    out += _set_key(store, item)
-    return out^
+    def __init__(out self):
+        """Start with an empty key."""
+        self.text = String(capacity_bytes=_KEY_BYTES)
+        self.spare = String()
+        self.ends = List[Tuple[Int, Int]](capacity=16)
+
+    def finish(deinit self) -> String:
+        """Return the key."""
+        return self.text^
+
+    def write_set(mut self, store: Store, set: Int):
+        """Add the order-independent key of a set's items."""
+        self.text.write(store.count(set), "[")
+        var first = self.text.byte_length()
+        var base = len(self.ends)
+        var is_sorted = True
+        var child = store.items[set].first
+        while child != NONE:
+            var start = self.text.byte_length()
+            self.write_item(store, child)
+            var end = self.text.byte_length()
+            # Find the place of the key among the sorted ones of the set.
+            var at = base
+            var high = len(self.ends)
+            while at < high:
+                var middle = (at + high) // 2
+                var other = self.ends[middle]
+                if (
+                    self.text[byte = other[0] : other[1]]
+                    < self.text[byte=start:end]
+                ):
+                    at = middle + 1
+                else:
+                    high = middle
+            if at < len(self.ends):
+                is_sorted = False
+            self.ends.insert(at, (start, end))
+            self.text.write(";")
+            child = store.items[child].next
+        if not is_sorted:
+            self.spare.resize(0)
+            self.spare.write(self.text[byte=first:])
+            self.text.resize(first)
+            for index in range(base, len(self.ends)):  # pragma: no branch
+                # A set that is not sorted has two items or more.
+                var key = self.ends[index]
+                self.text.write(
+                    self.spare[byte = key[0] - first : key[1] - first], ";"
+                )
+        self.ends.shrink(base)
+        self.text.write("]")
+
+    def write_item(mut self, store: Store, item: Int):
+        """Add the key of one item: its kind, names, conditions and
+        children."""
+        ref found = store.items[item]
+        if found.kind == ItemKind.SPREAD:
+            self.text.write("S", found.name)
+            return
+        if found.kind == ItemKind.FIELD:
+            self.text.write("F", found.name, ",", found.alias, ",")
+            self.text.write(found.args, ",", "1" if found.omit else "0")
+        else:
+            self.text.write("I", found.name)
+        self.text.write(",", found.include, ",", found.skip)
+        self.write_set(store, item)
 
 
 struct Stats(Movable):

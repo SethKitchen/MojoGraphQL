@@ -4,7 +4,7 @@
 # See LICENSE, LICENSE-COMMERCIAL.md and THIRD-PARTY-NOTICES.md.
 
 """An HTTP/1.1 server: an epoll event loop per process, and worker
-processes that share a port with `SO_REUSEPORT`.
+processes that share a port: see `listener_count`.
 
 A `Handler` gets each `Request` and fills a `ResponseWriter`. A `Server`
 runs one event loop in the calling process: `poll` runs one turn, `run`
@@ -29,6 +29,7 @@ This module ports no code. The behavior follows RFC 9110 and RFC 9112.
 Differences from upstream: none; there is no upstream.
 """
 
+from std.sys import CompilationTarget
 from std.time import perf_counter_ns
 
 from gql_http.body import BodyPoll, append_chunk, append_hex, append_last_chunk
@@ -746,6 +747,22 @@ def _os_error(mut sys: Sys, fd: Int, call: StaticString, rc: Int) -> HttpError:
     """Close a socket and make the error of the call that failed."""
     sys.close(fd)
     return HttpError.os(call, -rc)
+
+
+def listener_count(workers: Int) -> Int:
+    """Return how many listening sockets some worker processes need.
+
+    Linux spreads the connections of a port over the sockets that listen on
+    it with `SO_REUSEPORT`, so each worker has its own. macOS gives every
+    connection to one of the sockets, so all the workers accept from one.
+
+    Args:
+        workers: The count of worker processes.
+
+    Returns:
+        The count of sockets. Worker `n` uses socket `n % count`.
+    """
+    return 1 if CompilationTarget.is_macos() else max(workers, 1)
 
 
 def open_listener(
@@ -1474,9 +1491,10 @@ def start_workers[
 ) raises HttpError -> WorkerPool:
     """Fork `config.workers` processes that serve a handler on one port.
 
-    The parent opens one listening socket per worker with `SO_REUSEPORT`,
-    all on the same port, and then forks. Each worker keeps its socket and
-    runs an event loop. The parent keeps no socket, and returns at once.
+    The parent opens `listener_count` listening sockets with
+    `SO_REUSEPORT`, all on the same port, and then forks. Each worker keeps
+    one socket and runs an event loop. The parent keeps no socket, and
+    returns at once.
 
     Args:
         handler: The handler; each worker gets a copy of its memory.
@@ -1496,7 +1514,7 @@ def start_workers[
     var count = max(config.workers, 1)
     var listeners = List[Int]()
     var port = config.port
-    while len(listeners) < count:
+    while len(listeners) < listener_count(count):
         try:
             var listener = open_listener(
                 sys, config.host, port, config.backlog, True
@@ -1521,6 +1539,7 @@ def start_workers[
             raise HttpError.os("fork", -pid)
         pids.append(pid)
     if child >= 0:
+        child %= len(listeners)
         run_worker(handler^, config, listeners, child, port, parent, sys.copy())
     _close_all(sys, listeners)
     return WorkerPool(pids^, port)

@@ -8,7 +8,7 @@
 process. The WebSocket part is that of `tests/gql_ws_execution/_peer.mojo`.
 """
 
-from gql_http.socket import ECONNRESET, IPv4Address, POLLOUT, Sys
+from gql_http.socket import EINPROGRESS, ECONNRESET, IPv4Address, POLLOUT, Sys
 from gql_server.plugin import ServerPlugin
 from gql_server_ws.server import ApolloWsServer
 from gql_ws.graphql_ws import GRAPHQL_TRANSPORT_WS_PROTOCOL
@@ -29,7 +29,7 @@ struct Peer(Movable):
         self.fd = self.sys.socket()
         _ = self.sys.set_no_delay(self.fd)
         var rc = self.sys.connect(self.fd, IPv4Address.LOOPBACK, port)
-        if rc < 0 and rc != -115:
+        if rc < 0 and rc != -EINPROGRESS:
             raise Error("connect failed")
         _ = self.sys.poll(self.fd, POLLOUT, 2000)
         self.ws = WebSocket(Role.CLIENT)

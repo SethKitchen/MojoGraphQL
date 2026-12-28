@@ -26,7 +26,14 @@ from _fixtures import (
 from gql_http.body import BodyPoll
 from gql_http.client import Client
 from gql_http.server import start_workers
-from gql_http.socket import EAGAIN, Faults, IPv4Address, Sys, SysCall
+from gql_http.socket import (
+    EINPROGRESS,
+    EAGAIN,
+    Faults,
+    IPv4Address,
+    Sys,
+    SysCall,
+)
 from gql_http.status import Method, Status
 from gql_router.router_server import HttpAnswer
 from gql_scorchql.gateway import (
@@ -678,8 +685,9 @@ def test_defer_in_gateway_answer() raises:
 def _connect(mut sys: Sys, port: Int) raises -> Int:
     var fd = sys.socket()
     var rc = sys.connect(fd, IPv4Address.LOOPBACK, port)
-    if rc < 0 and rc != -115:
+    if rc < 0 and rc != -EINPROGRESS:
         raise Error("connect failed: " + String(rc))
+    _ = sys.poll(fd, 4, 2000)
     return fd
 
 

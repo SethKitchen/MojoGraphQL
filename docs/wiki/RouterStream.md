@@ -5,7 +5,7 @@ SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 # RouterStream
 
-`gql_router_stream` adds subscriptions and streamed `@defer` to `gql_router`. It ports the streaming parts of Hive Router `0.6.2`. A user who needs no streams builds `gql_router` alone, without `gql_ws` and this package. It runs on Linux only.
+`gql_router_stream` adds subscriptions and streamed `@defer` to `gql_router`. It ports the streaming parts of Hive Router `0.6.2`. A user who needs no streams builds `gql_router` alone, without `gql_ws` and this package. It runs on Linux and macOS.
 
 | Module | Contents |
 | --- | --- |

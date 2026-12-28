@@ -19,7 +19,8 @@ To embed another loop, watch its descriptor. A `gql_http` `Server` has
 in `fd_events`. Another loop can also watch `fd()` of this loop, and call
 `poll(0)` when it is readable.
 
-Linux only. The loop runs on one thread. No code is ported.
+On macOS `gql_kqueue` stands for epoll. The loop runs on one thread. No code
+is ported.
 
 Differences from upstream: none; there is no upstream.
 """
@@ -29,6 +30,7 @@ from std.memory import ArcPointer, stack_allocation
 from std.sys import CompilationTarget
 from std.sys._libc_errno import get_errno
 
+from gql_kqueue import system as macos
 from gql_stream.poll import EventStream, Poll
 from gql_stream.stream import AnyStream
 from gql_stream.waker import WakeSet, Waker
@@ -41,6 +43,7 @@ comptime EPOLLERR: UInt32 = 0x008
 """The descriptor has an error."""
 comptime EPOLLHUP: UInt32 = 0x010
 """The peer hung up."""
+comptime _MACOS = CompilationTarget.is_macos()
 comptime _EPOLL_CTL_ADD: Int32 = 1
 comptime _EPOLL_CTL_DEL: Int32 = 2
 comptime _EPOLL_CTL_MOD: Int32 = 3
@@ -48,6 +51,13 @@ comptime _EPOLL_CLOEXEC: Int32 = 0o2000000
 comptime _EINTR = 4
 comptime _EVENT_SIZE = 12 if CompilationTarget.is_x86() else 16
 comptime _DATA_OFFSET = 4 if CompilationTarget.is_x86() else 8
+
+
+@always_inline
+def _result(rc: Int32) -> Int:
+    """Return a call's result, or its negated error number when it is -1."""
+    comptime assert not _MACOS
+    return Int(rc) if rc >= 0 else -Int(get_errno().value)
 
 
 @fieldwise_init
@@ -110,9 +120,15 @@ struct EventLoop(Movable):
         self._buffer = List[UInt8](
             length=max(max_events, 1) * _EVENT_SIZE, fill=0
         )
-        var epoll = Int(external_call["epoll_create1", Int32](_EPOLL_CLOEXEC))
+        var epoll: Int
+        comptime if _MACOS:
+            epoll = macos.epoll_create()
+        else:
+            epoll = _result(
+                external_call["epoll_create1", Int32](_EPOLL_CLOEXEC)
+            )
         if epoll < 0:
-            raise Error("epoll_create1 failed: errno ", get_errno().value)
+            raise Error("epoll_create1 failed: errno ", -epoll)
         self._epoll = epoll
         self.watch(self.wake_set[].fd, EPOLLIN)
 
@@ -124,7 +140,10 @@ struct EventLoop(Movable):
             if self._streams[id]:
                 self._streams[id].value().close()
             id += 1
-        _ = external_call["close", Int32](Int32(self._epoll))
+        comptime if _MACOS:
+            macos.close(self._epoll)
+        else:
+            _ = external_call["close", Int32](Int32(self._epoll))
 
     def fd(self) -> Int:
         """Return the epoll descriptor, for an outer loop to watch.
@@ -136,16 +155,25 @@ struct EventLoop(Movable):
 
     def _ctl(mut self, op: Int32, fd: Int, events: UInt32) raises:
         """Run one `epoll_ctl`; the event data is the descriptor."""
-        var event = stack_allocation[16, UInt8]()
-        event.unsafe_bitcast[UInt32]().unsafe_store(events)
-        event.unsafe_offset(_DATA_OFFSET).unsafe_bitcast[UInt64]().unsafe_store(
-            UInt64(fd)
-        )
-        var rc = external_call["epoll_ctl", Int32](
-            Int32(self._epoll), op, Int32(fd), event.unsafe_bitcast[NoneType]()
-        )
+        var rc: Int
+        comptime if _MACOS:
+            rc = macos.epoll_ctl(self._epoll, Int(op), fd, events)
+        else:
+            var event = stack_allocation[16, UInt8]()
+            event.unsafe_bitcast[UInt32]().unsafe_store(events)
+            event.unsafe_offset(_DATA_OFFSET).unsafe_bitcast[
+                UInt64
+            ]().unsafe_store(UInt64(fd))
+            rc = _result(
+                external_call["epoll_ctl", Int32](
+                    Int32(self._epoll),
+                    op,
+                    Int32(fd),
+                    event.unsafe_bitcast[NoneType](),
+                )
+            )
         if rc < 0:
-            raise Error("epoll_ctl failed: errno ", get_errno().value)
+            raise Error("epoll_ctl failed: errno ", -rc)
 
     def watch(mut self, fd: Int, events: UInt32) raises:
         """Watch a descriptor; it is level-triggered.
@@ -322,18 +350,22 @@ struct EventLoop(Movable):
         self.fd_events.clear()
         var wait = 0 if self.wake_set[].pending() > 0 else timeout_ms
         var buffer = self._buffer.unsafe_ptr()
-        var count = Int(
-            external_call["epoll_wait", Int32](
-                Int32(self._epoll),
-                buffer.unsafe_bitcast[NoneType](),
-                Int32(len(self._buffer) // _EVENT_SIZE),
-                Int32(wait),
+        var room = len(self._buffer) // _EVENT_SIZE
+        var count: Int
+        comptime if _MACOS:
+            count = macos.epoll_wait(self._epoll, buffer, room, wait)
+        else:
+            count = _result(
+                external_call["epoll_wait", Int32](
+                    Int32(self._epoll),
+                    buffer.unsafe_bitcast[NoneType](),
+                    Int32(room),
+                    Int32(wait),
+                )
             )
-        )
         if count < 0:
-            var errno = Int(get_errno().value)
-            if errno != _EINTR:
-                raise Error("epoll_wait failed: errno ", errno)
+            if count != -_EINTR:
+                raise Error("epoll_wait failed: errno ", -count)
             count = 0
         var wake_fd = self.wake_set[].fd
         for index in range(count):

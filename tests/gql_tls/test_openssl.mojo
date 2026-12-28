@@ -19,6 +19,7 @@ from gql_tls.openssl import (
     TlsCall,
     TlsFaults,
     c_string,
+    find_library,
     select_protocol,
 )
 
@@ -29,6 +30,17 @@ def test_broken_pipe_is_ignored() raises:
     _ = OpenSsl()
     var previous = external_call["signal", Int](Int32(13), Int(1))
     assert_equal(previous, 1)
+
+
+def test_find_library() raises:
+    # The first directory that has the file; the name when none has it.
+    var here = "tests/gql_tls"
+    assert_equal(
+        find_library("test_openssl.mojo", ["/no/such", here, "."]),
+        here + "/test_openssl.mojo",
+    )
+    assert_equal(find_library("libnone.dylib", ["/no/such"]), "libnone.dylib")
+    assert_equal(find_library("libnone.dylib", []), "libnone.dylib")
 
 
 def test_call_kinds() raises:

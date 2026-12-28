@@ -17,10 +17,12 @@ quinn and tokio the same way, with the server on another thread.
 """
 
 from std.ffi import external_call
+from std.sys import CompilationTarget
 from std.time import perf_counter_ns
 
 from _certs import test_certs
 from gql_http.socket import IPv4Address, POLLIN, SIGKILL, Sys
+from gql_kqueue import system as macos
 from gql_tls.context import TlsContext, TlsVersion
 from gql_tls.openssl import OpenSsl
 from gql_quic.connection import TransportConfig
@@ -48,12 +50,15 @@ def alpn() -> List[String]:
 
 def udp_socket() -> Int:
     """Open a non-blocking IPv4 datagram socket; -1 on failure."""
-    # AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC.
-    return Int(
-        external_call["socket", Int32](
-            Int32(2), Int32(2 | 0x800 | 0x80000), Int32(0)
+    comptime if CompilationTarget.is_macos():
+        return max(macos.socket(Int32(2), Int32(2)), -1)
+    else:
+        # AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC.
+        return Int(
+            external_call["socket", Int32](
+                Int32(2), Int32(2 | 0x800 | 0x80000), Int32(0)
+            )
         )
-    )
 
 
 def driver() raises -> QuicDriver:

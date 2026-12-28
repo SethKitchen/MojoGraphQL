@@ -15,11 +15,11 @@ Every program prints one line per workload:
 
     BENCH <workload> <nanoseconds per op>
 
-The tool writes `bench/RESULTS.md`: a summary table per suite, the map from
-each upstream-published benchmark to its workload, one table per workload
-with the time of each implementation and its ratio to Mojo, and the machine
-and the toolchains that made the numbers. A ratio above 1 means that Mojo is
-faster.
+The tool writes `bench/RESULTS.md`, or `bench/RESULTS-macos.md` on macOS. The
+report has a summary table per suite, the map from each upstream-published
+benchmark to its workload, one table per workload with the time of each
+implementation and its ratio to Mojo, and the machine and the toolchains that
+made the numbers. A ratio above 1 means that Mojo is faster.
 
 With `--check`, the tool fails when a baseline is faster than Mojo on a
 workload that both run, and names each one. A baseline that does not build
@@ -35,10 +35,12 @@ from std.os import listdir
 from std.os.path import isdir
 from std.pathlib import Path
 from std.subprocess import run
-from std.sys import argv
+from std.sys import CompilationTarget, argv
 
-comptime RESULTS = "bench/RESULTS.md"
-"""The report the tool writes."""
+comptime RESULTS = (
+    "bench/RESULTS-macos.md" if CompilationTarget.is_macos() else "bench/RESULTS.md"
+)
+"""The report the tool writes. A run on macOS keeps the report of Linux."""
 comptime PASSES = 3
 """How many times the tool runs every program. The fastest time counts, for
 each implementation, so a slow minute of the machine does not decide a
@@ -839,11 +841,16 @@ def machine(mojo: String) raises -> String:
     Raises:
         Error: If a command cannot be started.
     """
-    var cpu = first_line("grep -m1 'model name' /proc/cpuinfo | sed 's/.*: //'")
+    var cpu = first_line(
+        "grep -sm1 'model name' /proc/cpuinfo | sed 's/.*: //'"
+    )
     if cpu == "unknown":
         cpu = first_line("sysctl -n machdep.cpu.brand_string")
+    var cores = first_line("nproc")
+    if cores == "unknown":
+        cores = first_line("sysctl -n hw.logicalcpu")
     var out = String("")
-    out += "- CPU: " + cpu + ", " + first_line("nproc") + " logical cores\n"
+    out += "- CPU: " + cpu + ", " + cores + " logical cores\n"
     out += "- OS: " + first_line("uname -sr") + "\n"
     out += "- Mojo: " + first_line(quote(mojo) + " --version") + "\n"
     if isdir(PREVIOUS_BINARIES):
@@ -1353,7 +1360,7 @@ def report(
         mojo: The Mojo executable.
 
     Returns:
-        The text of `bench/RESULTS.md`.
+        The text of the file `RESULTS`.
 
     Raises:
         Error: If a command for the machine description cannot be started.

@@ -8,7 +8,7 @@ socket and a client `WebSocket`, driven while a server loop runs in this
 process."""
 
 from gql_http.server import Handler
-from gql_http.socket import ECONNRESET, IPv4Address, POLLOUT, Sys
+from gql_http.socket import EINPROGRESS, ECONNRESET, IPv4Address, POLLOUT, Sys
 from gql_ws.frame import CloseCode
 from gql_ws.graphql_ws import GRAPHQL_TRANSPORT_WS_PROTOCOL
 from gql_ws.handshake import client_request
@@ -28,7 +28,7 @@ struct Peer(Movable):
         self.fd = self.sys.socket()
         _ = self.sys.set_no_delay(self.fd)
         var rc = self.sys.connect(self.fd, IPv4Address.LOOPBACK, port)
-        if rc < 0 and rc != -115:
+        if rc < 0 and rc != -EINPROGRESS:
             raise Error("connect failed")
         _ = self.sys.poll(self.fd, POLLOUT, 2000)
         self.ws = WebSocket(Role.CLIENT)

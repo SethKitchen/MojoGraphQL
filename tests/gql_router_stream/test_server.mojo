@@ -21,7 +21,15 @@ from gql_http.server import Server as HttpServer
 from gql_http.server import ServerConfig as HttpConfig
 from gql_http.server import listen as http_listen
 from gql_http.server import open_listener
-from gql_http.socket import EAGAIN, POLLIN, Faults, IPv4Address, Sys, SysCall
+from gql_http.socket import (
+    EINPROGRESS,
+    EAGAIN,
+    POLLIN,
+    Faults,
+    IPv4Address,
+    Sys,
+    SysCall,
+)
 from gql_json.value import NO_NODE, JsonDocument
 from gql_router.exec_http import CannedTransport
 from gql_router.pipeline import Router, RouterSchema
@@ -72,8 +80,9 @@ def _http_config() -> HttpConfig:
 def _connect(mut sys: Sys, port: Int) raises -> Int:
     var fd = sys.socket()
     var rc = sys.connect(fd, IPv4Address.LOOPBACK, port)
-    if rc < 0 and rc != -115:
+    if rc < 0 and rc != -EINPROGRESS:
         raise Error("connect failed: " + String(rc))
+    _ = sys.poll(fd, 4, 2000)
     return fd
 
 
